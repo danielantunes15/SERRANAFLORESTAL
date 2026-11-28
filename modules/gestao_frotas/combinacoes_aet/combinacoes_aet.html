@@ -123,6 +123,15 @@
     font-weight: 700;
     text-transform: uppercase;
 }
+.aet-badge-licenca {
+    background: rgba(168, 85, 247, 0.18);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.4);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
 
 /* Formulário de Montagem */
 .aet-section-box {
@@ -214,7 +223,7 @@
             <i class="fas fa-link" style="color: var(--ccol-blue-bright); margin-right: 8px;"></i> Combinações AET
         </h2>
         <p style="color: var(--text-secondary); margin: 5px 0 0 0;">
-            Montagem de conjuntos principais e carretas complementares por cavalo para emissão de AET.
+            Montagem de conjuntos principais e carretas complementares por cavalo, integrado ao Cadastro Frota e Licenças (AET).
         </p>
     </div>
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -282,17 +291,10 @@
     <div class="content-panel" style="padding: 18px; margin-bottom: 20px;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                <select id="filtroFilialAetComb" class="dark-select" style="width: auto; min-width: 180px;" onchange="window.renderizarListaCombinacoesAET()">
+                <select id="filtroFilialAetComb" class="dark-select" style="width: auto; min-width: 200px;" onchange="window.renderizarListaCombinacoesAET()">
                     <option value="TODAS">Todas as Filiais</option>
                 </select>
-                <select id="filtroOperacaoAetComb" class="dark-select" style="width: auto; min-width: 150px;" onchange="window.renderizarListaCombinacoesAET()">
-                    <option value="TODAS">Todas Operações</option>
-                    <option value="BA">BA</option>
-                    <option value="ES">ES</option>
-                    <option value="MG">MG</option>
-                    <option value="SP">SP</option>
-                    <option value="MS">MS</option>
-                </select>
+                <span id="badgeOperacaoLogada" class="badge-filial" style="padding: 8px 14px; font-size: 0.85rem; color: #fbbf24; display: none;"></span>
             </div>
             <div class="search-input-container">
                 <i class="fas fa-search"></i>
@@ -313,6 +315,14 @@
         <div class="aet-section-box">
             <h4 class="aet-section-title">
                 <span><i class="fas fa-truck" style="color: #60a5fa; margin-right: 6px;"></i> 1. Dados do Cavalo Mecânico</span>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <select id="combLicencaAetSelect" class="dark-select" style="width: auto; min-width: 300px; font-size: 0.85rem; border-color: rgba(168, 85, 247, 0.5);">
+                        <option value="">-- Puxar placas de uma Licença (AET) --</option>
+                    </select>
+                    <button type="button" class="btn-primary-blue" style="padding: 8px 14px; font-size: 0.85rem; background: #7c3aed;" onclick="window.aplicarLicencaAetSelecionada()">
+                        <i class="fas fa-id-card"></i> Puxar da AET
+                    </button>
+                </div>
             </h4>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
                 <div class="form-group-dark">
@@ -330,8 +340,8 @@
                     <input type="text" id="combNumeroFrota" placeholder="Ex: 1565" />
                 </div>
                 <div class="form-group-dark">
-                    <label>Operação (UF)</label>
-                    <input type="text" id="combOperacao" value="BA" maxlength="10" style="text-transform: uppercase;" placeholder="Ex: BA" />
+                    <label>Operação (Filial)</label>
+                    <input type="text" id="combOperacao" maxlength="100" readonly style="color: #fbbf24; font-weight: 700; opacity: 0.95;" placeholder="Filial logada" />
                 </div>
                 <div class="form-group-dark">
                     <label>Placa Cavalo <span style="color:#ef4444;">*</span></label>
@@ -339,7 +349,7 @@
                 </div>
                 <div class="form-group-dark" style="grid-column: span 2;">
                     <label>Chassi Cavalo</label>
-                    <input type="text" id="combCavaloChassi" style="text-transform: uppercase;" placeholder="Preenchido automaticamente pelo CRLV" />
+                    <input type="text" id="combCavaloChassi" style="text-transform: uppercase;" placeholder="Preenchido automaticamente pelo CRLV/AET" />
                 </div>
                 <div class="form-group-dark">
                     <label>Tara Cavalo (kg)</label>
@@ -408,7 +418,7 @@
             </h4>
 
             <p style="color: var(--text-secondary); font-size: 0.83rem; margin: 0 0 12px 0;">
-                Marque os conjuntos de carretas ativos que farão parte das composições complementares deste cavalo. Os chassis do CRLV e taras já cadastradas são preenchidos automaticamente.
+                Marque os conjuntos de carretas ativos ou puxe diretamente da Licença AET acima. Os chassis do CRLV/AET e taras já cadastradas são preenchidos automaticamente.
             </p>
 
             <div id="checklistComplementares" class="aet-comp-checklist"></div>

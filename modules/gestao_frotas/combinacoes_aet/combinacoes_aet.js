@@ -1,6 +1,8 @@
 /* =========================================================
    MÓDULO: COMBINAÇÕES AET (CAVALO + PRINCIPAL + COMPLEMENTARES)
    - Integrado com Cadastro Frota (frotas_manutencao)
+   - Integrado com Licenças AET (aet_licencas: Federal e Estadual)
+   - Operação exibe automaticamente a Filial logada/selecionada
    - Mostra sugestões automáticas (só salva após confirmação)
    - Integrado com frotas_documentos (chassis do CRLV)
    - Reaproveita automaticamente taras já digitadas para qualquer placa
@@ -11,14 +13,45 @@ window.initFrotaCombinacoesAET = async function() {
     let combinacoesSalvas = [];
     let frotasManutencao = [];
     let documentosCRLV = [];
+    let licencasAET = [];
     let mapaFiliais = {};
     let mapaCRLVPorPlaca = new Map();
     let mapaTaraConhecida = new Map();
+    let mapaAetsPorCavalo = new Map();
 
     // Estado atual do editor
     let complementaresSelecionadas = []; // Array de { key, go, comprimento, carreta1, carreta2, carreta3 }
 
     const normPlaca = (p) => (p || "").toUpperCase().replace(/[^A-Z0-9]/g, "").trim();
+
+    function safeParseArray(val) {
+        if (!val) return [];
+        if (typeof val === "string") {
+            try {
+                const parsed = JSON.parse(val);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        return Array.isArray(val) ? val : [];
+    }
+
+    function parseTaraKg(valor) {
+        if (valor === null || valor === undefined || valor === "") return "";
+        const str = String(valor).trim().replace(",", ".");
+        const num = parseFloat(str);
+        if (isNaN(num)) return "";
+        // Nas AETs Federais a tara costuma vir em toneladas (ex: 10,103 -> 10103 kg)
+        if (num > 0 && num < 50) return Math.round(num * 1000);
+        return Math.round(num);
+    }
+
+    function parseComprimentoNum(valor) {
+        if (!valor) return 28.20;
+        const num = parseFloat(String(valor).replace(",", "."));
+        return isNaN(num) ? 28.20 : num;
+    }
 
     function isUsuarioGlobal() {
         return !!(window.currentUser && (
@@ -26,6 +59,15 @@ window.initFrotaCombinacoesAET = async function() {
             window.currentUser.filial_id === null ||
             window.currentUser.is_global_session === true
         ));
+    }
+
+    function obterNomeOperacaoFilial(filialId) {
+        const fid = filialId || (window.currentUser && window.currentUser.filial_id);
+        if (fid && mapaFiliais[fid]) return mapaFiliais[fid];
+        if (window.currentUser && window.currentUser.filiais && window.currentUser.filiais.nome) {
+            return window.currentUser.filiais.nome;
+        }
+        return fid ? `Filial ${fid}` : "Matriz";
     }
 
     function ehCavaloElegivel(f) {
@@ -41,18 +83,20 @@ window.initFrotaCombinacoesAET = async function() {
     async function carregarTudo() {
         try {
             const isGlobal = isUsuarioGlobal();
-            const [filiais, combs, manut, docs] = await Promise.all([
+            const [filiais, combs, manut, docs, aets] = await Promise.all([
                 isGlobal && typeof db.getTodasFiliaisAdmin === "function"
                     ? db.getTodasFiliaisAdmin()
                     : (typeof db.getFiliais === "function" ? db.getFiliais() : Promise.resolve([])),
                 typeof db.getCombinacoesAET === "function" ? db.getCombinacoesAET() : Promise.resolve([]),
                 typeof db.getFrotasManutencaoAtivas === "function" ? db.getFrotasManutencaoAtivas() : Promise.resolve([]),
-                typeof db.getFrotasDocumentos === "function" ? db.getFrotasDocumentos() : Promise.resolve([])
+                typeof db.getFrotasDocumentos === "function" ? db.getFrotasDocumentos() : Promise.resolve([]),
+                typeof db.getAets === "function" ? db.getAets().catch(() => []) : Promise.resolve([])
             ]);
 
             combinacoesSalvas = combs || [];
             frotasManutencao = manut || [];
             documentosCRLV = docs || [];
+            licencasAET = aets || [];
 
             montarMapasAuxiliares(filiais || []);
             popularSelectsFilial(filiais || []);
@@ -84,14 +128,32 @@ window.initFrotaCombinacoesAET = async function() {
             }
         });
 
-        // Mapa de Taras já conhecidas em combinações anteriores (evita redigitar)
+        // Mapa de Licenças AET por placa do cavalo
+        mapaAetsPorCavalo = new Map();
+        licencasAET.forEach(a => {
+            const p = normPlaca(a.placa_cavalo);
+            if (!p) return;
+            if (!mapaAetsPorCavalo.has(p)) mapaAetsPorCavalo.set(p, []);
+            mapaAetsPorCavalo.get(p).push(a);
+        });
+
+        // Mapa de Taras já conhecidas (combinações salvas + AETs Federais)
         mapaTaraConhecida = new Map();
         const registrarTara = (placa, tara) => {
             const p = normPlaca(placa);
-            if (p && tara !== null && tara !== undefined && tara !== "" && !isNaN(Number(tara))) {
-                mapaTaraConhecida.set(p, Number(tara));
+            const kg = parseTaraKg(tara);
+            if (p && kg !== "") {
+                mapaTaraConhecida.set(p, kg);
             }
         };
+
+        licencasAET.forEach(a => {
+            if (a.tipo === "FEDERAL") {
+                registrarTara(a.placa_cavalo, a.tara);
+                safeParseArray(a.unidades_complementares).forEach(u => registrarTara(u.placa, u.tara));
+                safeParseArray(a.carretas_complementares).forEach(c => registrarTara(c.placa, c.tara));
+            }
+        });
 
         combinacoesSalvas.forEach(c => {
             registrarTara(c.cavalo_placa, c.cavalo_tara);
@@ -110,16 +172,22 @@ window.initFrotaCombinacoesAET = async function() {
 
     function popularSelectsFilial(filiais) {
         const selFiltro = document.getElementById("filtroFilialAetComb");
+        const badgeOp = document.getElementById("badgeOperacaoLogada");
         const selForm = document.getElementById("combFilialSelect");
         const isGlobal = isUsuarioGlobal();
 
         if (selFiltro) {
             if (isGlobal) {
                 selFiltro.style.display = "inline-block";
-                selFiltro.innerHTML = '<option value="TODAS">Todas as Filiais</option>' +
+                selFiltro.innerHTML = '<option value="TODAS">Todas as Operações (Filiais)</option>' +
                     filiais.map(f => `<option value="${f.id}">${f.nome}</option>`).join("");
+                if (badgeOp) badgeOp.style.display = "none";
             } else {
                 selFiltro.style.display = "none";
+                if (badgeOp) {
+                    badgeOp.innerHTML = `<i class="fas fa-building" style="margin-right:6px;"></i> Operação: <strong>${obterNomeOperacaoFilial()}</strong>`;
+                    badgeOp.style.display = "inline-flex";
+                }
             }
         }
 
@@ -132,7 +200,7 @@ window.initFrotaCombinacoesAET = async function() {
                 }
             } else if (window.currentUser && window.currentUser.filial_id) {
                 const fid = window.currentUser.filial_id;
-                selForm.innerHTML = `<option value="${fid}" selected>${mapaFiliais[fid] || `Filial ${fid}`}</option>`;
+                selForm.innerHTML = `<option value="${fid}" selected>${obterNomeOperacaoFilial(fid)}</option>`;
                 selForm.disabled = true;
             }
         }
@@ -153,6 +221,103 @@ window.initFrotaCombinacoesAET = async function() {
         setTxt("kpiAetPrincipais", totalPrincipais);
         setTxt("kpiAetComplementares", totalComp);
         setTxt("kpiAetSemComb", semComb);
+    }
+
+    // =====================================================
+    // EXTRAÇÃO DE COMPOSIÇÃO A PARTIR DE UMA LICENÇA AET
+    // =====================================================
+    function extrairDadosDeLicencaAET(aet) {
+        const placaCavalo = normPlaca(aet.placa_cavalo);
+        const comprimento = parseComprimentoNum(aet.comprimento);
+
+        const cavalo = {
+            placa: placaCavalo,
+            chassi: (aet.chassi || mapaCRLVPorPlaca.get(placaCavalo)?.chassi || "").toUpperCase(),
+            tara: parseTaraKg(aet.tara) !== "" ? parseTaraKg(aet.tara) : (mapaTaraConhecida.get(placaCavalo) ?? "")
+        };
+
+        const metaAetPorPlaca = new Map();
+        const registrarMeta = (obj) => {
+            if (!obj || !obj.placa) return;
+            const p = normPlaca(obj.placa);
+            if (!p) return;
+            metaAetPorPlaca.set(p, {
+                chassi: (obj.chassi || "").toUpperCase(),
+                tara: parseTaraKg(obj.tara)
+            });
+        };
+
+        let principalPlacas = [];
+        let extrasPlacas = [];
+
+        if (aet.tipo === "FEDERAL") {
+            const uComps = safeParseArray(aet.unidades_complementares);
+            const cComps = safeParseArray(aet.carretas_complementares);
+            uComps.forEach(registrarMeta);
+            cComps.forEach(registrarMeta);
+
+            principalPlacas = uComps.map(u => normPlaca(u.placa)).filter(Boolean).slice(0, 3);
+            const setPrin = new Set(principalPlacas);
+            extrasPlacas = cComps.map(c => normPlaca(c.placa)).filter(p => p && !setPrin.has(p));
+        } else {
+            principalPlacas = [aet.placa_reb1, aet.placa_reb2, aet.placa_reb3].map(normPlaca).filter(Boolean);
+            const setPrin = new Set(principalPlacas);
+            extrasPlacas = safeParseArray(aet.placas_adicionais).map(normPlaca).filter(p => p && !setPrin.has(p));
+        }
+
+        const montarCarreta = (placa) => {
+            if (!placa) return { placa: "", chassi: "", tara: "" };
+            const meta = metaAetPorPlaca.get(placa);
+            return criarObjCarreta(placa, meta?.chassi || "", meta?.tara !== undefined ? meta.tara : "");
+        };
+
+        const principal = {
+            comprimento,
+            carreta1: montarCarreta(principalPlacas[0]),
+            carreta2: montarCarreta(principalPlacas[1]),
+            carreta3: montarCarreta(principalPlacas[2])
+        };
+
+        const setExtrasRestantes = new Set(extrasPlacas);
+        const complementares = [];
+
+        frotasManutencao.forEach(f => {
+            const c1 = normPlaca(f.carreta1);
+            const c2 = normPlaca(f.carreta2);
+            const c3 = normPlaca(f.carreta3);
+            if (!c1) return;
+
+            const trio = [c1, c2, c3].filter(Boolean);
+            const todasNoExtra = trio.length > 0 && trio.every(p => setExtrasRestantes.has(p));
+            if (todasNoExtra) {
+                trio.forEach(p => setExtrasRestantes.delete(p));
+                complementares.push({
+                    key: chaveConjunto(c1, c2, c3),
+                    go: f.go || "",
+                    comprimento,
+                    carreta1: montarCarreta(c1),
+                    carreta2: montarCarreta(c2),
+                    carreta3: montarCarreta(c3)
+                });
+            }
+        });
+
+        const sobras = Array.from(setExtrasRestantes);
+        for (let i = 0; i < sobras.length; i += 3) {
+            const p1 = sobras[i] || "";
+            const p2 = sobras[i + 1] || "";
+            const p3 = sobras[i + 2] || "";
+            complementares.push({
+                key: chaveConjunto(p1, p2, p3),
+                go: "",
+                comprimento,
+                carreta1: montarCarreta(p1),
+                carreta2: montarCarreta(p2),
+                carreta3: montarCarreta(p3)
+            });
+        }
+
+        return { cavalo, comprimento, principal, complementares };
     }
 
     // =====================================================
@@ -180,17 +345,15 @@ window.initFrotaCombinacoesAET = async function() {
     };
 
     // =====================================================
-    // ABA 1: LISTAGEM DE COMBINAÇÕES + SUGESTÕES DO CADASTRO FROTA
+    // ABA 1: LISTAGEM DE COMBINAÇÕES + SUGESTÕES (CADASTRO FROTA / AET)
     // =====================================================
     function obterCombinacoesFiltradas() {
         const isGlobal = isUsuarioGlobal();
         const filtroFilial = isGlobal ? (document.getElementById("filtroFilialAetComb")?.value || "TODAS") : String(window.currentUser?.filial_id || "TODAS");
-        const filtroOp = document.getElementById("filtroOperacaoAetComb")?.value || "TODAS";
         const busca = (document.getElementById("buscaAetComb")?.value || "").toLowerCase().trim();
 
         return combinacoesSalvas.filter(c => {
             if (filtroFilial !== "TODAS" && String(c.filial_id) !== String(filtroFilial)) return false;
-            if (filtroOp !== "TODAS" && (c.operacao || "").toUpperCase() !== filtroOp) return false;
             if (busca) {
                 const texto = JSON.stringify(c).toLowerCase();
                 if (!texto.includes(busca)) return false;
@@ -240,7 +403,7 @@ window.initFrotaCombinacoesAET = async function() {
         let htmlSalvas = "";
         if (lista.length > 0) {
             htmlSalvas = lista.map(c => {
-                const nomeFilial = mapaFiliais[c.filial_id] || `Filial ${c.filial_id}`;
+                const nomeFilial = obterNomeOperacaoFilial(c.filial_id);
                 const p = c.composicao_principal || {};
                 const comps = Array.isArray(c.composicoes_complementares) ? c.composicoes_complementares : [];
 
@@ -269,8 +432,7 @@ window.initFrotaCombinacoesAET = async function() {
                         <div class="aet-cavalo-header">
                             <div class="aet-cavalo-meta">
                                 <span class="aet-badge-frota">Frota ${c.numero_frota || "-"}</span>
-                                <span class="badge-filial">${nomeFilial}</span>
-                                <span class="badge-filial" style="color: #fbbf24;">Op: ${c.operacao || "BA"}</span>
+                                <span class="badge-filial" style="color: #fbbf24;">Op: ${nomeFilial}</span>
                                 <strong style="color: #fff; font-size: 1.05rem;">
                                     <i class="fas fa-truck" style="color: #60a5fa; margin-right: 5px;"></i>${c.cavalo_placa}
                                 </strong>
@@ -312,13 +474,14 @@ window.initFrotaCombinacoesAET = async function() {
             }).join("");
         }
 
-        // Bloco de Sugestões do Cadastro Frota (Não salvas até o usuário confirmar)
         let htmlSugestoes = "";
         if (sugestoes.length > 0) {
             const linhasSug = sugestoes.map(f => {
-                const nomeFilial = mapaFiliais[f.filial_id] || `Filial ${f.filial_id || 1}`;
+                const nomeFilial = obterNomeOperacaoFilial(f.filial_id || 1);
                 const placaCav = normPlaca(f.cavalo);
                 const docCav = mapaCRLVPorPlaca.get(placaCav);
+                const aetsCav = mapaAetsPorCavalo.get(placaCav) || [];
+
                 const c1 = f.carreta1 ? normPlaca(f.carreta1) : "-";
                 const c2 = f.carreta2 ? normPlaca(f.carreta2) : "-";
                 const c3 = f.carreta3 ? normPlaca(f.carreta3) : "-";
@@ -326,21 +489,33 @@ window.initFrotaCombinacoesAET = async function() {
                     ? '<span class="badge-status warn" style="font-size:0.7rem;">Reserva</span>'
                     : '<span class="badge-status ok" style="font-size:0.7rem;">Ativo</span>';
 
+                const badgesAet = aetsCav.length > 0
+                    ? `<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${aetsCav.map(a => `<span class="aet-badge-licenca"><i class="fas fa-id-card"></i> AET ${a.tipo}</span>`).join("")}</div>`
+                    : "";
+
+                const btnPuxarAet = aetsCav.length > 0
+                    ? `<button class="btn-primary-blue" style="padding: 6px 10px; font-size: 0.78rem; background: #7c3aed; margin-right: 5px;" onclick="window.abrirSugestaoDeLicencaAET('${placaCav}', ${f.filial_id || 1})" title="Carregar principal e complementares direto da Licença AET">
+                           <i class="fas fa-id-card"></i> Puxar da AET
+                       </button>`
+                    : "";
+
                 return `
                     <tr>
-                        <td><span class="badge-filial">${nomeFilial}</span></td>
+                        <td><span class="badge-filial" style="color: #fbbf24;">${nomeFilial}</span></td>
                         <td><strong>${f.numero_frota || f.frota || "-"}</strong></td>
                         <td>
                             <strong style="color:#fff;">${placaCav}</strong> ${badgeStatus}
                             <div style="font-size:0.72rem; color:#94a3b8; font-family:monospace;">${docCav?.chassi || "Chassi sem CRLV"}</div>
+                            ${badgesAet}
                         </td>
                         <td><strong style="color:#60a5fa;">${f.go || "-"}</strong></td>
                         <td>${c1}</td>
                         <td>${c2}</td>
                         <td>${c3}</td>
-                        <td style="text-align: right;">
-                            <button class="btn-primary-green" style="padding: 6px 12px; font-size: 0.8rem;" onclick="window.abrirSugestaoCadastroFrota('${placaCav}', ${f.filial_id || 1})">
-                                <i class="fas fa-magic"></i> Montar / Confirmar
+                        <td style="text-align: right; white-space: nowrap;">
+                            ${btnPuxarAet}
+                            <button class="btn-primary-green" style="padding: 6px 10px; font-size: 0.78rem;" onclick="window.abrirSugestaoCadastroFrota('${placaCav}', ${f.filial_id || 1})">
+                                <i class="fas fa-magic"></i> Montar
                             </button>
                         </td>
                     </tr>
@@ -352,22 +527,22 @@ window.initFrotaCombinacoesAET = async function() {
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
                         <div>
                             <h3 style="color: #fbbf24; font-size: 1.05rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
-                                <i class="fas fa-lightbulb"></i> Sugestões do Cadastro Frota (${sugestoes.length} pendente(s) de confirmação)
+                                <i class="fas fa-lightbulb"></i> Sugestões do Cadastro Frota & Licenças (${sugestoes.length} pendente(s))
                             </h3>
                             <p style="color: var(--text-secondary); font-size: 0.82rem; margin: 4px 0 0 0;">
-                                Conjuntos atuais vindos do menu Cadastro Frota. Clique em <strong>Montar / Confirmar</strong> para revisar, escolher as complementares e salvar.
+                                Use <strong>Puxar da AET</strong> para importar automaticamente principal + complementares da licença lançada, ou <strong>Montar</strong> para partir do engate atual. Nada é salvo sem sua confirmação.
                             </p>
                         </div>
                     </div>
                     <div class="table-responsive" style="overflow-x: auto;">
-                        <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 820px;">
+                        <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 850px;">
                             <thead>
                                 <tr>
-                                    <th>Filial</th>
+                                    <th>Operação (Filial)</th>
                                     <th>Nº Frota</th>
-                                    <th>Cavalo</th>
+                                    <th>Cavalo / Licenças</th>
                                     <th>Nº GO</th>
-                                    <th>1ª Carreta (Sugestão)</th>
+                                    <th>1ª Carreta</th>
                                     <th>2ª Carreta</th>
                                     <th>3ª Carreta</th>
                                     <th style="text-align: right;">Ação</th>
@@ -385,7 +560,7 @@ window.initFrotaCombinacoesAET = async function() {
                 <div class="content-panel" style="padding: 40px; text-align: center; color: var(--text-secondary);">
                     <i class="fas fa-link" style="font-size: 2.8rem; opacity: 0.3; margin-bottom: 12px;"></i>
                     <p style="font-size: 1.05rem; font-weight: 600; margin: 0 0 6px 0;">Nenhuma combinação ou sugestão encontrada.</p>
-                    <p style="font-size: 0.85rem; margin: 0;">Clique em <strong>Nova Combinação</strong> para montar manualmente.</p>
+                    <p style="font-size: 0.85rem; margin: 0;">Clique em <strong>Nova Combinação</strong> para montar manualmente ou puxar de uma Licença AET.</p>
                 </div>
             `;
             return;
@@ -406,6 +581,73 @@ window.initFrotaCombinacoesAET = async function() {
         if (selCav) selCav.value = placaCavalo;
         window.onSelecionarCavaloCombAET(placaCavalo);
         renderizarTabelaCompEdit();
+    };
+
+    window.abrirSugestaoDeLicencaAET = function(placaCavalo, filialId) {
+        const aetsCav = mapaAetsPorCavalo.get(normPlaca(placaCavalo)) || [];
+        if (aetsCav.length === 0) {
+            window.abrirSugestaoCadastroFrota(placaCavalo, filialId);
+            return;
+        }
+
+        const aetEscolhida = aetsCav.find(a => a.tipo === "FEDERAL") || aetsCav[0];
+
+        complementaresSelecionadas = [];
+        window.alternarAbaCombinacoesAET("editor");
+
+        const selFilial = document.getElementById("combFilialSelect");
+        if (selFilial && filialId) selFilial.value = filialId;
+        window.onMudarFilialCombAET();
+
+        aplicarObjetoLicencaNoEditor(aetEscolhida);
+    };
+
+    function aplicarObjetoLicencaNoEditor(aet) {
+        if (!aet) return;
+        const extraido = extrairDadosDeLicencaAET(aet);
+        const placaCav = extraido.cavalo.placa;
+        const filialId = document.getElementById("combFilialSelect")?.value;
+        const itemManut = frotasManutencao.find(f => normPlaca(f.cavalo) === placaCav && (!filialId || String(f.filial_id) === String(filialId)));
+
+        const selCav = document.getElementById("combCavaloSelect");
+        if (selCav) selCav.value = placaCav;
+
+        document.getElementById("combCavaloPlaca").value = placaCav;
+        document.getElementById("combNumeroFrota").value = itemManut ? (itemManut.numero_frota || itemManut.frota || "") : "";
+        document.getElementById("combOperacao").value = obterNomeOperacaoFilial(filialId);
+        document.getElementById("combCavaloChassi").value = extraido.cavalo.chassi || "";
+        document.getElementById("combCavaloTara").value = extraido.cavalo.tara ?? "";
+        document.getElementById("combComprimento").value = Number(extraido.comprimento || 28.20).toFixed(2);
+
+        preencherCamposPrincipal(extraido.principal);
+
+        complementaresSelecionadas = extraido.complementares;
+        renderizarTabelaCompEdit();
+        window.renderizarChecklistComplementares();
+
+        if (typeof Swal !== "undefined") {
+            Swal.fire({
+                icon: "info",
+                title: `Dados puxados da AET ${aet.tipo}`,
+                text: `Nº ${aet.numero_aet}: 1 principal + ${extraido.complementares.length} complementar(es) carregada(s). Revise e clique em Salvar.`,
+                timer: 2600,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+    }
+
+    window.aplicarLicencaAetSelecionada = function() {
+        const sel = document.getElementById("combLicencaAetSelect");
+        if (!sel || !sel.value) {
+            alert("Selecione uma Licença AET na lista ao lado primeiro.");
+            return;
+        }
+        const [tipo, numero] = sel.value.split("|");
+        const aet = licencasAET.find(a => a.tipo === tipo && String(a.numero_aet) === String(numero));
+        if (!aet) return;
+        aplicarObjetoLicencaNoEditor(aet);
     };
 
     // =====================================================
@@ -429,9 +671,27 @@ window.initFrotaCombinacoesAET = async function() {
         return `${normPlaca(c1)}_${normPlaca(c2)}_${normPlaca(c3)}`;
     }
 
+    function popularSelectLicencasEditor(filialId) {
+        const selLic = document.getElementById("combLicencaAetSelect");
+        if (!selLic) return;
+
+        const aetsFilial = licencasAET.filter(a => !filialId || !a.filial_id || String(a.filial_id) === String(filialId));
+        selLic.innerHTML = '<option value="">-- Puxar placas de uma Licença (AET) --</option>' +
+            aetsFilial.map(a => {
+                const cav = normPlaca(a.placa_cavalo) || "S/Cavalo";
+                const val = `${a.tipo}|${a.numero_aet}`;
+                return `<option value="${val}">[${a.tipo}] ${cav} — AET ${a.numero_aet}${a.uf ? ` (${a.uf})` : ""}</option>`;
+            }).join("");
+    }
+
     window.onMudarFilialCombAET = function() {
         const filialId = document.getElementById("combFilialSelect")?.value;
         const conjuntos = obterConjuntosDaFilial(filialId);
+
+        const inpOp = document.getElementById("combOperacao");
+        if (inpOp) inpOp.value = obterNomeOperacaoFilial(filialId);
+
+        popularSelectLicencasEditor(filialId);
 
         const selCavalo = document.getElementById("combCavaloSelect");
         if (selCavalo) {
@@ -442,7 +702,8 @@ window.initFrotaCombinacoesAET = async function() {
                     const placa = normPlaca(f.cavalo);
                     const frota = f.numero_frota || f.frota || "-";
                     const jaConfig = combinacoesSalvas.some(c => normPlaca(c.cavalo_placa) === placa && String(c.filial_id) === String(f.filial_id));
-                    return `<option value="${placa}">${placa} | Frota: ${frota}${f.go ? ` | GO: ${f.go}` : ""}${f.status === "Reserva" ? " [RESERVA]" : ""}${jaConfig ? " (Já salvo)" : ""}</option>`;
+                    const temAet = mapaAetsPorCavalo.has(placa) ? " ★AET" : "";
+                    return `<option value="${placa}">${placa} | Frota: ${frota}${f.go ? ` | GO: ${f.go}` : ""}${f.status === "Reserva" ? " [RESERVA]" : ""}${temAet}${jaConfig ? " (Já salvo)" : ""}</option>`;
                 }).join("");
             if (valorAtual) selCavalo.value = valorAtual;
         }
@@ -467,14 +728,16 @@ window.initFrotaCombinacoesAET = async function() {
         complementaresSelecionadas = [];
         window.alternarAbaCombinacoesAET("editor");
 
+        const filialId = document.getElementById("combFilialSelect")?.value;
         document.getElementById("combCavaloSelect").value = "";
         document.getElementById("combNumeroFrota").value = "";
-        document.getElementById("combOperacao").value = "BA";
+        document.getElementById("combOperacao").value = obterNomeOperacaoFilial(filialId);
         document.getElementById("combCavaloPlaca").value = "";
         document.getElementById("combCavaloChassi").value = "";
         document.getElementById("combCavaloTara").value = "";
         document.getElementById("combComprimento").value = "28.20";
         document.getElementById("combPrincipalConjuntoSelect").value = "";
+        if (document.getElementById("combLicencaAetSelect")) document.getElementById("combLicencaAetSelect").value = "";
 
         preencherCamposPrincipal({});
         renderizarTabelaCompEdit();
@@ -494,7 +757,7 @@ window.initFrotaCombinacoesAET = async function() {
         const placaCav = normPlaca(comb.cavalo_placa);
         document.getElementById("combCavaloSelect").value = placaCav;
         document.getElementById("combNumeroFrota").value = comb.numero_frota || "";
-        document.getElementById("combOperacao").value = comb.operacao || "BA";
+        document.getElementById("combOperacao").value = obterNomeOperacaoFilial(comb.filial_id);
         document.getElementById("combCavaloPlaca").value = placaCav;
         document.getElementById("combCavaloChassi").value = comb.cavalo_chassi || "";
         document.getElementById("combCavaloTara").value = comb.cavalo_tara ?? "";
@@ -531,13 +794,17 @@ window.initFrotaCombinacoesAET = async function() {
 
         document.getElementById("combCavaloPlaca").value = placa;
         document.getElementById("combNumeroFrota").value = itemManut ? (itemManut.numero_frota || itemManut.frota || "") : "";
+        document.getElementById("combOperacao").value = obterNomeOperacaoFilial(filialId);
         document.getElementById("combCavaloChassi").value = docCavalo ? (docCavalo.chassi || "") : "";
         document.getElementById("combCavaloTara").value = mapaTaraConhecida.has(placa) ? mapaTaraConhecida.get(placa) : "";
-        if (docCavalo && docCavalo.uf) {
-            document.getElementById("combOperacao").value = docCavalo.uf;
+
+        const aetsCav = mapaAetsPorCavalo.get(placa) || [];
+        const selLic = document.getElementById("combLicencaAetSelect");
+        if (selLic && aetsCav.length > 0) {
+            const pref = aetsCav.find(a => a.tipo === "FEDERAL") || aetsCav[0];
+            selLic.value = `${pref.tipo}|${pref.numero_aet}`;
         }
 
-        // Já sugere como Composição Principal o conjunto atual do cavalo na frotas_manutencao
         if (itemManut && itemManut.carreta1) {
             const key = chaveConjunto(itemManut.carreta1, itemManut.carreta2, itemManut.carreta3);
             document.getElementById("combPrincipalConjuntoSelect").value = key;
@@ -580,7 +847,6 @@ window.initFrotaCombinacoesAET = async function() {
             carreta3: criarObjCarreta(achado.carreta3)
         });
 
-        // Remove das complementares se esse conjunto estava lá
         complementaresSelecionadas = complementaresSelecionadas.filter(c => c.key !== key);
         renderizarTabelaCompEdit();
         window.renderizarChecklistComplementares();
@@ -798,7 +1064,7 @@ window.initFrotaCombinacoesAET = async function() {
         const filialId = parseInt(document.getElementById("combFilialSelect")?.value, 10);
         const cavaloPlaca = normPlaca(document.getElementById("combCavaloPlaca")?.value);
         const numeroFrota = (document.getElementById("combNumeroFrota")?.value || "").trim();
-        const operacao = (document.getElementById("combOperacao")?.value || "BA").toUpperCase().trim();
+        const operacao = obterNomeOperacaoFilial(filialId);
         const cavaloChassi = (document.getElementById("combCavaloChassi")?.value || "").toUpperCase().trim();
         const cavaloTaraRaw = document.getElementById("combCavaloTara")?.value;
         const comprimento = parseFloat(document.getElementById("combComprimento")?.value) || 28.20;
@@ -906,17 +1172,20 @@ window.initFrotaCombinacoesAET = async function() {
             return;
         }
 
+        const operacaoTitulo = lista.length > 0 ? obterNomeOperacaoFilial(lista[0].filial_id) : obterNomeOperacaoFilial();
+
         const aoa = [
-            ["Relação de Composição - Operação Florestal", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+            [`Relação de Composição - Operação ${operacaoTitulo}`, "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
             ["Nº Frota", "Operação", "CAVALO", "", "", "AET", "", "1ª CARRETA TRANSTORA", "", "", "2ª CARRETA TRANSTORA", "", "", "3ª CARRETA TRANSTORA", "", ""],
             ["", "", "PLACA", "Chassi", "Tara", "Composição", "Comprimento", "PLACA", "Chassi", "Tara", "PLACA", "Chassi", "Tara", "PLACA", "Chassi", "Tara"]
         ];
 
         lista.forEach(c => {
             const p = c.composicao_principal || {};
+            const nomeOp = obterNomeOperacaoFilial(c.filial_id);
             aoa.push([
                 c.numero_frota || "",
-                c.operacao || "BA",
+                nomeOp,
                 c.cavalo_placa || "",
                 c.cavalo_chassi || "",
                 c.cavalo_tara ?? "",
@@ -951,7 +1220,7 @@ window.initFrotaCombinacoesAET = async function() {
             { s: { r: 1, c: 13 }, e: { r: 1, c: 15 } }
         ];
         ws["!cols"] = [
-            { wch: 10 }, { wch: 10 },
+            { wch: 10 }, { wch: 18 },
             { wch: 11 }, { wch: 22 }, { wch: 9 },
             { wch: 14 }, { wch: 13 },
             { wch: 11 }, { wch: 20 }, { wch: 9 },
