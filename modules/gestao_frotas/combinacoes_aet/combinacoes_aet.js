@@ -6,7 +6,7 @@
    - Simulador / Rascunho em 2 passos (frotas_combinacoes_aet_rascunho):
        Passo 1: Conectar Cavalos às Carretas Principais (por GO)
        Passo 2: Selecionar Carretas e distribuir 10, 15, 20 ou 30 complementares
-   - Exportação para Excel (.xlsx) no padrão Relação de Composição
+   - Exportação moderna em ExcelJS (.xlsx) com bordas, cores e mesclagens
    ========================================================= */
 
 window.initFrotaCombinacoesAET = async function() {
@@ -1335,7 +1335,6 @@ window.initFrotaCombinacoesAET = async function() {
         });
 
         try {
-            // Remove cavalos antigos desmarcados antes de gravar a seleção atual
             await db.limparRascunhosAETFilial(filialId);
             await db.upsertCombinacoesAETRascunhoLote(payloads);
             await carregarTudo();
@@ -1436,7 +1435,6 @@ window.initFrotaCombinacoesAET = async function() {
         });
 
         try {
-            // Limpa os rascunhos antigos da filial para não sobrar nenhum cavalo desmarcado
             await db.limparRascunhosAETFilial(filialId);
             await db.upsertCombinacoesAETRascunhoLote(payloadsRascunho);
             await carregarTudo();
@@ -1707,77 +1705,233 @@ window.initFrotaCombinacoesAET = async function() {
     };
 
     // =====================================================
-    // EXPORTAÇÃO EXCEL (LAYOUT RELAÇÃO DE COMPOSIÇÃO)
+    // EXPORTAÇÃO EXCEL MODERNA (EXCELJS — BORDAS, CORES E MESCLAGENS)
     // =====================================================
-    function gerarExcelCombinacoes(lista, nomeArquivo) {
-        if (typeof XLSX === "undefined") {
-            alert("Biblioteca XLSX não carregada.");
-            return;
-        }
+    async function carregarExcelJS() {
+        if (window.ExcelJS) return window.ExcelJS;
+        return new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+            script.onload = () => resolve(window.ExcelJS);
+            script.onerror = () => reject(new Error("Não foi possível carregar o motor de estilo ExcelJS."));
+            document.head.appendChild(script);
+        });
+    }
+
+    async function gerarExcelCombinacoes(lista, nomeArquivo) {
         if (!lista || lista.length === 0) {
             alert("Não há combinações para exportar.");
             return;
         }
 
+        let ExcelJS;
+        try {
+            ExcelJS = await carregarExcelJS();
+        } catch (err) {
+            alert(err.message);
+            return;
+        }
+
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet("Relação de Composição", {
+            views: [{ state: "frozen", ySplit: 3 }]
+        });
+
         const operacaoTitulo = lista.length > 0 ? obterNomeOperacaoFilial(lista[0].filial_id) : obterNomeOperacaoFilial();
 
-        const aoa = [
-            [`Relação de Composição - Operação ${operacaoTitulo}`, "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
-            ["Nº Frota", "Operação", "CAVALO", "", "", "AET", "", "1ª CARRETA TRANSTORA", "", "", "2ª CARRETA TRANSTORA", "", "", "3ª CARRETA TRANSTORA", "", ""],
-            ["", "", "PLACA", "Chassi", "Tara", "Composição", "Comprimento", "PLACA", "Chassi", "Tara", "PLACA", "Chassi", "Tara", "PLACA", "Chassi", "Tara"]
+        ws.columns = [
+            { width: 11 }, // A: Nº Frota
+            { width: 18 }, // B: Operação
+            { width: 12 }, // C: Cavalo Placa
+            { width: 22 }, // D: Cavalo Chassi
+            { width: 10 }, // E: Cavalo Tara
+            { width: 15 }, // F: Composição
+            { width: 13 }, // G: Comprimento
+            { width: 12 }, // H: 1ª Placa
+            { width: 21 }, // I: 1ª Chassi
+            { width: 10 }, // J: 1ª Tara
+            { width: 12 }, // K: 2ª Placa
+            { width: 21 }, // L: 2ª Chassi
+            { width: 10 }, // M: 2ª Tara
+            { width: 12 }, // N: 3ª Placa
+            { width: 21 }, // O: 3ª Chassi
+            { width: 10 }  // P: 3ª Tara
         ];
 
-        lista.forEach(c => {
+        const bordaFina = { style: "thin", color: { argb: "FFCBD5E1" } };
+        const bordaMedia = { style: "medium", color: { argb: "FF334155" } };
+        const bordaPadrao = { top: bordaFina, left: bordaFina, bottom: bordaFina, right: bordaFina };
+        const alignCenter = { horizontal: "center", vertical: "middle", wrapText: true };
+
+        // LINHA 1: TÍTULO
+        ws.mergeCells("A1:P1");
+        const cellTitulo = ws.getCell("A1");
+        cellTitulo.value = `RELAÇÃO DE COMPOSIÇÃO AET — OPERAÇÃO ${String(operacaoTitulo).toUpperCase()}`;
+        cellTitulo.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+        cellTitulo.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
+        cellTitulo.alignment = alignCenter;
+        ws.getRow(1).height = 30;
+
+        // LINHA 2: GRUPOS
+        const row2 = ws.getRow(2);
+        row2.height = 24;
+        ws.mergeCells("A2:A3"); ws.getCell("A2").value = "Nº Frota";
+        ws.mergeCells("B2:B3"); ws.getCell("B2").value = "Operação";
+        ws.mergeCells("C2:E2"); ws.getCell("C2").value = "CAVALO";
+        ws.mergeCells("F2:G2"); ws.getCell("F2").value = "AET";
+        ws.mergeCells("H2:J2"); ws.getCell("H2").value = "1ª CARRETA TRANSTORA";
+        ws.mergeCells("K2:M2"); ws.getCell("K2").value = "2ª CARRETA TRANSTORA";
+        ws.mergeCells("N2:P2"); ws.getCell("N2").value = "3ª CARRETA TRANSTORA";
+
+        // LINHA 3: SUBCABEÇALHO
+        const row3 = ws.getRow(3);
+        row3.height = 22;
+        const subHeaders = [
+            "", "",
+            "PLACA", "Chassi", "Tara (kg)",
+            "Composição", "Comprimento",
+            "PLACA", "Chassi", "Tara (kg)",
+            "PLACA", "Chassi", "Tara (kg)",
+            "PLACA", "Chassi", "Tara (kg)"
+        ];
+        subHeaders.forEach((txt, i) => {
+            if (i >= 2) row3.getCell(i + 1).value = txt;
+        });
+
+        const corGrupo = (col) => {
+            if (col <= 2) return "FF1E293B";
+            if (col <= 5) return "FF1E3A8A";
+            if (col <= 7) return "FF334155";
+            return "FF065F46";
+        };
+
+        for (let c = 1; c <= 16; c++) {
+            const cell2 = row2.getCell(c);
+            cell2.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+            cell2.fill = { type: "pattern", pattern: "solid", fgColor: { argb: corGrupo(c) } };
+            cell2.alignment = alignCenter;
+            cell2.border = bordaPadrao;
+
+            const cell3 = row3.getCell(c);
+            cell3.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFF8FAFC" } };
+            cell3.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c <= 2 ? "FF1E293B" : "FF334155" } };
+            cell3.alignment = alignCenter;
+            cell3.border = { ...bordaPadrao, bottom: bordaMedia };
+        }
+
+        // LINHAS DE DADOS
+        let linhaAtual = 4;
+
+        lista.forEach((c) => {
             const p = c.composicao_principal || {};
+            const comps = Array.isArray(c.composicoes_complementares) ? c.composicoes_complementares : [];
             const nomeOp = obterNomeOperacaoFilial(c.filial_id);
-            aoa.push([
-                c.numero_frota || "",
+            const linhaInicioCavalo = linhaAtual;
+
+            // Linha Principal
+            const rPrin = ws.getRow(linhaAtual);
+            rPrin.height = 22;
+            rPrin.values = [
+                c.numero_frota || "-",
                 nomeOp,
-                c.cavalo_placa || "",
-                c.cavalo_chassi || "",
-                c.cavalo_tara ?? "",
+                c.cavalo_placa || "-",
+                c.cavalo_chassi || "-",
+                c.cavalo_tara !== null && c.cavalo_tara !== "" ? Number(c.cavalo_tara) : "-",
                 "Principal",
                 Number(p.comprimento || c.comprimento || 28.20),
-                p.carreta1?.placa || "", p.carreta1?.chassi || "", p.carreta1?.tara ?? "",
-                p.carreta2?.placa || "", p.carreta2?.chassi || "", p.carreta2?.tara ?? "",
-                p.carreta3?.placa || "", p.carreta3?.chassi || "", p.carreta3?.tara ?? ""
-            ]);
+                p.carreta1?.placa || "-", p.carreta1?.chassi || "-", p.carreta1?.tara ? Number(p.carreta1.tara) : "-",
+                p.carreta2?.placa || "-", p.carreta2?.chassi || "-", p.carreta2?.tara ? Number(p.carreta2.tara) : "-",
+                p.carreta3?.placa || "-", p.carreta3?.chassi || "-", p.carreta3?.tara ? Number(p.carreta3.tara) : "-"
+            ];
 
-            (c.composicoes_complementares || []).forEach((comp, idx) => {
-                aoa.push([
+            for (let col = 1; col <= 16; col++) {
+                const cell = rPrin.getCell(col);
+                cell.alignment = alignCenter;
+                cell.border = { ...bordaPadrao, top: bordaMedia };
+                cell.font = {
+                    name: "Calibri",
+                    size: 10,
+                    bold: [1, 3, 6, 8, 11, 14].includes(col),
+                    color: { argb: col === 6 ? "FF065F46" : "FF0F172A" }
+                };
+                cell.fill = {
+                    type: "pattern",
+                    pattern: "solid",
+                    fgColor: { argb: col >= 6 ? "FFECFDF5" : "FFFFFFFF" }
+                };
+                if (col === 7 && typeof cell.value === "number") cell.numFmt = "0.00";
+                if ([5, 10, 13, 16].includes(col) && typeof cell.value === "number") cell.numFmt = "#,##0";
+            }
+
+            linhaAtual++;
+
+            // Linhas Complementares
+            const linhaInicioComp = linhaAtual;
+            comps.forEach((comp, idx) => {
+                const rComp = ws.getRow(linhaAtual);
+                rComp.height = 20;
+                rComp.values = [
                     "", "", "", "", "",
                     idx === 0 ? "Complementar" : "",
                     Number(comp.comprimento || c.comprimento || 28.20),
-                    comp.carreta1?.placa || "", comp.carreta1?.chassi || "", comp.carreta1?.tara ?? "",
-                    comp.carreta2?.placa || "", comp.carreta2?.chassi || "", comp.carreta2?.tara ?? "",
-                    comp.carreta3?.placa || "", comp.carreta3?.chassi || "", comp.carreta3?.tara ?? ""
-                ]);
+                    comp.carreta1?.placa || "-", comp.carreta1?.chassi || "-", comp.carreta1?.tara ? Number(comp.carreta1.tara) : "-",
+                    comp.carreta2?.placa || "-", comp.carreta2?.chassi || "-", comp.carreta2?.tara ? Number(comp.carreta2.tara) : "-",
+                    comp.carreta3?.placa || "-", comp.carreta3?.chassi || "-", comp.carreta3?.tara ? Number(comp.carreta3.tara) : "-"
+                ];
+
+                const bgZebra = idx % 2 === 0 ? "FFFFFFFF" : "FFF8FAFC";
+                for (let col = 1; col <= 16; col++) {
+                    const cell = rComp.getCell(col);
+                    cell.alignment = alignCenter;
+                    cell.border = bordaPadrao;
+                    cell.font = {
+                        name: "Calibri",
+                        size: 10,
+                        bold: [6, 8, 11, 14].includes(col),
+                        color: { argb: col === 6 ? "FF1E3A8A" : "FF1E293B" }
+                    };
+                    cell.fill = {
+                        type: "pattern",
+                        pattern: "solid",
+                        fgColor: { argb: col === 6 ? "FFEFF6FF" : bgZebra }
+                    };
+                    if (col === 7 && typeof cell.value === "number") cell.numFmt = "0.00";
+                    if ([10, 13, 16].includes(col) && typeof cell.value === "number") cell.numFmt = "#,##0";
+                }
+                linhaAtual++;
             });
+
+            const linhaFimCavalo = linhaAtual - 1;
+
+            // Mescla verticalmente os dados do Cavalo (colunas A até E)
+            if (linhaFimCavalo > linhaInicioCavalo) {
+                for (let col = 1; col <= 5; col++) {
+                    ws.mergeCells(linhaInicioCavalo, col, linhaFimCavalo, col);
+                }
+            }
+
+            // Mescla verticalmente a etiqueta "Complementar" (coluna F)
+            if (comps.length > 1) {
+                ws.mergeCells(linhaInicioComp, 6, linhaFimCavalo, 6);
+            }
+
+            // Borda inferior mais forte fechando o bloco do cavalo
+            for (let col = 1; col <= 16; col++) {
+                const cellFim = ws.getRow(linhaFimCavalo).getCell(col);
+                cellFim.border = { ...cellFim.border, bottom: bordaMedia };
+            }
         });
 
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws["!merges"] = [
-            { s: { r: 0, c: 0 }, e: { r: 0, c: 15 } },
-            { s: { r: 1, c: 0 }, e: { r: 2, c: 0 } },
-            { s: { r: 1, c: 1 }, e: { r: 2, c: 1 } },
-            { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } },
-            { s: { r: 1, c: 5 }, e: { r: 1, c: 6 } },
-            { s: { r: 1, c: 7 }, e: { r: 1, c: 9 } },
-            { s: { r: 1, c: 10 }, e: { r: 1, c: 12 } },
-            { s: { r: 1, c: 13 }, e: { r: 1, c: 15 } }
-        ];
-        ws["!cols"] = [
-            { wch: 10 }, { wch: 18 },
-            { wch: 11 }, { wch: 22 }, { wch: 9 },
-            { wch: 14 }, { wch: 13 },
-            { wch: 11 }, { wch: 20 }, { wch: 9 },
-            { wch: 11 }, { wch: 20 }, { wch: 9 },
-            { wch: 11 }, { wch: 20 }, { wch: 9 }
-        ];
-
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Relacao_Composicao");
-        XLSX.writeFile(wb, nomeArquivo);
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = nomeArquivo;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 
     window.exportarTodasCombinacoesExcel = function() {
