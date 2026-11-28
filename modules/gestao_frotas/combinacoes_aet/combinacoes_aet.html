@@ -235,31 +235,25 @@
     background: rgba(15, 23, 42, 0.65);
     border: 1px solid rgba(168, 85, 247, 0.35);
     border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 20px;
+}
+.sim-step-box {
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid var(--border-dim);
+    border-radius: 12px;
     padding: 18px;
     margin-bottom: 20px;
 }
-.sim-pool-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-@media (max-width: 960px) {
-    .sim-pool-grid { grid-template-columns: 1fr; }
-}
-.sim-pool-box {
-    background: #1e293b;
-    border: 1px solid var(--border-dim);
-    border-radius: 10px;
-    padding: 15px;
-}
-.sim-pool-list {
-    max-height: 280px;
-    overflow-y: auto;
+.sim-step-header {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 10px;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-dim);
 }
 .sim-chip-comp {
     display: inline-block;
@@ -518,16 +512,16 @@
     </div>
 </div>
 
-<!-- ABA 3: SIMULADOR / RASCUNHO (TABELA ISOLADA) -->
+<!-- ABA 3: SIMULADOR / RASCUNHO (2 ETAPAS — TABELA ISOLADA) -->
 <div id="abaAetSimulador" class="aet-hidden">
     <div class="content-panel" style="padding: 20px;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
             <div>
                 <h3 style="margin: 0; color: #c084fc; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-shuffle"></i> Simulador & Distribuição Automática (Rascunho Isolado)
+                    <i class="fas fa-shuffle"></i> Simulador & Montagem em Rascunho (Tabela Isolada)
                 </h3>
                 <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 4px 0 0 0;">
-                    Monte e misture cavalos e carretas puxados pelo <strong>Nº GO</strong> sem afetar a tabela principal. Só vai para a oficial quando você confirmar.
+                    <strong>Passo 1:</strong> Conecte cada cavalo à sua carreta <strong>Principal</strong> (por GO). <strong>Passo 2:</strong> Selecione as carretas que deseja misturar como complementares. Nada altera a tabela oficial até você confirmar.
                 </p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -540,60 +534,81 @@
             </div>
         </div>
 
-        <!-- CONTROLES DO SIMULADOR -->
+        <!-- FILTROS GERAIS DO SIMULADOR -->
         <div class="sim-toolbar">
             <div class="form-group-dark" style="min-width: 190px; margin: 0;">
                 <label>Operação (Filial)</label>
                 <select id="simFilialSelect" class="dark-select" onchange="window.renderizarSimuladorAET()"></select>
             </div>
 
-            <div class="form-group-dark" style="min-width: 210px; margin: 0;">
-                <label>Qtd. Complementares por Cavalo</label>
-                <select id="simQtdComplementares" class="dark-select">
-                    <option value="10">10 Complementares</option>
-                    <option value="15">15 Complementares</option>
-                    <option value="20">20 Complementares</option>
-                    <option value="30">30 Complementares</option>
-                </select>
-            </div>
-
             <label style="display: flex; align-items: center; gap: 8px; background: #1e293b; border: 1px solid var(--border-dim); padding: 10px 14px; border-radius: 8px; cursor: pointer; color: #e2e8f0; font-size: 0.86rem; font-weight: 600;">
                 <input type="checkbox" id="simIncluirJaCombinados" style="width: 16px; height: 16px; accent-color: #a855f7;" onchange="window.renderizarSimuladorAET()" />
                 Misturar cavalos e carretas já combinadas
             </label>
-
-            <button type="button" class="btn-primary-blue" style="padding: 10px 18px; background: #7c3aed; font-weight: 700;" onclick="window.gerarDistribuicaoAutomaticaRascunho()">
-                <i class="fas fa-wand-magic-sparkles"></i> Misturar e Distribuir Automaticamente
-            </button>
         </div>
 
-        <!-- PAINEL DE SELEÇÃO: CAVALOS E CARRETAS POR GO -->
-        <div class="sim-pool-grid">
-            <div class="sim-pool-box">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                    <h4 style="margin: 0; color: #60a5fa; font-size: 0.95rem;">
-                        <i class="fas fa-truck"></i> Cavalos Disponíveis (<span id="simCountCavalosPool">0</span>)
+        <!-- PASSO 1: CONECTAR CAVALOS COM AS CARRETAS PRINCIPAIS -->
+        <div class="sim-step-box" style="border-color: rgba(16, 185, 129, 0.35);">
+            <div class="sim-step-header">
+                <div>
+                    <h4 style="margin: 0; color: #4ade80; font-size: 1rem;">
+                        <i class="fas fa-star"></i> Passo 1: Conectar Cavalos às Carretas Principais (<span id="simCountCavalosPool">0</span>)
                     </h4>
-                    <div style="display: flex; gap: 6px;">
-                        <button type="button" class="btn-secondary-dark" style="padding: 4px 10px; font-size: 0.75rem;" onclick="window.toggleTodosCavalosSim(true)">Marcar Todos</button>
-                        <button type="button" class="btn-secondary-dark" style="padding: 4px 10px; font-size: 0.75rem;" onclick="window.toggleTodosCavalosSim(false)">Limpar</button>
-                    </div>
+                    <p style="margin: 3px 0 0 0; color: var(--text-secondary); font-size: 0.8rem;">
+                        Marque os cavalos desejados e defina a carreta Principal (GO) de cada um.
+                    </p>
                 </div>
-                <div id="simListaCavalosPool" class="sim-pool-list"></div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem;" onclick="window.toggleTodosCavalosSim(true)">Marcar Todos</button>
+                    <button type="button" class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem;" onclick="window.toggleTodosCavalosSim(false)">Limpar</button>
+                    <button type="button" class="btn-primary-green" style="padding: 6px 14px; font-size: 0.82rem;" onclick="window.salvarApenasPrincipaisRascunho()">
+                        <i class="fas fa-save"></i> Salvar Principais no Rascunho
+                    </button>
+                </div>
             </div>
 
-            <div class="sim-pool-box">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                    <h4 style="margin: 0; color: #4ade80; font-size: 0.95rem;">
-                        <i class="fas fa-trailer"></i> Conjuntos de Carretas por GO (<span id="simCountCarretasPool">0</span>)
-                    </h4>
-                    <div style="display: flex; gap: 6px;">
-                        <button type="button" class="btn-secondary-dark" style="padding: 4px 10px; font-size: 0.75rem;" onclick="window.toggleTodasCarretasSim(true)">Marcar Todos</button>
-                        <button type="button" class="btn-secondary-dark" style="padding: 4px 10px; font-size: 0.75rem;" onclick="window.toggleTodasCarretasSim(false)">Limpar</button>
-                    </div>
-                </div>
-                <div id="simListaCarretasPool" class="sim-pool-list"></div>
+            <div class="table-responsive" style="overflow-x: auto; max-height: 360px; overflow-y: auto;">
+                <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 780px;">
+                    <thead>
+                        <tr>
+                            <th style="width: 42px; text-align: center;">Usar</th>
+                            <th style="width: 100px;">Nº Frota</th>
+                            <th style="width: 190px;">Cavalo</th>
+                            <th>Carreta Principal (Selecionar por GO)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="simTbodyCavalosPrincipais"></tbody>
+                </table>
             </div>
+        </div>
+
+        <!-- PASSO 2: SELECIONAR CARRETAS PARA MISTURAR COMO COMPLEMENTARES -->
+        <div class="sim-step-box" style="border-color: rgba(168, 85, 247, 0.4);">
+            <div class="sim-step-header">
+                <div>
+                    <h4 style="margin: 0; color: #c084fc; font-size: 1rem;">
+                        <i class="fas fa-layer-group"></i> Passo 2: Selecionar Carretas (GO) para Misturar como Complementares (<span id="simCountCarretasPool">0</span>)
+                    </h4>
+                    <p style="margin: 3px 0 0 0; color: var(--text-secondary); font-size: 0.8rem;">
+                        Escolha quais conjuntos de carretas entram na mistura e a quantidade desejada por cavalo.
+                    </p>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <select id="simQtdComplementares" class="dark-select" style="width: auto; min-width: 175px; font-size: 0.85rem;">
+                        <option value="10">10 Complementares</option>
+                        <option value="15">15 Complementares</option>
+                        <option value="20">20 Complementares</option>
+                        <option value="30">30 Complementares</option>
+                    </select>
+                    <button type="button" class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem;" onclick="window.toggleTodasCarretasSim(true)">Marcar Todas</button>
+                    <button type="button" class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem;" onclick="window.toggleTodasCarretasSim(false)">Limpar</button>
+                    <button type="button" class="btn-primary-blue" style="padding: 8px 16px; background: #7c3aed; font-weight: 700; font-size: 0.86rem;" onclick="window.gerarDistribuicaoAutomaticaRascunho()">
+                        <i class="fas fa-wand-magic-sparkles"></i> Misturar e Distribuir Complementares
+                    </button>
+                </div>
+            </div>
+
+            <div id="simListaCarretasPool" class="aet-comp-checklist" style="max-height: 280px;"></div>
         </div>
 
         <!-- RESULTADO SALVO NA TABELA DE RASCUNHO -->
