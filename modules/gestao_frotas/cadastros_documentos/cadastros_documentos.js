@@ -2,12 +2,16 @@
    MÓDULO: CADASTROS E DOCUMENTOS (CRLV DIGITAL)
    - Lançamento manual como padrão no Modal.
    - Importação inteligente e Anexo opcional dentro do Modal.
+   - Importação em Lote com cruzamento em frotas_manutencao.
    - Listagem agrupada por Tipo de Veículo (Categoria).
-   - Edição Rápida de Apelido
+   - Edição Rápida de Apelido.
    ========================================================= */
 
 window.initFrotaCadastros = function() {
     let listaVeiculosMemoria = [];
+    let listaManutencaoMemoria = [];
+    let listaPendenciasMemoria = [];
+    let itensLoteAnalisados = [];
     let mapaFiliais = {};
     let pdfBlobPendente = null; 
     let ultimoTextoBruto = "";
@@ -21,6 +25,10 @@ window.initFrotaCadastros = function() {
 
     function tipoUsaGO(tipo) {
         return TIPOS_COM_GO.includes(tipo);
+    }
+
+    function normalizarPlaca(p) {
+        return (p || "").toUpperCase().replace(/[^A-Z0-9]/g, "").trim();
     }
 
     // =====================================================
@@ -308,7 +316,7 @@ window.initFrotaCadastros = function() {
     }
 
     // =====================================================
-    // EVENTOS DO MODAL DE CADASTRO E AJUDA
+    // EVENTOS DO MODAL DE CADASTRO, LOTE E AJUDA
     // =====================================================
     window.abrirModalCadastroVeiculo = function() {
         const form = document.getElementById("formCRLVVeiculo");
@@ -331,6 +339,31 @@ window.initFrotaCadastros = function() {
         pdfBlobPendente = null;
     };
 
+    window.abrirModalImportacaoLote = function() {
+        itensLoteAnalisados = [];
+        const resumo = document.getElementById("resumoLoteContainer");
+        const tbody = document.getElementById("tbodyPreviewLoteCRLV");
+        const btnConfirmar = document.getElementById("btnConfirmarLoteCRLV");
+        const inputLote = document.getElementById("inputLoteCRLV");
+
+        if (resumo) resumo.style.display = "none";
+        if (tbody) tbody.innerHTML = "";
+        if (inputLote) inputLote.value = "";
+        if (btnConfirmar) {
+            btnConfirmar.disabled = true;
+            btnConfirmar.style.opacity = "0.5";
+            btnConfirmar.style.cursor = "not-allowed";
+            btnConfirmar.innerHTML = '<i class="fas fa-check"></i> Confirmar Importação (0)';
+        }
+
+        document.getElementById("modalImportacaoLote").style.display = "flex";
+    };
+
+    window.fecharModalImportacaoLote = function() {
+        document.getElementById("modalImportacaoLote").style.display = "none";
+        itensLoteAnalisados = [];
+    };
+
     window.mostrarAjudaVencimento = function() {
         document.getElementById("modalAjudaVencimento").style.display = "flex";
     };
@@ -343,6 +376,9 @@ window.initFrotaCadastros = function() {
         const inputAutoFill = document.getElementById("inputAutoFillCRLV");
         const inputManualAttach = document.getElementById("inputManualAttachCRLV");
         const inputAtualizarTabela = document.getElementById("inputAtualizarArquivoCRLV");
+        const inputLote = document.getElementById("inputLoteCRLV");
+        const dropzoneLote = document.getElementById("dropzoneLoteCRLV");
+        const btnConfirmarLote = document.getElementById("btnConfirmarLoteCRLV");
 
         if (selTipo) selTipo.addEventListener("change", atualizarRotuloIdentificacao);
         
@@ -406,6 +442,40 @@ window.initFrotaCadastros = function() {
                     filialEmAtualizacao = null;
                 }
             });
+        }
+
+        // 4. IMPORTAÇÃO EM LOTE (Input e Drag & Drop)
+        if (inputLote) {
+            inputLote.addEventListener("change", async e => {
+                const files = Array.from(e.target.files || []);
+                inputLote.value = "";
+                if (files.length > 0) {
+                    await processarArquivosLote(files);
+                }
+            });
+        }
+
+        if (dropzoneLote) {
+            dropzoneLote.addEventListener("dragover", e => {
+                e.preventDefault();
+                dropzoneLote.classList.add("dragover");
+            });
+            dropzoneLote.addEventListener("dragleave", () => {
+                dropzoneLote.classList.remove("dragover");
+            });
+            dropzoneLote.addEventListener("drop", async e => {
+                e.preventDefault();
+                dropzoneLote.classList.remove("dragover");
+                const files = Array.from(e.dataTransfer.files || []).filter(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+                if (files.length > 0) {
+                    await processarArquivosLote(files);
+                }
+            });
+        }
+
+        if (btnConfirmarLote) {
+            btnConfirmarLote.removeEventListener("click", confirmarImportacaoLote);
+            btnConfirmarLote.addEventListener("click", confirmarImportacaoLote);
         }
 
         const btnConfirmarAtualizacao = document.getElementById("btnConfirmarAtualizacaoCRLV");
@@ -776,6 +846,311 @@ window.initFrotaCadastros = function() {
     }
 
     // =====================================================
+    // IMPORTAÇÃO EM LOTE (MÚLTIPLOS PDFS)
+    // =====================================================
+    function montarMapaManutencao(frotasManutencao) {
+        const mapa = new Map();
+        const registrar = (placaBruta, tipoSugerido, itemManut) => {
+            const placa = normalizarPlaca(placaBruta);
+            if (!placa || placa.length < 7) return;
+            if (!mapa.has(placa)) {
+                const ident = tipoSugerido === "Cavalo Mecânico"
+                    ? (itemManut.numero_frota || itemManut.frota || "")
+                    : (itemManut.go || "");
+                mapa.set(placa, {
+                    placa,
+                    tipoSugerido,
+                    filial_id: itemManut.filial_id || 1,
+                    ident
+                });
+            }
+        };
+
+        (frotasManutencao || []).forEach(item => {
+            registrar(item.cavalo, "Cavalo Mecânico", item);
+            registrar(item.carreta1, "Semirreboque", item);
+            registrar(item.carreta2, "Semirreboque", item);
+            registrar(item.carreta3, "Semirreboque", item);
+        });
+
+        return mapa;
+    }
+
+    async function processarArquivosLote(files) {
+        if (typeof window.lerTextoPDF !== "function") {
+            alert("Módulo leitor de PDF não encontrado.");
+            return;
+        }
+
+        if (typeof Swal !== "undefined") {
+            Swal.fire({
+                title: `Analisando ${files.length} PDF(s)...`,
+                text: 'Lendo placas e cruzando com a frota ativa.',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        const mapaManut = montarMapaManutencao(listaManutencaoMemoria);
+        const mapaDocs = new Map();
+        listaVeiculosMemoria.forEach(d => {
+            const p = normalizarPlaca(d.placa);
+            if (p && !mapaDocs.has(p)) mapaDocs.set(p, d);
+        });
+
+        const resultados = [];
+        const aceitosPorPlaca = new Map();
+
+        for (const file of files) {
+            try {
+                const texto = await window.lerTextoPDF(file);
+                const dados = extrairCamposCRLV(texto);
+                const placa = normalizarPlaca(dados.placa);
+
+                if (!placa || placa.length < 7) {
+                    resultados.push({
+                        file,
+                        fileName: file.name,
+                        placa: "-",
+                        filial_id: null,
+                        tipoVeiculo: "-",
+                        exercicio: dados.exercicio || "-",
+                        aceito: false,
+                        badgeClass: "danger",
+                        motivo: "Placa não identificada (PDF escaneado ou inválido)"
+                    });
+                    continue;
+                }
+
+                // REGRA 1: Rejeitar se não estiver cadastrado em frotas_manutencao
+                const infoManut = mapaManut.get(placa);
+                if (!infoManut) {
+                    resultados.push({
+                        file,
+                        fileName: file.name,
+                        placa,
+                        filial_id: null,
+                        tipoVeiculo: "-",
+                        exercicio: dados.exercicio || "-",
+                        aceito: false,
+                        badgeClass: "danger",
+                        motivo: "Rejeitado: placa não cadastrada na frota ativa"
+                    });
+                    continue;
+                }
+
+                const docExistente = mapaDocs.get(placa);
+                const exercicioNovo = parseInt(dados.exercicio, 10) || 0;
+                const exercicioAtual = docExistente ? (parseInt(docExistente.exercicio, 10) || 0) : 0;
+
+                // REGRA 2: Verificar se já existe e se o exercício é mais recente
+                let acao = "";
+                let motivo = "";
+                let aceito = false;
+                let badgeClass = "ok";
+
+                if (!docExistente) {
+                    aceito = true;
+                    acao = "novo";
+                    motivo = "Aceito: novo cadastro de CRLV";
+                } else if (!docExistente.pdf_url) {
+                    aceito = true;
+                    acao = "anexar_pdf";
+                    motivo = "Aceito: anexar PDF pendente";
+                } else if (exercicioNovo > exercicioAtual) {
+                    aceito = true;
+                    acao = "atualizar_ano";
+                    motivo = `Aceito: exercício mais recente (${exercicioAtual || "-"} → ${exercicioNovo})`;
+                } else {
+                    aceito = false;
+                    badgeClass = "warn";
+                    motivo = `Rejeitado: já possui CRLV (${exercicioAtual || "-"} >= ${exercicioNovo || "-"})`;
+                }
+
+                const itemAnalisado = {
+                    file,
+                    fileName: file.name,
+                    placa,
+                    filial_id: docExistente ? docExistente.filial_id : infoManut.filial_id,
+                    tipoVeiculo: (docExistente && docExistente.tipo_veiculo) ? docExistente.tipo_veiculo : infoManut.tipoSugerido,
+                    ident: (docExistente && (docExistente.numero_go || docExistente.apelido)) ? (docExistente.numero_go || docExistente.apelido) : infoManut.ident,
+                    exercicio: dados.exercicio || "-",
+                    exercicioNum: exercicioNovo,
+                    dadosExtraidos: dados,
+                    docExistente,
+                    aceito,
+                    acao,
+                    badgeClass,
+                    motivo
+                };
+
+                // Trata placas duplicadas dentro do mesmo lote (mantém o de exercício mais recente)
+                if (aceito) {
+                    if (aceitosPorPlaca.has(placa)) {
+                        const anterior = aceitosPorPlaca.get(placa);
+                        if (itemAnalisado.exercicioNum > anterior.exercicioNum) {
+                            anterior.aceito = false;
+                            anterior.badgeClass = "warn";
+                            anterior.motivo = `Rejeitado: duplicado no lote (mantido exercício ${itemAnalisado.exercicio})`;
+                            aceitosPorPlaca.set(placa, itemAnalisado);
+                        } else {
+                            itemAnalisado.aceito = false;
+                            itemAnalisado.badgeClass = "warn";
+                            itemAnalisado.motivo = `Rejeitado: duplicado no lote (mantido exercício ${anterior.exercicio})`;
+                        }
+                    } else {
+                        aceitosPorPlaca.set(placa, itemAnalisado);
+                    }
+                }
+
+                resultados.push(itemAnalisado);
+            } catch (err) {
+                console.error("Erro ao ler PDF no lote:", file.name, err);
+                resultados.push({
+                    file,
+                    fileName: file.name,
+                    placa: "-",
+                    filial_id: null,
+                    tipoVeiculo: "-",
+                    exercicio: "-",
+                    aceito: false,
+                    badgeClass: "danger",
+                    motivo: "Erro ao ler arquivo PDF"
+                });
+            }
+        }
+
+        if (typeof Swal !== "undefined") Swal.close();
+
+        itensLoteAnalisados = resultados;
+        renderizarPreviewLote(resultados);
+    }
+
+    function renderizarPreviewLote(resultados) {
+        const resumo = document.getElementById("resumoLoteContainer");
+        const tbody = document.getElementById("tbodyPreviewLoteCRLV");
+        const elTotal = document.getElementById("loteTotalCount");
+        const elAceitos = document.getElementById("loteAceitosCount");
+        const elRejeitados = document.getElementById("loteRejeitadosCount");
+        const btnConfirmar = document.getElementById("btnConfirmarLoteCRLV");
+
+        if (!resumo || !tbody) return;
+
+        const aceitos = resultados.filter(r => r.aceito);
+        const rejeitados = resultados.filter(r => !r.aceito);
+
+        if (elTotal) elTotal.textContent = resultados.length;
+        if (elAceitos) elAceitos.textContent = aceitos.length;
+        if (elRejeitados) elRejeitados.textContent = rejeitados.length;
+
+        tbody.innerHTML = resultados.map(r => {
+            const nomeFilial = r.filial_id ? (mapaFiliais[r.filial_id] || `Filial ${r.filial_id}`) : "-";
+            const infoLocal = r.filial_id ? `<span class="badge-filial">${nomeFilial}</span> <span style="color:#94a3b8; font-size:0.8rem;">${r.tipoVeiculo}</span>` : "-";
+            return `
+                <tr>
+                    <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.fileName}">
+                        <i class="fas fa-file-pdf" style="color: #60a5fa; margin-right: 6px;"></i>${r.fileName}
+                    </td>
+                    <td><strong style="color: #fff;">${r.placa}</strong></td>
+                    <td>${infoLocal}</td>
+                    <td>${r.exercicio}</td>
+                    <td><span class="badge-status ${r.badgeClass}">${r.motivo}</span></td>
+                </tr>
+            `;
+        }).join("");
+
+        resumo.style.display = "block";
+
+        if (btnConfirmar) {
+            if (aceitos.length > 0) {
+                btnConfirmar.disabled = false;
+                btnConfirmar.style.opacity = "1";
+                btnConfirmar.style.cursor = "pointer";
+                btnConfirmar.innerHTML = `<i class="fas fa-check"></i> Confirmar Importação (${aceitos.length})`;
+            } else {
+                btnConfirmar.disabled = true;
+                btnConfirmar.style.opacity = "0.5";
+                btnConfirmar.style.cursor = "not-allowed";
+                btnConfirmar.innerHTML = `<i class="fas fa-check"></i> Confirmar Importação (0)`;
+            }
+        }
+    }
+
+    async function confirmarImportacaoLote() {
+        const aceitos = itensLoteAnalisados.filter(r => r.aceito);
+        if (aceitos.length === 0) return;
+
+        const btnConfirmar = document.getElementById("btnConfirmarLoteCRLV");
+        if (btnConfirmar) {
+            btnConfirmar.disabled = true;
+            btnConfirmar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Importando...';
+        }
+
+        if (typeof Swal !== "undefined") {
+            Swal.fire({
+                title: 'Importando Documentos...',
+                text: `Processando ${aceitos.length} arquivo(s), aguarde.`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        let sucessoCount = 0;
+        let erroCount = 0;
+
+        for (const item of aceitos) {
+            try {
+                const antigo = item.docExistente;
+                const tipoFinal = item.tipoVeiculo || "Cavalo Mecânico";
+                const ehGO = tipoUsaGO(tipoFinal);
+
+                const dadosFinal = {
+                    ...item.dadosExtraidos,
+                    placa: item.placa,
+                    filial_id: parseInt(item.filial_id, 10),
+                    tipoVeiculo: tipoFinal,
+                    apelido: ehGO ? "" : (antigo ? (antigo.apelido || item.ident || "") : (item.ident || "")),
+                    numeroGO: ehGO ? (antigo ? (antigo.numero_go || item.ident || "") : (item.ident || "")) : "",
+                    atualizado_em: new Date().toISOString()
+                };
+
+                if (antigo && antigo.pdf_path && typeof db.deletePdfCRLV === "function") {
+                    await db.deletePdfCRLV(antigo.pdf_path);
+                }
+
+                const uploadRes = await db.uploadPdfCRLV(item.file, item.placa);
+                dadosFinal.pdf_url = uploadRes.url;
+                dadosFinal.pdf_path = uploadRes.path;
+
+                await db.upsertFrotaDocumento(dadosFinal);
+                sucessoCount++;
+            } catch (err) {
+                console.error("Erro ao importar item do lote:", item.placa, err);
+                erroCount++;
+            }
+        }
+
+        window.fecharModalImportacaoLote();
+        await carregarListaVeiculos();
+
+        if (typeof Swal !== "undefined") {
+            Swal.fire({
+                icon: erroCount === 0 ? "success" : "warning",
+                title: "Importação Concluída!",
+                text: `${sucessoCount} documento(s) importado(s) com sucesso.${erroCount > 0 ? ` ${erroCount} falha(s).` : ""}`,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } else {
+            alert(`Importação concluída: ${sucessoCount} sucesso(s), ${erroCount} erro(s).`);
+        }
+    }
+
+    // =====================================================
     // VENCIMENTO E STATUS
     // =====================================================
     function calcularVencimento(veiculo) {
@@ -821,6 +1196,136 @@ window.initFrotaCadastros = function() {
         if (diffDias <= 60) return { tipo: "warn", texto: `Vence em ${diffDias}d` };
         return { tipo: "ok", texto: "Em dia" };
     }
+
+    // =====================================================
+    // CRUZAMENTO COM FROTAS_MANUTENCAO (PENDÊNCIAS DE CRLV)
+    // =====================================================
+    function calcularPendenciasCRLV(frotasManutencao, docsExistentes) {
+        const mapaDocsPorFilial = new Map();
+        const mapaDocsGlobal = new Map();
+
+        docsExistentes.forEach(d => {
+            const p = normalizarPlaca(d.placa);
+            if (!p) return;
+            const fid = d.filial_id || 1;
+            mapaDocsPorFilial.set(`${fid}_${p}`, d);
+            if (!mapaDocsGlobal.has(p)) mapaDocsGlobal.set(p, d);
+        });
+
+        const pendencias = [];
+        const placasProcessadas = new Set();
+
+        const verificarPlaca = (placaBruta, tipoSugerido, itemManut) => {
+            const placa = normalizarPlaca(placaBruta);
+            if (!placa || placa.length < 7) return;
+
+            const filialId = itemManut.filial_id || 1;
+            const chave = `${filialId}_${placa}`;
+            if (placasProcessadas.has(chave)) return;
+            placasProcessadas.add(chave);
+
+            const doc = mapaDocsPorFilial.get(chave) || mapaDocsGlobal.get(placa);
+            const ident = tipoSugerido === "Cavalo Mecânico"
+                ? (itemManut.numero_frota || itemManut.frota || "")
+                : (itemManut.go || "");
+
+            if (!doc) {
+                pendencias.push({
+                    placa,
+                    tipoSugerido,
+                    filial_id: filialId,
+                    ident,
+                    motivo: "Sem cadastro de CRLV",
+                    tipoPendencia: "nao_cadastrado"
+                });
+            } else if (!doc.pdf_url) {
+                pendencias.push({
+                    placa,
+                    tipoSugerido: doc.tipo_veiculo || tipoSugerido,
+                    filial_id: doc.filial_id || filialId,
+                    ident: doc.numero_go || doc.apelido || ident,
+                    motivo: "Cadastrado sem PDF anexo",
+                    tipoPendencia: "sem_pdf"
+                });
+            }
+        };
+
+        frotasManutencao.forEach(item => {
+            verificarPlaca(item.cavalo, "Cavalo Mecânico", item);
+            verificarPlaca(item.carreta1, "Semirreboque", item);
+            verificarPlaca(item.carreta2, "Semirreboque", item);
+            verificarPlaca(item.carreta3, "Semirreboque", item);
+        });
+
+        return pendencias;
+    }
+
+    function renderizarPainelPendencias(pendencias) {
+        const elKpi = document.getElementById("kpiPendentesCRLV");
+        const painel = document.getElementById("painelPendenciasCRLV");
+        const tbody = document.getElementById("tbodyPendenciasCRLV");
+
+        if (elKpi) elKpi.textContent = pendencias.length;
+        if (!painel || !tbody) return;
+
+        if (pendencias.length === 0) {
+            painel.style.display = "none";
+            tbody.innerHTML = "";
+            return;
+        }
+
+        painel.style.display = "block";
+        tbody.innerHTML = pendencias.map(p => {
+            const nomeFilial = mapaFiliais[p.filial_id] || `Filial ${p.filial_id}`;
+            const badgeMotivo = p.tipoPendencia === "nao_cadastrado"
+                ? `<span class="badge-status danger"><i class="fas fa-times-circle"></i> ${p.motivo}</span>`
+                : `<span class="badge-status warn"><i class="fas fa-file-pdf"></i> ${p.motivo}</span>`;
+
+            const identEscapada = String(p.ident || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+            const btnAcao = p.tipoPendencia === "nao_cadastrado"
+                ? `<button class="btn-primary-blue" style="padding: 6px 12px; font-size: 0.8rem;" onclick="window.importarCrlvPendente('${p.placa}', '${p.tipoSugerido}', ${p.filial_id}, '${identEscapada}')">
+                       <i class="fas fa-file-import"></i> Importar CRLV
+                   </button>`
+                : `<button class="btn-primary-green" style="padding: 6px 12px; font-size: 0.8rem;" onclick="window.solicitarAtualizacaoCRLV('${p.placa}', ${p.filial_id})">
+                       <i class="fas fa-upload"></i> Anexar PDF
+                   </button>`;
+
+            return `
+                <tr>
+                    <td><span class="badge-filial">${nomeFilial}</span></td>
+                    <td><strong style="color: #fff;">${p.placa}</strong></td>
+                    <td>${p.tipoSugerido}</td>
+                    <td>${p.ident || "-"}</td>
+                    <td>${badgeMotivo}</td>
+                    <td style="text-align: right;">${btnAcao}</td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    window.togglePainelPendencias = function() {
+        const painel = document.getElementById("painelPendenciasCRLV");
+        if (!painel) return;
+        if (listaPendenciasMemoria.length === 0) return;
+        painel.style.display = painel.style.display === "none" ? "block" : "none";
+    };
+
+    window.importarCrlvPendente = function(placa, tipoSugerido, filialId, ident) {
+        window.abrirModalCadastroVeiculo();
+
+        const form = document.getElementById("formCRLVVeiculo");
+        if (!form) return;
+
+        if (form.elements["filial_id"] && filialId) form.elements["filial_id"].value = filialId;
+        if (form.elements["tipoVeiculo"] && tipoSugerido) form.elements["tipoVeiculo"].value = tipoSugerido;
+        if (form.elements["placa"]) form.elements["placa"].value = placa;
+        if (form.elements["apelido"] && ident) form.elements["apelido"].value = ident;
+
+        atualizarRotuloIdentificacao();
+
+        const inputAutoFill = document.getElementById("inputAutoFillCRLV");
+        if (inputAutoFill) inputAutoFill.click();
+    };
 
     // =====================================================
     // SUBMISSÃO DO FORMULÁRIO E EDIÇÃO RAPIDA
@@ -981,19 +1486,29 @@ window.initFrotaCadastros = function() {
     // =====================================================
     async function carregarListaVeiculos() {
         let lista = [];
+        let frotasManutencao = [];
 
-        if (typeof db !== "undefined" && typeof db.getFrotasDocumentos === "function") {
+        if (typeof db !== "undefined") {
             try {
-                lista = await db.getFrotasDocumentos();
+                const [docs, manut] = await Promise.all([
+                    typeof db.getFrotasDocumentos === "function" ? db.getFrotasDocumentos() : Promise.resolve([]),
+                    typeof db.getFrotasManutencaoAtivas === "function" ? db.getFrotasManutencaoAtivas() : Promise.resolve([])
+                ]);
+                lista = docs || [];
+                frotasManutencao = manut || [];
             } catch (e) {
                 console.error("Erro ao ler do Supabase:", e);
                 lista = [];
+                frotasManutencao = [];
             }
         }
 
-        listaVeiculosMemoria = lista || [];
+        listaVeiculosMemoria = lista;
+        listaManutencaoMemoria = frotasManutencao;
+        listaPendenciasMemoria = calcularPendenciasCRLV(listaManutencaoMemoria, listaVeiculosMemoria);
+
         atualizarKPIs(listaVeiculosMemoria);
-        renderizarTabela(listaVeiculosMemoria);
+        window.aplicarFiltrosTabelaCRLV();
     }
 
     function atualizarKPIs(lista) {
@@ -1076,6 +1591,16 @@ window.initFrotaCadastros = function() {
             return true;
         });
 
+        let pendenciasFiltradas = listaPendenciasMemoria.filter(p => {
+            if (filtroFilial !== "TODAS" && String(p.filial_id) !== String(filtroFilial)) return false;
+            if (termoBusca) {
+                const buscaTexto = `${p.placa || ""} ${p.tipoSugerido || ""} ${p.ident || ""} ${p.motivo || ""}`.toLowerCase();
+                if (!buscaTexto.includes(termoBusca)) return false;
+            }
+            return true;
+        });
+
+        renderizarPainelPendencias(pendenciasFiltradas);
         renderizarTabela(filtrados);
     };
 

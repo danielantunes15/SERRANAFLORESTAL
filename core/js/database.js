@@ -506,6 +506,21 @@ const db = {
         }
     },
 
+    async getFrotasManutencaoAtivas() {
+        try {
+            const query = supabaseClient
+                .from('frotas_manutencao')
+                .select('id, cavalo, carreta1, carreta2, carreta3, go, frota, numero_frota, filial_id, status, categoria')
+                .eq('status', 'Ativo');
+            const { data, error } = await aplicarFiltroFilial(query);
+            if (error) throw error;
+            return data || [];
+        } catch (e) {
+            console.error("Erro getFrotasManutencaoAtivas:", e);
+            return [];
+        }
+    },
+
     async upsertFrotaDocumento(doc) {
         const payload = injetarFilial({
             placa: (doc.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
@@ -638,6 +653,45 @@ const db = {
         if (filialId !== undefined && filialId !== null) matchData.filial_id = filialId;
         
         const { error } = await supabaseClient.from('aet_licencas').delete().match(matchData);
+        if (error) throw error;
+    },
+
+    // =====================================================
+    // COMBINAÇÕES AET (PRINCIPAL + COMPLEMENTARES)
+    // =====================================================
+    async getCombinacoesAET() {
+        try {
+            const query = supabaseClient
+                .from('frotas_combinacoes_aet')
+                .select('*, filiais(nome)')
+                .order('numero_frota', { ascending: true });
+            const { data, error } = await aplicarFiltroFilial(query);
+            if (error) throw error;
+            return data || [];
+        } catch (e) {
+            console.error("Erro getCombinacoesAET:", e);
+            return [];
+        }
+    },
+
+    async upsertCombinacaoAET(payload) {
+        const registro = injetarFilial({
+            ...payload,
+            updated_at: new Date().toISOString()
+        });
+        const { data, error } = await supabaseClient
+            .from('frotas_combinacoes_aet')
+            .upsert([registro], { onConflict: 'filial_id,cavalo_placa' })
+            .select();
+        if (error) throw error;
+        return data;
+    },
+
+    async deleteCombinacaoAET(id) {
+        const { error } = await supabaseClient
+            .from('frotas_combinacoes_aet')
+            .delete()
+            .eq('id', id);
         if (error) throw error;
     }
 };
