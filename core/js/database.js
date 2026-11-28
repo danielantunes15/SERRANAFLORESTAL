@@ -693,6 +693,57 @@ const db = {
             .delete()
             .eq('id', id);
         if (error) throw error;
+    },
+
+    // =====================================================
+    // COMBINAÇÕES AET — RASCUNHO / SIMULADOR (TABELA ISOLADA)
+    // =====================================================
+    async getCombinacoesAETRascunho() {
+        try {
+            const query = supabaseClient
+                .from('frotas_combinacoes_aet_rascunho')
+                .select('*')
+                .order('numero_frota', { ascending: true });
+            const { data, error } = await aplicarFiltroFilial(query);
+            if (error) throw error;
+            return data || [];
+        } catch (e) {
+            console.error("Erro getCombinacoesAETRascunho:", e);
+            return [];
+        }
+    },
+
+    async upsertCombinacoesAETRascunhoLote(lista) {
+        const registros = (lista || []).map(item => injetarFilial({
+            ...item,
+            updated_at: new Date().toISOString()
+        }));
+        if (registros.length === 0) return [];
+        const { data, error } = await supabaseClient
+            .from('frotas_combinacoes_aet_rascunho')
+            .upsert(registros, { onConflict: 'filial_id,cavalo_placa' })
+            .select();
+        if (error) throw error;
+        return data || [];
+    },
+
+    async deleteCombinacaoAETRascunho(id) {
+        const { error } = await supabaseClient
+            .from('frotas_combinacoes_aet_rascunho')
+            .delete()
+            .eq('id', id);
+        if (error) throw error;
+    },
+
+    async limparRascunhosAETFilial(filialId) {
+        let query = supabaseClient.from('frotas_combinacoes_aet_rascunho').delete().neq('id', 0);
+        if (filialId && filialId !== 'TODAS') {
+            query = query.eq('filial_id', filialId);
+        } else {
+            query = aplicarFiltroFilial(query);
+        }
+        const { error } = await query;
+        if (error) throw error;
     }
 };
 
