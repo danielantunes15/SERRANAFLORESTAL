@@ -510,8 +510,8 @@ const db = {
         try {
             const query = supabaseClient
                 .from('frotas_manutencao')
-                .select('id, cavalo, carreta1, carreta2, carreta3, go, frota, numero_frota, filial_id, status, categoria')
-                .eq('status', 'Ativo');
+                .select('id, cavalo, carreta1, carreta2, carreta3, go, frota, numero_frota, filial_id, status, categoria, descricao')
+                .neq('status', 'Inativo');
             const { data, error } = await aplicarFiltroFilial(query);
             if (error) throw error;
             return data || [];
@@ -663,7 +663,7 @@ const db = {
         try {
             const query = supabaseClient
                 .from('frotas_combinacoes_aet')
-                .select('*, filiais(nome)')
+                .select('*')
                 .order('numero_frota', { ascending: true });
             const { data, error } = await aplicarFiltroFilial(query);
             if (error) throw error;
