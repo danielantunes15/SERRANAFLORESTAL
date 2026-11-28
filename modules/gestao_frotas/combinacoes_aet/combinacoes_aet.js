@@ -23,6 +23,10 @@ window.initFrotaCombinacoesAET = async function() {
     // Estado atual do editor
     let complementaresSelecionadas = []; // Array de { key, go, comprimento, carreta1, carreta2, carreta3 }
 
+    // Estado de seleção do Simulador (preserva o que o usuário marca/desmarca)
+    let simCavalosMarcados = null;  // Set de placas marcadas no Passo 1
+    let simCarretasMarcadas = null; // Set de keys marcadas no Passo 2
+
     const normPlaca = (p) => (p || "").toUpperCase().replace(/[^A-Z0-9]/g, "").trim();
 
     function safeParseArray(val) {
@@ -1100,6 +1104,18 @@ window.initFrotaCombinacoesAET = async function() {
         return lista;
     }
 
+    window.onToggleSimCavalo = function(placa, checked) {
+        if (!simCavalosMarcados) simCavalosMarcados = new Set();
+        if (checked) simCavalosMarcados.add(normPlaca(placa));
+        else simCavalosMarcados.delete(normPlaca(placa));
+    };
+
+    window.onToggleSimCarreta = function(key, checked) {
+        if (!simCarretasMarcadas) simCarretasMarcadas = new Set();
+        if (checked) simCarretasMarcadas.add(key);
+        else simCarretasMarcadas.delete(key);
+    };
+
     window.renderizarSimuladorAET = function() {
         const filialId = document.getElementById("simFilialSelect")?.value;
         const incluirJaCombinados = document.getElementById("simIncluirJaCombinados")?.checked || false;
@@ -1116,18 +1132,27 @@ window.initFrotaCombinacoesAET = async function() {
             .filter(r => !filialId || String(r.filial_id) === String(filialId))
             .forEach(r => mapaRascunhoPorPlaca.set(normPlaca(r.cavalo_placa), r));
 
-        // Todas as carretas da filial para o select de Principal no Passo 1
         const todasCarretasGO = obterCatalogoCarretasPorGO(filialId, true);
-        // Pool de carretas para o Passo 2 (respeita checkbox "Misturar já combinadas")
         const carretasPoolPasso2 = obterCatalogoCarretasPorGO(filialId, incluirJaCombinados);
 
-        // PASSO 1: Tabela de Cavalos + Select de Carreta Principal (por GO)
         const cavalosPool = conjuntosFilial.filter(f => {
             if (!ehCavaloElegivel(f)) return false;
             const placa = normPlaca(f.cavalo);
             if (!incluirJaCombinados && placasOficiais.has(placa)) return false;
             return true;
         });
+
+        // Inicializa a seleção apenas na primeira vez (preserva o que o usuário desmarcou)
+        if (simCavalosMarcados === null) {
+            simCavalosMarcados = new Set(
+                rascunhosSalvos.length > 0
+                    ? rascunhosSalvos.map(r => normPlaca(r.cavalo_placa))
+                    : cavalosPool.map(f => normPlaca(f.cavalo))
+            );
+        }
+        if (simCarretasMarcadas === null) {
+            simCarretasMarcadas = new Set(carretasPoolPasso2.map(f => f._key));
+        }
 
         const elCavCount = document.getElementById("simCountCavalosPool");
         const tbodyCav = document.getElementById("simTbodyCavalosPrincipais");
@@ -1143,20 +1168,7 @@ window.initFrotaCombinacoesAET = async function() {
                 tbodyCav.innerHTML = cavalosPool.map(f => {
                     const placa = normPlaca(f.cavalo);
                     const jaComb = placasOficiais.has(placa);
-                    const rasc = mapaRascunhoPorPlaca.get(placa);
-
-                    // Prioriza a principal já salva no rascunho; senão usa a do Cadastro Frota
-                    let keySelecionada = "";
-                    if (rasc && rasc.composicao_principal?.carreta1?.placa) {
-                        keySelecionada = chaveConjunto(
-                            rasc.composicao_principal.carreta1?.placa,
-                            rasc.composicao_principal.carreta2?.placa,
-                            rasc.composicao_principal.carreta3?.placa
-                        );
-                    } else if (f.carreta1) {
-                        keySelecionada = chaveConjunto(f.carreta1, f.carreta2, f.carreta3);
-                    }
-
+                    const isChecked = simCavalosMarcados.has(placa);
                     const badge = jaComb
                         ? '<span class="aet-badge-licenca">Já Combinado</span>'
                         : '<span class="aet-badge-rascunho">Sem Combinação</span>';
@@ -1164,7 +1176,7 @@ window.initFrotaCombinacoesAET = async function() {
                     return `
                         <tr>
                             <td style="text-align:center;">
-                                <input type="checkbox" class="sim-chk-cavalo" value="${placa}" checked style="width:16px; height:16px; accent-color:#10b981;" />
+                                <input type="checkbox" class="sim-chk-cavalo" value="${placa}" ${isChecked ? "checked" : ""} onchange="window.onToggleSimCavalo('${placa}', this.checked)" style="width:16px; height:16px; accent-color:#10b981;" />
                             </td>
                             <td><strong>${f.numero_frota || f.frota || "-"}</strong></td>
                             <td>
@@ -1180,7 +1192,6 @@ window.initFrotaCombinacoesAET = async function() {
                     `;
                 }).join("");
 
-                // Aplica o valor selecionado em cada dropdown
                 cavalosPool.forEach(f => {
                     const placa = normPlaca(f.cavalo);
                     const rasc = mapaRascunhoPorPlaca.get(placa);
@@ -1200,7 +1211,6 @@ window.initFrotaCombinacoesAET = async function() {
             }
         }
 
-        // PASSO 2: Checklist de Carretas (GO) para Misturar como Complementares
         const elCarCount = document.getElementById("simCountCarretasPool");
         const elCarList = document.getElementById("simListaCarretasPool");
         if (elCarCount) elCarCount.textContent = carretasPoolPasso2.length;
@@ -1211,9 +1221,10 @@ window.initFrotaCombinacoesAET = async function() {
             } else {
                 elCarList.innerHTML = carretasPoolPasso2.map(f => {
                     const placas = [f.carreta1, f.carreta2, f.carreta3].filter(Boolean).join(" • ");
+                    const isChecked = simCarretasMarcadas.has(f._key);
                     return `
-                        <label class="aet-comp-item selecionado">
-                            <input type="checkbox" class="sim-chk-carreta" value="${f._key}" checked />
+                        <label class="aet-comp-item ${isChecked ? "selecionado" : ""}">
+                            <input type="checkbox" class="sim-chk-carreta" value="${f._key}" ${isChecked ? "checked" : ""} onchange="window.onToggleSimCarreta('${f._key}', this.checked); this.closest('label').classList.toggle('selecionado', this.checked);" />
                             <div style="flex:1;">
                                 <div style="color:#fff; font-weight:700; font-size:0.84rem;">
                                     <span style="color:#60a5fa;">${f.go || "S/GO"}</span> — ${placas}
@@ -1232,11 +1243,23 @@ window.initFrotaCombinacoesAET = async function() {
     };
 
     window.toggleTodosCavalosSim = function(marcar) {
-        document.querySelectorAll(".sim-chk-cavalo").forEach(chk => { chk.checked = marcar; });
+        if (!simCavalosMarcados) simCavalosMarcados = new Set();
+        document.querySelectorAll(".sim-chk-cavalo").forEach(chk => {
+            chk.checked = marcar;
+            const p = normPlaca(chk.value);
+            if (marcar) simCavalosMarcados.add(p);
+            else simCavalosMarcados.delete(p);
+        });
     };
 
     window.toggleTodasCarretasSim = function(marcar) {
-        document.querySelectorAll(".sim-chk-carreta").forEach(chk => { chk.checked = marcar; });
+        if (!simCarretasMarcadas) simCarretasMarcadas = new Set();
+        document.querySelectorAll(".sim-chk-carreta").forEach(chk => {
+            chk.checked = marcar;
+            chk.closest("label")?.classList.toggle("selecionado", marcar);
+            if (marcar) simCarretasMarcadas.add(chk.value);
+            else simCarretasMarcadas.delete(chk.value);
+        });
     };
 
     function coletarPrincipaisDefinidasPasso1(filialId) {
@@ -1271,7 +1294,7 @@ window.initFrotaCombinacoesAET = async function() {
         return selecionados;
     }
 
-    // PASSO 1: Salvar apenas as conexões principais no rascunho (mantendo complementares já existentes se houver)
+    // PASSO 1: Limpa rascunhos antigos da filial e salva somente os cavalos marcados agora
     window.salvarApenasPrincipaisRascunho = async function() {
         const filialId = parseInt(document.getElementById("simFilialSelect")?.value, 10);
         const nomeOp = obterNomeOperacaoFilial(filialId);
@@ -1290,7 +1313,6 @@ window.initFrotaCombinacoesAET = async function() {
             const docCav = mapaCRLVPorPlaca.get(item.placaCav);
             const rascExist = rascunhosSalvos.find(r => normPlaca(r.cavalo_placa) === item.placaCav && String(r.filial_id) === String(filialId));
 
-            // Remove das complementares antigas caso a nova principal estivesse lá
             const compsMantidas = (rascExist?.composicoes_complementares || []).filter(c => {
                 const k = chaveConjunto(c.carreta1?.placa, c.carreta2?.placa, c.carreta3?.placa);
                 return k !== item.principalKey;
@@ -1313,6 +1335,8 @@ window.initFrotaCombinacoesAET = async function() {
         });
 
         try {
+            // Remove cavalos antigos desmarcados antes de gravar a seleção atual
+            await db.limparRascunhosAETFilial(filialId);
             await db.upsertCombinacoesAETRascunhoLote(payloads);
             await carregarTudo();
             window.alternarAbaCombinacoesAET("simulador");
@@ -1321,7 +1345,7 @@ window.initFrotaCombinacoesAET = async function() {
                 Swal.fire({
                     icon: "success",
                     title: "Principais Salvas no Rascunho!",
-                    text: `${payloads.length} conexão(ões) principal(is) gravada(s). Agora selecione as carretas no Passo 2 para misturar as complementares.`,
+                    text: `${payloads.length} cavalo(s) salvo(s). Agora selecione as carretas no Passo 2 para misturar as complementares.`,
                     timer: 2400,
                     showConfirmButton: false,
                     background: "#1e293b",
@@ -1334,7 +1358,7 @@ window.initFrotaCombinacoesAET = async function() {
         }
     };
 
-    // PASSO 2: Usa as Principais definidas no Passo 1 e distribui N complementares (10, 15, 20 ou 30) de forma balanceada
+    // PASSO 2: Limpa rascunhos antigos da filial e gera distribuição apenas com os cavalos e carretas marcados agora
     window.gerarDistribuicaoAutomaticaRascunho = async function() {
         const filialId = parseInt(document.getElementById("simFilialSelect")?.value, 10);
         const qtdAlvo = parseInt(document.getElementById("simQtdComplementares")?.value, 10) || 10;
@@ -1379,7 +1403,6 @@ window.initFrotaCombinacoesAET = async function() {
             const itemManut = conjuntosFilial.find(f => normPlaca(f.cavalo) === item.placaCav);
             const docCav = mapaCRLVPorPlaca.get(item.placaCav);
 
-            // Exclui a carreta Principal escolhida no Passo 1 para não duplicar nas complementares
             const candidatos = poolCarretas
                 .filter(c => c.key !== item.principalKey)
                 .sort((a, b) => {
@@ -1413,6 +1436,8 @@ window.initFrotaCombinacoesAET = async function() {
         });
 
         try {
+            // Limpa os rascunhos antigos da filial para não sobrar nenhum cavalo desmarcado
+            await db.limparRascunhosAETFilial(filialId);
             await db.upsertCombinacoesAETRascunhoLote(payloadsRascunho);
             await carregarTudo();
             window.alternarAbaCombinacoesAET("simulador");
@@ -1421,7 +1446,7 @@ window.initFrotaCombinacoesAET = async function() {
                 Swal.fire({
                     icon: "success",
                     title: "Complementares Distribuídas no Rascunho!",
-                    text: `${payloadsRascunho.length} cavalo(s) atualizado(s) com suas Principais definidas e até ${qtdAlvo} complementares cada. A tabela oficial não foi alterada.`,
+                    text: `${payloadsRascunho.length} cavalo(s) distribuído(s) usando somente as ${poolCarretas.length} carreta(s) selecionada(s).`,
                     background: "#1e293b",
                     color: "#f8fafc"
                 });
@@ -1534,6 +1559,7 @@ window.initFrotaCombinacoesAET = async function() {
                 });
                 await db.deleteCombinacaoAETRascunho(r.id);
             }
+            simCavalosMarcados = null;
             await carregarTudo();
             window.alternarAbaCombinacoesAET("lista");
 
@@ -1562,6 +1588,8 @@ window.initFrotaCombinacoesAET = async function() {
         if (!confirm("Limpar todos os rascunhos desta operação? A tabela oficial não será afetada.")) return;
         try {
             await db.limparRascunhosAETFilial(filialId);
+            simCavalosMarcados = null;
+            simCarretasMarcadas = null;
             await carregarTudo();
             window.alternarAbaCombinacoesAET("simulador");
         } catch (err) {
