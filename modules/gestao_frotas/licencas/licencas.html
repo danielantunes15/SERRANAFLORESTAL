@@ -38,6 +38,26 @@
     transform: translateY(-2px);
     box-shadow: 0 6px 10px rgba(0,0,0,0.15);
 }
+.btn-import-lote {
+    background-color: #3b82f6;
+    color: #ffffff;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+    border: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+.btn-import-lote:hover {
+    background-color: #2563eb;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 10px rgba(0,0,0,0.15);
+}
 
 /* MODAIS GERAIS */
 .modal-overlay {
@@ -67,6 +87,7 @@
 }
 .modal-content.md { max-width: 450px; }
 .modal-content.lg { max-width: 1300px; width: 95%; }
+.modal-content.lote { max-width: 1050px; width: 95%; }
 
 .modal-body {
     overflow-y: auto;
@@ -110,9 +131,9 @@
     cursor: pointer;
     margin-top: 20px;
 }
-.drop-zone:hover {
+.drop-zone:hover, .drop-zone.dragover {
     border-color: #3b82f6;
-    background-color: rgba(59, 130, 246, 0.05);
+    background-color: rgba(59, 130, 246, 0.08);
 }
 .drop-zone i {
     font-size: 3rem;
@@ -342,9 +363,14 @@ textarea.form-control {
         <h2>🪪 Licenças de Trânsito (AET)</h2>
         <p>Extração automática de AET Federal e Estadual. Persistência 100% no banco de dados.</p>
     </div>
-    <button class="btn-import" onclick="window.abrirModalImportacaoDaAbaAtiva()">
-        <i class="fas fa-file-import"></i> Nova Importação
-    </button>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button class="btn-import-lote" onclick="window.abrirModalImportacaoLoteDaAbaAtiva()">
+            <i class="fas fa-layer-group"></i> Importar em Lote
+        </button>
+        <button class="btn-import" onclick="window.abrirModalImportacaoDaAbaAtiva()">
+            <i class="fas fa-file-import"></i> Nova Importação
+        </button>
+    </div>
 </div>
 
 <div class="custom-tabs" style="margin-bottom: 20px; display: flex; gap: 10px;">
@@ -561,6 +587,74 @@ textarea.form-control {
             <input type="file" id="pdfInputAetEst" accept="application/pdf" hidden />
             <p id="fileNameAetEst" class="file-name-display"></p>
             <p id="statusAetEst" class="status-msg"></p>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL DE IMPORTAÇÃO EM LOTE ================= -->
+<div id="modalImportacaoLoteAet" class="modal-overlay">
+    <div class="modal-content lote">
+        <button class="close-modal" onclick="window.fecharModalImportacaoLoteAet()">&times;</button>
+        <h3 id="modalImportacaoLoteAetTitulo" style="margin-top: 0; color: #fff; border-bottom: 1px solid #374151; padding-bottom: 12px;">
+            <i class="fas fa-layer-group" style="color: #60a5fa;"></i> Importação em Lote de AETs
+        </h3>
+
+        <div class="modal-body" style="margin-top: 10px;">
+            <div class="form-group" style="margin-bottom: 15px; max-width: 340px;">
+                <label style="color: #9ca3af; font-weight: 600;">Turno da Operação para o Lote:</label>
+                <select id="turnoLoteAetSelect" class="form-control">
+                    <option value="AUTO">Detectar automaticamente do PDF</option>
+                    <option value="DIURNA">Forçar DIURNA</option>
+                    <option value="NOTURNA">Forçar NOTURNA</option>
+                    <option value="DIURNA E NOTURNA">Forçar DIURNA E NOTURNA</option>
+                </select>
+            </div>
+
+            <div id="dropzoneLoteAet" class="drop-zone" style="margin-top: 0;" onclick="document.getElementById('inputLoteAet').click()">
+                <i class="fas fa-cloud-upload-alt"></i>
+                <p style="margin: 0; font-weight: bold; color: #ffffff; font-size: 1.05rem;">Arraste vários PDFs de AET aqui ou clique para selecionar</p>
+                <p style="margin: 0; font-size: 0.85rem; color: #9ca3af;">
+                    O sistema lê cada PDF, identifica Nº AET, Cavalo, Reboques e Validade, rejeita duplicadas já cadastradas e atualiza automaticamente se a validade for mais recente.
+                </p>
+                <input type="file" id="inputLoteAet" accept="application/pdf" multiple hidden />
+            </div>
+
+            <div id="resumoLoteAetContainer" style="display: none; margin-top: 20px;">
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 15px; align-items: center;">
+                    <span class="badge-status badge-gray" style="padding: 6px 12px; font-size: 0.85rem;">
+                        Total lidos: <strong id="loteAetTotalCount" style="color: #fff;">0</strong>
+                    </span>
+                    <span class="badge-status badge-green" style="padding: 6px 12px; font-size: 0.85rem;">
+                        <i class="fas fa-check-circle"></i> Aceitos: <strong id="loteAetAceitosCount">0</strong>
+                    </span>
+                    <span class="badge-status badge-red" style="padding: 6px 12px; font-size: 0.85rem;">
+                        <i class="fas fa-ban"></i> Rejeitados: <strong id="loteAetRejeitadosCount">0</strong>
+                    </span>
+                </div>
+
+                <div class="table-responsive" style="max-height: 42vh; overflow-y: auto; border: 1px solid #374151; border-radius: 8px;">
+                    <table class="dark-table" style="min-width: 780px;">
+                        <thead>
+                            <tr>
+                                <th>Arquivo</th>
+                                <th>Nº AET</th>
+                                <th>Cavalo</th>
+                                <th>Validade Fim</th>
+                                <th>Turno</th>
+                                <th>Resultado da Análise</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyPreviewLoteAet"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; padding-top: 15px; border-top: 1px solid #374151;">
+            <button type="button" class="btn-secondary-dark" onclick="window.fecharModalImportacaoLoteAet()">Cancelar</button>
+            <button type="button" id="btnConfirmarLoteAet" class="btn-import" disabled style="opacity: 0.5; cursor: not-allowed;">
+                <i class="fas fa-check"></i> Confirmar Importação (0)
+            </button>
         </div>
     </div>
 </div>

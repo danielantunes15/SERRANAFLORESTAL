@@ -2,6 +2,8 @@
    MÓDULO: LICENÇAS — AET Federal e Estadual (CORE & UI)
    - Tabelas Planificadas, Parse Seguro de JSON e Modal Detalhado
    - Agrupamento visual por Turno de Operação
+   - Importação em Lote (Federal e Estadual) com pré-visualização
+   - Proteção contra duplicados (só aceita se validade for mais recente)
    ========================================================= */
 
 // =====================================================
@@ -49,6 +51,10 @@ window.initFrotaLicencas = function() {
     let numeroAetEstEmAtualizacao = null;
     let filialAetEstEmAtualizacao = null;
 
+    // Estado da Importação em Lote
+    let tipoLoteAetAtivo = 'FEDERAL';
+    let itensLoteAetAnalisados = [];
+
     // Configuração dos grupos de turnos
     const gruposTurnoConfig = [
         { chave: 'DIURNA', titulo: 'Operação Diurna', icone: 'fas fa-sun', cor: '#facc15' },
@@ -56,6 +62,9 @@ window.initFrotaLicencas = function() {
         { chave: 'DIURNA E NOTURNA', titulo: 'Operação Diurna e Noturna', icone: 'fas fa-cloud-sun', cor: '#34d399' },
         { chave: 'OUTROS', titulo: 'Não Informado / Outros', icone: 'fas fa-question-circle', cor: '#9ca3af' }
     ];
+
+    const normPlaca = (p) => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+    const normTurno = (t) => String(t || 'DIURNA').toUpperCase().trim();
 
     function isUsuarioGlobal() {
         return !!(window.currentUser && (
@@ -79,6 +88,14 @@ window.initFrotaLicencas = function() {
         );
     }
 
+    function parseDataBR(dataStr) {
+        if (!dataStr) return null;
+        const partes = String(dataStr).trim().split('/');
+        if (partes.length !== 3) return null;
+        const d = new Date(`${partes[2]}-${partes[1]}-${partes[0]}T23:59:59`);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
     function getStatusValidade(dataFimStr) {
         if (!dataFimStr) return { texto: "Data Inválida", classe: "badge-gray" };
         
@@ -93,6 +110,91 @@ window.initFrotaLicencas = function() {
         if (diffDias < 0) return { texto: "Vencida", classe: "badge-red" };
         if (diffDias <= 30) return { texto: `Vence em ${diffDias} dias`, classe: "badge-yellow" };
         return { texto: "Válida", classe: "badge-green" };
+    }
+
+    // =====================================================
+    // PROTEÇÃO CONTRA DUPLICADOS E VALIDAÇÃO DE RECÊNCIA
+    // =====================================================
+    function validarDuplicidadeAet(tipo, dadosNovos) {
+        const lista = tipo === 'FEDERAL' ? listaAetFed : listaAetEst;
+        const numeroNovo = String(dadosNovos.numeroAET || '').trim();
+        const placaNova = normPlaca(tipo === 'FEDERAL' ? dadosNovos.u1_placa : dadosNovos.placasCavalo);
+        const turnoNovo = normTurno(dadosNovos.turnoOperacao);
+        const dataNova = parseDataBR(dadosNovos.validadeFim);
+
+        // 1. Verifica se já existe exatamente o mesmo Nº AET
+        const porNumero = lista.find(a => String(a.numero_aet || '').trim() === numeroNovo);
+        if (porNumero) {
+            const dataAtual = parseDataBR(porNumero.validade_fim || porNumero.validadeFim);
+            if (dataNova && dataAtual && dataNova > dataAtual) {
+                return {
+                    permitido: true,
+                    badgeClass: 'badge-green',
+                    motivo: `Aceito: atualização (${porNumero.validade_fim || '-'} → ${dadosNovos.validadeFim})`,
+                    aetAntigaSubstituir: null,
+                    existenteMesmoNumero: porNumero
+                };
+            }
+            if (!porNumero.pdf_url) {
+                return {
+                    permitido: true,
+                    badgeClass: 'badge-green',
+                    motivo: 'Aceito: anexar PDF pendente',
+                    aetAntigaSubstituir: null,
+                    existenteMesmoNumero: porNumero
+                };
+            }
+            return {
+                permitido: false,
+                badgeClass: 'badge-yellow',
+                motivo: `Rejeitado: AET ${numeroNovo} já cadastrada (válida até ${porNumero.validade_fim || '-'})`
+            };
+        }
+
+        // 2. Verifica se o mesmo Cavalo + Turno já possui AET cadastrada (com outro número)
+        const mesmoCavalo = lista.filter(a => {
+            const placaExist = normPlaca(tipo === 'FEDERAL' ? a.u1_placa : a.placasCavalo);
+            const turnoExist = normTurno(a.turnoOperacao || a.turno_operacao);
+            return placaExist === placaNova && turnoExist === turnoNovo;
+        });
+
+        if (mesmoCavalo.length > 0) {
+            // Pega a AET mais recente atualmente cadastrada para esse cavalo/turno
+            let maisRecente = mesmoCavalo[0];
+            let maiorData = parseDataBR(maisRecente.validade_fim || maisRecente.validadeFim);
+
+            mesmoCavalo.forEach(a => {
+                const d = parseDataBR(a.validade_fim || a.validadeFim);
+                if (d && (!maiorData || d > maiorData)) {
+                    maiorData = d;
+                    maisRecente = a;
+                }
+            });
+
+            if (dataNova && maiorData && dataNova > maiorData) {
+                return {
+                    permitido: true,
+                    badgeClass: 'badge-green',
+                    motivo: `Aceito: renovação mais recente (${maisRecente.validade_fim || '-'} → ${dadosNovos.validadeFim})`,
+                    aetAntigaSubstituir: maisRecente,
+                    existenteMesmoNumero: null
+                };
+            }
+
+            return {
+                permitido: false,
+                badgeClass: 'badge-yellow',
+                motivo: `Rejeitado: cavalo ${placaNova} já possui AET válida até ${maisRecente.validade_fim || '-'}`
+            };
+        }
+
+        return {
+            permitido: true,
+            badgeClass: 'badge-green',
+            motivo: 'Aceito: nova AET',
+            aetAntigaSubstituir: null,
+            existenteMesmoNumero: null
+        };
     }
 
     // Helper robusto para converter JSON do Supabase com segurança
@@ -238,6 +340,297 @@ window.initFrotaLicencas = function() {
     }
 
     // =====================================================
+    // IMPORTAÇÃO EM LOTE (FEDERAL E ESTADUAL)
+    // =====================================================
+    window.abrirModalImportacaoLoteDaAbaAtiva = function() {
+        const abaEstadualVisivel = document.getElementById('abaEstadual').style.display === 'block';
+        tipoLoteAetAtivo = abaEstadualVisivel ? 'ESTADUAL' : 'FEDERAL';
+        itensLoteAetAnalisados = [];
+
+        const titulo = document.getElementById('modalImportacaoLoteAetTitulo');
+        if (titulo) {
+            titulo.innerHTML = `<i class="fas fa-layer-group" style="color: #60a5fa;"></i> Importação em Lote — AET ${tipoLoteAetAtivo === 'FEDERAL' ? 'Federal' : 'Estadual'}`;
+        }
+
+        const resumo = document.getElementById('resumoLoteAetContainer');
+        const tbody = document.getElementById('tbodyPreviewLoteAet');
+        const btnConfirmar = document.getElementById('btnConfirmarLoteAet');
+        const inputLote = document.getElementById('inputLoteAet');
+
+        if (resumo) resumo.style.display = 'none';
+        if (tbody) tbody.innerHTML = '';
+        if (inputLote) inputLote.value = '';
+        if (btnConfirmar) {
+            btnConfirmar.disabled = true;
+            btnConfirmar.style.opacity = '0.5';
+            btnConfirmar.style.cursor = 'not-allowed';
+            btnConfirmar.innerHTML = '<i class="fas fa-check"></i> Confirmar Importação (0)';
+        }
+
+        document.getElementById('modalImportacaoLoteAet').style.display = 'flex';
+    };
+
+    window.fecharModalImportacaoLoteAet = function() {
+        document.getElementById('modalImportacaoLoteAet').style.display = 'none';
+        itensLoteAetAnalisados = [];
+    };
+
+    function configurarImportacaoLoteAet() {
+        const inputLote = document.getElementById('inputLoteAet');
+        const dropzone = document.getElementById('dropzoneLoteAet');
+        const btnConfirmar = document.getElementById('btnConfirmarLoteAet');
+
+        if (inputLote) {
+            inputLote.addEventListener('change', async e => {
+                const files = Array.from(e.target.files || []);
+                inputLote.value = '';
+                if (files.length > 0) await processarLoteAet(files);
+            });
+        }
+
+        if (dropzone) {
+            dropzone.addEventListener('dragover', e => {
+                e.preventDefault();
+                dropzone.classList.add('dragover');
+            });
+            dropzone.addEventListener('dragleave', () => {
+                dropzone.classList.remove('dragover');
+            });
+            dropzone.addEventListener('drop', async e => {
+                e.preventDefault();
+                dropzone.classList.remove('dragover');
+                const files = Array.from(e.dataTransfer.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+                if (files.length > 0) await processarLoteAet(files);
+            });
+        }
+
+        if (btnConfirmar) {
+            btnConfirmar.removeEventListener('click', confirmarImportacaoLoteAet);
+            btnConfirmar.addEventListener('click', confirmarImportacaoLoteAet);
+        }
+    }
+
+    async function processarLoteAet(files) {
+        if (typeof window.lerTextoPDF !== 'function' || !window.AetParser) {
+            alert("Leitor de PDF ou parser de AET não encontrado.");
+            return;
+        }
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: `Analisando ${files.length} AET(s)...`,
+                text: `Extraindo dados (${tipoLoteAetAtivo}) e validando duplicidades.`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        const turnoModo = document.getElementById('turnoLoteAetSelect')?.value || 'AUTO';
+        const resultados = [];
+        const aceitosPorChave = new Map(); // Chave: placa_cavalo + turno
+
+        for (const file of files) {
+            try {
+                const texto = await window.lerTextoPDF(file);
+                const dados = tipoLoteAetAtivo === 'FEDERAL'
+                    ? window.AetParser.extrairAetFederal(texto)
+                    : window.AetParser.extrairAetEstadual(texto);
+
+                if (turnoModo !== 'AUTO') {
+                    dados.turnoOperacao = turnoModo;
+                }
+
+                const numeroAET = String(dados.numeroAET || '').trim();
+                const placaCavalo = normPlaca(tipoLoteAetAtivo === 'FEDERAL' ? dados.u1_placa : dados.placasCavalo);
+
+                if (!numeroAET || !placaCavalo) {
+                    resultados.push({
+                        file,
+                        fileName: file.name,
+                        numeroAET: numeroAET || '-',
+                        placaCavalo: placaCavalo || '-',
+                        validadeFim: dados.validadeFim || '-',
+                        turno: dados.turnoOperacao || '-',
+                        aceito: false,
+                        badgeClass: 'badge-red',
+                        motivo: 'Rejeitado: Nº AET ou Cavalo não identificado'
+                    });
+                    continue;
+                }
+
+                const validacao = validarDuplicidadeAet(tipoLoteAetAtivo, dados);
+                const dataValidade = parseDataBR(dados.validadeFim);
+
+                const item = {
+                    file,
+                    fileName: file.name,
+                    numeroAET,
+                    placaCavalo,
+                    validadeFim: dados.validadeFim || '-',
+                    dataValidade,
+                    turno: normTurno(dados.turnoOperacao),
+                    dados,
+                    existente: validacao.existenteMesmoNumero,
+                    aetAntigaSubstituir: validacao.aetAntigaSubstituir,
+                    aceito: validacao.permitido,
+                    badgeClass: validacao.badgeClass,
+                    motivo: validacao.motivo
+                };
+
+                // Trata duplicadas dentro do próprio lote (mantém somente a mais recente)
+                if (item.aceito) {
+                    const chaveLote = `${placaCavalo}_${item.turno}`;
+                    if (aceitosPorChave.has(chaveLote)) {
+                        const anterior = aceitosPorChave.get(chaveLote);
+                        if (item.dataValidade && anterior.dataValidade && item.dataValidade > anterior.dataValidade) {
+                            anterior.aceito = false;
+                            anterior.badgeClass = 'badge-yellow';
+                            anterior.motivo = `Rejeitado: duplicado no lote (mantida validade ${item.validadeFim})`;
+                            aceitosPorChave.set(chaveLote, item);
+                        } else {
+                            item.aceito = false;
+                            item.badgeClass = 'badge-yellow';
+                            item.motivo = `Rejeitado: duplicado no lote (mantida validade ${anterior.validadeFim})`;
+                        }
+                    } else {
+                        aceitosPorChave.set(chaveLote, item);
+                    }
+                }
+
+                resultados.push(item);
+            } catch (err) {
+                console.error("Erro ao ler AET no lote:", file.name, err);
+                resultados.push({
+                    file,
+                    fileName: file.name,
+                    numeroAET: '-',
+                    placaCavalo: '-',
+                    validadeFim: '-',
+                    turno: '-',
+                    aceito: false,
+                    badgeClass: 'badge-red',
+                    motivo: 'Erro ao ler arquivo PDF'
+                });
+            }
+        }
+
+        if (typeof Swal !== 'undefined') Swal.close();
+
+        itensLoteAetAnalisados = resultados;
+        renderizarPreviewLoteAet(resultados);
+    }
+
+    function renderizarPreviewLoteAet(resultados) {
+        const resumo = document.getElementById('resumoLoteAetContainer');
+        const tbody = document.getElementById('tbodyPreviewLoteAet');
+        const elTotal = document.getElementById('loteAetTotalCount');
+        const elAceitos = document.getElementById('loteAetAceitosCount');
+        const elRejeitados = document.getElementById('loteAetRejeitadosCount');
+        const btnConfirmar = document.getElementById('btnConfirmarLoteAet');
+
+        const aceitos = resultados.filter(r => r.aceito);
+        const rejeitados = resultados.filter(r => !r.aceito);
+
+        if (elTotal) elTotal.textContent = resultados.length;
+        if (elAceitos) elAceitos.textContent = aceitos.length;
+        if (elRejeitados) elRejeitados.textContent = rejeitados.length;
+
+        if (tbody) {
+            tbody.innerHTML = resultados.map(r => `
+                <tr>
+                    <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.fileName}">
+                        <i class="fas fa-file-pdf" style="color: #60a5fa; margin-right: 6px;"></i>${r.fileName}
+                    </td>
+                    <td><strong>${r.numeroAET}</strong></td>
+                    <td><span class="placa-tag cavalo">${r.placaCavalo}</span></td>
+                    <td>${r.validadeFim}</td>
+                    <td>${r.turno}</td>
+                    <td><span class="badge-status ${r.badgeClass}">${r.motivo}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        if (resumo) resumo.style.display = 'block';
+
+        if (btnConfirmar) {
+            if (aceitos.length > 0) {
+                btnConfirmar.disabled = false;
+                btnConfirmar.style.opacity = '1';
+                btnConfirmar.style.cursor = 'pointer';
+                btnConfirmar.innerHTML = `<i class="fas fa-check"></i> Confirmar Importação (${aceitos.length})`;
+            } else {
+                btnConfirmar.disabled = true;
+                btnConfirmar.style.opacity = '0.5';
+                btnConfirmar.style.cursor = 'not-allowed';
+                btnConfirmar.innerHTML = `<i class="fas fa-check"></i> Confirmar Importação (0)`;
+            }
+        }
+    }
+
+    async function confirmarImportacaoLoteAet() {
+        const aceitos = itensLoteAetAnalisados.filter(r => r.aceito);
+        if (aceitos.length === 0) return;
+
+        const btnConfirmar = document.getElementById('btnConfirmarLoteAet');
+        if (btnConfirmar) {
+            btnConfirmar.disabled = true;
+            btnConfirmar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Importando...';
+        }
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Importando AETs...',
+                text: `Salvando ${aceitos.length} licença(s), aguarde.`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        let sucesso = 0;
+        let erros = 0;
+
+        for (const item of aceitos) {
+            try {
+                // Se for renovação (novo número mais recente para o mesmo cavalo), remove a antiga
+                if (item.aetAntigaSubstituir) {
+                    await db.deleteAet(item.aetAntigaSubstituir.numero_aet, tipoLoteAetAtivo, item.aetAntigaSubstituir.filial_id);
+                }
+
+                const pdfInfo = await db.uploadPdfAet(item.file, item.dados.numeroAET, tipoLoteAetAtivo);
+                const filialId = item.existente ? item.existente.filial_id : (item.aetAntigaSubstituir ? item.aetAntigaSubstituir.filial_id : undefined);
+                const payload = tipoLoteAetAtivo === 'FEDERAL'
+                    ? gerarPayloadFed(item.dados, pdfInfo, filialId)
+                    : gerarPayloadEst(item.dados, pdfInfo, filialId);
+
+                await db.upsertAet(payload);
+                sucesso++;
+            } catch (err) {
+                console.error("Erro ao salvar AET do lote:", item.numeroAET, err);
+                erros++;
+            }
+        }
+
+        window.fecharModalImportacaoLoteAet();
+        await carregarListas();
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: erros === 0 ? 'success' : 'warning',
+                title: 'Importação Concluída!',
+                text: `${sucesso} AET(s) importada(s) com sucesso.${erros > 0 ? ` ${erros} falha(s).` : ''}`,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } else {
+            alert(`Importação concluída: ${sucesso} sucesso(s), ${erros} erro(s).`);
+        }
+    }
+
+    // =====================================================
     // AET FEDERAL — IMPORTAÇÃO E REVISÃO
     // =====================================================
     function configurarAetFederal() {
@@ -298,6 +691,11 @@ window.initFrotaLicencas = function() {
                 throw new Error("Não foi possível identificar dados básicos na AET.");
             }
 
+            const validacao = validarDuplicidadeAet('FEDERAL', dadosExtraidos);
+            if (!validacao.permitido) {
+                throw new Error(validacao.motivo);
+            }
+
             preencherFormularioAetFed(dadosExtraidos);
             
             document.getElementById('modalImportacao').style.display = 'none';
@@ -308,7 +706,7 @@ window.initFrotaLicencas = function() {
             document.getElementById("fileNameAetFed").textContent = "";
         } catch (err) {
             console.error(err);
-            statusEl.innerText = "Erro: " + err.message;
+            statusEl.innerText = err.message;
             statusEl.style.color = "#ef4444";
         }
     }
@@ -409,6 +807,12 @@ window.initFrotaLicencas = function() {
                 if (el.name) dados[el.name] = el.value.trim();
             });
 
+            const validacao = validarDuplicidadeAet('FEDERAL', dados);
+            if (!validacao.permitido) {
+                alert(validacao.motivo);
+                return;
+            }
+
             dados.unidadesComplementares = [];
             document.querySelectorAll("#uComplementaresContainer .dynamic-card").forEach(card => {
                 const u = {};
@@ -422,6 +826,10 @@ window.initFrotaLicencas = function() {
                 card.querySelectorAll("input").forEach(inp => c[inp.dataset.campo] = inp.value.trim());
                 dados.carretasComplementares.push(c);
             });
+
+            if (validacao.aetAntigaSubstituir) {
+                await db.deleteAet(validacao.aetAntigaSubstituir.numero_aet, 'FEDERAL', validacao.aetAntigaSubstituir.filial_id);
+            }
 
             let pdfInfo = { url: null, path: null };
             if (pdfBlobAetFed) {
@@ -505,6 +913,11 @@ window.initFrotaLicencas = function() {
                 throw new Error("Não foi possível identificar a AET Estadual.");
             }
 
+            const validacao = validarDuplicidadeAet('ESTADUAL', dadosExtraidos);
+            if (!validacao.permitido) {
+                throw new Error(validacao.motivo);
+            }
+
             preencherFormularioAetEst(dadosExtraidos);
             
             document.getElementById('modalImportacao').style.display = 'none';
@@ -515,7 +928,7 @@ window.initFrotaLicencas = function() {
             document.getElementById("fileNameAetEst").textContent = "";
         } catch (err) {
             console.error(err);
-            statusEl.innerText = "Erro: " + err.message;
+            statusEl.innerText = err.message;
             statusEl.style.color = "#ef4444";
         }
     }
@@ -569,6 +982,12 @@ window.initFrotaLicencas = function() {
                 if (el.name) dados[el.name] = el.value.trim();
             });
 
+            const validacao = validarDuplicidadeAet('ESTADUAL', dados);
+            if (!validacao.permitido) {
+                alert(validacao.motivo);
+                return;
+            }
+
             dados.trechos = dados.trechos ? dados.trechos.split('\n').map(x => x.trim()).filter(Boolean) : [];
             dados.restricoes = dados.restricoes ? dados.restricoes.split('\n').map(x => x.trim()).filter(Boolean) : [];
 
@@ -577,6 +996,10 @@ window.initFrotaLicencas = function() {
                 const inp = card.querySelector("input");
                 if (inp && inp.value.trim()) dados.placasAdicionais.push(inp.value.trim().toUpperCase());
             });
+
+            if (validacao.aetAntigaSubstituir) {
+                await db.deleteAet(validacao.aetAntigaSubstituir.numero_aet, 'ESTADUAL', validacao.aetAntigaSubstituir.filial_id);
+            }
 
             let pdfInfo = { url: null, path: null };
             if (pdfBlobAetEst) {
@@ -620,7 +1043,6 @@ window.initFrotaLicencas = function() {
         gruposTurnoConfig.forEach(config => {
             const itens = grupos[config.chave];
             if (itens && itens.length > 0) {
-                // Header do Grupo
                 const trGroup = document.createElement("tr");
                 trGroup.innerHTML = `
                     <td colspan="8" class="group-header" style="border-bottom-color: ${config.cor} !important;">
@@ -629,7 +1051,6 @@ window.initFrotaLicencas = function() {
                 `;
                 tbody.appendChild(trGroup);
 
-                // Itens do Grupo
                 itens.forEach(a => {
                     const nomeFilial = mapaFiliais[a.filial_id] || (a.filiais ? a.filiais.nome : "—");
                     
@@ -699,7 +1120,6 @@ window.initFrotaLicencas = function() {
         gruposTurnoConfig.forEach(config => {
             const itens = grupos[config.chave];
             if (itens && itens.length > 0) {
-                // Header do Grupo
                 const trGroup = document.createElement("tr");
                 trGroup.innerHTML = `
                     <td colspan="6" class="group-header" style="border-bottom-color: ${config.cor} !important;">
@@ -708,7 +1128,6 @@ window.initFrotaLicencas = function() {
                 `;
                 tbody.appendChild(trGroup);
 
-                // Itens do Grupo
                 itens.forEach(a => {
                     const nomeFilial = mapaFiliais[a.filial_id] || (a.filiais ? a.filiais.nome : "—");
                     
@@ -809,7 +1228,6 @@ window.initFrotaLicencas = function() {
                  </div>`;
         });
 
-        // Renderiza Carretas Complementares extras apenas com as placas
         const cComps = a.carretasComplementares || [];
         if (cComps.length > 0) {
             const placasValidas = cComps.filter(c => c.placa);
@@ -1072,6 +1490,7 @@ window.initFrotaLicencas = function() {
         configurarAetFederal();
         configurarAetEstadual();
         configurarAtualizacaoHidden();
+        configurarImportacaoLoteAet();
         await carregarListas();
         
         // Garante que os modais fechem ao clicar fora
