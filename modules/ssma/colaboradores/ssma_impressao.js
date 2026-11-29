@@ -280,7 +280,6 @@ window.imprimirEPI_SSMA = async function(idColaborador) {
                 let peca = pecas.find(p => p.id == req.peca_id);
                 let dataEntrega = req.created_at ? new Date(req.created_at).toLocaleDateString('pt-BR') : '-';
                 
-                // Pega a assinatura específica da requisição OU usa a geral do Colaborador
                 let srcAssinaturaFinal = req.assinatura_url || req.assinatura || srcAssinaturaColab;
 
                 let imgAssinatura = srcAssinaturaFinal 
@@ -333,5 +332,159 @@ window.imprimirEPI_SSMA = async function(idColaborador) {
         console.error("Erro na impressão de EPI:", e);
         if(!win.closed) win.close();
         Swal.fire({ title: 'Erro', text: 'Ocorreu um erro ao gerar a impressão.', icon: 'error', background: '#1e293b', color: '#f8fafc' });
+    }
+};
+
+// ==================== IMPRESSÃO DE DOSSIÊ COMPLETO (SSMA) ====================
+window.imprimirDossie_SSMA = async function(idColaborador) {
+    const win = window.open('', '_blank');
+    win.document.write('<h3 style="font-family: Arial, sans-serif; padding: 20px; color: #333;">Gerando Dossiê Completo de SSMA, aguarde...</h3>');
+
+    try {
+        const colab = window.listaColaboradoresSSMA.find(c => c.id === idColaborador);
+        if (!colab) {
+            win.close();
+            return Swal.fire({ title: 'Erro', text: 'Colaborador não encontrado.', icon: 'error', background: '#1e293b', color: '#f8fafc' });
+        }
+
+        const selo = (window.mapaProntidaoSSMA && window.mapaProntidaoSSMA[String(colab.id)])
+            ? window.mapaProntidaoSSMA[String(colab.id)]
+            : { label: 'APTO', codigo: 'APTO' };
+
+        // 1. Buscar Tipos e Documentos (ASOs / NRs)
+        const { data: tipos } = await window.supabaseClient.from('ssma_tipos_documentos').select('id, codigo, nome, categoria');
+        const mapTipo = {};
+        (tipos || []).forEach(t => { mapTipo[String(t.id)] = t; });
+
+        const { data: docs } = await window.supabaseClient
+            .from('ssma_colaborador_documentos')
+            .select('*')
+            .eq('colaborador_id', String(colab.id))
+            .order('data_vencimento', { ascending: true });
+
+        // 2. Buscar últimos 10 DDS assinados
+        let ddsList = [];
+        try {
+            const { data: parts } = await window.supabaseClient
+                .from('ssma_dds_participantes')
+                .select('dds_id, assinado_em')
+                .eq('colaborador_id', String(colab.id))
+                .order('assinado_em', { ascending: false })
+                .limit(10);
+
+            if (parts && parts.length > 0) {
+                const ids = parts.map(p => p.dds_id);
+                const { data: regs } = await window.supabaseClient
+                    .from('ssma_dds_registros')
+                    .select('id, data_dds, tema, local_frente, instrutor')
+                    .in('id', ids);
+                ddsList = regs || [];
+            }
+        } catch (e) { ddsList = []; }
+
+        const fmtData = (d) => d ? d.split('T')[0].split('-').reverse().join('/') : '-';
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+
+        const linhasDocs = (!docs || docs.length === 0)
+            ? '<tr><td colspan="5" style="text-align:center; padding:12px;">Nenhum exame ou treinamento registrado.</td></tr>'
+            : docs.map(d => {
+                const t = mapTipo[String(d.tipo_documento_id)] || { codigo: 'DOC', nome: 'Documento' };
+                const p = (d.data_vencimento || '').split('-');
+                const dtVenc = p.length === 3 ? new Date(parseInt(p[0]), parseInt(p[1]) - 1, parseInt(p[2])) : null;
+                let st = 'EM DIA';
+                if (d.status_manual) st = d.status_manual;
+                else if (dtVenc && dtVenc < hoje) st = 'VENCIDO';
+                return `
+                    <tr>
+                        <td><strong>${t.codigo}</strong> - ${t.nome}</td>
+                        <td style="text-align:center;">${fmtData(d.data_realizacao)}</td>
+                        <td style="text-align:center;">${fmtData(d.data_vencimento)}</td>
+                        <td>${d.entidade_emissora || '-'}</td>
+                        <td style="text-align:center; font-weight:bold;">${st}</td>
+                    </tr>
+                `;
+            }).join('');
+
+        const linhasDds = ddsList.length === 0
+            ? '<tr><td colspan="4" style="text-align:center; padding:12px;">Nenhuma participação em DDS registrada.</td></tr>'
+            : ddsList.map(r => `
+                <tr>
+                    <td style="text-align:center;">${fmtData(r.data_dds)}</td>
+                    <td>${r.tema}</td>
+                    <td>${r.local_frente}</td>
+                    <td>${r.instrutor}</td>
+                </tr>
+            `).join('');
+
+        const html = `
+        <html>
+        <head>
+            <title>Dossiê SSMA - ${colab.nome}</title>
+            <style>
+                body { font-family: Arial, sans-serif; font-size: 11px; color: #000; padding: 15px; margin: 0; }
+                table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+                th, td { border: 1px solid #000; padding: 6px; text-align: left; }
+                .bg { background: #f0f0f0; font-weight: bold; }
+                .title { text-align: center; font-size: 14px; font-weight: bold; }
+            </style>
+        </head>
+        <body>
+            <table>
+                <tr><td colspan="4" class="title">DOSSIÊ DIGITAL DE SSMA — SERRANALOG FLORESTAL SPE LTDA</td></tr>
+                <tr>
+                    <td colspan="2"><strong>Colaborador:</strong> ${colab.nome}</td>
+                    <td><strong>CPF:</strong> ${colab.cpf || '-'}</td>
+                    <td><strong>Prontidão SSMA:</strong> ${selo.label}</td>
+                </tr>
+                <tr>
+                    <td colspan="2"><strong>Cargo / Função:</strong> ${colab.funcao || '-'}</td>
+                    <td><strong>Admissão:</strong> ${fmtData(colab.data_admissao)}</td>
+                    <td><strong>Status RH:</strong> ${colab.status || 'Ativo'}</td>
+                </tr>
+            </table>
+
+            <table>
+                <thead>
+                    <tr class="bg"><td colspan="5">1. SAÚDE OCUPACIONAL (ASO / TOXICOLÓGICO) E TREINAMENTOS (NRs)</td></tr>
+                    <tr class="bg">
+                        <th style="width:36%;">Documento / NR</th>
+                        <th style="width:14%; text-align:center;">Realização</th>
+                        <th style="width:14%; text-align:center;">Vencimento</th>
+                        <th style="width:22%;">Entidade / Clínica</th>
+                        <th style="width:14%; text-align:center;">Situação</th>
+                    </tr>
+                </thead>
+                <tbody>${linhasDocs}</tbody>
+            </table>
+
+            <table>
+                <thead>
+                    <tr class="bg"><td colspan="4">2. PARTICIPAÇÕES RECENTES EM DDS E CAMPANHAS</td></tr>
+                    <tr class="bg">
+                        <th style="width:15%; text-align:center;">Data</th>
+                        <th style="width:45%;">Tema</th>
+                        <th style="width:20%;">Local / Frente</th>
+                        <th style="width:20%;">Instrutor</th>
+                    </tr>
+                </thead>
+                <tbody>${linhasDds}</tbody>
+            </table>
+
+            <div style="text-align:center; margin-top: 25px; font-size: 10px; color: #444;">
+                Documento gerado eletronicamente pelo SGC (Módulo SSMA) em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}
+            </div>
+        </body>
+        </html>
+        `;
+
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        setTimeout(() => { win.print(); }, 700);
+    } catch (e) {
+        console.error('Erro ao gerar Dossiê SSMA:', e);
+        if (!win.closed) win.close();
+        Swal.fire({ title: 'Erro', text: 'Falha ao gerar o Dossiê SSMA.', icon: 'error', background: '#1e293b', color: '#f8fafc' });
     }
 };

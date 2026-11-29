@@ -1,0 +1,235 @@
+<style>
+    .ssma-dash-wrap { font-family: 'Inter', sans-serif; color: #f8fafc; padding: 10px 5px 40px 5px; animation: fadeInPainelSSMA 0.4s ease; }
+    @keyframes fadeInPainelSSMA { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .ssma-dash-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 15px; }
+    .ssma-dash-header h2 { margin: 0; font-size: 1.7rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; }
+    .ssma-dash-header h2 i { color: #10b981; }
+
+    .ssma-dash-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-ps { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease; color: #fff; }
+    .btn-ps:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn-ps-dark { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
+    .btn-ps-blue { background: #3b82f6; box-shadow: 0 4px 12px rgba(59,130,246,0.25); }
+    .btn-ps-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
+    .btn-ps-whatsapp { background: #22c55e; box-shadow: 0 4px 12px rgba(34,197,94,0.25); }
+    .btn-ps-purple { background: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.25); }
+
+    /* Banner Placar Zero Acidentes */
+    .zero-accident-banner { background: linear-gradient(135deg, #064e3b 0%, #0f172a 60%, #1e293b 100%); border: 1px solid rgba(16,185,129,0.35); border-radius: 16px; padding: 22px 28px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 25px -5px rgba(0,0,0,0.35); }
+    .za-left { display: flex; align-items: center; gap: 20px; }
+    .za-shield { width: 68px; height: 68px; border-radius: 16px; background: rgba(16,185,129,0.18); border: 1px solid rgba(16,185,129,0.4); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #10b981; }
+    .za-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; color: #6ee7b7; font-weight: 700; margin-bottom: 4px; }
+    .za-main-num { font-size: 2.8rem; font-weight: 900; color: #ffffff; line-height: 1; display: flex; align-items: baseline; gap: 10px; }
+    .za-main-num span { font-size: 1rem; font-weight: 600; color: #cbd5e1; }
+    .za-sub { font-size: 0.82rem; color: #94a3b8; margin-top: 6px; }
+
+    .za-stats { display: flex; gap: 25px; align-items: center; flex-wrap: wrap; }
+    .za-stat-box { background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.08); padding: 14px 20px; border-radius: 12px; text-align: center; min-width: 145px; }
+    .za-stat-label { font-size: 0.72rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 4px; }
+    .za-stat-val { font-size: 1.5rem; font-weight: 800; color: #ffffff; }
+
+    /* KPIs Grid */
+    .ps-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 22px; }
+    .ps-kpi-card { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); padding: 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); position: relative; overflow: hidden; box-shadow: 0 8px 15px -3px rgba(0,0,0,0.25); }
+    .ps-kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+    .ps-kpi-card.green::before { background: #10b981; }
+    .ps-kpi-card.red::before { background: #ef4444; }
+    .ps-kpi-card.orange::before { background: #f59e0b; }
+    .ps-kpi-card.blue::before { background: #3b82f6; }
+
+    .ps-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .ps-kpi-title { font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .ps-kpi-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+    .ps-kpi-card.green .ps-kpi-icon { background: rgba(16,185,129,0.15); color: #10b981; }
+    .ps-kpi-card.red .ps-kpi-icon { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .ps-kpi-card.orange .ps-kpi-icon { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .ps-kpi-card.blue .ps-kpi-icon { background: rgba(59,130,246,0.15); color: #3b82f6; }
+    .ps-kpi-val { font-size: 2.1rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
+    .ps-kpi-sub { font-size: 0.78rem; color: #94a3b8; margin-top: 6px; }
+
+    /* Gráficos */
+    .ps-charts-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 20px; margin-bottom: 22px; }
+    @media(max-width: 1100px) { .ps-charts-grid { grid-template-columns: 1fr; } }
+
+    .ps-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .ps-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+    .ps-panel-title { font-size: 1.05rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; margin: 0; }
+    .ps-chart-box { width: 100%; height: 290px; }
+
+    /* Tabela de Alertas Prioritários */
+    .ps-table-wrap { overflow-x: auto; }
+    .ps-table { width: 100%; border-collapse: collapse; }
+    .ps-table th { background: #0f172a; color: #94a3b8; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; padding: 12px 14px; text-align: left; border-bottom: 2px solid #334155; white-space: nowrap; }
+    .ps-table td { padding: 11px 14px; color: #e2e8f0; font-size: 0.88rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .ps-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .ps-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; display: inline-block; }
+    .ps-badge.danger { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
+    .ps-badge.warn { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
+    .ps-badge.ok { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.35); }
+
+    /* Modal Placar */
+    .ps-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
+    .ps-modal { background: #0f172a; width: 100%; max-width: 520px; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.5); overflow: hidden; }
+    .ps-modal-header { background: #1e293b; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .ps-modal-header h3 { margin: 0; color: #fff; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .ps-modal-close { background: rgba(239,68,68,0.15); border: none; color: #ef4444; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+    .ps-modal-close:hover { background: #ef4444; color: #fff; }
+    .ps-modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .ps-form-group { display: flex; flex-direction: column; gap: 6px; }
+    .ps-form-group label { font-size: 0.8rem; color: #cbd5e1; font-weight: 600; }
+    .ps-form-group input, .ps-form-group textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 0.9rem; outline: none; }
+    .ps-modal-footer { padding: 14px 20px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; }
+</style>
+
+<div class="ssma-dash-wrap">
+    <!-- Cabeçalho -->
+    <div class="ssma-dash-header">
+        <h2><i class="fas fa-tachometer-alt"></i> Painel Executivo SSMA</h2>
+        <div class="ssma-dash-actions">
+            <button class="btn-ps btn-ps-dark" onclick="window.initSSMAPainel()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-ps btn-ps-blue" onclick="window.abrirModalConfigPlacarSSMA()"><i class="fas fa-award"></i> Configurar Placar</button>
+            <button class="btn-ps btn-ps-whatsapp" onclick="window.copiarResumoExecutivoWhatsAppSSMA()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
+            <button class="btn-ps btn-ps-purple" onclick="window.exportarExcelPainelSSMA()"><i class="fas fa-file-excel"></i> Exportar XLSX</button>
+        </div>
+    </div>
+
+    <!-- Placar Zero Acidentes -->
+    <div class="zero-accident-banner">
+        <div class="za-left">
+            <div class="za-shield"><i class="fas fa-shield-alt"></i></div>
+            <div>
+                <div class="za-title">Placar de Segurança — Zero Acidentes com Afastamento</div>
+                <div class="za-main-num">
+                    <span id="zaDiasAtuais" style="font-size:2.8rem; font-weight:900; color:#fff;">0</span>
+                    <span>DIAS SEM ACIDENTES</span>
+                </div>
+                <div class="za-sub" id="zaUltimoRegistro">Último registro: Não configurado</div>
+            </div>
+        </div>
+        <div class="za-stats">
+            <div class="za-stat-box">
+                <div class="za-stat-label">Nosso Recorde</div>
+                <div class="za-stat-val" id="zaRecordeDias">0 dias</div>
+            </div>
+            <div class="za-stat-box">
+                <div class="za-stat-label">Meta Conformidade</div>
+                <div class="za-stat-val" id="zaMetaConformidade">95%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPIs Principais -->
+    <div class="ps-kpis">
+        <div class="ps-kpi-card green">
+            <div class="ps-kpi-top">
+                <span class="ps-kpi-title">Conformidade Equipe</span>
+                <div class="ps-kpi-icon"><i class="fas fa-user-check"></i></div>
+            </div>
+            <div class="ps-kpi-val" id="psKpiConformidade">0%</div>
+            <div class="ps-kpi-sub" id="psKpiConformidadeSub">0 de 0 colaboradores aptos</div>
+        </div>
+        <div class="ps-kpi-card red">
+            <div class="ps-kpi-top">
+                <span class="ps-kpi-title">ASOs / NRs Vencidos</span>
+                <div class="ps-kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
+            </div>
+            <div class="ps-kpi-val" id="psKpiVencidos">0</div>
+            <div class="ps-kpi-sub" id="psKpiVencendoSub">0 vencendo no período de alerta</div>
+        </div>
+        <div class="ps-kpi-card orange">
+            <div class="ps-kpi-top">
+                <span class="ps-kpi-title">EPIs em Estoque Crítico</span>
+                <div class="ps-kpi-icon"><i class="fas fa-hard-hat"></i></div>
+            </div>
+            <div class="ps-kpi-val" id="psKpiEpiCritico">0</div>
+            <div class="ps-kpi-sub" id="psKpiEpiSub">Abaixo ou igual ao mínimo</div>
+        </div>
+        <div class="ps-kpi-card blue">
+            <div class="ps-kpi-top">
+                <span class="ps-kpi-title">Desvios em Aberto</span>
+                <div class="ps-kpi-icon"><i class="fas fa-clipboard-list"></i></div>
+            </div>
+            <div class="ps-kpi-val" id="psKpiDesviosAbertos">0</div>
+            <div class="ps-kpi-sub" id="psKpiDesviosSub">Planos de ação pendentes</div>
+        </div>
+    </div>
+
+    <!-- Gráficos -->
+    <div class="ps-charts-grid">
+        <div class="ps-panel">
+            <div class="ps-panel-head">
+                <h3 class="ps-panel-title"><i class="fas fa-chart-pie" style="color:#10b981;"></i> Semáforo Documental (ASOs &amp; NRs)</h3>
+            </div>
+            <div id="chartPainelSemaforoSSMA" class="ps-chart-box"></div>
+        </div>
+        <div class="ps-panel">
+            <div class="ps-panel-head">
+                <h3 class="ps-panel-title"><i class="fas fa-chart-bar" style="color:#3b82f6;"></i> Situação por Categoria de Documento</h3>
+            </div>
+            <div id="chartPainelCategoriasSSMA" class="ps-chart-box"></div>
+        </div>
+    </div>
+
+    <!-- Tabela de Prioridades -->
+    <div class="ps-panel">
+        <div class="ps-panel-head">
+            <h3 class="ps-panel-title"><i class="fas fa-bell" style="color:#ef4444;"></i> Alertas Prioritários — Próximos Vencimentos e Pendências</h3>
+            <button class="btn-ps btn-ps-green" style="padding:7px 14px; font-size:0.8rem;" onclick="window.navegarPara('ssma_saude_treinamentos')">
+                <i class="fas fa-external-link-alt"></i> Gerenciar Todos
+            </button>
+        </div>
+        <div class="ps-table-wrap">
+            <table class="ps-table">
+                <thead>
+                    <tr>
+                        <th>Colaborador</th>
+                        <th>Cargo / Função</th>
+                        <th>Documento / NR</th>
+                        <th>Vencimento</th>
+                        <th style="text-align:center;">Prazo</th>
+                        <th style="text-align:center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyPainelAlertasSSMA">
+                    <tr><td colspan="6" style="text-align:center; padding:25px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Configurar Placar -->
+<div class="ps-modal-overlay" id="modalConfigPlacarSSMA">
+    <div class="ps-modal">
+        <div class="ps-modal-header">
+            <h3><i class="fas fa-award" style="color:#10b981;"></i> Configurar Placar Zero Acidentes</h3>
+            <button class="ps-modal-close" onclick="window.fecharModalConfigPlacarSSMA()"><i class="fas fa-times"></i></button>
+        </div>
+        <form onsubmit="window.salvarConfigPlacarSSMA(event)">
+            <div class="ps-modal-body">
+                <div class="ps-form-group">
+                    <label>Data do Último Acidente com Afastamento *</label>
+                    <input type="date" id="cfgPlacarDataUltimo" required>
+                </div>
+                <div class="ps-form-group">
+                    <label>Recorde Histórico de Dias Sem Acidentes *</label>
+                    <input type="number" id="cfgPlacarRecorde" min="0" required>
+                </div>
+                <div class="ps-form-group">
+                    <label>Meta de Conformidade Documental (%) *</label>
+                    <input type="number" id="cfgPlacarMeta" min="1" max="100" step="0.5" value="95" required>
+                </div>
+                <div class="ps-form-group">
+                    <label>Observação / Histórico</label>
+                    <textarea id="cfgPlacarObs" rows="2" placeholder="Opcional..."></textarea>
+                </div>
+            </div>
+            <div class="ps-modal-footer">
+                <button type="button" class="btn-ps btn-ps-dark" onclick="window.fecharModalConfigPlacarSSMA()">Cancelar</button>
+                <button type="submit" class="btn-ps btn-ps-green"><i class="fas fa-save"></i> Salvar Placar</button>
+            </div>
+        </form>
+    </div>
+</div>

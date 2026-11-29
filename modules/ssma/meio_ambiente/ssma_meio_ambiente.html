@@ -1,0 +1,260 @@
+<style>
+    .ssma-ma-wrap { font-family: 'Inter', sans-serif; color: #f8fafc; padding: 10px 5px 40px 5px; animation: fadeInMA 0.4s ease; }
+    @keyframes fadeInMA { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .ssma-ma-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 15px; }
+    .ssma-ma-header h2 { margin: 0; font-size: 1.7rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; }
+    .ssma-ma-header h2 i { color: #22c55e; }
+
+    .ssma-ma-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-ma { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease; color: #fff; }
+    .btn-ma:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn-ma-dark { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
+    .btn-ma-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
+    .btn-ma-whatsapp { background: #22c55e; box-shadow: 0 4px 12px rgba(34,197,94,0.25); }
+    .btn-ma-purple { background: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.25); }
+
+    .ma-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .ma-kpi-card { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); padding: 18px 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); position: relative; overflow: hidden; box-shadow: 0 8px 15px -3px rgba(0,0,0,0.25); }
+    .ma-kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+    .ma-kpi-card.green::before { background: #22c55e; }
+    .ma-kpi-card.blue::before { background: #3b82f6; }
+    .ma-kpi-card.orange::before { background: #f59e0b; }
+    .ma-kpi-card.red::before { background: #ef4444; }
+
+    .ma-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .ma-kpi-label { font-size: 0.76rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .ma-kpi-icon { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .ma-kpi-card.green .ma-kpi-icon { background: rgba(34,197,94,0.15); color: #22c55e; }
+    .ma-kpi-card.blue .ma-kpi-icon { background: rgba(59,130,246,0.15); color: #3b82f6; }
+    .ma-kpi-card.orange .ma-kpi-icon { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .ma-kpi-card.red .ma-kpi-icon { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .ma-kpi-val { font-size: 2rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
+    .ma-kpi-sub { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+
+    .ma-filters { background: rgba(30,41,59,0.75); padding: 16px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .ma-filter-item { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 170px; }
+    .ma-filter-item label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .ma-filter-item input, .ma-filter-item select { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 0.88rem; outline: none; }
+
+    .ma-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .ma-table-wrap { overflow-x: auto; }
+    .ma-table { width: 100%; border-collapse: collapse; }
+    .ma-table th { background: #0f172a; color: #94a3b8; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; padding: 13px 14px; text-align: left; border-bottom: 2px solid #334155; white-space: nowrap; }
+    .ma-table td { padding: 12px 14px; color: #e2e8f0; font-size: 0.86rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .ma-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .ma-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; display: inline-block; white-space: nowrap; }
+    .ma-badge.perigoso { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .ma-badge.nao_inerte { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+    .ma-badge.inerte { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.4); }
+    .ma-badge.cdf { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+    .ma-badge.mtr { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+    .ma-badge.estoque { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+
+    .btn-icon-ma { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .btn-icon-ma:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .btn-icon-ma.del:hover { background: #ef4444; border-color: #ef4444; }
+
+    .ma-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
+    .ma-modal { background: #0f172a; width: 100%; max-width: 820px; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.55); overflow: hidden; }
+    .ma-modal-header { background: #1e293b; padding: 15px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .ma-modal-header h3 { margin: 0; color: #fff; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .ma-modal-close { background: rgba(239,68,68,0.15); border: none; color: #ef4444; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+    .ma-modal-close:hover { background: #ef4444; color: #fff; }
+    .ma-modal-body { padding: 18px 22px; }
+    .ma-modal-footer { padding: 13px 22px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; }
+
+    .ma-form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media(max-width: 720px) { .ma-form-grid { grid-template-columns: 1fr; } }
+    .ma-field { display: flex; flex-direction: column; gap: 5px; }
+    .ma-field.span-2 { grid-column: span 2; }
+    .ma-field.span-3 { grid-column: span 3; }
+    .ma-field label { font-size: 0.76rem; color: #cbd5e1; font-weight: 600; }
+    .ma-field input, .ma-field select, .ma-field textarea { padding: 9px 11px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 0.86rem; outline: none; }
+</style>
+
+<div class="ssma-ma-wrap">
+    <!-- Cabeçalho -->
+    <div class="ssma-ma-header">
+        <h2><i class="fas fa-leaf"></i> Meio Ambiente — Gestão de Resíduos (MTR / CDF)</h2>
+        <div class="ssma-ma-actions">
+            <button class="btn-ma btn-ma-dark" onclick="window.initSSMAMeioAmbiente()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-ma btn-ma-whatsapp" onclick="window.copiarResumoWhatsAppResiduos()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
+            <button class="btn-ma btn-ma-purple" onclick="window.exportarExcelResiduos()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
+            <button class="btn-ma btn-ma-green" onclick="window.abrirModalResiduoSSMA()"><i class="fas fa-plus-circle"></i> Registrar Resíduo</button>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="ma-kpis">
+        <div class="ma-kpi-card blue">
+            <div class="ma-kpi-top">
+                <span class="ma-kpi-label">Total de Lançamentos</span>
+                <div class="ma-kpi-icon"><i class="fas fa-recycle"></i></div>
+            </div>
+            <div class="ma-kpi-val" id="kpiMaTotal">0</div>
+            <div class="ma-kpi-sub">Movimentações registradas</div>
+        </div>
+        <div class="ma-kpi-card red">
+            <div class="ma-kpi-top">
+                <span class="ma-kpi-label">Resíduos Classe I</span>
+                <div class="ma-kpi-icon"><i class="fas fa-biohazard"></i></div>
+            </div>
+            <div class="ma-kpi-val" id="kpiMaClasse1">0</div>
+            <div class="ma-kpi-sub">Perigosos (óleo, filtros, estopas)</div>
+        </div>
+        <div class="ma-kpi-card orange">
+            <div class="ma-kpi-top">
+                <span class="ma-kpi-label">Aguardando CDF</span>
+                <div class="ma-kpi-icon"><i class="fas fa-clock"></i></div>
+            </div>
+            <div class="ma-kpi-val" id="kpiMaPendentes">0</div>
+            <div class="ma-kpi-sub">Em estoque ou coletados c/ MTR</div>
+        </div>
+        <div class="ma-kpi-card green">
+            <div class="ma-kpi-top">
+                <span class="ma-kpi-label">Destinados (c/ CDF)</span>
+                <div class="ma-kpi-icon"><i class="fas fa-check-circle"></i></div>
+            </div>
+            <div class="ma-kpi-val" id="kpiMaConcluidos">0</div>
+            <div class="ma-kpi-sub">Certificado final emitido</div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="ma-filters">
+        <div class="ma-filter-item" style="flex: 2;">
+            <label>Buscar (Resíduo, Empresa, MTR, CDF)</label>
+            <input type="text" id="filtroMaBusca" placeholder="Digite para filtrar..." onkeyup="window.aplicarFiltrosResiduos()">
+        </div>
+        <div class="ma-filter-item">
+            <label>Classe (NBR 10004)</label>
+            <select id="filtroMaClasse" onchange="window.aplicarFiltrosResiduos()">
+                <option value="">Todas</option>
+                <option value="CLASSE_I">Classe I - Perigoso</option>
+                <option value="CLASSE_IIA">Classe II-A - Não Inerte</option>
+                <option value="CLASSE_IIB">Classe II-B - Inerte</option>
+            </select>
+        </div>
+        <div class="ma-filter-item">
+            <label>Status Destinação</label>
+            <select id="filtroMaStatus" onchange="window.aplicarFiltrosResiduos()">
+                <option value="">Todos</option>
+                <option value="EM_ESTOQUE">Armazenado (Baia)</option>
+                <option value="COLETADO_MTR">Coletado (c/ MTR)</option>
+                <option value="DESTINADO_CDF">Destinado Final (c/ CDF)</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Tabela -->
+    <div class="ma-panel">
+        <div class="ma-table-wrap">
+            <table class="ma-table">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Resíduo / Classe</th>
+                        <th style="text-align:center;">Quantidade</th>
+                        <th>Empresa Destinadora</th>
+                        <th>MTR / CDF</th>
+                        <th style="text-align:center;">Status</th>
+                        <th style="text-align:right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyResiduosSSMA">
+                    <tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cadastro / Edição Resíduo -->
+<div class="ma-modal-overlay" id="modalResiduoSSMA">
+    <div class="ma-modal">
+        <div class="ma-modal-header">
+            <h3 id="tituloModalResiduoSSMA"><i class="fas fa-leaf" style="color:#22c55e;"></i> Registrar Movimentação de Resíduo</h3>
+            <button class="ma-modal-close" onclick="window.fecharModalResiduoSSMA()"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="formResiduoSSMA" onsubmit="window.salvarResiduoSSMA(event)">
+            <div class="ma-modal-body">
+                <input type="hidden" id="maId">
+                <div class="ma-form-grid">
+                    <div class="ma-field">
+                        <label>Data *</label>
+                        <input type="date" id="maData" required>
+                    </div>
+                    <div class="ma-field span-2">
+                        <label>Tipo de Resíduo *</label>
+                        <input type="text" id="maTipo" list="listaTiposResiduosPadrao" required placeholder="Ex: Óleo Lubrificante Usado (OLUC), Pneus Inservíveis...">
+                        <datalist id="listaTiposResiduosPadrao">
+                            <option value="Óleo Lubrificante Usado (OLUC)"></option>
+                            <option value="Filtros de Óleo e Combustível Contaminados"></option>
+                            <option value="Estopas, Trapos e EPIs Contaminados"></option>
+                            <option value="Pneus Inservíveis (Borracharia)"></option>
+                            <option value="Baterias Automotivas Usadas"></option>
+                            <option value="Sucata Metálica / Peças"></option>
+                            <option value="Embalagens Plásticas Contaminadas"></option>
+                        </datalist>
+                    </div>
+                    <div class="ma-field">
+                        <label>Classe (NBR 10004) *</label>
+                        <select id="maClasse" required>
+                            <option value="CLASSE_I">Classe I - Perigoso</option>
+                            <option value="CLASSE_IIA">Classe II-A - Não Inerte</option>
+                            <option value="CLASSE_IIB">Classe II-B - Inerte</option>
+                        </select>
+                    </div>
+                    <div class="ma-field">
+                        <label>Quantidade *</label>
+                        <input type="number" id="maQuantidade" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="ma-field">
+                        <label>Unidade *</label>
+                        <select id="maUnidade" required>
+                            <option value="KG">KG (Quilos)</option>
+                            <option value="L">L (Litros)</option>
+                            <option value="UN">UN (Unidades)</option>
+                            <option value="TAMBOR">TAMBOR (200L)</option>
+                            <option value="M3">m³ (Metros Cúbicos)</option>
+                        </select>
+                    </div>
+                    <div class="ma-field span-2">
+                        <label>Empresa Coletora / Destinadora</label>
+                        <input type="text" id="maEmpresa" placeholder="Ex: Lwart Lubrificantes / Recicla Ambiental">
+                    </div>
+                    <div class="ma-field">
+                        <label>Status *</label>
+                        <select id="maStatus" required>
+                            <option value="EM_ESTOQUE">Armazenado (Baia)</option>
+                            <option value="COLETADO_MTR">Coletado (c/ MTR)</option>
+                            <option value="DESTINADO_CDF">Destinado Final (c/ CDF)</option>
+                        </select>
+                    </div>
+                    <div class="ma-field">
+                        <label>Nº MTR (Manifesto)</label>
+                        <input type="text" id="maMtr" placeholder="Ex: MTR-2026-0045">
+                    </div>
+                    <div class="ma-field">
+                        <label>Nº CDF (Certificado Final)</label>
+                        <input type="text" id="maCdf" placeholder="Ex: CDF-2026-0098">
+                    </div>
+                    <div class="ma-field">
+                        <label>Link do MTR / CDF (URL)</label>
+                        <input type="url" id="maArquivoUrl" placeholder="https://...">
+                    </div>
+                    <div class="ma-field span-3">
+                        <label>Observações</label>
+                        <textarea id="maObs" rows="2" placeholder="Placa do coletor, licenças ou notas adicionais..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="ma-modal-footer">
+                <button type="button" class="btn-ma btn-ma-dark" onclick="window.fecharModalResiduoSSMA()">Cancelar</button>
+                <button type="submit" class="btn-ma btn-ma-green"><i class="fas fa-save"></i> Salvar Registro</button>
+            </div>
+        </form>
+    </div>
+</div>

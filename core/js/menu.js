@@ -32,9 +32,15 @@ window.MAPA_MENUS = [
     { id: 'relatorios_manutencao', label: 'Painel de Relatórios', setor: 'Manutenção', icon: 'fas fa-chart-line' },
     
     // --- MÓDULO: SSMA ---
-    { id: 'ssma_ordem_servico', label: 'Cadastros Básicos (O.S.)', setor: 'SSMA', icon: 'fas fa-list-alt' },
-    { id: 'ssma_colaboradores', label: 'Colaboradores (Exportação)', setor: 'SSMA', icon: 'fas fa-hard-hat' },
+    { id: 'ssma_painel', label: 'Painel SSMA', setor: 'SSMA', icon: 'fas fa-tachometer-alt' },
+    { id: 'ssma_saude_treinamentos', label: 'Saúde e Treinamentos (ASO/NRs)', setor: 'SSMA', icon: 'fas fa-notes-medical' },
+    { id: 'ssma_desvios_incidentes', label: 'Desvios e Incidentes', setor: 'SSMA', icon: 'fas fa-exclamation-triangle' },
+    { id: 'ssma_dds', label: 'DDS e Campanhas', setor: 'SSMA', icon: 'fas fa-bullhorn' },
+    { id: 'ssma_inspecoes', label: 'Inspeções e Checklists', setor: 'SSMA', icon: 'fas fa-clipboard-check' },
+    { id: 'ssma_meio_ambiente', label: 'Meio Ambiente (Resíduos)', setor: 'SSMA', icon: 'fas fa-leaf' },
     { id: 'ssma_controle_epis', label: 'Controle de EPI\'s', setor: 'SSMA', icon: 'fas fa-shield-alt' },
+    { id: 'ssma_colaboradores', label: 'Colaboradores (Exportação)', setor: 'SSMA', icon: 'fas fa-hard-hat' },
+    { id: 'ssma_ordem_servico', label: 'Cadastros Básicos (O.S.)', setor: 'SSMA', icon: 'fas fa-list-alt' },
     
     // --- MÓDULO INDEPENDENTE: ALMOXARIFADO ---
     { id: 'almoxarifado', label: 'Gestão de Estoque', setor: 'Almoxarifado', icon: 'fas fa-boxes' },
@@ -112,6 +118,13 @@ const ROTAS = {
     'cadastro_os_classificacoes': 'modules/manutencao/cadastros/classificacoes.html',
     'relatorios_manutencao': 'modules/manutencao/relatorios/relatorios.html',
     
+    // --- ROTAS: SSMA ---
+    'ssma_painel': 'modules/ssma/painel/ssma_painel.html',
+    'ssma_saude_treinamentos': 'modules/ssma/saude_treinamentos/ssma_saude_treinamentos.html',
+    'ssma_desvios_incidentes': 'modules/ssma/desvios_incidentes/ssma_desvios_incidentes.html',
+    'ssma_dds': 'modules/ssma/dds/ssma_dds.html',
+    'ssma_inspecoes': 'modules/ssma/inspecoes/ssma_inspecoes.html',
+    'ssma_meio_ambiente': 'modules/ssma/meio_ambiente/ssma_meio_ambiente.html',
     'ssma_ordem_servico': 'modules/ssma/cadastros/ssma_ordem_servico.html',
     'ssma_colaboradores': 'modules/ssma/colaboradores/ssma_colaboradores.html',
     'ssma_controle_epis': 'modules/ssma/controle_epis/ssma_controle_epis.html',
@@ -171,7 +184,7 @@ const ROTAS = {
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html'
 };
 
-const VERSAO_SISTEMA = "1.0.28";
+const VERSAO_SISTEMA = "1.0.30";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -379,19 +392,6 @@ window.renderizarMenu = async function() {
             `;
         }
     }, 100);
-    
-    setTimeout(() => {
-        const menusParaPreCarregar = isAdmin ? window.MAPA_MENUS.map(m => m.id) : meusMenus;
-        menusParaPreCarregar.forEach(async (menuId) => {
-            const caminhoArquivo = ROTAS[menuId];
-            if (caminhoArquivo && !pageCache[menuId]) {
-                try {
-                    const response = await fetch(`${caminhoArquivo}?v=${VERSAO_SISTEMA}`);
-                    if (response.ok) pageCache[menuId] = await response.text();
-                } catch (e) { }
-            }
-        });
-    }, 2000);
 };
 
 window.getIconSetor = function(setor) {
@@ -519,7 +519,26 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'historico_os' && typeof window.initHistoricoOS === 'function') window.initHistoricoOS();
         if (pagina === 'controle_manutencao' && typeof window.initControleManutencao === 'function') window.initControleManutencao();
         if (pagina === 'cadastro_os_classificacoes' && typeof window.renderizarCadastroClassificacoes === 'function') window.renderizarCadastroClassificacoes();
-                 
+        
+        // --- INICIALIZADORES: SSMA ---
+        if (pagina === 'ssma_painel' && typeof window.initSSMAPainel === 'function') {
+            window.initSSMAPainel();
+        }
+        if (pagina === 'ssma_saude_treinamentos' && typeof window.initSSMASaudeTreinamentos === 'function') {
+            window.initSSMASaudeTreinamentos();
+        }
+        if (pagina === 'ssma_desvios_incidentes' && typeof window.initSSMADesviosIncidentes === 'function') {
+            window.initSSMADesviosIncidentes();
+        }
+        if (pagina === 'ssma_dds' && typeof window.initSSMADDS === 'function') {
+            window.initSSMADDS();
+        }
+        if (pagina === 'ssma_inspecoes' && typeof window.initSSMAInspecoes === 'function') {
+            window.initSSMAInspecoes();
+        }
+        if (pagina === 'ssma_meio_ambiente' && typeof window.initSSMAMeioAmbiente === 'function') {
+            window.initSSMAMeioAmbiente();
+        }
         if (pagina === 'ssma_ordem_servico') {
             if (typeof window.carregarFiliaisSSMA === 'function') window.carregarFiliaisSSMA();
             if (typeof window.carregarCargosSSMA === 'function') window.carregarCargosSSMA();
@@ -529,11 +548,9 @@ window.navegarPara = async function(pagina, elementoClicado) {
                 formSsma.addEventListener('submit', window.salvarOrdemServicoSSMA);
             }
         }
-                 
         if (pagina === 'ssma_colaboradores' && typeof window.initColaboradoresSSMA === 'function') {
             window.initColaboradoresSSMA();
         }
-
         if (pagina === 'ssma_controle_epis' && typeof window.initControleEPIs === 'function') {
             window.initControleEPIs();
         }

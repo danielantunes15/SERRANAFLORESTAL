@@ -7,7 +7,7 @@
         border: 1px solid var(--border-dim);
         border-radius: 8px;
         box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-        min-width: 230px;
+        min-width: 250px;
         z-index: 9999;
         display: none;
         flex-direction: column;
@@ -18,7 +18,7 @@
         background: transparent;
         border: none;
         color: var(--text-primary);
-        padding: 14px 15px;
+        padding: 13px 15px;
         text-align: left;
         cursor: pointer;
         font-size: 0.85rem;
@@ -27,13 +27,13 @@
         align-items: center;
         gap: 12px;
         transition: background 0.2s;
-        border-bottom: 1px solid rgba(255,255,255,0.02);
+        border-bottom: 1px solid rgba(255,255,255,0.04);
     }
     .action-dropdown-menu button:last-child {
         border-bottom: none;
     }
     .action-dropdown-menu button:hover {
-        background: rgba(255,255,255,0.05);
+        background: rgba(255,255,255,0.06);
         color: #fff;
     }
     .table-paginated-wrapper {
@@ -43,44 +43,79 @@
     
     /* Melhorias de Design da Tabela SSMA */
     #tbListaColaboradoresSSMA td {
-        white-space: nowrap; /* Impede a quebra de linha */
+        white-space: nowrap;
         vertical-align: middle;
     }
     .cpf-cell {
         text-align: center;
-        font-size: 0.85rem; /* Letra um pouco menor */
+        font-size: 0.85rem;
         color: var(--ccol-blue-bright);
         font-weight: 700;
         letter-spacing: 0.5px;
+    }
+
+    /* Selos de Prontidão SSMA */
+    .selo-ssma {
+        padding: 5px 11px;
+        border-radius: 20px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        letter-spacing: 0.4px;
+    }
+    .selo-ssma.apto {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .selo-ssma.atencao {
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .selo-ssma.inapto {
+        background: rgba(239, 68, 68, 0.15);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.35);
     }
 </style>
 
 <div id="viewListagemColaboradoresSSMA" style="animation: terminalFadeIn 0.4s ease-out;">
     <div class="action-bar" style="display: flex; flex-wrap: wrap; gap: 15px;">
-        <div class="filter-group" style="flex: 1; display: flex; gap: 10px; min-width: 300px; align-items: center;">
+        <div class="filter-group" style="flex: 1; display: flex; flex-wrap: wrap; gap: 10px; min-width: 300px; align-items: center;">
             <h2 style="color: #fff; margin-right: 15px; white-space: nowrap;">
                 <i class="fas fa-hard-hat" style="color: #3b82f6;"></i> Colaboradores (SSMA)
             </h2>
             
-            <input type="text" id="filtroCpfSSMA" class="search-input-dark" style="width: 160px;" placeholder="Buscar CPF..." onkeyup="window.filtrarColaboradoresSSMA()">
-            <input type="text" id="filtroNomeSSMA" class="search-input-dark" style="flex: 1;" placeholder="Buscar por Nome ou Função..." onkeyup="window.filtrarColaboradoresSSMA()">
+            <input type="text" id="filtroCpfSSMA" class="search-input-dark" style="width: 155px;" placeholder="Buscar CPF..." onkeyup="window.filtrarColaboradoresSSMA()">
+            <input type="text" id="filtroNomeSSMA" class="search-input-dark" style="flex: 1; min-width: 220px;" placeholder="Buscar por Nome ou Função..." onkeyup="window.filtrarColaboradoresSSMA()">
+            <select id="filtroProntidaoSSMA" class="dark-select" style="width: 195px;" onchange="window.filtrarColaboradoresSSMA()">
+                <option value="">Prontidão: Todos</option>
+                <option value="INAPTO">Inaptos (Vencidos)</option>
+                <option value="ATENCAO">Atenção (Vencendo)</option>
+                <option value="APTO">Aptos (Em Dia)</option>
+            </select>
         </div>
     </div>
     
     <div class="content-panel" style="padding: 0;">
         <div class="table-paginated-wrapper" style="overflow-x: auto;">
-            <table class="data-table-modern" style="margin: 0; border: none; min-width: 1000px;">
+            <table class="data-table-modern" style="margin: 0; border: none; min-width: 1080px;">
                 <thead>
                     <tr>
                         <th style="width: 140px; text-align: center; white-space: nowrap;">CPF</th>
                         <th style="text-align: left; white-space: nowrap;">Colaborador</th>
-                        <th style="width: 250px; text-align: left; white-space: nowrap;">Cargo / Função</th>
-                        <th style="width: 120px; text-align: center; white-space: nowrap;">Status</th>
+                        <th style="width: 240px; text-align: left; white-space: nowrap;">Cargo / Função</th>
+                        <th style="width: 110px; text-align: center; white-space: nowrap;">Status RH</th>
+                        <th style="width: 150px; text-align: center; white-space: nowrap;">Prontidão SSMA</th>
                         <th style="text-align: right; width: 180px; white-space: nowrap;">Ações de SSMA</th>
                     </tr>
                 </thead>
                 <tbody id="tbListaColaboradoresSSMA">
-                    <tr><td colspan="5" style="text-align:center;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                    <tr><td colspan="6" style="text-align:center;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
                 </tbody>
             </table>
         </div>

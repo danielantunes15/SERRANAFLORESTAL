@@ -1,0 +1,347 @@
+<style>
+    .ssma-di-wrap { font-family: 'Inter', sans-serif; color: #f8fafc; padding: 10px 5px 40px 5px; animation: fadeInDI 0.4s ease; }
+    @keyframes fadeInDI { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .ssma-di-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 15px; }
+    .ssma-di-header h2 { margin: 0; font-size: 1.7rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; }
+    .ssma-di-header h2 i { color: #f59e0b; }
+
+    .ssma-di-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-di { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease; color: #fff; }
+    .btn-di:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn-di-dark { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
+    .btn-di-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
+    .btn-di-whatsapp { background: #22c55e; box-shadow: 0 4px 12px rgba(34,197,94,0.25); }
+    .btn-di-purple { background: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.25); }
+
+    /* KPIs */
+    .di-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .di-kpi-card { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); padding: 18px 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); position: relative; overflow: hidden; box-shadow: 0 8px 15px -3px rgba(0,0,0,0.25); }
+    .di-kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+    .di-kpi-card.blue::before { background: #3b82f6; }
+    .di-kpi-card.orange::before { background: #f59e0b; }
+    .di-kpi-card.red::before { background: #ef4444; }
+    .di-kpi-card.green::before { background: #10b981; }
+    .di-kpi-card.purple::before { background: #a855f7; }
+
+    .di-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .di-kpi-label { font-size: 0.76rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .di-kpi-icon { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .di-kpi-card.blue .di-kpi-icon { background: rgba(59,130,246,0.15); color: #3b82f6; }
+    .di-kpi-card.orange .di-kpi-icon { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .di-kpi-card.red .di-kpi-icon { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .di-kpi-card.green .di-kpi-icon { background: rgba(16,185,129,0.15); color: #10b981; }
+    .di-kpi-card.purple .di-kpi-icon { background: rgba(168,85,247,0.15); color: #a855f7; }
+    .di-kpi-val { font-size: 2rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
+    .di-kpi-sub { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+
+    /* Filtros */
+    .di-filters { background: rgba(30,41,59,0.75); padding: 16px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .di-filter-item { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 165px; }
+    .di-filter-item label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .di-filter-item input, .di-filter-item select { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 0.88rem; outline: none; }
+    .di-filter-item input:focus, .di-filter-item select:focus { border-color: #f59e0b; }
+
+    /* Tabela */
+    .di-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .di-table-wrap { overflow-x: auto; }
+    .di-table { width: 100%; border-collapse: collapse; }
+    .di-table th { background: #0f172a; color: #94a3b8; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; padding: 13px 14px; text-align: left; border-bottom: 2px solid #334155; white-space: nowrap; }
+    .di-table td { padding: 12px 14px; color: #e2e8f0; font-size: 0.86rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .di-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .di-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; display: inline-block; white-space: nowrap; }
+    .di-badge.critica { background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .di-badge.alta { background: rgba(249,115,22,0.2); color: #fb923c; border: 1px solid rgba(249,115,22,0.45); }
+    .di-badge.media { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+    .di-badge.baixa { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.4); }
+
+    .di-badge.aberto { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
+    .di-badge.andamento { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
+    .di-badge.concluido { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.35); }
+
+    .btn-icon-di { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .btn-icon-di:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .btn-icon-di.ok:hover { background: #10b981; border-color: #10b981; }
+    .btn-icon-di.del:hover { background: #ef4444; border-color: #ef4444; }
+
+    /* Modal Largo sem rolagem excessiva */
+    .di-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
+    .di-modal { background: #0f172a; width: 100%; max-width: 1050px; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.55); overflow: hidden; }
+    .di-modal-header { background: #1e293b; padding: 15px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .di-modal-header h3 { margin: 0; color: #fff; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .di-modal-close { background: rgba(239,68,68,0.15); border: none; color: #ef4444; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+    .di-modal-close:hover { background: #ef4444; color: #fff; }
+    .di-modal-body { padding: 18px 22px; }
+    .di-section-label { font-size: 0.78rem; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.5px; margin: 14px 0 10px 0; border-bottom: 1px solid rgba(59,130,246,0.25); padding-bottom: 4px; }
+    .di-section-label:first-child { margin-top: 0; }
+    .di-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .di-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media(max-width: 900px) { .di-grid-3, .di-grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media(max-width: 600px) { .di-grid-3, .di-grid-4 { grid-template-columns: 1fr; } }
+
+    .di-field { display: flex; flex-direction: column; gap: 5px; }
+    .di-field.span-2 { grid-column: span 2; }
+    .di-field.span-3 { grid-column: span 3; }
+    .di-field.span-4 { grid-column: span 4; }
+    .di-field label { font-size: 0.76rem; color: #cbd5e1; font-weight: 600; }
+    .di-field input, .di-field select, .di-field textarea { padding: 9px 11px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 0.86rem; outline: none; }
+    .di-field input:focus, .di-field select:focus, .di-field textarea:focus { border-color: #f59e0b; }
+    .di-modal-footer { padding: 13px 22px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; }
+</style>
+
+<div class="ssma-di-wrap">
+    <!-- Cabeçalho -->
+    <div class="ssma-di-header">
+        <h2><i class="fas fa-exclamation-triangle"></i> Desvios, Quase-Acidentes &amp; Incidentes (5W2H / CAT)</h2>
+        <div class="ssma-di-actions">
+            <button class="btn-di btn-di-dark" onclick="window.initSSMADesviosIncidentes()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-di btn-di-whatsapp" onclick="window.copiarResumoWhatsAppDesviosSSMA()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
+            <button class="btn-di btn-di-purple" onclick="window.exportarExcelDesviosSSMA()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
+            <button class="btn-di btn-di-green" onclick="window.abrirModalDesvioSSMA()"><i class="fas fa-plus-circle"></i> Novo Registro</button>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="di-kpis">
+        <div class="di-kpi-card blue">
+            <div class="di-kpi-top">
+                <span class="di-kpi-label">Total Registrados</span>
+                <div class="di-kpi-icon"><i class="fas fa-clipboard-list"></i></div>
+            </div>
+            <div class="di-kpi-val" id="kpiDiTotal">0</div>
+            <div class="di-kpi-sub">No período filtrado</div>
+        </div>
+        <div class="di-kpi-card red">
+            <div class="di-kpi-top">
+                <span class="di-kpi-label">Em Aberto</span>
+                <div class="di-kpi-icon"><i class="fas fa-folder-open"></i></div>
+            </div>
+            <div class="di-kpi-val" id="kpiDiAbertos">0</div>
+            <div class="di-kpi-sub">Aguardando tratativa</div>
+        </div>
+        <div class="di-kpi-card orange">
+            <div class="di-kpi-top">
+                <span class="di-kpi-label">Em Andamento</span>
+                <div class="di-kpi-icon"><i class="fas fa-tools"></i></div>
+            </div>
+            <div class="di-kpi-val" id="kpiDiAndamento">0</div>
+            <div class="di-kpi-sub">Plano 5W2H em execução</div>
+        </div>
+        <div class="di-kpi-card green">
+            <div class="di-kpi-top">
+                <span class="di-kpi-label">Concluídos</span>
+                <div class="di-kpi-icon"><i class="fas fa-check-double"></i></div>
+            </div>
+            <div class="di-kpi-val" id="kpiDiConcluidos">0</div>
+            <div class="di-kpi-sub">Tratativas finalizadas</div>
+        </div>
+        <div class="di-kpi-card purple">
+            <div class="di-kpi-top">
+                <span class="di-kpi-label">Acidentes / CAT</span>
+                <div class="di-kpi-icon"><i class="fas fa-ambulance"></i></div>
+            </div>
+            <div class="di-kpi-val" id="kpiDiAcidentes">0</div>
+            <div class="di-kpi-sub" id="kpiDiDiasAfast">0 dias de afastamento</div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="di-filters">
+        <div class="di-filter-item" style="flex: 2;">
+            <label>Buscar (Título, Local, Placa, Envolvido)</label>
+            <input type="text" id="filtroDiBusca" placeholder="Digite para filtrar..." onkeyup="window.aplicarFiltrosDesviosSSMA()">
+        </div>
+        <div class="di-filter-item">
+            <label>Tipo de Evento</label>
+            <select id="filtroDiTipo" onchange="window.aplicarFiltrosDesviosSSMA()">
+                <option value="">Todos os Tipos</option>
+                <option value="DESVIO">Desvio / Condição Insegura</option>
+                <option value="QUASE_ACIDENTE">Quase-Acidente</option>
+                <option value="ACIDENTE_SEM_AFASTAMENTO">Acidente s/ Afastamento</option>
+                <option value="ACIDENTE_COM_AFASTAMENTO">Acidente c/ Afastamento (CAT)</option>
+                <option value="INCIDENTE_AMBIENTAL">Incidente Ambiental</option>
+                <option value="DANO_MATERIAL">Dano Material / Frota</option>
+            </select>
+        </div>
+        <div class="di-filter-item">
+            <label>Gravidade</label>
+            <select id="filtroDiGravidade" onchange="window.aplicarFiltrosDesviosSSMA()">
+                <option value="">Todas</option>
+                <option value="CRITICA">Crítica</option>
+                <option value="ALTA">Alta</option>
+                <option value="MEDIA">Média</option>
+                <option value="BAIXA">Baixa</option>
+            </select>
+        </div>
+        <div class="di-filter-item">
+            <label>Status do Plano</label>
+            <select id="filtroDiStatus" onchange="window.aplicarFiltrosDesviosSSMA()">
+                <option value="">Todos</option>
+                <option value="ABERTO">Aberto</option>
+                <option value="EM_ANDAMENTO">Em Andamento</option>
+                <option value="CONCLUIDO">Concluído</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Tabela -->
+    <div class="di-panel">
+        <div class="di-table-wrap">
+            <table class="di-table">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Tipo / Gravidade</th>
+                        <th>Ocorrência / Local</th>
+                        <th>Envolvido / Frota</th>
+                        <th>Plano de Ação (Responsável / Prazo)</th>
+                        <th style="text-align:center;">Status</th>
+                        <th style="text-align:right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyDesviosSSMA">
+                    <tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cadastro / Edição Desvio e Incidente -->
+<div class="di-modal-overlay" id="modalDesvioSSMA">
+    <div class="di-modal">
+        <div class="di-modal-header">
+            <h3 id="tituloModalDesvioSSMA"><i class="fas fa-exclamation-triangle" style="color:#f59e0b;"></i> Registrar Desvio / Incidente</h3>
+            <button class="di-modal-close" onclick="window.fecharModalDesvioSSMA()"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="formDesvioSSMA" onsubmit="window.salvarDesvioSSMA(event)">
+            <div class="di-modal-body">
+                <input type="hidden" id="diId">
+
+                <div class="di-section-label">1. Identificação do Evento</div>
+                <div class="di-grid-4">
+                    <div class="di-field">
+                        <label>Data da Ocorrência *</label>
+                        <input type="date" id="diData" required>
+                    </div>
+                    <div class="di-field">
+                        <label>Hora</label>
+                        <input type="time" id="diHora">
+                    </div>
+                    <div class="di-field">
+                        <label>Tipo de Evento *</label>
+                        <select id="diTipo" required onchange="window.toggleCamposCatSSMA()">
+                            <option value="DESVIO">Desvio / Condição Insegura</option>
+                            <option value="QUASE_ACIDENTE">Quase-Acidente</option>
+                            <option value="ACIDENTE_SEM_AFASTAMENTO">Acidente s/ Afastamento</option>
+                            <option value="ACIDENTE_COM_AFASTAMENTO">Acidente c/ Afastamento</option>
+                            <option value="INCIDENTE_AMBIENTAL">Incidente Ambiental</option>
+                            <option value="DANO_MATERIAL">Dano Material / Frota</option>
+                        </select>
+                    </div>
+                    <div class="di-field">
+                        <label>Gravidade *</label>
+                        <select id="diGravidade" required>
+                            <option value="BAIXA">Baixa</option>
+                            <option value="MEDIA" selected>Média</option>
+                            <option value="ALTA">Alta</option>
+                            <option value="CRITICA">Crítica</option>
+                        </select>
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Título Resumido *</label>
+                        <input type="text" id="diTitulo" required placeholder="Ex: Mangueira hidráulica estourada na frente de carregamento">
+                    </div>
+                    <div class="di-field">
+                        <label>Local / Frente / Setor *</label>
+                        <input type="text" id="diLocal" required placeholder="Ex: Fazenda X / Oficina / Pátio">
+                    </div>
+                    <div class="di-field">
+                        <label>Placa / Máquina (Opcional)</label>
+                        <input type="text" id="diPlaca" placeholder="Ex: GSR0003 / ABC-1D23">
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Colaborador Envolvido / Relator</label>
+                        <input type="text" id="diColaborador" list="listaColabsDatalistDI" placeholder="Nome do colaborador...">
+                        <datalist id="listaColabsDatalistDI"></datalist>
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Link da Foto / Evidência (URL opcional)</label>
+                        <input type="url" id="diEvidenciaUrl" placeholder="https://...">
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Descrição Detalhada *</label>
+                        <textarea id="diDescricao" rows="2" required placeholder="Descreva o que aconteceu..."></textarea>
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Ação Imediata de Contenção</label>
+                        <textarea id="diAcaoImediata" rows="2" placeholder="O que foi feito na hora para conter o risco?"></textarea>
+                    </div>
+                </div>
+
+                <!-- Bloco CAT (exibido quando for Acidente) -->
+                <div id="blocoCatSSMA" style="display:none;">
+                    <div class="di-section-label" style="color:#ef4444; border-color:rgba(239,68,68,0.3);">2. Controle de CAT e Afastamento</div>
+                    <div class="di-grid-4">
+                        <div class="di-field">
+                            <label>Houve Afastamento?</label>
+                            <select id="diHouveAfastamento">
+                                <option value="false">Não</option>
+                                <option value="true">Sim</option>
+                            </select>
+                        </div>
+                        <div class="di-field">
+                            <label>Dias de Afastamento</label>
+                            <input type="number" id="diDiasAfastamento" min="0" value="0">
+                        </div>
+                        <div class="di-field">
+                            <label>Número da CAT</label>
+                            <input type="text" id="diNumeroCat" placeholder="Ex: 2026.123456-7/01">
+                        </div>
+                        <div class="di-field">
+                            <label>Data Emissão CAT</label>
+                            <input type="date" id="diDataCat">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="di-section-label">Investigação (Causa Raiz) &amp; Plano de Ação (5W2H)</div>
+                <div class="di-grid-4">
+                    <div class="di-field span-2">
+                        <label>Análise de Causa Raiz (5 Porquês)</label>
+                        <textarea id="diCausaRaiz" rows="2" placeholder="Qual foi a causa raiz identificada?"></textarea>
+                    </div>
+                    <div class="di-field span-2">
+                        <label>Plano de Ação Corretiva / Preventiva (O quê fazer?)</label>
+                        <textarea id="diPlanoOQue" rows="2" placeholder="Ação definitiva para evitar recorrência..."></textarea>
+                    </div>
+                    <div class="di-field">
+                        <label>Responsável pela Ação</label>
+                        <input type="text" id="diPlanoResp" placeholder="Nome do gestor/encarregado">
+                    </div>
+                    <div class="di-field">
+                        <label>Prazo de Conclusão</label>
+                        <input type="date" id="diPlanoPrazo">
+                    </div>
+                    <div class="di-field">
+                        <label>Status da Tratativa *</label>
+                        <select id="diStatus" required>
+                            <option value="ABERTO">Aberto</option>
+                            <option value="EM_ANDAMENTO">Em Andamento</option>
+                            <option value="CONCLUIDO">Concluído</option>
+                        </select>
+                    </div>
+                    <div class="di-field">
+                        <label>Data de Conclusão</label>
+                        <input type="date" id="diDataConclusao">
+                    </div>
+                </div>
+            </div>
+            <div class="di-modal-footer">
+                <button type="button" class="btn-di btn-di-dark" onclick="window.fecharModalDesvioSSMA()">Cancelar</button>
+                <button type="submit" class="btn-di btn-di-green"><i class="fas fa-save"></i> Salvar Registro</button>
+            </div>
+        </form>
+    </div>
+</div>

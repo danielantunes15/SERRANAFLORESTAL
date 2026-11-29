@@ -1,0 +1,385 @@
+<style>
+    .ssma-st-container { font-family: 'Inter', sans-serif; color: #f8fafc; padding: 10px 5px 40px 5px; animation: fadeUpSt 0.4s ease; }
+    @keyframes fadeUpSt { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+    .ssma-st-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 15px; }
+    .ssma-st-header h2 { margin: 0; font-size: 1.7rem; font-weight: 800; display: flex; align-items: center; gap: 12px; color: #ffffff; }
+    .ssma-st-header h2 i { color: #10b981; }
+
+    .ssma-st-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-st { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease; color: #fff; }
+    .btn-st:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn-st-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
+    .btn-st-blue { background: #3b82f6; box-shadow: 0 4px 12px rgba(59,130,246,0.25); }
+    .btn-st-purple { background: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.25); }
+    .btn-st-whatsapp { background: #22c55e; box-shadow: 0 4px 12px rgba(34,197,94,0.25); }
+    .btn-st-dark { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
+
+    /* KPIs */
+    .ssma-st-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .st-kpi-card { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); padding: 18px 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); position: relative; overflow: hidden; box-shadow: 0 8px 15px -3px rgba(0,0,0,0.25); }
+    .st-kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+    .st-kpi-card.blue::before { background: #3b82f6; }
+    .st-kpi-card.green::before { background: #10b981; }
+    .st-kpi-card.orange::before { background: #f59e0b; }
+    .st-kpi-card.red::before { background: #ef4444; }
+    .st-kpi-card.purple::before { background: #a855f7; }
+
+    .st-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .st-kpi-label { font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .st-kpi-icon { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .st-kpi-card.blue .st-kpi-icon { background: rgba(59,130,246,0.15); color: #3b82f6; }
+    .st-kpi-card.green .st-kpi-icon { background: rgba(16,185,129,0.15); color: #10b981; }
+    .st-kpi-card.orange .st-kpi-icon { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .st-kpi-card.red .st-kpi-icon { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .st-kpi-card.purple .st-kpi-icon { background: rgba(168,85,247,0.15); color: #a855f7; }
+    .st-kpi-val { font-size: 2rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
+    .st-kpi-sub { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+
+    /* Abas */
+    .ssma-st-tabs { display: flex; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid #334155; padding-bottom: 10px; flex-wrap: wrap; }
+    .st-tab-btn { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; }
+    .st-tab-btn:hover { color: #fff; background: #334155; }
+    .st-tab-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; box-shadow: 0 4px 12px rgba(59,130,246,0.3); }
+
+    /* Filtros */
+    .ssma-st-filters { background: rgba(30,41,59,0.75); padding: 16px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; }
+    .st-filter-item { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 170px; }
+    .st-filter-item label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .st-filter-item input, .st-filter-item select { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 0.9rem; outline: none; }
+    .st-filter-item input:focus, .st-filter-item select:focus { border-color: #3b82f6; }
+
+    /* Painel Tabela */
+    .st-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .st-table-wrap { overflow-x: auto; }
+    .st-table { width: 100%; border-collapse: collapse; }
+    .st-table th { background: #0f172a; color: #94a3b8; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; padding: 14px 15px; text-align: left; border-bottom: 2px solid #334155; white-space: nowrap; }
+    .st-table td { padding: 12px 15px; color: #e2e8f0; font-size: 0.88rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .st-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
+
+    /* Badges */
+    .st-badge { padding: 5px 11px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .st-badge.ok { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.35); }
+    .st-badge.warn { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
+    .st-badge.danger { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
+    .st-badge.info { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.35); }
+    .st-badge.neutral { background: rgba(148,163,184,0.15); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3); }
+
+    /* Botões de Ação na Tabela */
+    .btn-icon-st { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .btn-icon-st:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .btn-icon-st.del:hover { background: #ef4444; border-color: #ef4444; }
+    .btn-icon-st.add:hover { background: #10b981; border-color: #10b981; }
+
+    /* Modal Customizado */
+    .st-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
+    .st-modal { background: #0f172a; width: 100%; max-width: 780px; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.5); overflow: hidden; }
+    .st-modal-header { background: #1e293b; padding: 16px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .st-modal-header h3 { margin: 0; color: #fff; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .st-modal-close { background: rgba(239,68,68,0.15); border: none; color: #ef4444; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 1rem; }
+    .st-modal-close:hover { background: #ef4444; color: #fff; }
+    .st-modal-body { padding: 20px 22px; }
+    .st-form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    @media(max-width: 640px) { .st-form-grid { grid-template-columns: 1fr; } }
+    .st-form-group { display: flex; flex-direction: column; gap: 6px; }
+    .st-form-group.full { grid-column: 1 / -1; }
+    .st-form-group label { font-size: 0.78rem; color: #cbd5e1; font-weight: 600; }
+    .st-form-group input, .st-form-group select, .st-form-group textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 0.9rem; outline: none; }
+    .st-form-group input:focus, .st-form-group select:focus, .st-form-group textarea:focus { border-color: #10b981; }
+    .st-modal-footer { padding: 14px 22px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; }
+</style>
+
+<div class="ssma-st-container">
+    <!-- Cabeçalho -->
+    <div class="ssma-st-header">
+        <h2><i class="fas fa-notes-medical"></i> Saúde Ocupacional &amp; Treinamentos (ASO / NRs)</h2>
+        <div class="ssma-st-actions">
+            <button class="btn-st btn-st-dark" onclick="window.initSSMASaudeTreinamentos()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-st btn-st-whatsapp" onclick="window.copiarResumoWhatsAppSSMA()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
+            <button class="btn-st btn-st-purple" onclick="window.exportarExcelSaudeTreinamentos()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
+            <button class="btn-st btn-st-blue" onclick="window.abrirModalTipoDocSSMA()"><i class="fas fa-cog"></i> Novo Tipo (NR/Exame)</button>
+            <button class="btn-st btn-st-green" onclick="window.abrirModalLancamentoDocSSMA()"><i class="fas fa-plus-circle"></i> Lançar Documento</button>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="ssma-st-kpis">
+        <div class="st-kpi-card blue">
+            <div class="st-kpi-top">
+                <span class="st-kpi-label">Colaboradores Ativos</span>
+                <div class="st-kpi-icon"><i class="fas fa-users"></i></div>
+            </div>
+            <div class="st-kpi-val" id="kpiStTotalColabs">0</div>
+            <div class="st-kpi-sub">Base ativa na filial</div>
+        </div>
+        <div class="st-kpi-card green">
+            <div class="st-kpi-top">
+                <span class="st-kpi-label">Aptos (Em Dia)</span>
+                <div class="st-kpi-icon"><i class="fas fa-check-circle"></i></div>
+            </div>
+            <div class="st-kpi-val" id="kpiStAptos">0</div>
+            <div class="st-kpi-sub">Sem bloqueios vencidos</div>
+        </div>
+        <div class="st-kpi-card orange">
+            <div class="st-kpi-top">
+                <span class="st-kpi-label">Atenção (Vencendo)</span>
+                <div class="st-kpi-icon"><i class="fas fa-clock"></i></div>
+            </div>
+            <div class="st-kpi-val" id="kpiStVencendo">0</div>
+            <div class="st-kpi-sub">Documentos no prazo de alerta</div>
+        </div>
+        <div class="st-kpi-card red">
+            <div class="st-kpi-top">
+                <span class="st-kpi-label">Inaptos / Vencidos</span>
+                <div class="st-kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
+            </div>
+            <div class="st-kpi-val" id="kpiStVencidos">0</div>
+            <div class="st-kpi-sub">Requerem renovação imediata</div>
+        </div>
+        <div class="st-kpi-card purple">
+            <div class="st-kpi-top">
+                <span class="st-kpi-label">Docs. Registrados</span>
+                <div class="st-kpi-icon"><i class="fas fa-file-medical-alt"></i></div>
+            </div>
+            <div class="st-kpi-val" id="kpiStTotalDocs">0</div>
+            <div class="st-kpi-sub">Exames, NRs e integrações</div>
+        </div>
+    </div>
+
+    <!-- Abas -->
+    <div class="ssma-st-tabs">
+        <button class="st-tab-btn active" id="tabBtnDocs" onclick="window.alternarAbaSaudeTreinamentos('docs')">
+            <i class="fas fa-list-alt"></i> Documentos Lançados
+        </button>
+        <button class="st-tab-btn" id="tabBtnProntidao" onclick="window.alternarAbaSaudeTreinamentos('prontidao')">
+            <i class="fas fa-user-shield"></i> Prontidão por Colaborador (Apto / Inapto)
+        </button>
+        <button class="st-tab-btn" id="tabBtnCatalogo" onclick="window.alternarAbaSaudeTreinamentos('catalogo')">
+            <i class="fas fa-book-medical"></i> Catálogo de Exames &amp; NRs
+        </button>
+    </div>
+
+    <!-- Filtros -->
+    <div class="ssma-st-filters" id="barraFiltrosST">
+        <div class="st-filter-item" style="flex: 2;">
+            <label>Buscar Colaborador / CPF / Função</label>
+            <input type="text" id="filtroStBusca" placeholder="Digite nome, CPF ou cargo..." onkeyup="window.aplicarFiltrosSaudeTreinamentos()">
+        </div>
+        <div class="st-filter-item">
+            <label>Categoria</label>
+            <select id="filtroStCategoria" onchange="window.aplicarFiltrosSaudeTreinamentos()">
+                <option value="">Todas as Categorias</option>
+                <option value="SAUDE">Saúde (ASO / Toxicológico)</option>
+                <option value="TREINAMENTO">Treinamentos (NRs / Cursos)</option>
+                <option value="HABILITACAO">Habilitação (CNH)</option>
+                <option value="INTEGRACAO">Integração Cliente</option>
+            </select>
+        </div>
+        <div class="st-filter-item">
+            <label>Tipo de Documento</label>
+            <select id="filtroStTipo" onchange="window.aplicarFiltrosSaudeTreinamentos()">
+                <option value="">Todos os Tipos</option>
+            </select>
+        </div>
+        <div class="st-filter-item">
+            <label>Situação / Semáforo</label>
+            <select id="filtroStStatus" onchange="window.aplicarFiltrosSaudeTreinamentos()">
+                <option value="">Todas</option>
+                <option value="VENCIDO">Vencido / Inapto</option>
+                <option value="VENCENDO">Vencendo (Alerta)</option>
+                <option value="EM_DIA">Em Dia / Apto</option>
+                <option value="EM_RENOVACAO">Em Renovação</option>
+                <option value="DISPENSADO">Dispensado</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- ABA 1: Documentos Lançados -->
+    <div id="abaStDocs" class="st-panel">
+        <div class="st-table-wrap">
+            <table class="st-table">
+                <thead>
+                    <tr>
+                        <th>Colaborador</th>
+                        <th>Cargo / Função</th>
+                        <th>Documento / NR</th>
+                        <th>Realização</th>
+                        <th>Vencimento</th>
+                        <th style="text-align:center;">Prazo</th>
+                        <th style="text-align:center;">Situação</th>
+                        <th style="text-align:right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyStDocs">
+                    <tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA 2: Prontidão por Colaborador -->
+    <div id="abaStProntidao" class="st-panel" style="display:none;">
+        <div class="st-table-wrap">
+            <table class="st-table">
+                <thead>
+                    <tr>
+                        <th>CPF</th>
+                        <th>Colaborador</th>
+                        <th>Cargo / Função</th>
+                        <th style="text-align:center;">Em Dia</th>
+                        <th style="text-align:center;">Vencendo</th>
+                        <th style="text-align:center;">Vencidos</th>
+                        <th style="text-align:center;">Selo SSMA</th>
+                        <th style="text-align:right;">Ação Rápida</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyStProntidao">
+                    <tr><td colspan="8" style="text-align:center; padding:30px;">Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA 3: Catálogo de Tipos -->
+    <div id="abaStCatalogo" class="st-panel" style="display:none;">
+        <div class="st-table-wrap">
+            <table class="st-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Nome do Exame / Treinamento</th>
+                        <th>Categoria</th>
+                        <th style="text-align:center;">Validade</th>
+                        <th style="text-align:center;">Alerta (Dias)</th>
+                        <th style="text-align:center;">Bloqueia se Vencido?</th>
+                        <th style="text-align:right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyStCatalogo">
+                    <tr><td colspan="7" style="text-align:center; padding:30px;">Carregando...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 1: Lançar / Editar Documento do Colaborador -->
+<div class="st-modal-overlay" id="modalLancamentoDocSSMA">
+    <div class="st-modal">
+        <div class="st-modal-header">
+            <h3 id="tituloModalLancamentoDoc"><i class="fas fa-file-medical" style="color:#10b981;"></i> Lançar Exame / Treinamento</h3>
+            <button class="st-modal-close" onclick="window.fecharModalLancamentoDocSSMA()"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="formLancamentoDocSSMA" onsubmit="window.salvarLancamentoDocSSMA(event)">
+            <div class="st-modal-body">
+                <input type="hidden" id="stDocId">
+                <div class="st-form-grid">
+                    <div class="st-form-group full">
+                        <label>Colaborador *</label>
+                        <select id="stDocColaborador" required>
+                            <option value="">Selecione o colaborador...</option>
+                        </select>
+                    </div>
+                    <div class="st-form-group full">
+                        <label>Tipo de Exame / Treinamento (NR) *</label>
+                        <select id="stDocTipo" required onchange="window.calcularVencimentoAutomaticoSSMA()">
+                            <option value="">Selecione o tipo...</option>
+                        </select>
+                    </div>
+                    <div class="st-form-group">
+                        <label>Data de Realização *</label>
+                        <input type="date" id="stDocDataRealizacao" required onchange="window.calcularVencimentoAutomaticoSSMA()">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Data de Vencimento *</label>
+                        <input type="date" id="stDocDataVencimento" required>
+                    </div>
+                    <div class="st-form-group">
+                        <label>Nº Documento / Certificado / CRM</label>
+                        <input type="text" id="stDocNumero" placeholder="Ex: CERT-2026-001">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Entidade Emissora / Clínica / Instrutor</label>
+                        <input type="text" id="stDocEntidade" placeholder="Ex: SEST SENAT / Clínica MedTrab">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Carga Horária (Horas)</label>
+                        <input type="number" id="stDocCargaHoraria" min="0" placeholder="Ex: 8, 16, 40">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Status Especial (Opcional)</label>
+                        <select id="stDocStatusManual">
+                            <option value="">Automático (Pela Data de Vencimento)</option>
+                            <option value="EM_RENOVACAO">Em Renovação / Agendado</option>
+                            <option value="DISPENSADO">Dispensado / Não Aplicável</option>
+                        </select>
+                    </div>
+                    <div class="st-form-group full">
+                        <label>Link do Certificado / Anexo (URL opcional)</label>
+                        <input type="url" id="stDocArquivoUrl" placeholder="https://...">
+                    </div>
+                    <div class="st-form-group full">
+                        <label>Observações</label>
+                        <textarea id="stDocObs" rows="2" placeholder="Anotações adicionais..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="st-modal-footer">
+                <button type="button" class="btn-st btn-st-dark" onclick="window.fecharModalLancamentoDocSSMA()">Cancelar</button>
+                <button type="submit" class="btn-st btn-st-green" id="btnSalvarDocSSMA"><i class="fas fa-save"></i> Salvar Registro</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL 2: Cadastrar / Editar Tipo de Documento (Catálogo) -->
+<div class="st-modal-overlay" id="modalTipoDocSSMA">
+    <div class="st-modal" style="max-width: 600px;">
+        <div class="st-modal-header">
+            <h3 id="tituloModalTipoDoc"><i class="fas fa-book-medical" style="color:#3b82f6;"></i> Novo Tipo de Exame / NR</h3>
+            <button class="st-modal-close" onclick="window.fecharModalTipoDocSSMA()"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="formTipoDocSSMA" onsubmit="window.salvarTipoDocSSMA(event)">
+            <div class="st-modal-body">
+                <input type="hidden" id="stTipoId">
+                <div class="st-form-grid">
+                    <div class="st-form-group">
+                        <label>Código Curto *</label>
+                        <input type="text" id="stTipoCodigo" required placeholder="Ex: NR-20, ASO, MOPP" style="text-transform:uppercase;">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Categoria *</label>
+                        <select id="stTipoCategoria" required>
+                            <option value="SAUDE">Saúde Ocupacional</option>
+                            <option value="TREINAMENTO">Treinamento / NR</option>
+                            <option value="HABILITACAO">Habilitação</option>
+                            <option value="INTEGRACAO">Integração Cliente</option>
+                        </select>
+                    </div>
+                    <div class="st-form-group full">
+                        <label>Nome Completo *</label>
+                        <input type="text" id="stTipoNome" required placeholder="Ex: NR-20 - Segurança com Inflamáveis">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Validade Padrão (Meses) *</label>
+                        <input type="number" id="stTipoValidade" required min="1" value="12">
+                    </div>
+                    <div class="st-form-group">
+                        <label>Dias de Alerta Antes de Vencer *</label>
+                        <input type="number" id="stTipoAlerta" required min="1" value="30">
+                    </div>
+                    <div class="st-form-group full">
+                        <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-top:5px;">
+                            <input type="checkbox" id="stTipoBloqueio" checked style="width:18px; height:18px;">
+                            <span>Obrigatório (Se vencer, marca o colaborador como <strong>INAPTO</strong>)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="st-modal-footer">
+                <button type="button" class="btn-st btn-st-dark" onclick="window.fecharModalTipoDocSSMA()">Cancelar</button>
+                <button type="submit" class="btn-st btn-st-blue"><i class="fas fa-save"></i> Salvar Tipo</button>
+            </div>
+        </form>
+    </div>
+</div>
