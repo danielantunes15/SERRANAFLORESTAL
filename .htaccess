@@ -1,0 +1,26 @@
+# ==============================================================================
+# CONTROLE DE CACHE AUTOMÁTICO - SGC SERRANALOG (HOSTGATOR / APACHE)
+# ==============================================================================
+
+<IfModule mod_headers.c>
+    # 1. HTML, JS, CSS e JSON: sempre valida no servidor antes de usar o cache
+    <FilesMatch "\.(html|htm|js|css|json)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
+
+    # 2. Imagens e Fontes: mantém cache de 30 dias para manter o site rápido
+    <FilesMatch "\.(png|jpg|jpeg|gif|ico|svg|webp|woff|woff2|ttf)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/html "access plus 0 seconds"
+    ExpiresByType text/css "access plus 0 seconds"
+    ExpiresByType application/javascript "access plus 0 seconds"
+    ExpiresByType text/javascript "access plus 0 seconds"
+    ExpiresByType application/json "access plus 0 seconds"
+</IfModule>
