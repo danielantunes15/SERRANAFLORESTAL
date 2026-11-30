@@ -5,16 +5,44 @@ window.initConfiguracoesGerenciais = function() {
 
     const inputMetaDiaTransporte = document.getElementById('meta_diaria_transporte');
     const inputMetaDiaCarregamento = document.getElementById('meta_diaria_carregamento');
-    const inputDiaFechamento1 = document.getElementById('dia_fechamento_1'); // Q1
-    const inputDiaFechamento2 = document.getElementById('dia_fechamento_2'); // Q2
+    const inputDiaFechamento1 = document.getElementById('dia_fechamento_1'); // Q1 ou Início Mensal (Filial 6)
+    const inputDiaFechamento2 = document.getElementById('dia_fechamento_2'); // Q2 ou Fim Mensal (Filial 6)
     const btnCancelar = document.getElementById('btn-cancelar-metas');
     const alertContainer = document.getElementById('alert-container-metas');
     const labelFilial = document.getElementById('label-filial-atual');
 
     const filialAtual = (typeof currentUser !== 'undefined' && currentUser.filial_id) ? currentUser.filial_id : 'CENTRAL';
+    const isFilial6 = String(filialAtual) === '6';
+    const padraoDia1 = isFilial6 ? 25 : 5;
+    const padraoDia2 = isFilial6 ? 24 : 20;
     
     if(labelFilial) {
         labelFilial.innerHTML = `<i class="fas fa-map-marker-alt mr-1"></i> Configurando metas para a filial: <span class="text-white font-bold">${filialAtual}</span>`;
+    }
+
+    // Ajusta rótulos e textos do ciclo de faturamento exclusivamente para a Filial 6 (Eunápolis - Mensal)
+    const tituloPeriodo = document.getElementById('titulo-periodo-faturamento');
+    const labelDia1 = document.getElementById('label_dia_fechamento_1');
+    const labelDia2 = document.getElementById('label_dia_fechamento_2');
+    const descDia1 = document.getElementById('desc_dia_fechamento_1');
+    const descDia2 = document.getElementById('desc_dia_fechamento_2');
+
+    if (isFilial6) {
+        if (tituloPeriodo) tituloPeriodo.innerText = 'Período de Faturamento (Mensal - Eunápolis)';
+        if (labelDia1) labelDia1.innerText = 'Dia de Início do Ciclo Mensal';
+        if (labelDia2) labelDia2.innerText = 'Dia de Fechamento do Ciclo Mensal';
+        if (descDia1) descDia1.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Dia em que inicia a medição mensal (Ex: dia 25).';
+        if (descDia2) descDia2.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Dia em que encerra o pagamento mensal (Ex: dia 24).';
+        if (inputDiaFechamento1) inputDiaFechamento1.placeholder = 'Ex: 25';
+        if (inputDiaFechamento2) inputDiaFechamento2.placeholder = 'Ex: 24';
+    } else {
+        if (tituloPeriodo) tituloPeriodo.innerText = 'Período de Faturamento (Quinzenal)';
+        if (labelDia1) labelDia1.innerText = '1º Dia de Fechamento (Q1)';
+        if (labelDia2) labelDia2.innerText = '2º Dia de Fechamento (Q2)';
+        if (descDia1) descDia1.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Dia que encerra a primeira quinzena do mês.';
+        if (descDia2) descDia2.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Dia que encerra a segunda quinzena do mês.';
+        if (inputDiaFechamento1) inputDiaFechamento1.placeholder = 'Ex: 5';
+        if (inputDiaFechamento2) inputDiaFechamento2.placeholder = 'Ex: 20';
     }
 
     function getSupabaseClient() {
@@ -58,8 +86,8 @@ window.initConfiguracoesGerenciais = function() {
             filial_id: filialAtual,
             meta_diaria_transporte: extrairFloatMoeda(inputMetaDiaTransporte.value).toFixed(2),
             meta_diaria_carregamento: extrairFloatMoeda(inputMetaDiaCarregamento.value).toFixed(2),
-            dia_fechamento_1: parseInt(inputDiaFechamento1.value, 10) || 5,
-            dia_fechamento_2: parseInt(inputDiaFechamento2.value, 10) || 20
+            dia_fechamento_1: parseInt(inputDiaFechamento1.value, 10) || padraoDia1,
+            dia_fechamento_2: parseInt(inputDiaFechamento2.value, 10) || padraoDia2
         };
 
         salvarMetas(dadosMetas);
@@ -77,7 +105,11 @@ window.initConfiguracoesGerenciais = function() {
             
             if (!dbClient) {
                 const metasSalvas = JSON.parse(localStorage.getItem(`metas_gerenciais_${filialAtual}`));
-                if (metasSalvas) preencherCampos(metasSalvas.meta_diaria_transporte, metasSalvas.meta_diaria_carregamento, metasSalvas.dia_fechamento_1, metasSalvas.dia_fechamento_2);
+                if (metasSalvas) {
+                    preencherCampos(metasSalvas.meta_diaria_transporte, metasSalvas.meta_diaria_carregamento, metasSalvas.dia_fechamento_1, metasSalvas.dia_fechamento_2);
+                } else if (isFilial6) {
+                    preencherCampos(0, 0, padraoDia1, padraoDia2);
+                }
                 return;
             }
 
@@ -93,6 +125,8 @@ window.initConfiguracoesGerenciais = function() {
             
             if (data) {
                 preencherCampos(data.meta_diaria_transporte, data.meta_diaria_carregamento, data.dia_fechamento_1, data.dia_fechamento_2);
+            } else if (isFilial6) {
+                preencherCampos(0, 0, padraoDia1, padraoDia2);
             }
         } catch (error) {
             console.error("Erro ao carregar metas do banco:", error);
@@ -103,8 +137,8 @@ window.initConfiguracoesGerenciais = function() {
     function preencherCampos(transporte, carregamento, diaFechamento1, diaFechamento2) {
         const valTransporte = parseFloat(transporte || 0);
         const valCarregamento = parseFloat(carregamento || 0);
-        const valDiaFechamento1 = parseInt(diaFechamento1 || 5);
-        const valDiaFechamento2 = parseInt(diaFechamento2 || 20);
+        const valDiaFechamento1 = parseInt(diaFechamento1 || padraoDia1);
+        const valDiaFechamento2 = parseInt(diaFechamento2 || padraoDia2);
         
         inputMetaDiaTransporte.value = valTransporte.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         inputMetaDiaCarregamento.value = valCarregamento.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

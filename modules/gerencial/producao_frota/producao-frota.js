@@ -1,5 +1,5 @@
 // ==========================================
-// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO DO TARIFADOR)
+// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO + FECHAMENTO MENSAL FILIAL 6)
 // ==========================================
 if(typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
     Chart.register(ChartDataLabels);
@@ -244,7 +244,57 @@ window.initProducaoFrota = async function() {
         let opsHtml = '<option value="">Personalizado</option>';
         const hoje = new Date();
         const nomeMeses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+        const filialAtual = (typeof currentUser !== 'undefined' && currentUser.filial_id)
+            ? currentUser.filial_id
+            : (window.currentUser && window.currentUser.filial_id ? window.currentUser.filial_id : null);
+        const isFilial6 = String(filialAtual) === '6';
+
+        if (isFilial6) {
+            // FILIAL 6 (EUNÁPOLIS): Fechamento MENSAL único (Ex: 25 do mês anterior a 24 do mês atual)
+            const diaInicioCiclo = diaCorte1 || 25;
+            const diaFimCiclo = diaCorte2 || 24;
+
+            for (let i = -1; i < 12; i++) {
+                let dataRef = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+                let ano = dataRef.getFullYear();
+                let mes = dataRef.getMonth();
+                let mesNome = nomeMeses[mes];
+
+                let dataInicio = (diaInicioCiclo > diaFimCiclo)
+                    ? new Date(ano, mes - 1, diaInicioCiclo)
+                    : new Date(ano, mes, diaInicioCiclo);
+                let dataFim = new Date(ano, mes, diaFimCiclo);
+
+                let strVal = `${formatarDataChave(dataInicio)}|${formatarDataChave(dataFim)}`;
+                let strText = `FECHAMENTO ${mesNome}/${String(ano).slice(2)} - ${String(dataInicio.getDate()).padStart(2,'0')}/${String(dataInicio.getMonth()+1).padStart(2,'0')} a ${String(dataFim.getDate()).padStart(2,'0')}/${String(dataFim.getMonth()+1).padStart(2,'0')}`;
+                opsHtml += `<option value="${strVal}" class="font-bold text-sky-400">${strText}</option>`;
+            }
+
+            select.innerHTML = opsHtml;
+
+            let achouAtual = false;
+            Array.from(select.options).forEach(opt => {
+                if (!opt.value) return;
+                let [inicio, fim] = opt.value.split('|');
+                let tInicio = getFastTime(inicio);
+                let dFim = new Date(getFastTime(fim));
+                dFim.setHours(23, 59, 59, 999);
+
+                if (hoje.getTime() >= tInicio && hoje.getTime() <= dFim.getTime()) {
+                    select.value = opt.value;
+                    achouAtual = true;
+                }
+            });
+
+            if (!achouAtual && select.options.length > 1) {
+                select.selectedIndex = 1;
+            }
+
+            aplicarDatasNosInputs(select.value);
+            return;
+        }
         
+        // DEMAIS FILIAIS: Fechamento Quinzenal (Q1 e Q2 + Mês Completo)
         for(let i = -1; i < 6; i++) {
             let dataRef = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
             let ano = dataRef.getFullYear();
@@ -312,6 +362,12 @@ window.initProducaoFrota = async function() {
         try {
             const client = getSupabaseClient();
             const filialAtual = (typeof currentUser !== 'undefined' && currentUser.filial_id) ? currentUser.filial_id : 'CENTRAL';
+            const isFilial6 = String(filialAtual) === '6';
+            const padraoDia1 = isFilial6 ? 25 : 5;
+            const padraoDia2 = isFilial6 ? 24 : 20;
+
+            diaCorte1 = padraoDia1;
+            diaCorte2 = padraoDia2;
                          
             if (client) {
                 const { data } = await client
@@ -323,8 +379,8 @@ window.initProducaoFrota = async function() {
                 if (data) {
                     metaTransporteDiaria = parseFloat(data.meta_diaria_transporte || 0);
                     metaCarregamentoDiaria = parseFloat(data.meta_diaria_carregamento || 0);
-                    diaCorte1 = parseInt(data.dia_fechamento_1) || 5;
-                    diaCorte2 = parseInt(data.dia_fechamento_2) || 20;
+                    diaCorte1 = parseInt(data.dia_fechamento_1) || padraoDia1;
+                    diaCorte2 = parseInt(data.dia_fechamento_2) || padraoDia2;
                     return;
                 }
             }
@@ -333,8 +389,8 @@ window.initProducaoFrota = async function() {
             if (metasSalvas) {
                 metaTransporteDiaria = parseFloat(metasSalvas.meta_diaria_transporte || 0);
                 metaCarregamentoDiaria = parseFloat(metasSalvas.meta_diaria_carregamento || 0);
-                diaCorte1 = parseInt(metasSalvas.dia_fechamento_1) || 5;
-                diaCorte2 = parseInt(metasSalvas.dia_fechamento_2) || 20;
+                diaCorte1 = parseInt(metasSalvas.dia_fechamento_1) || padraoDia1;
+                diaCorte2 = parseInt(metasSalvas.dia_fechamento_2) || padraoDia2;
             }
         } catch (error) {
             console.error("[PRODUCAO] Erro ao buscar metas:", error);
