@@ -6,7 +6,12 @@ window.imprimirOS = async function(osId) {
     if (!os) return;
     
     // Busca a frota pelo Cavalo OU pelo GO
-    const frota = frotasManutencao.find(f => f.cavalo === os.placa || f.go === os.placa) || {};
+    const placaOS = (os.placa || '').trim().toUpperCase();
+    const frota = frotasManutencao.find(f =>
+        (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+        (f.go && f.go.trim().toUpperCase() === placaOS)
+    ) || {};
+    const rmtGoFrota = frota.numero_frota || frota.go || '-';
     const infoAbertoPor = os.aberto_por || os.usuario || 'Não Informado';
     
     // Utiliza o numero_os (visual) prioritariamente, caindo para o id como fallback
@@ -205,7 +210,8 @@ window.imprimirOS = async function(osId) {
                 </tr>
                 <tr>
                     <td><strong>Hodômetro:</strong> ${os.hodometro || '-'}</td>
-                    <td colspan="3" style="background-color: #f9fafb;">
+                    <td><strong>RMT / GO / FROTA:</strong> ${rmtGoFrota}</td>
+                    <td colspan="2" style="background-color: #f9fafb;">
                         <strong>Composição Vinculada:</strong> 
                         Frota: <b>${frota.go || '-'}</b> &nbsp;|&nbsp; Carretas: <b>${frota.carreta1 || '-'} / ${frota.carreta2 || '-'} / ${frota.carreta3 || '-'}</b> &nbsp;|&nbsp; 
                         <strong>Mecânico Resp:</strong> <b>${os.mecanico_responsavel || os.mecanico || '-'}</b>
@@ -296,7 +302,12 @@ window.imprimirTodasOSFiltradas = async function() {
 
     for (let index = 0; index < osParaImprimir.length; index++) {
         const os = osParaImprimir[index];
-        const frota = frotasManutencao.find(f => f.cavalo === os.placa || f.go === os.placa) || {};
+        const placaOS = (os.placa || '').trim().toUpperCase();
+        const frota = frotasManutencao.find(f =>
+            (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+            (f.go && f.go.trim().toUpperCase() === placaOS)
+        ) || {};
+        const rmtGoFrota = frota.numero_frota || frota.go || '-';
         const infoAbertoPor = os.aberto_por || os.usuario || 'Não Informado';
         
         const numeroOSFormatado = String(os.numero_os || os.id).padStart(4, '0');
@@ -463,7 +474,8 @@ window.imprimirTodasOSFiltradas = async function() {
                     </tr>
                     <tr>
                         <td><strong>Hodômetro:</strong> ${os.hodometro || '-'}</td>
-                        <td colspan="3" style="background-color: #f9fafb;">
+                        <td><strong>RMT / GO / FROTA:</strong> ${rmtGoFrota}</td>
+                        <td colspan="2" style="background-color: #f9fafb;">
                             <strong>Composição Vinculada:</strong> 
                             Frota: <b>${frota.go || '-'}</b> &nbsp;|&nbsp; Carretas: <b>${frota.carreta1 || '-'} / ${frota.carreta2 || '-'} / ${frota.carreta3 || '-'}</b> &nbsp;|&nbsp; 
                             <strong>Mecânico Resp:</strong> <b>${os.mecanico_responsavel || os.mecanico || '-'}</b>

@@ -10,11 +10,21 @@ function renderizarTabelaOS() {
     let filtradas = ordensServico.filter(o => o.status !== 'Concluída' && o.tipo !== 'Sinistro');
 
     if (termo) {
-        filtradas = filtradas.filter(o => 
-            (o.placa && o.placa.toLowerCase().includes(termo)) ||
-            (o.motorista && o.motorista.toLowerCase().includes(termo)) ||
-            (o.mecanico_responsavel && o.mecanico_responsavel.toLowerCase().includes(termo))
-        );
+        filtradas = filtradas.filter(o => {
+            const placaOS = (o.placa || '').trim().toUpperCase();
+            const frotaBusca = (typeof frotasManutencao !== 'undefined' ? frotasManutencao : []).find(f =>
+                (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+                (f.go && f.go.trim().toUpperCase() === placaOS)
+            ) || {};
+            const numFrota = String(frotaBusca.numero_frota || frotaBusca.go || '').toLowerCase();
+
+            return (
+                (o.placa && o.placa.toLowerCase().includes(termo)) ||
+                (numFrota && numFrota.includes(termo)) ||
+                (o.motorista && o.motorista.toLowerCase().includes(termo)) ||
+                (o.mecanico_responsavel && o.mecanico_responsavel.toLowerCase().includes(termo))
+            );
+        });
     }
 
     tbody.innerHTML = filtradas.map(os => {
@@ -40,12 +50,21 @@ function renderizarTabelaOS() {
         const numeroExibicao = os.numero_os || os.id;
         const mecanicoExibicao = os.mecanico_responsavel ? `<span style="color: #34d399; font-weight: bold;">${os.mecanico_responsavel}</span>` : `<span style="color: #64748b; font-size: 0.8rem; font-weight: normal;">Não atribuído</span>`;
 
+        // Busca o numero_frota na tabela frotas_manutencao
+        const placaOS = (os.placa || '').trim().toUpperCase();
+        const frota = (typeof frotasManutencao !== 'undefined' ? frotasManutencao : []).find(f =>
+            (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+            (f.go && f.go.trim().toUpperCase() === placaOS)
+        ) || {};
+        const rmtGoFrota = frota.numero_frota || frota.go || '-';
+
         // Adicionado white-space: nowrap nas colunas que não devem quebrar e os textos dos botões foram reduzidos
         return `
             <tr style="${linhaStyle}">
                 <td style="white-space: nowrap;"><strong>#${numeroExibicao}</strong></td>
                 <td style="white-space: nowrap;">${modoIcon} ${inicioStr}</td>
                 <td style="white-space: nowrap;"><div style="display: flex; align-items: center;">${previsaoStr} ${iconeAtraso}</div></td>
+                <td style="color: #f8fafc; font-weight: bold; white-space: nowrap;">${rmtGoFrota}</td>
                 <td style="color: var(--ccol-blue-bright); font-weight: bold; white-space: nowrap;">${os.placa || '-'}</td>
                 <td>${os.motorista || '-'}</td>
                 <td>${mecanicoExibicao}</td>
