@@ -1,5 +1,5 @@
 // ==========================================
-// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (ZERO LAG NAS TROCAS DE FILTRO)
+// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO DO TARIFADOR)
 // ==========================================
 if(typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
     Chart.register(ChartDataLabels);
@@ -14,7 +14,8 @@ var dadosFrentesAtual = [];
 var dadosFiltradosAtual = [];
 var agrupamentoDiarioGlobal = {};
 
-var tarifadorAtivoGlobal = null; 
+var tarifadorAtivoGlobal = null;
+var tarifadoresAtivosLista = [];
 
 var gruasPropriasCache = new Map(); 
 var dicionarioUpFazenda = {}; 
@@ -164,7 +165,7 @@ function obterInstanciaECharts(domElement, instanciaAtual) {
 }
 
 window.initProducaoFrota = async function() {
-    console.log("[PRODUCAO] Módulo iniciado (Modo Zero-Lag).");
+    console.log("[PRODUCAO] Módulo iniciado (Viagem Individual + Cálculo Exato Tarifador).");
     
     const overlay = document.getElementById('loadingOverlay');
     if (overlay) overlay.classList.add('hidden');
@@ -348,23 +349,29 @@ window.initProducaoFrota = async function() {
         if (!client) return;
                  
         try {
-            let query = client.from('tarifadores').select('*').eq('ativo', true).limit(1);
+            // Carrega TODAS as tabelas ativas da filial (ex: BITREM e TRITREM) para selecionar corretamente
+            let query = client.from('tarifadores').select('*').eq('ativo', true);
             if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
                          
             const { data, error } = await query;
             if (error) throw error;
                          
             if (data && data.length > 0) {
+                tarifadoresAtivosLista = data;
                 tarifadorAtivoGlobal = data[0];
                 tarifaCache.clear();
                 const precoCarreg = parseFloat(tarifadorAtivoGlobal.preco_carregamento) || 0;
+                const nomesAtivos = data.length > 1
+                    ? `${data[0].nome.split(' - ')[0]} (${data.length} tabelas ativas)`
+                    : data[0].nome;
                                  
-                if(displayNome) displayNome.innerText = `${tarifadorAtivoGlobal.nome} (Carregamento: R$ ${precoCarreg.toFixed(2)})`;
+                if(displayNome) displayNome.innerText = `${nomesAtivos} (Carregamento: R$ ${precoCarreg.toFixed(2)})`;
                 if(badge) {
                     badge.classList.remove('bg-indigo-600/20', 'text-indigo-400', 'border-indigo-500/50', 'bg-rose-600/20', 'text-rose-400', 'border-rose-500/50');
                     badge.classList.add('bg-emerald-600/20', 'text-emerald-400', 'border-emerald-500/50');
                 }
             } else {
+                tarifadoresAtivosLista = [];
                 tarifadorAtivoGlobal = null;
                 tarifaCache.clear();
                 if(displayNome) displayNome.innerText = "Nenhum Tarifador Ativo";
@@ -376,6 +383,39 @@ window.initProducaoFrota = async function() {
         } catch(err) {
             console.error("[PRODUCAO] Erro ao buscar tarifador:", err);
         }
+    }
+
+    function selecionarTabelaTarifador(tipoConjunto = '') {
+        if (!tarifadoresAtivosLista || tarifadoresAtivosLista.length === 0) return tarifadorAtivoGlobal;
+        if (tarifadoresAtivosLista.length === 1) return tarifadoresAtivosLista[0];
+
+        const tipoStr = String(tipoConjunto || '').toUpperCase();
+        const filialAtual = (cacheFilialId !== undefined && cacheFilialId !== null)
+            ? String(cacheFilialId)
+            : (window.currentUser && window.currentUser.filial_id ? String(window.currentUser.filial_id) : null);
+
+        let termoBusca = '';
+        if (tipoStr.includes('BI') || tipoStr.includes('BTSD')) termoBusca = 'BITREM';
+        else if (tipoStr.includes('TRI') || tipoStr.includes('TTSD')) termoBusca = 'TRITREM';
+
+        if (termoBusca) {
+            let alvo = tarifadoresAtivosLista.find(t =>
+                String(t.nome || '').toUpperCase().includes(termoBusca) &&
+                (filialAtual === null || String(t.filial_id) === filialAtual)
+            );
+            if (!alvo) {
+                alvo = tarifadoresAtivosLista.find(t => String(t.nome || '').toUpperCase().includes(termoBusca));
+            }
+            if (alvo) return alvo;
+        }
+
+        // Prioriza tabela específica da filial se existir
+        if (filialAtual !== null) {
+            const daFilial = tarifadoresAtivosLista.find(t => String(t.filial_id) === filialAtual);
+            if (daFilial) return daFilial;
+        }
+
+        return tarifadoresAtivosLista[0];
     }
 
     async function mapearFazendasUPs() {
@@ -466,51 +506,68 @@ window.initProducaoFrota = async function() {
         } catch(e) {}
     }
 
-    // Cálculo de tarifa com Memoization (Não recalcula a mesma distância duas vezes)
-    function calcularTarifaTransporte(asfalto, terra) {
-        if (!tarifadorAtivoGlobal || !tarifadorAtivoGlobal.dados) return 0;
-        const chaveCache = `${asfalto}_${terra}`;
-        if (tarifaCache.has(chaveCache)) return tarifaCache.get(chaveCache);
+    // Cálculo de tarifa EXATO (mesma lógica do tarifador.js: Faixa Raio ou Matriz Asfalto x Terra "Até")
+    function calcularTarifaTransporte(asfalto, terra, distanciaTotalDb = 0, tipoConjunto = '') {
+        const tabelaAlvo = selecionarTabelaTarifador(tipoConjunto);
+        if (!tabelaAlvo || !Array.isArray(tabelaAlvo.dados) || tabelaAlvo.dados.length === 0) return 0;
 
         let asfaltoVal = typeof asfalto === 'number' ? asfalto : (parseFloat(String(asfalto).replace(',','.')) || 0);
         let terraVal = typeof terra === 'number' ? terra : (parseFloat(String(terra).replace(',','.')) || 0);
-        const dadosMatriz = tarifadorAtivoGlobal.dados;
-        
-        if (dadosMatriz.length === 0) return 0;
+        let distTotalDbVal = typeof distanciaTotalDb === 'number' ? distanciaTotalDb : (parseFloat(String(distanciaTotalDb).replace(',','.')) || 0);
 
+        const chaveCache = `${tabelaAlvo.id}_${asfaltoVal}_${terraVal}_${distTotalDbVal}`;
+        if (tarifaCache.has(chaveCache)) return tarifaCache.get(chaveCache);
+
+        const dados = tabelaAlvo.dados;
+        const nomeTabela = String(tabelaAlvo.nome || '').toUpperCase();
+        const isTabelaRaio = dados[0].is_raio || dados[0].raio_inicial !== undefined;
         let resultado = 0;
-        if (dadosMatriz[0].is_raio || dadosMatriz[0].raio_inicial !== undefined) {
-            let distanciaTotal = asfaltoVal + terraVal;
+
+        if (isTabelaRaio) {
+            // Mesma lógica do tarifador.js: soma Asfalto + Terra (usa distanciaTotalDb apenas se asfalto+terra for 0)
+            let distanciaTotal = (asfaltoVal + terraVal) > 0 ? (asfaltoVal + terraVal) : distTotalDbVal;
             let distArredondada = Math.round(distanciaTotal * 100) / 100;
             
-            let faixa = dadosMatriz.find(t => distArredondada >= t.raio_inicial && distArredondada <= t.raio_final);
+            let tarifaEncontrada = dados.find(t => {
+                const rIni = parseFloat(t.raio_inicial);
+                const rFim = parseFloat(t.raio_final);
+                return distArredondada >= rIni && distArredondada <= rFim;
+            });
             
-            if (!faixa) {
-                let ordenados = [...dadosMatriz].sort((a,b) => a.raio_final - b.raio_final);
-                faixa = ordenados.find(t => t.raio_final >= distArredondada);
-                if(!faixa) faixa = ordenados[ordenados.length - 1]; 
+            if (!tarifaEncontrada) {
+                let ordenados = [...dados].sort((a,b) => parseFloat(a.raio_final) - parseFloat(b.raio_final));
+                tarifaEncontrada = ordenados.find(t => parseFloat(t.raio_final) >= distArredondada);
+                if (!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1];
             }
-            resultado = faixa ? parseFloat(faixa.tarifa) : 0;
+            resultado = tarifaEncontrada ? (parseFloat(tarifaEncontrada.tarifa) || 0) : 0;
         } else {
-            const exato = dadosMatriz.find(t => Math.abs(t.asfalto - asfaltoVal) < 0.001 && Math.abs(t.terra - terraVal) < 0.001);
-            if (exato) {
-                resultado = exato.tarifa;
+            // Mesma lógica do tarifador.js: Matriz Asfalto x Terra por faixas ("Até")
+            const asfaltoLimites = [...new Set(dados.map(d => parseFloat(d.asfalto)))].sort((a, b) => a - b);
+            const terraLimites = [...new Set(dados.map(d => parseFloat(d.terra)))].sort((a, b) => a - b);
+
+            const isLencois = (cacheFilialId === 5) ||
+                              (window.currentUser && parseInt(window.currentUser.filial_id, 10) === 5) ||
+                              nomeTabela.includes('LENÇÓIS') ||
+                              nomeTabela.includes('LENCOIS');
+
+            let asfaltoFaixa;
+            if (isLencois) {
+                asfaltoFaixa = [...asfaltoLimites].reverse().find(limite => asfaltoVal >= limite);
             } else {
-                let maisProximo = null;
-                let menorDistancia = Infinity;
-                         
-                for (let i = 0; i < dadosMatriz.length; i++) {
-                    const t = dadosMatriz[i];
-                    const da = t.asfalto - asfaltoVal;
-                    const dt = t.terra - terraVal;
-                    const distSq = (da * da) + (dt * dt);
-                    if (distSq < menorDistancia) {
-                        menorDistancia = distSq;
-                        maisProximo = t;
-                    }
-                }
-                resultado = maisProximo ? maisProximo.tarifa : 0;
+                asfaltoFaixa = asfaltoLimites.find(limite => asfaltoVal <= limite);
             }
+
+            let terraFaixa = terraLimites.find(limite => terraVal <= limite);
+
+            if (asfaltoFaixa === undefined) {
+                asfaltoFaixa = isLencois ? asfaltoLimites[0] : asfaltoLimites[asfaltoLimites.length - 1];
+            }
+            if (terraFaixa === undefined) {
+                terraFaixa = terraLimites[terraLimites.length - 1];
+            }
+
+            const tarifaEncontrada = dados.find(t => parseFloat(t.asfalto) === asfaltoFaixa && parseFloat(t.terra) === terraFaixa);
+            resultado = tarifaEncontrada ? (parseFloat(tarifaEncontrada.tarifa) || 0) : 0;
         }
 
         tarifaCache.set(chaveCache, resultado);
@@ -535,62 +592,17 @@ window.initProducaoFrota = async function() {
             return;
         }
 
-        // Pré-carrega 400 dias (mais de 1 ano inteiro) no pacote JSON compacto!
-        // Assim, qualquer troca de quinzena/mês que o usuário fizer depois será 100% em memória local (0ms de rede).
-        let janelaMinDate = new Date(minTime);
-        janelaMinDate.setDate(janelaMinDate.getDate() - 400);
-        let janelaMaxDate = new Date(maxTime);
-        janelaMaxDate.setDate(janelaMaxDate.getDate() + 15);
+        // Busca viagem a viagem diretamente na tabela historico_viagens para cálculo exato por viagem individual
+        let minBusca = new Date(minTime);
+        minBusca.setDate(minBusca.getDate() - 30);
+        let maxBusca = new Date(maxTime);
+        maxBusca.setDate(maxBusca.getDate() + 15);
 
-        let strMinISO = janelaMinDate.toISOString().split('T')[0] + 'T00:00:00';
-        let strMaxISO = janelaMaxDate.toISOString().split('T')[0] + 'T23:59:59';
-
-        const { data: rpcJson, error: rpcErr } = await client.rpc('get_producao_agrupada_json', {
-            p_filial_id: filialQuery,
-            p_data_inicio: strMinISO,
-            p_data_fim: strMaxISO
-        });
-
-        if (!rpcErr && Array.isArray(rpcJson)) {
-            dadosHistoricoGlobal = rpcJson.map(r => {
-                const dInfo = getFastDateInfo(r.d);
-                const tr = (r.tr || 'N/A').trim().toUpperCase();
-                const isSerrana = tr.includes('SERRANALOG') || tr.includes('SERRANA LOG') || tr.includes('SERRANA');
-                const infoGrua = getInfoGruaSerrana(r.g);
-                return {
-                    dataViagem: r.d,
-                    _ts: dInfo.ts,
-                    _keyData: dInfo.key,
-                    placa: (r.p || 'N/A').trim().toUpperCase(),
-                    transportadora: tr,
-                    _isSerrana: isSerrana,
-                    grua: r.g,
-                    _infoGrua: infoGrua,
-                    _isNossaGrua: !!infoGrua,
-                    distanciaAsfalto: toNumber(r.a),
-                    distanciaTerra: toNumber(r.te),
-                    up: (r.u || '').trim().toUpperCase(),
-                    qtdViagens: parseInt(r.q, 10) || 1,
-                    volumeReal: toNumber(r.v),
-                    valor_cte: toNumber(r.c)
-                };
-            });
-
-            cacheJanelaMin = janelaMinDate.getTime();
-            cacheJanelaMax = janelaMaxDate.getTime();
-            cacheFilialId = filialQuery;
-            popularDropdownTransportadoras(dadosHistoricoGlobal);
-            return;
-        }
-
-        console.warn("[PRODUCAO] RPC não encontrada ou falhou, usando fallback:", rpcErr?.message);
-        
-        let minFallback = new Date(minTime);
-        minFallback.setDate(minFallback.getDate() - 15);
-        let strMinFb = minFallback.toISOString().split('T')[0] + 'T00:00:00';
+        let strMinISO = minBusca.toISOString().split('T')[0] + 'T00:00:00';
+        let strMaxISO = maxBusca.toISOString().split('T')[0] + 'T23:59:59';
 
         let queryCount = client.from('historico_viagens').select('*', { count: 'exact', head: true })
-            .gte('created_at', strMinFb).lte('created_at', strMaxISO);
+            .gte('created_at', strMinISO).lte('created_at', strMaxISO);
         if (typeof window.aplicarFiltroLocal === 'function') queryCount = window.aplicarFiltroLocal(queryCount);
         else if (filialQuery !== null) queryCount = queryCount.eq('filial_id', filialQuery);
 
@@ -603,8 +615,8 @@ window.initProducaoFrota = async function() {
             const promises = [];
             for (let from = 0; from < count; from += step) {
                 let q = client.from('historico_viagens')
-                    .select('transportadora, placa, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, grua, created_at, dtFimDescarFabrica, dataDaBaseExcel, up, valor_cte')
-                    .gte('created_at', strMinFb)
+                    .select('id, movimento, nota_fiscal, transportadora, placa, tipo_conjunto, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, distancia_total, grua, created_at, dtFimDescarFabrica, dataDaBaseExcel, up, valor_cte')
+                    .gte('created_at', strMinISO)
                     .lte('created_at', strMaxISO)
                     .range(from, from + step - 1);
                 if (typeof window.aplicarFiltroLocal === 'function') q = window.aplicarFiltroLocal(q);
@@ -627,10 +639,14 @@ window.initProducaoFrota = async function() {
             const gruaStr = (r.grua || '').trim().toUpperCase();
             const infoGrua = getInfoGruaSerrana(gruaStr);
             return {
+                id: r.id,
+                movimento: r.movimento || '',
+                nota_fiscal: r.nota_fiscal || '',
                 dataViagem: dStr,
                 _ts: dInfo.ts,
                 _keyData: dInfo.key,
                 placa: (r.placa || 'N/A').trim().toUpperCase(),
+                tipoConjunto: (r.tipo_conjunto || '').trim().toUpperCase(),
                 transportadora: tr,
                 _isSerrana: isSerrana,
                 grua: gruaStr,
@@ -638,6 +654,7 @@ window.initProducaoFrota = async function() {
                 _isNossaGrua: !!infoGrua,
                 distanciaAsfalto: toNumber(r.distanciaAsfalto),
                 distanciaTerra: toNumber(r.distanciaTerra),
+                distanciaTotal: toNumber(r.distancia_total),
                 up: String(r.up || '').trim().toUpperCase(),
                 qtdViagens: 1,
                 volumeReal: toNumber(r.volumeReal) > 0 ? toNumber(r.volumeReal) : toNumber(r.pesoLiquido),
@@ -689,7 +706,7 @@ window.initProducaoFrota = async function() {
             let diasNoPeriodoTransp = Math.max(1, Math.ceil(Math.abs(timeFimTransp - timeInicioTransp) / (1000 * 60 * 60 * 24)));
             let diasNoPeriodoCarreg = Math.max(1, Math.ceil(Math.abs(timeFimCarreg - timeInicioCarreg) / (1000 * 60 * 60 * 24)));
                              
-            const agrupamentoTabela = {};
+            const listaViagensTabela = [];
             const agrupamentoFrente = {};
             const agrupamentoDiario = {};
             dadosFiltradosAtual = [];
@@ -698,7 +715,7 @@ window.initProducaoFrota = async function() {
             let tCarregViagens = 0, tCarregVol = 0, tCarregRec = 0;
             let precoCarregamento = parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
             
-            // Passo Único Ultra-Rápido: Filtra e Agrupa em uma só passada usando propriedades pré-calculadas (_ts, _isSerrana)
+            // Passo Único Ultra-Rápido: Processa cada viagem individualmente
             for (let i = 0, len = dadosHistoricoGlobal.length; i < len; i++) {
                 const registro = dadosHistoricoGlobal[i];
                 const trTime = registro._ts;
@@ -730,13 +747,15 @@ window.initProducaoFrota = async function() {
                 const qtdViagens = registro.qtdViagens;
                 const asfalto = registro.distanciaAsfalto;
                 const terra = registro.distanciaTerra;
+                const distTotalDb = registro.distanciaTotal;
+                const tipoConj = registro.tipoConjunto;
                 const codUp = registro.up;
 
                 let tarifaTransporte = 0;
                 let recTransporte = 0;
                 
                 if (isSerrana && tarifadorAtivoGlobal) {
-                    tarifaTransporte = calcularTarifaTransporte(asfalto, terra);
+                    tarifaTransporte = calcularTarifaTransporte(asfalto, terra, distTotalDb, tipoConj);
                     recTransporte = tarifaTransporte * v;
                 } else if (isSerrana) {
                     recTransporte = registro.valor_cte;
@@ -766,7 +785,7 @@ window.initProducaoFrota = async function() {
                     }
                 }
                                      
-                const chaveFrente = `${nomeCategoria}_${asfalto}_${terra}`;
+                const chaveFrente = `${nomeCategoria}_${asfalto}_${terra}_${distTotalDb}_${tipoConj}`;
                 let itemFrente = agrupamentoFrente[chaveFrente];
                 if (!itemFrente) {
                     itemFrente = { categoria: nomeCategoria, asfalto: asfalto, terra: terra, tarifa: tarifaTransporte, viagens: 0, volume: 0, receita: 0, ups: [codUp] };
@@ -777,16 +796,23 @@ window.initProducaoFrota = async function() {
                 itemFrente.receita += totalReceitaItem;
                 if (!itemFrente.ups.includes(codUp)) itemFrente.ups.push(codUp);
                                      
-                const chaveTabela = `${pl}_${asfalto}_${terra}`;
-                let itemTab = agrupamentoTabela[chaveTabela];
-                if (!itemTab) {
-                    itemTab = { placa: pl, transp: tr, isSerrana: isSerranaFull, isNossaGrua: isNossaGruaFull, asfalto: asfalto, terra: terra, tarifa: tarifaTransporte, viagens: 0, volume: 0, recTransp: 0, recCarreg: 0 };
-                    agrupamentoTabela[chaveTabela] = itemTab;
-                }
-                itemTab.viagens += qtdViagens;
-                itemTab.volume += v;
-                itemTab.recTransp += recTransporte;
-                itemTab.recCarreg += recCarregamento;
+                listaViagensTabela.push({
+                    placa: pl,
+                    dataViagem: registro.dataViagem,
+                    _ts: trTime,
+                    transp: tr,
+                    isSerrana: isSerrana,
+                    isNossaGrua: isNossaGrua,
+                    asfalto: asfalto,
+                    terra: terra,
+                    distanciaTotal: distTotalDb,
+                    tipoConjunto: tipoConj,
+                    tarifa: tarifaTransporte,
+                    viagens: qtdViagens,
+                    volume: v,
+                    recTransp: recTransporte,
+                    recCarreg: recCarregamento
+                });
                                      
                 let itemDia = agrupamentoDiario[keyData];
                 if (!itemDia) {
@@ -797,8 +823,8 @@ window.initProducaoFrota = async function() {
                 if (isNossaGrua) { itemDia.volCarreg += v; itemDia.recCarreg += recCarregamento; }
             }
                              
-            dadosAgrupadosAtual = Object.values(agrupamentoTabela).sort((a, b) => {
-                if (a.placa === b.placa) return b.viagens - a.viagens; 
+            dadosAgrupadosAtual = listaViagensTabela.sort((a, b) => {
+                if (a.placa === b.placa) return b._ts - a._ts; 
                 return a.placa.localeCompare(b.placa); 
             });
             dadosFrentesAtual = Object.values(agrupamentoFrente).sort((a, b) => b.volume - a.volume);
@@ -896,7 +922,7 @@ window.initProducaoFrota = async function() {
                              
             renderizarTabela(dadosAgrupadosAtual);
                              
-            if(tStatus) tStatus.innerText = `${dadosAgrupadosAtual.length} rotas consolidadas`;
+            if(tStatus) tStatus.innerText = `${dadosAgrupadosAtual.length} viagens individuais`;
                          
         } catch (errInterface) {
             console.error("[PRODUCAO] Erro Crítico na montagem da tela:", errInterface);
@@ -1149,7 +1175,7 @@ window.initProducaoFrota = async function() {
                 const v = registro.volumeReal;
                 let recTransporte = 0;
                 if (isSerrana && tarifadorAtivoGlobal) {
-                    recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra) * v;
+                    recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra, registro.distanciaTotal, registro.tipoConjunto) * v;
                 } else if (isSerrana) {
                     recTransporte = registro.valor_cte;
                 }
@@ -1303,9 +1329,10 @@ window.initProducaoFrota = async function() {
                 const totalGerado = l.recTransp + l.recCarreg;
                 const isSerranaBadge = l.isSerrana ? `<span class="bg-sky-500/10 text-sky-400 font-bold px-2 py-0.5 rounded text-[10px]">${l.transp}</span>` : `<span class="text-slate-400 text-xs">${l.transp}</span>`;
                 const tarifaStr = l.isSerrana && l.tarifa > 0 ? l.tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-';
+                const dataLabel = l.dataViagem ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${String(l.dataViagem).split(' ')[0]}</div>` : '';
                                  
                 return `<tr class="hover:bg-slate-700/30 transition-colors">
-                    <td class="px-6 py-3 font-bold text-white"><span class="bg-slate-900 px-2 py-1 rounded border border-slate-700 font-mono tracking-widest">${l.placa}</span></td>
+                    <td class="px-6 py-3 font-bold text-white"><span class="bg-slate-900 px-2 py-1 rounded border border-slate-700 font-mono tracking-widest">${l.placa}</span>${dataLabel}</td>
                     <td class="px-6 py-3 uppercase">${isSerranaBadge}</td>
                     <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.asfalto.toFixed(1)} km</td>
                     <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.terra.toFixed(1)} km</td>
@@ -1344,47 +1371,47 @@ window.initProducaoFrota = async function() {
                  
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(excelFrentesArr), "Resumo por Frente");
                  
-        const obj = {};
         let precoCarregamento = parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
                  
-        dadosFiltradosAtual.forEach(r => {
-            const dataViagem = r.dataViagem;
-            const tr = r.transportadora || 'N/A';
-            const isSerrana = r._isSerrana;
-            const isNossaGrua = r._isNossaGrua;
-                         
-            let asfalto = r.distanciaAsfalto;
-            let terra = r.distanciaTerra;
-            let v = r.volumeReal;
-            let viagens = r.qtdViagens || 1;
-                         
-            let tarifaTransp = 0;
-            let recTransp = 0;
-            if (isSerrana && tarifadorAtivoGlobal) {
-                tarifaTransp = calcularTarifaTransporte(asfalto, terra);
-                recTransp = tarifaTransp * v;
-            } else if (isSerrana) {
-                recTransp = r.valor_cte;
-                if (v > 0) tarifaTransp = recTransp / v;
-            }
-            let recCarreg = isNossaGrua ? (v * precoCarregamento) : 0;
-                         
-            const ch = `${dataViagem}_${r.placa}_${asfalto}_${terra}`;
-            if(!obj[ch]) obj[ch] = { Data: dataViagem, Placa: r.placa, Transp: tr, Asfalto: asfalto, Terra: terra, Tarifa: tarifaTransp, Viagens: 0, Vol: 0, RecTransp: 0, RecCarreg: 0 };
-                         
-            obj[ch].Viagens += viagens;
-            obj[ch].Vol += v;
-            obj[ch].RecTransp += recTransp;
-            obj[ch].RecCarreg += recCarreg;
-        });
+        const excelArr = dadosFiltradosAtual
+            .slice()
+            .sort((a,b) => getFastTime(a.dataViagem) - getFastTime(b.dataViagem))
+            .map(r => {
+                const isSerrana = r._isSerrana;
+                const isNossaGrua = r._isNossaGrua;
+                let asfalto = r.distanciaAsfalto;
+                let terra = r.distanciaTerra;
+                let v = r.volumeReal;
+                let tarifaTransp = 0;
+                let recTransp = 0;
+
+                if (isSerrana && tarifadorAtivoGlobal) {
+                    tarifaTransp = calcularTarifaTransporte(asfalto, terra, r.distanciaTotal, r.tipoConjunto);
+                    recTransp = tarifaTransp * v;
+                } else if (isSerrana) {
+                    recTransp = r.valor_cte;
+                    if (v > 0) tarifaTransp = recTransp / v;
+                }
+                let recCarreg = isNossaGrua ? (v * precoCarregamento) : 0;
+
+                return {
+                    "Data": r.dataViagem,
+                    "Placa": r.placa,
+                    "Transportadora": r.transportadora || 'N/A',
+                    "Tipo Conjunto": r.tipoConjunto || '-',
+                    "Dist. Asfalto (km)": asfalto,
+                    "Dist. Terra (km)": terra,
+                    "Dist. Total (km)": r.distanciaTotal || (asfalto + terra),
+                    "Tarifa Base (R$)": parseFloat(tarifaTransp.toFixed(4)),
+                    "Viagens": 1,
+                    "Volume Total (m³)": parseFloat(v.toFixed(2)),
+                    "Receita Transporte (R$)": parseFloat(recTransp.toFixed(2)),
+                    "Receita Carregamento (R$)": parseFloat(recCarreg.toFixed(2)),
+                    "Receita Total (R$)": parseFloat((recTransp + recCarreg).toFixed(2))
+                };
+            });
                  
-        const excelArr = Object.values(obj).sort((a,b) => getFastTime(a.Data) - getFastTime(b.Data)).map(i => ({
-            "Data": i.Data, "Placa": i.Placa, "Transportadora": i.Transp, "Dist. Asfalto (km)": i.Asfalto, "Dist. Terra (km)": i.Terra, "Tarifa Base (R$)": parseFloat(i.Tarifa.toFixed(4)),
-            "Viagens": i.Viagens, "Volume Total (m³)": parseFloat(i.Vol.toFixed(2)), "Receita Transporte (R$)": parseFloat(i.RecTransp.toFixed(2)), "Receita Carregamento (R$)": parseFloat(i.RecCarreg.toFixed(2)),
-            "Receita Total (R$)": parseFloat((i.RecTransp + i.RecCarreg).toFixed(2))
-        }));
-                 
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(excelArr), "Detalhamento de Rotas");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(excelArr), "Detalhamento de Viagens");
         XLSX.writeFile(wb, `${fileBase}.xlsx`);
     }
 

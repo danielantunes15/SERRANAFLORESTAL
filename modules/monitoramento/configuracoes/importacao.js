@@ -812,6 +812,7 @@ window.processarImportacaoVeracel = async function(input) {
                     tipo_conjunto: row['Dcr Tipo Conjunto'] ? window.sanitizeString(row['Dcr Tipo Conjunto']) : null,
                     projeto: row['Nom Projeto'] ? window.sanitizeString(row['Nom Projeto']) : null,
                     talhao: row['Cd Talhao'] ? window.sanitizeString(row['Cd Talhao']) : null,
+                    grua: row['Dcr Equipamento'] ? window.sanitizeString(row['Dcr Equipamento']) : null,
                     
                     filial_id: 6,
                     chave_unica: chaveUnica
