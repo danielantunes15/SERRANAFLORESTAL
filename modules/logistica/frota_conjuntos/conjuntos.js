@@ -1,5 +1,107 @@
 // ==================== MÓDULO: CONJUNTOS E CAMINHÕES ====================
+window.frotasManutencaoCache = [];
+
+window.carregarFrotasManutencaoParaConjuntos = async function() {
+    if (!window.supabaseClient) return;
+
+    try {
+        let query = window.supabaseClient
+            .from('frotas_manutencao')
+            .select('id, cavalo, frota, numero_frota, go, status, filial_id, categoria')
+            .eq('status', 'Ativo')
+            .ilike('categoria', '%TRITREM%')
+            .order('cavalo', { ascending: true });
+
+        if (window.currentUser && window.currentUser.filial_id) {
+            query = query.eq('filial_id', window.currentUser.filial_id);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        window.frotasManutencaoCache = data || [];
+        window.configurarSelectPlacaEFrota('caminhao1Placa', 'caminhao1Frota', 'Placa 1');
+        window.configurarSelectPlacaEFrota('caminhao2Placa', 'caminhao2Frota', 'Placa 2');
+    } catch (err) {
+        console.error("Erro ao carregar frotas de manutenção:", err);
+    }
+};
+
+window.configurarSelectPlacaEFrota = function(idPlaca, idFrota, placeholderTexto) {
+    const campoPlaca = document.getElementById(idPlaca);
+    const campoFrota = document.getElementById(idFrota);
+
+    if (!campoPlaca) return;
+
+    // Garante que o campo de frota permaneça sempre visível
+    if (campoFrota) {
+        campoFrota.style.display = '';
+        const labelFrota = document.querySelector(`label[for="${idFrota}"]`);
+        if (labelFrota) labelFrota.style.display = '';
+    }
+
+    let selectPlaca = campoPlaca;
+
+    if (campoPlaca.tagName !== 'SELECT') {
+        const estiloOriginal = window.getComputedStyle(campoPlaca);
+        const bgCor = (estiloOriginal.backgroundColor && estiloOriginal.backgroundColor !== 'rgba(0, 0, 0, 0)')
+            ? estiloOriginal.backgroundColor
+            : '#161b26';
+        const txtCor = estiloOriginal.color || '#f3f4f6';
+        const borda = estiloOriginal.border || '1px solid #374151';
+
+        selectPlaca = document.createElement('select');
+        selectPlaca.id = idPlaca;
+        selectPlaca.className = campoPlaca.className;
+        selectPlaca.style.cssText = campoPlaca.style.cssText;
+
+        // Aplica estilo escuro compatível com os outros campos do formulário
+        selectPlaca.style.backgroundColor = bgCor;
+        selectPlaca.style.color = txtCor;
+        selectPlaca.style.border = borda;
+        selectPlaca.style.borderRadius = estiloOriginal.borderRadius || '6px';
+        selectPlaca.style.padding = estiloOriginal.padding || '10px 12px';
+        selectPlaca.style.height = estiloOriginal.height || 'auto';
+        selectPlaca.style.width = '100%';
+        selectPlaca.style.boxSizing = 'border-box';
+        selectPlaca.style.cursor = 'pointer';
+
+        campoPlaca.parentNode.replaceChild(selectPlaca, campoPlaca);
+
+        selectPlaca.addEventListener('change', function() {
+            const placaSelecionada = this.value;
+            const frotaEncontrada = window.frotasManutencaoCache.find(f => f.cavalo === placaSelecionada);
+            const inputFrotaAtual = document.getElementById(idFrota);
+
+            if (inputFrotaAtual) {
+                inputFrotaAtual.value = frotaEncontrada
+                    ? (frotaEncontrada.frota || frotaEncontrada.numero_frota || frotaEncontrada.go || '')
+                    : '';
+            }
+        });
+    }
+
+    const valorAtual = selectPlaca.value;
+    let optionsHtml = `<option value="" style="background-color: #161b26; color: #9ca3af;">${placeholderTexto} (Selecione)</option>`;
+
+    window.frotasManutencaoCache.forEach(item => {
+        optionsHtml += `<option value="${item.cavalo}" style="background-color: #161b26; color: #f3f4f6;">${item.cavalo}</option>`;
+    });
+
+    selectPlaca.innerHTML = optionsHtml;
+    if (valorAtual) {
+        selectPlaca.value = valorAtual;
+    }
+};
+
 window.renderizarConjuntos = function() {
+    if (window.frotasManutencaoCache.length === 0) {
+        window.carregarFrotasManutencaoParaConjuntos();
+    } else {
+        window.configurarSelectPlacaEFrota('caminhao1Placa', 'caminhao1Frota', 'Placa 1');
+        window.configurarSelectPlacaEFrota('caminhao2Placa', 'caminhao2Frota', 'Placa 2');
+    }
+
     const grid = document.getElementById('conjuntosList');
     if (!grid) return;
 
@@ -56,9 +158,19 @@ window.renderizarConjuntos = function() {
 window.adicionarConjunto = async function() {
     const idInput = document.getElementById('conjuntoId').value;
     const c1Placa = document.getElementById('caminhao1Placa').value.toUpperCase();
-    const c1Frota = document.getElementById('caminhao1Frota').value;
+    let c1Frota = document.getElementById('caminhao1Frota').value;
     const c2Placa = document.getElementById('caminhao2Placa').value.toUpperCase();
-    const c2Frota = document.getElementById('caminhao2Frota').value;
+    let c2Frota = document.getElementById('caminhao2Frota').value;
+
+    // Garante preenchimento da frota pelo cache caso o campo esteja vazio
+    if (c1Placa && !c1Frota && window.frotasManutencaoCache.length > 0) {
+        const ref1 = window.frotasManutencaoCache.find(f => f.cavalo.toUpperCase() === c1Placa);
+        if (ref1) c1Frota = ref1.frota || ref1.numero_frota || ref1.go || '';
+    }
+    if (c2Placa && !c2Frota && window.frotasManutencaoCache.length > 0) {
+        const ref2 = window.frotasManutencaoCache.find(f => f.cavalo.toUpperCase() === c2Placa);
+        if (ref2) c2Frota = ref2.frota || ref2.numero_frota || ref2.go || '';
+    }
 
     if (!idInput) { alert('Informe o ID do Conjunto!'); return; }
     const idNum = parseInt(idInput);
@@ -258,3 +370,8 @@ window.adicionarCaminhaoAoConjunto = async function(conjId) {
         alert("Erro ao atualizar o conjunto no banco de dados.");
     }
 }
+
+// Inicializa o carregamento das placas assim que o DOM estiver pronto
+document.addEventListener('DOMContentLoaded', () => {
+    window.carregarFrotasManutencaoParaConjuntos();
+});
