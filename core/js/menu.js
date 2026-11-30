@@ -53,6 +53,7 @@ window.MAPA_MENUS = [
     { id: 'rh_colaboradores', label: 'Colaboradores', setor: 'RH', icon: 'fas fa-id-badge' },
     { id: 'rh_absenteismo', label: 'Absenteísmo', setor: 'RH', icon: 'fas fa-user-clock' },
     { id: 'rh_banco_horas', label: 'Banco de Horas', setor: 'RH', icon: 'fas fa-business-time' },
+    { id: 'rh_ferias', label: 'Controle de Férias', setor: 'RH', icon: 'fas fa-umbrella-beach' },
     { id: 'rh_sorteio', label: 'Sorteio de Colaboradores', setor: 'RH', icon: 'fas fa-random' },
     { id: 'rh_relatorios', label: 'Relatórios', setor: 'RH', icon: 'fas fa-file-invoice' },
     { id: 'rh_configuracoes', label: 'Configurações Base', setor: 'RH', icon: 'fas fa-cogs' },
@@ -133,6 +134,7 @@ const ROTAS = {
     'rh_colaboradores': 'modules/rh/colaboradores/colaboradores.html',
     'rh_absenteismo': 'modules/rh/absenteismo/absenteismo.html',
     'rh_banco_horas': 'modules/rh/banco_horas/banco_horas.html',
+    'rh_ferias': 'modules/rh/ferias/ferias.html',
     'rh_sorteio': 'modules/rh/sorteio/sorteio.html',
     'rh_relatorios': 'modules/rh/relatorios/relatorios.html',
     'rh_configuracoes': 'modules/rh/configuracoes/rh_configuracoes.html',
@@ -184,7 +186,7 @@ const ROTAS = {
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html'
 };
 
-const VERSAO_SISTEMA = "1.0.30";
+const VERSAO_SISTEMA = "1.0.31";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -567,6 +569,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'rh_colaboradores' && typeof window.initRHColaboradores === 'function') window.initRHColaboradores();
         if (pagina === 'rh_absenteismo' && typeof window.initRHAbsenteismo === 'function') window.initRHAbsenteismo();
         if (pagina === 'rh_banco_horas' && typeof window.initRHBancoHoras === 'function') window.initRHBancoHoras();
+        if (pagina === 'rh_ferias' && typeof window.initRhFerias === 'function') window.initRhFerias();
         if (pagina === 'rh_sorteio' && typeof window.initRHSorteio === 'function') window.initRHSorteio();
         if (pagina === 'rh_relatorios' && typeof window.initRHRelatorios === 'function') window.initRHRelatorios();
         if (pagina === 'rh_configuracoes' && typeof window.initRHConfiguracoes === 'function') window.initRHConfiguracoes();

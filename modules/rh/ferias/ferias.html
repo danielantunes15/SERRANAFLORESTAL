@@ -1,0 +1,233 @@
+<div class="ferias-container" style="padding: 16px; color: #f3f4f6;">
+    <!-- CABEÇALHO -->
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+        <div>
+            <h2 style="margin: 0; font-size: 1.45rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-umbrella-beach" style="color: #22c55e;"></i>
+                Controle de Férias
+            </h2>
+            <span style="font-size: 0.82rem; color: #9ca3af;">Monitoramento automático de vencimentos, aprovações e programação de férias</span>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button onclick="exportarFeriasExcel()" style="background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 9px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+                <i class="fas fa-file-excel" style="color: #22c55e;"></i> Exportar Excel
+            </button>
+            <button onclick="abrirModalFerias()" style="background: #2563eb; color: #ffffff; border: none; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+                <i class="fas fa-plus"></i> Programar Férias
+            </button>
+        </div>
+    </div>
+
+    <!-- CARDS DE KPIs -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
+        <div style="background: #161b26; border: 1px solid #263043; border-left: 4px solid #ef4444; border-radius: 10px; padding: 12px 16px;">
+            <div style="font-size: 0.72rem; text-transform: uppercase; color: #9ca3af; font-weight: 700;">Vencidas (Risco de Dobra)</div>
+            <div id="kpiFeriasVencidas" style="font-size: 1.75rem; font-weight: 800; color: #ffffff; margin-top: 2px;">0</div>
+        </div>
+        <div style="background: #161b26; border: 1px solid #263043; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 12px 16px;">
+            <div style="font-size: 0.72rem; text-transform: uppercase; color: #9ca3af; font-weight: 700;">A Vencer em até 60 dias</div>
+            <div id="kpiFeriasAlerta" style="font-size: 1.75rem; font-weight: 800; color: #ffffff; margin-top: 2px;">0</div>
+        </div>
+        <div style="background: #161b26; border: 1px solid #263043; border-left: 4px solid #3b82f6; border-radius: 10px; padding: 12px 16px;">
+            <div style="font-size: 0.72rem; text-transform: uppercase; color: #9ca3af; font-weight: 700;">Aguardando Aprovação</div>
+            <div id="kpiFeriasPendentes" style="font-size: 1.75rem; font-weight: 800; color: #ffffff; margin-top: 2px;">0</div>
+        </div>
+        <div style="background: #161b26; border: 1px solid #263043; border-left: 4px solid #22c55e; border-radius: 10px; padding: 12px 16px;">
+            <div style="font-size: 0.72rem; text-transform: uppercase; color: #9ca3af; font-weight: 700;">Em Gozo Agora</div>
+            <div id="kpiFeriasEmGozo" style="font-size: 1.75rem; font-weight: 800; color: #ffffff; margin-top: 2px;">0</div>
+        </div>
+    </div>
+
+    <!-- ABAS DE NAVEGAÇÃO -->
+    <div style="display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #263043; padding-bottom: 10px;">
+        <button id="btnAbaFeriasVencer" onclick="alternarAbaFerias('vencer')"
+            style="background: #2563eb; color: #ffffff; border: 1px solid #3b82f6; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.85rem;">
+            <i class="fas fa-clock"></i> Férias a Vencer / Vencidas
+        </button>
+        <button id="btnAbaFeriasProgramadas" onclick="alternarAbaFerias('programadas')"
+            style="background: #161b26; color: #9ca3af; border: 1px solid #263043; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.85rem;">
+            <i class="fas fa-calendar-check"></i> Programação & Aprovações
+        </button>
+    </div>
+
+    <!-- ==================== ABA 1: FÉRIAS A VENCER (AUTOMÁTICO) ==================== -->
+    <div id="abaFeriasVencer">
+        <div style="background: #161b26; border: 1px solid #263043; border-radius: 10px; padding: 12px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <input type="text" id="filtroVencerBusca" oninput="renderizarTabelaVencimentos()" placeholder="Buscar colaborador ou função..."
+                style="flex: 2; min-width: 220px; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
+
+            <select id="filtroVencerSituacao" onchange="renderizarTabelaVencimentos()"
+                style="flex: 1; min-width: 190px; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
+                <option value="">Todas as Situações</option>
+                <option value="Vencida">Vencidas (Urgente)</option>
+                <option value="Crítico">A Vencer (até 60 dias)</option>
+                <option value="Atenção">Atenção (61 a 120 dias)</option>
+                <option value="Em Dia">Em Dia</option>
+            </select>
+        </div>
+
+        <div style="background: #161b26; border: 1px solid #263043; border-radius: 10px; overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
+                <thead>
+                    <tr style="background: #0f141e; color: #9ca3af; text-align: left; border-bottom: 1px solid #263043;">
+                        <th style="padding: 11px 14px;">Colaborador</th>
+                        <th style="padding: 11px 14px;">Admissão</th>
+                        <th style="padding: 11px 14px;">Período Aquisitivo</th>
+                        <th style="padding: 11px 14px;">Limite Concessão</th>
+                        <th style="padding: 11px 14px; text-align: center;">Prazo</th>
+                        <th style="padding: 11px 14px; text-align: center;">Situação</th>
+                        <th style="padding: 11px 14px; text-align: center;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tabelaVencimentosBody">
+                    <tr>
+                        <td colspan="7" style="padding: 24px; text-align: center; color: #9ca3af;">Calculando vencimentos dos colaboradores...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 2: PROGRAMAÇÃO & APROVAÇÕES ==================== -->
+    <div id="abaFeriasProgramadas" style="display: none;">
+        <div style="background: #161b26; border: 1px solid #263043; border-radius: 10px; padding: 12px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <input type="text" id="filtroFeriasBusca" oninput="renderizarTabelaFerias()" placeholder="Buscar por colaborador ou função..."
+                style="flex: 2; min-width: 220px; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
+
+            <select id="filtroFeriasStatus" onchange="renderizarTabelaFerias()"
+                style="flex: 1; min-width: 170px; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
+                <option value="">Todos os Status</option>
+                <option value="Aguardando Aprovação">Aguardando Aprovação</option>
+                <option value="Aprovada">Aprovada</option>
+                <option value="Em Gozo">Em Gozo</option>
+                <option value="Concluída">Concluída</option>
+                <option value="Recusada">Recusada</option>
+                <option value="Cancelada">Cancelada</option>
+            </select>
+
+            <input type="month" id="filtroFeriasMes" onchange="renderizarTabelaFerias()"
+                style="flex: 1; min-width: 150px; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 7px 12px; font-size: 0.85rem;">
+
+            <button onclick="limparFiltrosFerias()" style="background: transparent; color: #9ca3af; border: 1px solid #334155; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem;">
+                Limpar
+            </button>
+        </div>
+
+        <div style="background: #161b26; border: 1px solid #263043; border-radius: 10px; overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
+                <thead>
+                    <tr style="background: #0f141e; color: #9ca3af; text-align: left; border-bottom: 1px solid #263043;">
+                        <th style="padding: 11px 14px;">Colaborador</th>
+                        <th style="padding: 11px 14px;">Período Aquisitivo</th>
+                        <th style="padding: 11px 14px;">Gozo das Férias</th>
+                        <th style="padding: 11px 14px; text-align: center;">Dias / Abono</th>
+                        <th style="padding: 11px 14px; text-align: center;">Status</th>
+                        <th style="padding: 11px 14px; text-align: center;">Aprovação / Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tabelaFeriasBody">
+                    <tr>
+                        <td colspan="6" style="padding: 24px; text-align: center; color: #9ca3af;">Carregando registros de férias...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DE CADASTRO / EDIÇÃO -->
+<div id="modalFerias" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); padding: 16px;">
+    <div style="background: #161b26; border: 1px solid #334155; border-radius: 12px; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; padding: 22px; color: #f3f4f6;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #263043; padding-bottom: 12px; margin-bottom: 16px;">
+            <h3 id="modalFeriasTitulo" style="margin: 0; font-size: 1.15rem; color: #ffffff;">Programar Férias</h3>
+            <button onclick="fecharModalFerias()" style="background: none; border: none; color: #9ca3af; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <input type="hidden" id="feriasId">
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div style="grid-column: span 2;">
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Colaborador *</label>
+                <select id="feriasColaboradorId" onchange="aoSelecionarColaboradorFerias()"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 9px 10px;">
+                    <option value="">Selecione o colaborador...</option>
+                </select>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Início Período Aquisitivo *</label>
+                <input type="date" id="feriasAqInicio" onchange="calcularDatasAquisitivoFerias()"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Fim Período Aquisitivo *</label>
+                <input type="date" id="feriasAqFim"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Data Limite de Concessão *</label>
+                <input type="date" id="feriasLimiteConcessao"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Status</label>
+                <select id="feriasStatus"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 9px 10px;">
+                    <option value="Aguardando Aprovação">Aguardando Aprovação</option>
+                    <option value="Aprovada">Aprovada</option>
+                    <option value="Em Gozo">Em Gozo</option>
+                    <option value="Concluída">Concluída</option>
+                    <option value="Recusada">Recusada</option>
+                    <option value="Cancelada">Cancelada</option>
+                </select>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Início das Férias *</label>
+                <input type="date" id="feriasDataInicio" onchange="calcularDataFimFerias()"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Dias de Gozo *</label>
+                <input type="number" id="feriasDiasGozo" value="30" min="5" max="30" onchange="calcularDataFimFerias()"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Fim das Férias *</label>
+                <input type="date" id="feriasDataFim"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Dias Vendidos (Abono)</label>
+                <input type="number" id="feriasDiasAbono" value="0" min="0" max="10"
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box;">
+            </div>
+
+            <div style="grid-column: span 2; display: flex; gap: 20px; padding: 6px 0;">
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
+                    <input type="checkbox" id="feriasAbonoCheck" onchange="toggleAbonoFerias()"> Abono Pecuniário (Venda de dias)
+                </label>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
+                    <input type="checkbox" id="feriasAdiantamento13"> Adiantamento 1ª parcela 13º
+                </label>
+            </div>
+
+            <div style="grid-column: span 2;">
+                <label style="display: block; font-size: 0.78rem; color: #9ca3af; margin-bottom: 4px;">Observações</label>
+                <textarea id="feriasObs" rows="2" placeholder="Ex: Substituto designado, motivo de aprovação/recusa..."
+                    style="width: 100%; background: #0f141e; color: #ffffff; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; box-sizing: border-box; resize: vertical;"></textarea>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; border-top: 1px solid #263043; padding-top: 14px;">
+            <button onclick="fecharModalFerias()" style="background: transparent; color: #9ca3af; border: 1px solid #334155; padding: 9px 16px; border-radius: 6px; cursor: pointer;">Cancelar</button>
+            <button onclick="salvarFerias()" style="background: #22c55e; color: #052e16; border: none; padding: 9px 18px; border-radius: 6px; cursor: pointer; font-weight: 800;">Salvar Férias</button>
+        </div>
+    </div>
+</div>
