@@ -1,5 +1,8 @@
 // ==================== js/cadastro_frota.js ====================
 
+window.historicoComposicoesCache = [];
+window.historicoComposicoesFiltrado = [];
+
 window.renderizarTelaCadastroFrota = async function() {
     if(typeof carregarDadosOS === 'function') {
         await carregarDadosOS();
@@ -12,16 +15,38 @@ window.renderizarTelaCadastroFrota = async function() {
     renderizarTabelaCadastroFrota();
 };
 
+function aplicarFiltroPadraoUltimos5Dias() {
+    const inputIni = document.getElementById('filtroHistCompDataInicio');
+    const inputFim = document.getElementById('filtroHistCompDataFim');
+    if (!inputIni || !inputFim) return;
+
+    const hoje = new Date();
+    const cincoDiasAtras = new Date();
+    cincoDiasAtras.setDate(hoje.getDate() - 5);
+
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    inputIni.value = fmt(cincoDiasAtras);
+    inputFim.value = fmt(hoje);
+}
+
 window.alternarAbaFrota = function(aba) {
     document.getElementById('btnAbaLista').classList.remove('active');
     document.getElementById('btnAbaCadastro').classList.remove('active');
+    if (document.getElementById('btnAbaHistorico')) document.getElementById('btnAbaHistorico').classList.remove('active');
+
     document.getElementById('abaListaFrotas').classList.add('hidden-field');
     document.getElementById('abaCadastroFrota').classList.add('hidden-field');
+    if (document.getElementById('abaHistoricoComposicoes')) document.getElementById('abaHistoricoComposicoes').classList.add('hidden-field');
 
     if(aba === 'lista') {
         document.getElementById('btnAbaLista').classList.add('active');
         document.getElementById('abaListaFrotas').classList.remove('hidden-field');
         renderizarTabelaCadastroFrota();
+    } else if (aba === 'historico') {
+        if (document.getElementById('btnAbaHistorico')) document.getElementById('btnAbaHistorico').classList.add('active');
+        if (document.getElementById('abaHistoricoComposicoes')) document.getElementById('abaHistoricoComposicoes').classList.remove('hidden-field');
+        aplicarFiltroPadraoUltimos5Dias();
+        window.carregarHistoricoComposicoes();
     } else {
         document.getElementById('btnAbaCadastro').classList.add('active');
         document.getElementById('abaCadastroFrota').classList.remove('hidden-field');
@@ -450,11 +475,44 @@ window.excluirFrotaManutencao = async function(id) {
     }
 };
 
+function obterUsuarioLogadoComposicao() {
+    try {
+        if (window.currentUser) {
+            return window.currentUser.nome_completo || window.currentUser.nome || window.currentUser.username || 'Sistema';
+        }
+        const sessao = localStorage.getItem('ccol_user_session');
+        if (sessao) {
+            const u = JSON.parse(sessao);
+            return u.nome_completo || u.nome || u.username || 'Sistema';
+        }
+    } catch (e) {}
+    return 'Sistema';
+}
+
+async function registrarHistoricoComposicao(registro) {
+    try {
+        let payload = {
+            ...registro,
+            usuario: obterUsuarioLogadoComposicao()
+        };
+        if (typeof window.injetarFilial === 'function') {
+            payload = window.injetarFilial(payload);
+        }
+        const { error } = await supabaseClient.from('frotas_historico_composicao').insert([payload]);
+        if (error) console.warn("Aviso ao salvar histórico de composição:", error.message);
+    } catch (err) {
+        console.warn("Erro ao registrar histórico de composição:", err);
+    }
+}
+
 window.abrirModalTransferenciaFrota = function(idOriginal) {
     const frotaOrigem = frotasManutencao.find(f => f.id === idOriginal);
     if (!frotaOrigem) return;
     document.getElementById('transfFrotaOrigemId').value = frotaOrigem.id;
-    document.getElementById('transfFrotaOrigemText').innerText = frotaOrigem.cavalo + (frotaOrigem.categoria === 'CARRETA' ? ' (CARRETA AVULSA)' : '');
+    document.getElementById('transfFrotaOrigemText').innerText = frotaOrigem.cavalo + (frotaOrigem.numero_frota ? ` (${frotaOrigem.numero_frota})` : '') + (frotaOrigem.categoria === 'CARRETA' ? ' (CARRETA AVULSA)' : '');
+
+    const inputMotivo = document.getElementById('transfFrotaMotivo');
+    if (inputMotivo) inputMotivo.value = '';
 
     const selectDestino = document.getElementById('selectFrotaDestino');
     selectDestino.innerHTML = '<option value="">Selecione o Destino...</option>';
@@ -465,7 +523,8 @@ window.abrirModalTransferenciaFrota = function(idOriginal) {
 
     frotasManutencao.forEach(f => {
         if (f.id !== frotaOrigem.id && (f.categoria === 'TRITREM' || f.categoria === 'PRANCHA' || f.categoria === 'CARRETA')) {
-            selectDestino.innerHTML += `<option value="${f.id}">${f.cavalo} (${f.categoria})</option>`;
+            const labelFrota = f.numero_frota ? ` - ${f.numero_frota}` : '';
+            selectDestino.innerHTML += `<option value="${f.id}">${f.cavalo}${labelFrota} (${f.categoria})</option>`;
         }
     });
     document.getElementById('modalTransferenciaFrota').style.display = 'flex';
@@ -478,6 +537,7 @@ window.fecharModalTransferenciaFrota = function() {
 window.confirmarTransferenciaFrota = async function() {
     const idOrigem = document.getElementById('transfFrotaOrigemId').value;
     const idDestino = document.getElementById('selectFrotaDestino').value;
+    const motivo = (document.getElementById('transfFrotaMotivo')?.value || '').trim();
 
     if (!idDestino) return alert("Selecione um destino ou ação.");
 
@@ -510,6 +570,19 @@ window.confirmarTransferenciaFrota = async function() {
             await supabaseClient.from('frotas_manutencao').update({
                 go: null, carreta1: null, carreta2: null, carreta3: null
             }).eq('id', frotaOrigem.id);
+
+            await registrarHistoricoComposicao({
+                tipo_operacao: 'DESENGATE',
+                cavalo_origem: frotaOrigem.cavalo,
+                frota_origem: frotaOrigem.numero_frota || null,
+                cavalo_destino: 'CARRETA AVULSA (PÁTIO)',
+                frota_destino: null,
+                go_movimentado: frotaOrigem.go || null,
+                carreta1: frotaOrigem.carreta1 || null,
+                carreta2: frotaOrigem.carreta2 || null,
+                carreta3: frotaOrigem.carreta3 || null,
+                motivo: motivo || null
+            });
 
             alert("Carretas desengatadas e enviadas para a aba CARRETAS!");
             fecharModalTransferenciaFrota();
@@ -547,11 +620,256 @@ window.confirmarTransferenciaFrota = async function() {
             await supabaseClient.from('frotas_manutencao').delete().eq('id', frotaDestino.id);
         }
 
+        const destinoTinhaCarreta = Boolean(destC1 || destC2 || destC3);
+        const tipoOp = (frotaOrigem.categoria === 'CARRETA' || !destinoTinhaCarreta) ? 'ENGATE' : 'TROCA';
+
+        await registrarHistoricoComposicao({
+            tipo_operacao: tipoOp,
+            cavalo_origem: frotaOrigem.categoria === 'CARRETA' ? `CARRETA AVULSA (${frotaOrigem.go || frotaOrigem.cavalo})` : frotaOrigem.cavalo,
+            frota_origem: frotaOrigem.numero_frota || null,
+            cavalo_destino: frotaDestino.categoria === 'CARRETA' ? `CARRETA AVULSA (${frotaDestino.go || frotaDestino.cavalo})` : frotaDestino.cavalo,
+            frota_destino: frotaDestino.numero_frota || null,
+            go_movimentado: origGo || null,
+            carreta1: origC1 || null,
+            carreta2: origC2 || null,
+            carreta3: origC3 || null,
+            go_retorno: destinoTinhaCarreta ? (destGo || null) : null,
+            carreta1_retorno: destinoTinhaCarreta ? (destC1 || null) : null,
+            carreta2_retorno: destinoTinhaCarreta ? (destC2 || null) : null,
+            carreta3_retorno: destinoTinhaCarreta ? (destC3 || null) : null,
+            motivo: motivo || null
+        });
+
         alert("Gerenciamento de composição realizado com sucesso!");
         fecharModalTransferenciaFrota();
         await carregarDadosOS();
         renderizarTabelaCadastroFrota();
     } catch (e) { alert("Erro ao transferir frota."); }
+};
+
+// ==================== HISTÓRICO DE TROCAS / DESENGATES ====================
+function obterDataLocalYYYYMMDD(isoString) {
+    if (!isoString) return '';
+    const d = new Date(isoString);
+    if (isNaN(d.getTime())) return '';
+    const ano = d.getFullYear();
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const dia = String(d.getDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+}
+
+window.limparFiltrosHistoricoComposicoes = function() {
+    if (document.getElementById('filtroHistCompBusca')) document.getElementById('filtroHistCompBusca').value = '';
+    if (document.getElementById('filtroHistCompTipo')) document.getElementById('filtroHistCompTipo').value = '';
+    if (document.getElementById('filtroHistCompDataInicio')) document.getElementById('filtroHistCompDataInicio').value = '';
+    if (document.getElementById('filtroHistCompDataFim')) document.getElementById('filtroHistCompDataFim').value = '';
+    window.filtrarHistoricoComposicoes();
+};
+
+window.carregarHistoricoComposicoes = async function() {
+    const container = document.getElementById('containerHistoricoComposicoes');
+    if (container) {
+        container.innerHTML = '<p style="text-align: center; color: #94a3b8; padding: 30px;"><i class="fas fa-spinner fa-spin"></i> Carregando histórico de composições...</p>';
+    }
+
+    try {
+        let query = supabaseClient
+            .from('frotas_historico_composicao')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(500);
+
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        window.historicoComposicoesCache = data || [];
+        window.filtrarHistoricoComposicoes();
+    } catch (err) {
+        console.error("Erro ao carregar histórico de composições:", err);
+        if (container) {
+            container.innerHTML = '<p style="text-align: center; color: #ef4444; padding: 30px;">Erro ao carregar histórico. Verifique se a tabela <b>frotas_historico_composicao</b> foi criada no Supabase.</p>';
+        }
+    }
+};
+
+window.filtrarHistoricoComposicoes = function() {
+    const termo = (document.getElementById('filtroHistCompBusca')?.value || '').trim().toLowerCase();
+    const tipo = document.getElementById('filtroHistCompTipo')?.value || '';
+    const dataInicio = document.getElementById('filtroHistCompDataInicio')?.value || '';
+    const dataFim = document.getElementById('filtroHistCompDataFim')?.value || '';
+
+    const listaCompleta = window.historicoComposicoesCache || [];
+
+    const filtrados = listaCompleta.filter(item => {
+        if (tipo && item.tipo_operacao !== tipo) return false;
+
+        if (dataInicio || dataFim) {
+            const dataItem = obterDataLocalYYYYMMDD(item.created_at);
+            if (!dataItem) return false;
+            if (dataInicio && dataItem < dataInicio) return false;
+            if (dataFim && dataItem > dataFim) return false;
+        }
+
+        if (!termo) return true;
+
+        const textoItem = [
+            item.cavalo_origem, item.frota_origem,
+            item.cavalo_destino, item.frota_destino,
+            item.go_movimentado, item.carreta1, item.carreta2, item.carreta3,
+            item.go_retorno, item.carreta1_retorno, item.carreta2_retorno, item.carreta3_retorno,
+            item.motivo, item.usuario
+        ].filter(Boolean).join(' ').toLowerCase();
+
+        return textoItem.includes(termo);
+    });
+
+    window.historicoComposicoesFiltrado = filtrados;
+
+    const total = filtrados.length;
+    const trocas = filtrados.filter(i => i.tipo_operacao === 'TROCA').length;
+    const engates = filtrados.filter(i => i.tipo_operacao === 'ENGATE').length;
+    const desengates = filtrados.filter(i => i.tipo_operacao === 'DESENGATE').length;
+
+    if (document.getElementById('histKpiTotal')) document.getElementById('histKpiTotal').innerText = total;
+    if (document.getElementById('histKpiTrocas')) document.getElementById('histKpiTrocas').innerText = trocas;
+    if (document.getElementById('histKpiEngates')) document.getElementById('histKpiEngates').innerText = engates;
+    if (document.getElementById('histKpiDesengates')) document.getElementById('histKpiDesengates').innerText = desengates;
+
+    renderizarHistoricoComposicoes(filtrados);
+};
+
+function renderizarHistoricoComposicoes(lista) {
+    const container = document.getElementById('containerHistoricoComposicoes');
+    if (!container) return;
+
+    if (!lista || lista.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; color: #94a3b8; padding: 50px 20px; background: rgba(15, 23, 42, 0.4); border-radius: 12px; border: 1px dashed rgba(255,255,255,0.1);">
+                <i class="fas fa-history" style="font-size: 2.5rem; margin-bottom: 12px; opacity: 0.4;"></i>
+                <p style="margin: 0; font-size: 1rem;">Nenhuma movimentação encontrada para os filtros selecionados.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = lista.map(item => {
+        const dt = item.created_at ? new Date(item.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+
+        let cardTipoClass = 'tipo-troca';
+        let badgeClass = 'hist-badge-troca';
+        let badgeIcon = 'fa-random';
+        let badgeLabel = 'Troca de Composição';
+
+        if (item.tipo_operacao === 'DESENGATE') {
+            cardTipoClass = 'tipo-desengate';
+            badgeClass = 'hist-badge-desengate';
+            badgeIcon = 'fa-unlink';
+            badgeLabel = 'Desengate';
+        } else if (item.tipo_operacao === 'ENGATE') {
+            cardTipoClass = 'tipo-engate';
+            badgeClass = 'hist-badge-engate';
+            badgeIcon = 'fa-link';
+            badgeLabel = 'Engate';
+        }
+
+        const origemTxt = `${item.cavalo_origem || '-'}${item.frota_origem ? ` <span style="color:#94a3b8; font-size:0.85rem;">(${item.frota_origem})</span>` : ''}`;
+        const destinoTxt = `${item.cavalo_destino || '-'}${item.frota_destino ? ` <span style="color:#94a3b8; font-size:0.85rem;">(${item.frota_destino})</span>` : ''}`;
+
+        const pillsPrincipais = [];
+        if (item.go_movimentado) pillsPrincipais.push(`<span class="hist-go-pill">GO: ${item.go_movimentado}</span>`);
+        if (item.carreta1) pillsPrincipais.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 1ª: ${item.carreta1}</span>`);
+        if (item.carreta2) pillsPrincipais.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 2ª: ${item.carreta2}</span>`);
+        if (item.carreta3) pillsPrincipais.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 3ª: ${item.carreta3}</span>`);
+
+        let blocoRetorno = '';
+        if (item.go_retorno || item.carreta1_retorno || item.carreta2_retorno || item.carreta3_retorno) {
+            const pillsRetorno = [];
+            if (item.go_retorno) pillsRetorno.push(`<span class="hist-go-pill">GO: ${item.go_retorno}</span>`);
+            if (item.carreta1_retorno) pillsRetorno.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 1ª: ${item.carreta1_retorno}</span>`);
+            if (item.carreta2_retorno) pillsRetorno.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 2ª: ${item.carreta2_retorno}</span>`);
+            if (item.carreta3_retorno) pillsRetorno.push(`<span class="hist-carreta-pill"><i class="fas fa-trailer" style="opacity:0.6;"></i> 3ª: ${item.carreta3_retorno}</span>`);
+
+            blocoRetorno = `
+                <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase;"><i class="fas fa-reply"></i> Retornou p/ ${item.cavalo_origem || 'Origem'}:</span>
+                    ${pillsRetorno.join('')}
+                </div>
+            `;
+        }
+
+        const blocoMotivo = item.motivo
+            ? `<div style="margin-top: 10px; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; color: #cbd5e1; border-left: 3px solid #38bdf8;"><strong style="color:#94a3b8;">Motivo:</strong> ${item.motivo}</div>`
+            : '';
+
+        return `
+            <div class="hist-card ${cardTipoClass}">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <span class="hist-badge-op ${badgeClass}"><i class="fas ${badgeIcon}"></i> ${badgeLabel}</span>
+                    <div style="display: flex; align-items: center; gap: 15px; font-size: 0.82rem; color: #94a3b8;">
+                        <span><i class="far fa-clock"></i> ${dt}</span>
+                        <span><i class="far fa-user"></i> ${item.usuario || 'Sistema'}</span>
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 1.05rem; font-weight: 800; color: #f8fafc; margin-bottom: 12px;">
+                    <span style="color: #38bdf8;">${origemTxt}</span>
+                    <i class="fas fa-long-arrow-alt-right" style="color: #64748b; font-size: 1.2rem;"></i>
+                    <span style="color: ${item.tipo_operacao === 'DESENGATE' ? '#f87171' : '#34d399'};">${destinoTxt}</span>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase;">Composição:</span>
+                    ${pillsPrincipais.length > 0 ? pillsPrincipais.join('') : '<span style="color:#64748b; font-size:0.85rem;">Sem carretas informadas</span>'}
+                </div>
+
+                ${blocoRetorno}
+                ${blocoMotivo}
+            </div>
+        `;
+    }).join('');
+}
+
+window.exportarHistoricoComposicoesExcel = function() {
+    const lista = window.historicoComposicoesFiltrado || [];
+    if (lista.length === 0) return alert("Não há registros no histórico para exportar com os filtros atuais.");
+
+    let csvContent = "\uFEFF";
+    csvContent += "Data/Hora;Tipo Operação;Cavalo Origem;Frota Origem;Cavalo Destino;Frota Destino;GO Movimentado;Carreta 1;Carreta 2;Carreta 3;GO Retorno;Carreta 1 Retorno;Carreta 2 Retorno;Carreta 3 Retorno;Motivo;Usuário\n";
+
+    lista.forEach(item => {
+        const dt = item.created_at ? new Date(item.created_at).toLocaleString('pt-BR') : '';
+        const linha = [
+            dt,
+            item.tipo_operacao || '',
+            item.cavalo_origem || '',
+            item.frota_origem || '',
+            item.cavalo_destino || '',
+            item.frota_destino || '',
+            item.go_movimentado || '',
+            item.carreta1 || '',
+            item.carreta2 || '',
+            item.carreta3 || '',
+            item.go_retorno || '',
+            item.carreta1_retorno || '',
+            item.carreta2_retorno || '',
+            item.carreta3_retorno || '',
+            (item.motivo || '').replace(/;/g, ','),
+            item.usuario || ''
+        ].join(";");
+        csvContent += linha + "\n";
+    });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Historico_Trocas_Desengates_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
 };
 
 
