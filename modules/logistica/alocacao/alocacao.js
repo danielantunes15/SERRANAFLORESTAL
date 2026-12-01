@@ -1,6 +1,41 @@
 // ==================== MÓDULO: ALOCAÇÃO GERAL E HISTÓRICO ====================
 
 window.dadosHistoricoMemoria = []; 
+window.mapaFrotasAlocacao = {};
+window.mapaFrotasAlocacaoCarregado = false;
+
+window.carregarMapaFrotasAlocacao = async function() {
+    if (window.mapaFrotasAlocacaoCarregado || !window.supabaseClient) return;
+    window.mapaFrotasAlocacaoCarregado = true;
+
+    try {
+        let query = window.supabaseClient
+            .from('frotas_manutencao')
+            .select('cavalo, numero_frota, go');
+
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        const { data, error } = await query;
+        if (!error && data) {
+            const mapa = {};
+            data.forEach(f => {
+                const num = f.numero_frota || f.go || '';
+                if (f.cavalo && num) {
+                    mapa[f.cavalo.trim().toUpperCase()] = num;
+                }
+            });
+            window.mapaFrotasAlocacao = mapa;
+
+            if (document.getElementById('alocacaoList')) {
+                window.renderizarAlocacao();
+            }
+        }
+    } catch (e) {
+        console.warn('Não foi possível carregar o mapa de frotas para alocação:', e);
+    }
+};
 
 window.alternarAbaAlocacao = function(aba) {
     document.getElementById('btnAbaAlocacao').classList.remove('active');
@@ -132,6 +167,10 @@ window.renderizarIndicadorTrocaTurno = function() {
 };
 
 window.renderizarAlocacao = function() {
+    if (!window.mapaFrotasAlocacaoCarregado) {
+        window.carregarMapaFrotasAlocacao();
+    }
+
     if(typeof window.renderizarIndicadorTrocaTurno === 'function') window.renderizarIndicadorTrocaTurno();
     
     const tbody = document.getElementById('alocacaoList');
@@ -162,14 +201,39 @@ window.renderizarAlocacao = function() {
         return motComTurno ? motComTurno.turno : "ZZY"; 
     };
 
+    const formatarCaminhaoComFrota = (cam) => {
+        if (!cam) return '';
+        let placa = (typeof cam === 'string') ? cam.trim() : (cam.placa || cam.cavalo || '').trim();
+        if (!placa) return '';
+
+        let numFrota = '';
+        if (typeof cam === 'object') {
+            numFrota = cam.numero_frota || cam.frota || cam.numeroFrota || '';
+        }
+        if (!numFrota && window.mapaFrotasAlocacao) {
+            numFrota = window.mapaFrotasAlocacao[placa.toUpperCase()] || '';
+        }
+        if (!numFrota && typeof window.frotasManutencao !== 'undefined' && Array.isArray(window.frotasManutencao)) {
+            const fMatch = window.frotasManutencao.find(f => f.cavalo && f.cavalo.trim().toUpperCase() === placa.toUpperCase());
+            if (fMatch) numFrota = fMatch.numero_frota || fMatch.go || '';
+        }
+
+        return numFrota ? `${placa} (${numFrota})` : placa;
+    };
+
     const getNomeConjuntoDisplay = (c) => {
+        const numConjunto = `Conj. ${String(c.id).padStart(2, '0')}`;
         if (c && c.caminhoes && c.caminhoes.length > 0) {
             let cam1 = c.caminhoes[0];
             let cam2 = c.caminhoes.length > 1 ? c.caminhoes[1] : null;
-            let p1 = (typeof cam1 === 'string') ? cam1 : (cam1.placa || '');
-            let p2 = cam2 ? ((typeof cam2 === 'string') ? cam2 : (cam2.placa || '')) : '';
-            if (p1 && p2 && p1 !== p2) return `${p1} | ${p2}`;
-            if (p1) return p1;
+            let p1Raw = (typeof cam1 === 'string') ? cam1.trim() : (cam1.placa || cam1.cavalo || '').trim();
+            let p2Raw = cam2 ? ((typeof cam2 === 'string') ? cam2.trim() : (cam2.placa || cam2.cavalo || '').trim()) : '';
+
+            let p1Fmt = formatarCaminhaoComFrota(cam1);
+            let p2Fmt = formatarCaminhaoComFrota(cam2);
+
+            if (p1Raw && p2Raw && p1Raw !== p2Raw) return `${numConjunto} - ${p1Fmt} | ${p2Fmt}`;
+            if (p1Fmt) return `${numConjunto} - ${p1Fmt}`;
         }
         return `Conjunto ${String(c.id).padStart(2, '0')}`;
     };
@@ -271,11 +335,11 @@ window.renderizarAlocacao = function() {
         if (['A', 'B', 'C'].includes(eq)) turnoDisplay = '<span style="color: #fbbf24; font-size: 0.75rem;">☀️ Turno Dia</span>';
         else if (['D', 'E', 'F'].includes(eq)) turnoDisplay = '<span style="color: #93c5fd; font-size: 0.75rem;">🌙 Turno Noite</span>';
 
-        let wMot = '25%';
-        let wEq  = '32%';
-        let wTur = '15%';
-        let wCon = '13%';
-        let wMan = '15%';
+        let wMot = '22%';
+        let wEq  = '26%';
+        let wTur = '14%';
+        let wCon = '25%';
+        let wMan = '13%';
 
         let equipeSelectOptions = `<option value="-" ${eq === '-' ? 'selected' : ''}>Sem EQ</option>`;
         equipeSelectOptions += `
@@ -308,7 +372,7 @@ window.renderizarAlocacao = function() {
             ${isBlocked ? '<option value="-">-</option>' : opcoesIndividual}
         </select>`;
         
-        // Geração do dropdown com o nome correto dos conjuntos
+        // Geração do dropdown com o número do conjunto, placa e número da frota
         let conjuntoSelect = `<select class="select-aloc-conjunto select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
             <option value="">Não Alocado</option>
             ${isBlocked ? '' : conjuntos.map(c => `<option value="${c.id}" ${String(m.conjuntoId) === String(c.id) ? 'selected' : ''}>${getNomeConjuntoDisplay(c)}</option>`).join('')}
