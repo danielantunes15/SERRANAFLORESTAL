@@ -373,7 +373,12 @@ async function loadDashboardDataInit() {
             metasGlobaisObj = metasData;
         }
 
-        let queryMetasP = window.supabaseClient.from('metas_viagens_periodo').select('*').eq('filial_id', filialIdMetas);
+        let queryMetasP = window.supabaseClient.from('metas_viagens_periodo').select('*');
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            queryMetasP = window.aplicarFiltroFilial(queryMetasP);
+        } else {
+            queryMetasP = queryMetasP.eq('filial_id', filialIdMetas);
+        }
         const { data: metasPeriodoData } = await queryMetasP;
         if (metasPeriodoData) {
             metasPeriodoObj = metasPeriodoData;
@@ -1073,7 +1078,7 @@ function loadDashboardData() {
     }
 
     // =========================================================================================
-    // CÁLCULO DE DM OPERACIONAL REAL E METAS (REVISADO PARA CONSIDERAR FROTA COMPLETA)
+    // CÁLCULO DE DM OPERACIONAL REAL E METAS (BASEADO NOS CARROS DISPONÍVEIS E FRENTES DAS GRUAS)
     // =========================================================================================
     let inicioPeriodo = new Date(dataInicioCalc);
     inicioPeriodo.setHours(0, 0, 0, 0);
@@ -1087,25 +1092,67 @@ function loadDashboardData() {
     let msTotalPeriodo = fimParaCalculo.getTime() - inicioPeriodo.getTime();
     if (msTotalPeriodo <= 0) msTotalPeriodo = 1;
 
-    // IDENTIFICAÇÃO DOS CARROS E CÁLCULO DA DM BASEADO NA FROTA ATIVA (Para bater com Relatório Gerencial)
-    const mapaPlacasRodaram = new Map();
+    // IDENTIFICAÇÃO DOS CARROS E FRENTE PREDOMINANTE PELAS GRUAS CARREGADAS
+    const normalizarPlacaChave = (pl) => String(pl || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const gruasAtivasMeta = (configGruasObj || []).filter(cf => cf.ativo !== false);
+
+    function identificarFrenteDaViagem(d) {
+        if (gruasAtivasMeta.length === 0) return 'GERAL';
+        const fEncontrada = gruasAtivasMeta.find(cf => {
+            const codigos = (cf.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
+            if (codigos.length > 0 && checkLoaderDynamic(d, codigos)) return true;
+            const nomeF = String(cf.frente || '').trim().toUpperCase();
+            const fViagem = String(d.frente || '').trim().toUpperCase();
+            const rViagem = String(d.regional || '').trim().toUpperCase();
+            return nomeF !== '' && (fViagem === nomeF || rViagem === nomeF);
+        });
+        return fEncontrada ? fEncontrada.frente : 'GERAL';
+    }
+
+    // Conta quantas viagens cada placa fez em cada frente no período filtrado
+    const contagemFrentesPorPlaca = new Map();
+    const contagemViagensPorFrentePeriodo = new Map();
     cardsData.forEach(d => {
-        const p = String(d.placa).trim().toUpperCase();
-        if (p && p !== '-' && p !== 'DESCONHECIDA') {
-            if (!mapaPlacasRodaram.has(p)) {
-                let frentePlaca = 'GERAL';
-                if (configGruasObj && d.grua) {
-                    const gruaStr = String(d.grua).trim().toUpperCase();
-                    const fEncontrada = configGruasObj.find(cf => {
-                        const codigos = (cf.codigos || '').split(',').map(c => c.trim().toUpperCase());
-                        return codigos.includes(gruaStr);
-                    });
-                    if (fEncontrada) frentePlaca = fEncontrada.frente;
-                }
-                mapaPlacasRodaram.set(p, frentePlaca);
+        const pNorm = normalizarPlacaChave(d.placa);
+        if (!pNorm || pNorm === 'DESCONHECIDA') return;
+        const frenteViagem = identificarFrenteDaViagem(d);
+        if (frenteViagem === 'GERAL') return;
+
+        if (!contagemFrentesPorPlaca.has(pNorm)) {
+            contagemFrentesPorPlaca.set(pNorm, new Map());
+        }
+        const mapFrentes = contagemFrentesPorPlaca.get(pNorm);
+        mapFrentes.set(frenteViagem, (mapFrentes.get(frenteViagem) || 0) + 1);
+
+        contagemViagensPorFrentePeriodo.set(frenteViagem, (contagemViagensPorFrentePeriodo.get(frenteViagem) || 0) + 1);
+    });
+
+    const mapaPlacasRodaram = new Map();
+    contagemFrentesPorPlaca.forEach((mapFrentes, pNorm) => {
+        let melhorFrente = 'GERAL';
+        let maxViagens = 0;
+        mapFrentes.forEach((qtd, nomeFrente) => {
+            if (qtd > maxViagens) {
+                maxViagens = qtd;
+                melhorFrente = nomeFrente;
+            }
+        });
+        mapaPlacasRodaram.set(pNorm, melhorFrente);
+    });
+
+    // Fallback: para placas disponíveis que não fecharam viagem no dia, usa a frente mais recente no histórico
+    const mapaHistoricoFrentePlaca = new Map();
+    if (fullHistoricoData && fullHistoricoData.length > 0) {
+        for (let i = 0; i < fullHistoricoData.length; i++) {
+            const d = fullHistoricoData[i];
+            const pNorm = normalizarPlacaChave(d.placa);
+            if (!pNorm || pNorm === 'DESCONHECIDA' || mapaPlacasRodaram.has(pNorm) || mapaHistoricoFrentePlaca.has(pNorm)) continue;
+            const frenteHist = identificarFrenteDaViagem(d);
+            if (frenteHist !== 'GERAL') {
+                mapaHistoricoFrentePlaca.set(pNorm, frenteHist);
             }
         }
-    });
+    }
 
     let frotasAtivas = [];
     if (typeof frotasParaMeta !== 'undefined' && frotasParaMeta.length > 0) {
@@ -1125,40 +1172,74 @@ function loadDashboardData() {
     let somaDispNoDiaMs = 0;
     let totalMsExistenciaPeriodo = 0;
 
-    // Função para obter meta da frente na data filtrada
-    function getMetaFrenteData(nomeFrente, dataRef) {
-        let frenteId = null;
-        if (configGruasObj) {
-            const f = configGruasObj.find(x => x.frente && x.frente.toUpperCase() === nomeFrente.toUpperCase());
-            if (f) frenteId = f.id;
-        }
-        
-        let metaValor = null;
-        if (frenteId && metasPeriodoObj && metasPeriodoObj.length > 0) {
-            const metasFrente = metasPeriodoObj.filter(m => m.frente_id === frenteId);
-            for (let m of metasFrente) {
-                const dIni = new Date(m.data_inicial + "T00:00:00");
-                const dFim = m.data_final ? new Date(m.data_final + "T23:59:59") : new Date(2099, 11, 31);
-                if (dataRef >= dIni && dataRef <= dFim) {
-                    metaValor = parseFloat(m.meta_viagens);
-                    break;
+    // Função para obter meta da frente no período filtrado
+    function getMetaFrenteData(nomeFrente, dataIniRef, dataFimRef) {
+        const isMetaNoPeriodo = (m) => {
+            if (!m || !m.data_inicial) return false;
+            const dIni = new Date(String(m.data_inicial).split('T')[0] + "T00:00:00");
+            const dFim = m.data_final
+                ? new Date(String(m.data_final).split('T')[0] + "T23:59:59")
+                : new Date(2099, 11, 31, 23, 59, 59);
+            return dIni <= dataFimRef && dFim >= dataIniRef;
+        };
+
+        const buscarMetaExataFrente = (fNome) => {
+            let fId = null;
+            if (configGruasObj && fNome && fNome !== 'GERAL') {
+                const f = configGruasObj.find(x => x.frente && x.frente.trim().toUpperCase() === fNome.trim().toUpperCase());
+                if (f) fId = f.id;
+            }
+            if (fId !== null && metasPeriodoObj && metasPeriodoObj.length > 0) {
+                const metasFrente = metasPeriodoObj
+                    .filter(m => String(m.frente_id) === String(fId) && isMetaNoPeriodo(m))
+                    .sort((a, b) => String(b.data_inicial || '').localeCompare(String(a.data_inicial || '')));
+
+                for (let m of metasFrente) {
+                    const val = parseFloat(String(m.meta_viagens || '0').replace(',', '.'));
+                    if (val > 0) return val;
                 }
+            }
+            return null;
+        };
+
+        let metaValor = buscarMetaExataFrente(nomeFrente);
+
+        // Se o carro não teve frente identificada, usa a média ponderada das frentes que realmente rodaram no período
+        if ((metaValor === null || metaValor === 0) && contagemViagensPorFrentePeriodo.size > 0) {
+            let somaPonderada = 0;
+            let pesoTotal = 0;
+            contagemViagensPorFrentePeriodo.forEach((qtdViagens, fNome) => {
+                const mF = buscarMetaExataFrente(fNome);
+                if (mF && mF > 0) {
+                    somaPonderada += (mF * qtdViagens);
+                    pesoTotal += qtdViagens;
+                }
+            });
+            if (pesoTotal > 0) {
+                metaValor = somaPonderada / pesoTotal;
             }
         }
         
-        if (metaValor === null && metasGlobaisObj && metasGlobaisObj.v_prog) {
-            metaValor = parseFloat(metasGlobaisObj.v_prog);
+        if ((metaValor === null || metaValor === 0) && metasGlobaisObj && metasGlobaisObj.v_prog) {
+            metaValor = parseFloat(String(metasGlobaisObj.v_prog).replace(',', '.'));
         }
+
+        if ((metaValor === null || metaValor === 0) && metasPeriodoObj && metasPeriodoObj.length > 0) {
+            const metasAtivasPeriodo = metasPeriodoObj
+                .filter(m => isMetaNoPeriodo(m))
+                .map(m => parseFloat(String(m.meta_viagens || '0').replace(',', '.')))
+                .filter(v => v > 0);
+            if (metasAtivasPeriodo.length > 0) {
+                metaValor = metasAtivasPeriodo.reduce((acc, v) => acc + v, 0) / metasAtivasPeriodo.length;
+            }
+        }
+
         return metaValor || 0;
     }
 
     carrosParaCalculo.forEach(frota => {
         const placa = (frota.cavalo || frota.placa || '').trim().toUpperCase();
         if (!placa) return;
-
-        const f = mapaPlacasRodaram.get(placa) || 'GERAL';
-        const metaDiaria = getMetaFrenteData(f, inicioPeriodo);
-        metaTotalViagens += (metaDiaria * diasConsideradosCalc);
 
         let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
         let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
@@ -1203,6 +1284,13 @@ function loadDashboardData() {
         let dispNoDiaMs = msExistenciaVeiculo - manutencaoCavalo;
         if (dispNoDiaMs < 0) dispNoDiaMs = 0;
         somaDispNoDiaMs += dispNoDiaMs;
+
+        // Meta calculada proporcionalmente à disponibilidade real do carro na frente em que carregou
+        const fatorDisponibilidadeCarro = msTotalPeriodo > 0 ? Math.min(1, dispNoDiaMs / msTotalPeriodo) : 0;
+        const placaNorm = normalizarPlacaChave(placa);
+        const f = mapaPlacasRodaram.get(placaNorm) || mapaHistoricoFrentePlaca.get(placaNorm) || 'GERAL';
+        const metaDiaria = getMetaFrenteData(f, inicioPeriodo, dataFimCalc);
+        metaTotalViagens += (metaDiaria * fatorDisponibilidadeCarro * diasConsideradosCalc);
     });
 
     metaTotalViagens = Math.round(metaTotalViagens);
