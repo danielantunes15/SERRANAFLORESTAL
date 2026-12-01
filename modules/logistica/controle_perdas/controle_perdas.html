@@ -1,0 +1,235 @@
+<div class="p-3 md:p-4 text-slate-100 max-w-full mx-auto">
+    <!-- Cabeçalho Compacto -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-4 bg-slate-800/90 px-4 py-3 rounded-xl border border-slate-700/70 shadow-lg">
+        <div>
+            <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                <i class="fas fa-exclamation-circle text-amber-400"></i>
+                Controle de Perdas - Logística
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Registro e monitoramento de perdas operacionais, paradas e desvios de frota.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button onclick="exportarPerdasExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-semibold text-xs flex items-center gap-2 transition shadow">
+                <i class="fas fa-file-excel"></i> Exportar Excel
+            </button>
+            <button onclick="abrirModalPerda()" class="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg font-semibold text-xs flex items-center gap-2 transition shadow">
+                <i class="fas fa-plus"></i> Nova Perda
+            </button>
+        </div>
+    </div>
+
+    <!-- Cards de KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl px-4 py-3 shadow flex items-center justify-between">
+            <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total de Registros</div>
+                <div id="kpiPerdasTotal" class="text-2xl font-extrabold text-white mt-0.5">0</div>
+            </div>
+            <i class="fas fa-list-ol text-slate-600 text-2xl"></i>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl px-4 py-3 shadow flex items-center justify-between">
+            <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tempo Total Perdido</div>
+                <div id="kpiPerdasTempo" class="text-2xl font-extrabold text-white mt-0.5">00:00</div>
+            </div>
+            <i class="fas fa-clock text-amber-400/70 text-2xl"></i>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl px-4 py-3 shadow flex items-center justify-between">
+            <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Responsabilidade VCC</div>
+                <div id="kpiPerdasVCC" class="text-2xl font-extrabold text-sky-400 mt-0.5">00:00</div>
+            </div>
+            <i class="fas fa-building text-sky-500/60 text-2xl"></i>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl px-4 py-3 shadow flex items-center justify-between">
+            <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Responsabilidade SRL</div>
+                <div id="kpiPerdasSRL" class="text-2xl font-extrabold text-rose-400 mt-0.5">00:00</div>
+            </div>
+            <i class="fas fa-truck text-rose-500/60 text-2xl"></i>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl p-3 mb-4 shadow">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Início</label>
+                <input type="date" id="filtroPerdaDataIni" onchange="filtrarControlePerdas()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            </div>
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Fim</label>
+                <input type="date" id="filtroPerdaDataFim" onchange="filtrarControlePerdas()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            </div>
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Turno</label>
+                <select id="filtroPerdaTurno" onchange="filtrarControlePerdas()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+                    <option value="">Todos</option>
+                    <option value="DIURNO">DIURNO</option>
+                    <option value="NOTURNO">NOTURNO</option>
+                    <option value="DIA">DIA</option>
+                    <option value="NOITE">NOITE</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">VCC x SRL</label>
+                <select id="filtroPerdaResp" onchange="filtrarControlePerdas()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+                    <option value="">Todos</option>
+                    <option value="VCC">VCC</option>
+                    <option value="SRL">SRL</option>
+                    <option value="OUTROS">OUTROS</option>
+                </select>
+            </div>
+            <div class="col-span-2 flex gap-2">
+                <div class="flex-1">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar (Frota, Motorista, Local, Tipo...)</label>
+                    <input type="text" id="filtroPerdaBusca" oninput="filtrarControlePerdas()" placeholder="Digite para filtrar..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <button onclick="carregarControlePerdas()" title="Atualizar dados" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs self-end h-[30px] transition">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela de Dados Responsiva com Cabeçalho Fixo -->
+    <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl shadow-lg overflow-hidden">
+        <div class="overflow-x-auto max-h-[60vh] overflow-y-auto">
+            <table class="w-full text-left border-collapse text-[11px]">
+                <thead class="sticky top-0 z-20 bg-slate-900 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-700">
+                    <tr>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">DATA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">TURNO</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap">CONTROLADOR</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">FROTA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap">MOTORISTA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap">TIPO DE PERDA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">VCC X SRL</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap">LOCAL</th>
+                        <th class="px-2 py-2.5">DESCRIÇÃO</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA ÍNICIO</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA FIM</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">TEMPO TOTAL</th>
+                        <th class="px-2 py-2.5">OBSERVAÇÕES</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center sticky right-0 bg-slate-900 z-30 shadow-[-4px_0_8px_rgba(0,0,0,0.3)]">AÇÕES</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyControlePerdas" class="divide-y divide-slate-700/50 text-slate-200">
+                    <tr>
+                        <td colspan="14" class="p-8 text-center text-slate-400">
+                            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cadastro / Edição -->
+<div id="modalControlePerda" class="modal-overlay" style="display: none;">
+    <div class="custom-modal" style="max-width: 820px; width: 95%;">
+        <div class="modal-header">
+            <h3 id="tituloModalPerda"><i class="fas fa-exclamation-circle text-amber-400 mr-2"></i>Registrar Perda</h3>
+            <button class="close-modal" onclick="fecharModalPerda()">&times;</button>
+        </div>
+        <form id="formControlePerda" onsubmit="salvarControlePerda(event)">
+            <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+                <input type="hidden" id="perdaId">
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="form-group-dark">
+                        <label>DATA *</label>
+                        <input type="date" id="perdaData" required class="dark-select">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>TURNO *</label>
+                        <select id="perdaTurno" required class="dark-select">
+                            <option value="">Selecione...</option>
+                            <option value="DIURNO">DIURNO</option>
+                            <option value="NOTURNO">NOTURNO</option>
+                            <option value="DIA">DIA</option>
+                            <option value="NOITE">NOITE</option>
+                        </select>
+                    </div>
+                    <div class="form-group-dark">
+                        <label>CONTROLADOR *</label>
+                        <input type="text" id="perdaControlador" required placeholder="Nome do controlador" class="dark-select uppercase">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="form-group-dark">
+                        <label>FROTA *</label>
+                        <input type="text" id="perdaFrota" required placeholder="Ex: 1561" class="dark-select uppercase">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>MOTORISTA</label>
+                        <input type="text" id="perdaMotorista" placeholder="Nome do motorista" class="dark-select uppercase">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>VCC X SRL *</label>
+                        <select id="perdaVccSrl" required class="dark-select">
+                            <option value="">Selecione...</option>
+                            <option value="VCC">VCC</option>
+                            <option value="SRL">SRL</option>
+                            <option value="OUTROS">OUTROS</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div class="form-group-dark">
+                        <label>TIPO DE PERDA *</label>
+                        <input type="text" id="perdaTipo" required list="listaTiposPerda" placeholder="Ex: CARREGAMENTO, FABRICA..." class="dark-select uppercase">
+                        <datalist id="listaTiposPerda">
+                            <option value="CARREGAMENTO">
+                            <option value="FABRICA">
+                            <option value="POSTO DE COMBUSTIVEL">
+                            <option value="DESLOCAMENTO">
+                            <option value="DESVIO">
+                            <option value="MANUTENÇÃO">
+                            <option value="CHUVA / CLIMA">
+                            <option value="OUTROS">
+                        </datalist>
+                    </div>
+                    <div class="form-group-dark">
+                        <label>LOCAL</label>
+                        <input type="text" id="perdaLocal" placeholder="Ex: MM438, FABRICA, PALMEIRA..." class="dark-select uppercase">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="form-group-dark">
+                        <label>HORA ÍNICIO *</label>
+                        <input type="time" id="perdaHoraInicio" required onchange="calcularTempoTotalPerda()" class="dark-select">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>HORA FIM *</label>
+                        <input type="time" id="perdaHoraFim" required onchange="calcularTempoTotalPerda()" class="dark-select">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>TEMPO TOTAL (Automático)</label>
+                        <input type="text" id="perdaTempoTotal" readonly placeholder="00:00" class="dark-select font-bold text-amber-400" style="background: rgba(15,23,42,0.8);">
+                    </div>
+                </div>
+
+                <div class="form-group-dark mb-4">
+                    <label>DESCRIÇÃO</label>
+                    <textarea id="perdaDescricao" rows="2" placeholder="Descreva o ocorrido..." class="dark-select uppercase" style="width: 100%; padding: 10px;"></textarea>
+                </div>
+
+                <div class="form-group-dark">
+                    <label>OBSERVAÇÕES</label>
+                    <textarea id="perdaObservacoes" rows="2" placeholder="Observações adicionais..." class="dark-select uppercase" style="width: 100%; padding: 10px;"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary-dark" onclick="fecharModalPerda()">Cancelar</button>
+                <button type="submit" id="btnSalvarPerda" class="btn-primary-green">
+                    <i class="fas fa-save mr-1"></i> Salvar Registro
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

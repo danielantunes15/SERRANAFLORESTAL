@@ -4,6 +4,7 @@
 window.MAPA_MENUS = [
     { id: 'escala', label: 'Escala Semanal', setor: 'Logística', icon: 'fas fa-calendar-alt' },
     { id: 'troca_turno', label: 'Troca de Turno', setor: 'Logística', icon: 'fas fa-exchange-alt' },
+    { id: 'controle_perdas', label: 'Controle de Perdas', setor: 'Logística', icon: 'fas fa-exclamation-circle' },
     { id: 'alocacao', label: 'Alocação Geral', setor: 'Logística', icon: 'fas fa-users-cog' },
     { id: 'alocacao_frota', label: 'Alocação de Frota', setor: 'Logística', icon: 'fas fa-truck' },
     { id: 'caminhoes', label: 'Conjuntos & Caminhões', setor: 'Logística', icon: 'fas fa-truck' },
@@ -99,6 +100,7 @@ const pageCache = {};
 const ROTAS = {
     'escala': 'modules/logistica/escala/escala.html',
     'troca_turno': 'modules/logistica/troca_turno/troca_turno.html',
+    'controle_perdas': 'modules/logistica/controle_perdas/controle_perdas.html',
     'alocacao': 'modules/logistica/alocacao/alocacao.html',
     'alocacao_frota': 'modules/logistica/alocacao_frota/alocacao_frota.html',
     'caminhoes': 'modules/manutencao/caminhoes/caminhoes.html',
@@ -186,7 +188,7 @@ const ROTAS = {
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html'
 };
 
-const VERSAO_SISTEMA = "1.0.31";
+const VERSAO_SISTEMA = "1.0.32";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -502,6 +504,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
                  
         if (pagina === 'escala' && typeof window.renderizarEscala === 'function') window.renderizarEscala();
         if (pagina === 'troca_turno' && typeof window.renderizarTrocaTurno === 'function') window.renderizarTrocaTurno();
+        if (pagina === 'controle_perdas' && typeof window.initControlePerdas === 'function') window.initControlePerdas();
         if (pagina === 'alocacao' && typeof window.renderizarAlocacao === 'function') window.renderizarAlocacao();
         if (pagina === 'alocacao_frota' && typeof window.renderizarAlocacaoFrota === 'function') window.renderizarAlocacaoFrota();
         if (pagina === 'caminhoes' && typeof window.renderizarConjuntos === 'function') window.renderizarConjuntos();
