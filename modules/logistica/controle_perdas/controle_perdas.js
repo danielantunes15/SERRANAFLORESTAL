@@ -2,6 +2,19 @@
 
 window._dadosControlePerdas = [];
 window._dadosControlePerdasFiltrados = [];
+window._frotasControlePerdas = [];
+window._motoristasControlePerdas = [];
+
+const _TIPOS_PERDA_PADRAO = [
+    'ABASTECIMENTO',
+    'CARREGAMENTO',
+    'FILA DE CAMPO',
+    'TROCA DE TURNO',
+    'DESLOCAMENTO',
+    'INTERDIÇÃO',
+    'RODOVIA',
+    'S.O.S'
+];
 
 function _getSupabasePerdas() {
     if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
@@ -20,6 +33,242 @@ function _escaparHtmlPerdas(texto) {
         .replace(/"/g, '&quot;');
 }
 
+function _getConfigClientePerdas() {
+    const filialId = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id != null)
+        ? String(currentUser.filial_id).trim()
+        : '';
+
+    if (filialId === '1') {
+        return {
+            cliente: 'SUZANO',
+            serranalog: 'SERRANALOG',
+            titulo: 'SUZANO X SERRANALOG'
+        };
+    }
+
+    return {
+        cliente: 'VERACEL',
+        serranalog: 'SERRANALOG',
+        titulo: 'VERACEL X SERRANALOG'
+    };
+}
+
+function _aplicarLabelsFilialPerdas() {
+    const cfg = _getConfigClientePerdas();
+
+    const elKpiCliente = document.getElementById('labelKpiPerdasCliente');
+    const elKpiSrl = document.getElementById('labelKpiPerdasSerranalog');
+    const elFiltroLabel = document.getElementById('labelFiltroPerdaResp');
+    const elThResp = document.getElementById('thPerdaResp');
+    const elModalLabel = document.getElementById('labelModalPerdaResp');
+
+    if (elKpiCliente) elKpiCliente.textContent = `Responsabilidade ${cfg.cliente}`;
+    if (elKpiSrl) elKpiSrl.textContent = `Responsabilidade ${cfg.serranalog}`;
+    if (elFiltroLabel) elFiltroLabel.textContent = cfg.titulo;
+    if (elThResp) elThResp.textContent = cfg.titulo;
+    if (elModalLabel) elModalLabel.textContent = `${cfg.titulo} *`;
+
+    const selFiltro = document.getElementById('filtroPerdaResp');
+    if (selFiltro) {
+        const valorAtual = selFiltro.value;
+        selFiltro.innerHTML = `
+            <option value="">Todos</option>
+            <option value="${cfg.cliente}">${cfg.cliente}</option>
+            <option value="${cfg.serranalog}">${cfg.serranalog}</option>
+            <option value="OUTROS">OUTROS</option>
+        `;
+        if ([cfg.cliente, cfg.serranalog, 'OUTROS'].includes(valorAtual)) {
+            selFiltro.value = valorAtual;
+        }
+    }
+
+    const selModal = document.getElementById('perdaVccSrl');
+    if (selModal) {
+        const valorAtual = selModal.value;
+        selModal.innerHTML = `
+            <option value="">Selecione...</option>
+            <option value="${cfg.cliente}">${cfg.cliente}</option>
+            <option value="${cfg.serranalog}">${cfg.serranalog}</option>
+            <option value="OUTROS">OUTROS</option>
+        `;
+        if ([cfg.cliente, cfg.serranalog, 'OUTROS'].includes(valorAtual)) {
+            selModal.value = valorAtual;
+        }
+    }
+}
+
+window.carregarListasAuxiliaresPerdas = async function() {
+    const sb = _getSupabasePerdas();
+    if (!sb) return;
+
+    const filialId = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id && currentUser.filial_id !== 'CENTRAL')
+        ? currentUser.filial_id
+        : null;
+
+    // 1. Carregar Frotas (frotas_manutencao)
+    try {
+        let queryFrotas = sb
+            .from('frotas_manutencao')
+            .select('id, numero_frota, frota, cavalo, status, filial_id')
+            .order('numero_frota', { ascending: true });
+
+        if (filialId) {
+            queryFrotas = queryFrotas.eq('filial_id', Number(filialId));
+        }
+
+        const { data: frotas, error: errFrotas } = await queryFrotas;
+        if (errFrotas) throw errFrotas;
+
+        const ativas = (frotas || []).filter(f => !f.status || String(f.status).toUpperCase() === 'ATIVO');
+        window._frotasControlePerdas = ativas.sort((a, b) => {
+            const numA = String(a.numero_frota || a.frota || a.cavalo || '');
+            const numB = String(b.numero_frota || b.frota || b.cavalo || '');
+            return numA.localeCompare(numB, 'pt-BR', { numeric: true });
+        });
+
+        _popularSelectFrotasPerdas();
+    } catch (err) {
+        console.error('[Controle de Perdas] Erro ao carregar frotas:', err);
+        window._frotasControlePerdas = [];
+        _popularSelectFrotasPerdas();
+    }
+
+    // 2. Carregar Motoristas (rh_colaboradores)
+    try {
+        let queryColab = sb
+            .from('rh_colaboradores')
+            .select('id, nome, funcao, status, filial_id')
+            .order('nome', { ascending: true });
+
+        if (filialId) {
+            queryColab = queryColab.eq('filial_id', Number(filialId));
+        }
+
+        const { data: colabs, error: errColabs } = await queryColab;
+        if (errColabs) throw errColabs;
+
+        const ativos = (colabs || []).filter(c => !c.status || String(c.status).toUpperCase() === 'ATIVO');
+        const somenteMotoristas = ativos.filter(c => String(c.funcao || '').toUpperCase().includes('MOTORISTA'));
+
+        window._motoristasControlePerdas = somenteMotoristas.length > 0 ? somenteMotoristas : ativos;
+        _popularSelectMotoristasPerdas();
+    } catch (err) {
+        console.error('[Controle de Perdas] Erro ao carregar motoristas:', err);
+        window._motoristasControlePerdas = [];
+        _popularSelectMotoristasPerdas();
+    }
+};
+
+function _popularSelectFrotasPerdas(valorSelecionado = '') {
+    const sel = document.getElementById('perdaFrota');
+    if (!sel) return;
+
+    let options = `<option value="">Selecione a frota...</option>`;
+    let encontrou = false;
+
+    window._frotasControlePerdas.forEach(f => {
+        const num = String(f.numero_frota || f.frota || '').trim().toUpperCase();
+        const placa = String(f.cavalo || '').trim().toUpperCase();
+        const label = num ? (placa ? `${num} - ${placa}` : num) : placa;
+        const val = label;
+
+        if (valorSelecionado && (val === valorSelecionado || num === valorSelecionado || placa === valorSelecionado)) {
+            encontrou = true;
+        }
+
+        options += `<option value="${_escaparHtmlPerdas(val)}" data-placa="${_escaparHtmlPerdas(placa)}" data-numero="${_escaparHtmlPerdas(num)}">${_escaparHtmlPerdas(label)}</option>`;
+    });
+
+    if (valorSelecionado && !encontrou) {
+        options += `<option value="${_escaparHtmlPerdas(valorSelecionado)}" data-placa="" data-numero="${_escaparHtmlPerdas(valorSelecionado)}">${_escaparHtmlPerdas(valorSelecionado)}</option>`;
+    }
+
+    sel.innerHTML = options;
+
+    if (valorSelecionado) {
+        const match = Array.from(sel.options).find(opt =>
+            opt.value === valorSelecionado ||
+            opt.dataset.numero === valorSelecionado ||
+            opt.dataset.placa === valorSelecionado
+        );
+        if (match) sel.value = match.value;
+    }
+
+    window.aoSelecionarFrotaPerda();
+}
+
+function _popularSelectMotoristasPerdas(valorSelecionado = '') {
+    const sel = document.getElementById('perdaMotorista');
+    if (!sel) return;
+
+    let options = `<option value="">Selecione o motorista...</option>`;
+    let encontrou = false;
+
+    window._motoristasControlePerdas.forEach(m => {
+        const nome = String(m.nome || '').trim().toUpperCase();
+        if (!nome) return;
+        if (valorSelecionado && nome === valorSelecionado.toUpperCase()) {
+            encontrou = true;
+        }
+        options += `<option value="${_escaparHtmlPerdas(nome)}">${_escaparHtmlPerdas(nome)}</option>`;
+    });
+
+    if (valorSelecionado && !encontrou) {
+        const valUpper = valorSelecionado.toUpperCase();
+        options += `<option value="${_escaparHtmlPerdas(valUpper)}">${_escaparHtmlPerdas(valUpper)}</option>`;
+    }
+
+    sel.innerHTML = options;
+    if (valorSelecionado) {
+        sel.value = valorSelecionado.toUpperCase();
+    }
+}
+
+window.aoSelecionarFrotaPerda = function() {
+    const sel = document.getElementById('perdaFrota');
+    const inpPlaca = document.getElementById('perdaPlaca');
+    if (!sel || !inpPlaca) return;
+
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset && opt.dataset.placa) {
+        inpPlaca.value = opt.dataset.placa;
+    } else {
+        inpPlaca.value = '';
+    }
+};
+
+window.aoAlterarRespPerda = function() {
+    const sel = document.getElementById('perdaVccSrl');
+    const inpOutro = document.getElementById('perdaVccSrlOutro');
+    if (!sel || !inpOutro) return;
+
+    if (sel.value === 'OUTROS') {
+        inpOutro.style.display = 'block';
+        inpOutro.required = true;
+        inpOutro.focus();
+    } else {
+        inpOutro.style.display = 'none';
+        inpOutro.required = false;
+        inpOutro.value = '';
+    }
+};
+
+window.aoAlterarTipoPerda = function() {
+    const sel = document.getElementById('perdaTipo');
+    const inpOutro = document.getElementById('perdaTipoOutro');
+    if (!sel || !inpOutro) return;
+
+    if (sel.value === 'OUTROS') {
+        inpOutro.style.display = 'block';
+        inpOutro.required = true;
+        inpOutro.focus();
+    } else {
+        inpOutro.style.display = 'none';
+        inpOutro.required = false;
+        inpOutro.value = '';
+    }
+};
+
 window.initControlePerdas = async function() {
     const hoje = new Date();
     const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
@@ -31,7 +280,11 @@ window.initControlePerdas = async function() {
     if (inpIni && !inpIni.value) inpIni.value = fmt(primeiroDia);
     if (inpFim && !inpFim.value) inpFim.value = fmt(hoje);
 
-    await window.carregarControlePerdas();
+    _aplicarLabelsFilialPerdas();
+    await Promise.all([
+        window.carregarListasAuxiliaresPerdas(),
+        window.carregarControlePerdas()
+    ]);
 };
 
 window.carregarControlePerdas = async function() {
@@ -76,12 +329,26 @@ window.filtrarControlePerdas = function() {
     const turno = (document.getElementById('filtroPerdaTurno')?.value || '').toUpperCase();
     const resp = (document.getElementById('filtroPerdaResp')?.value || '').toUpperCase();
     const busca = (document.getElementById('filtroPerdaBusca')?.value || '').toLowerCase().trim();
+    const cfg = _getConfigClientePerdas();
 
     window._dadosControlePerdasFiltrados = window._dadosControlePerdas.filter(item => {
         if (dataIni && item.data < dataIni) return false;
         if (dataFim && item.data > dataFim) return false;
         if (turno && (item.turno || '').toUpperCase().trim() !== turno) return false;
-        if (resp && (item.vcc_x_srl || '').toUpperCase().trim() !== resp) return false;
+
+        if (resp) {
+            const itemResp = (item.vcc_x_srl || '').toUpperCase().trim();
+            if (resp === cfg.cliente) {
+                if (itemResp !== cfg.cliente && itemResp !== 'VCC') return false;
+            } else if (resp === cfg.serranalog) {
+                if (itemResp !== cfg.serranalog && itemResp !== 'SRL') return false;
+            } else if (resp === 'OUTROS') {
+                const conhecidos = ['VCC', 'SRL', 'VERACEL', 'SUZANO', 'SERRANALOG'];
+                if (conhecidos.includes(itemResp)) return false;
+            } else if (itemResp !== resp) {
+                return false;
+            }
+        }
 
         if (busca) {
             const texto = [
@@ -139,15 +406,15 @@ window.calcularTempoTotalPerda = function() {
 window.atualizarKPIsPerdas = function() {
     const lista = window._dadosControlePerdasFiltrados;
     let totalMin = 0;
-    let minVCC = 0;
+    let minCliente = 0;
     let minSRL = 0;
 
     lista.forEach(item => {
         const mins = item.tempo_minutos || _calcularMinutosEntreHoras(item.hora_inicio, item.hora_fim);
         totalMin += mins;
         const resp = (item.vcc_x_srl || '').toUpperCase().trim();
-        if (resp === 'VCC') minVCC += mins;
-        if (resp === 'SRL') minSRL += mins;
+        if (resp === 'VCC' || resp === 'VERACEL' || resp === 'SUZANO') minCliente += mins;
+        if (resp === 'SRL' || resp === 'SERRANALOG') minSRL += mins;
     });
 
     const elTotal = document.getElementById('kpiPerdasTotal');
@@ -157,7 +424,7 @@ window.atualizarKPIsPerdas = function() {
 
     if (elTotal) elTotal.textContent = lista.length;
     if (elTempo) elTempo.textContent = _formatarMinutosParaHHMM(totalMin);
-    if (elVCC) elVCC.textContent = _formatarMinutosParaHHMM(minVCC);
+    if (elVCC) elVCC.textContent = _formatarMinutosParaHHMM(minCliente);
     if (elSRL) elSRL.textContent = _formatarMinutosParaHHMM(minSRL);
 };
 
@@ -178,10 +445,10 @@ window.renderizarTabelaPerdas = function() {
         const resp = (item.vcc_x_srl || '-').toUpperCase().trim();
 
         let badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-600/40 text-slate-300 border border-slate-500/40">${_escaparHtmlPerdas(resp)}</span>`;
-        if (resp === 'VCC') {
-            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">VCC</span>`;
-        } else if (resp === 'SRL') {
-            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">SRL</span>`;
+        if (resp === 'VCC' || resp === 'VERACEL' || resp === 'SUZANO') {
+            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">${_escaparHtmlPerdas(resp)}</span>`;
+        } else if (resp === 'SRL' || resp === 'SERRANALOG') {
+            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">${_escaparHtmlPerdas(resp)}</span>`;
         }
 
         const rowBg = idx % 2 === 0 ? 'bg-slate-800/40' : 'bg-slate-900/30';
@@ -223,9 +490,18 @@ window.renderizarTabelaPerdas = function() {
     }).join('');
 };
 
-window.abrirModalPerda = function() {
+window.abrirModalPerda = async function() {
     const form = document.getElementById('formControlePerda');
     if (form) form.reset();
+
+    _aplicarLabelsFilialPerdas();
+
+    if (!window._frotasControlePerdas.length || !window._motoristasControlePerdas.length) {
+        await window.carregarListasAuxiliaresPerdas();
+    } else {
+        _popularSelectFrotasPerdas('');
+        _popularSelectMotoristasPerdas('');
+    }
 
     document.getElementById('perdaId').value = '';
     document.getElementById('tituloModalPerda').innerHTML = `<i class="fas fa-exclamation-circle text-amber-400 mr-2"></i>Registrar Perda`;
@@ -234,6 +510,10 @@ window.abrirModalPerda = function() {
     if (typeof currentUser !== 'undefined' && currentUser && currentUser.username) {
         document.getElementById('perdaControlador').value = currentUser.username.toUpperCase();
     }
+
+    window.aoAlterarRespPerda();
+    window.aoAlterarTipoPerda();
+    window.aoSelecionarFrotaPerda();
 
     const modal = document.getElementById('modalControlePerda');
     if (modal) modal.style.display = 'flex';
@@ -244,19 +524,63 @@ window.fecharModalPerda = function() {
     if (modal) modal.style.display = 'none';
 };
 
-window.editarControlePerda = function(id) {
+window.editarControlePerda = async function(id) {
     const item = window._dadosControlePerdas.find(r => r.id === id);
     if (!item) return;
+
+    _aplicarLabelsFilialPerdas();
+
+    if (!window._frotasControlePerdas.length || !window._motoristasControlePerdas.length) {
+        await window.carregarListasAuxiliaresPerdas();
+    }
 
     document.getElementById('perdaId').value = item.id;
     document.getElementById('tituloModalPerda').innerHTML = `<i class="fas fa-edit text-blue-400 mr-2"></i>Editar Registro de Perda`;
     document.getElementById('perdaData').value = item.data || '';
     document.getElementById('perdaTurno').value = (item.turno || '').toUpperCase().trim();
     document.getElementById('perdaControlador').value = item.controlador || '';
-    document.getElementById('perdaFrota').value = item.frota || '';
-    document.getElementById('perdaMotorista').value = item.motorista || '';
-    document.getElementById('perdaTipo').value = item.tipo_perda || '';
-    document.getElementById('perdaVccSrl').value = (item.vcc_x_srl || '').toUpperCase().trim();
+
+    _popularSelectFrotasPerdas((item.frota || '').toUpperCase().trim());
+    _popularSelectMotoristasPerdas((item.motorista || '').toUpperCase().trim());
+
+    // Responsabilidade (Cliente x Serranalog ou Outros)
+    const cfg = _getConfigClientePerdas();
+    const respSalva = (item.vcc_x_srl || '').toUpperCase().trim();
+    const selResp = document.getElementById('perdaVccSrl');
+    const inpRespOutro = document.getElementById('perdaVccSrlOutro');
+
+    if (respSalva === cfg.cliente || respSalva === 'VCC') {
+        selResp.value = cfg.cliente;
+        window.aoAlterarRespPerda();
+    } else if (respSalva === cfg.serranalog || respSalva === 'SRL') {
+        selResp.value = cfg.serranalog;
+        window.aoAlterarRespPerda();
+    } else if (respSalva) {
+        selResp.value = 'OUTROS';
+        window.aoAlterarRespPerda();
+        if (inpRespOutro) inpRespOutro.value = respSalva;
+    } else {
+        selResp.value = '';
+        window.aoAlterarRespPerda();
+    }
+
+    // Tipo de Perda (Padrão ou Outros)
+    const tipoSalvo = (item.tipo_perda || '').toUpperCase().trim();
+    const selTipo = document.getElementById('perdaTipo');
+    const inpTipoOutro = document.getElementById('perdaTipoOutro');
+
+    if (_TIPOS_PERDA_PADRAO.includes(tipoSalvo)) {
+        selTipo.value = tipoSalvo;
+        window.aoAlterarTipoPerda();
+    } else if (tipoSalvo) {
+        selTipo.value = 'OUTROS';
+        window.aoAlterarTipoPerda();
+        if (inpTipoOutro) inpTipoOutro.value = tipoSalvo;
+    } else {
+        selTipo.value = '';
+        window.aoAlterarTipoPerda();
+    }
+
     document.getElementById('perdaLocal').value = item.local || '';
     document.getElementById('perdaDescricao').value = item.descricao || '';
     document.getElementById('perdaHoraInicio').value = item.hora_inicio ? item.hora_inicio.slice(0, 5) : '';
@@ -280,6 +604,16 @@ window.salvarControlePerda = async function(event) {
     const tempoMinutos = _calcularMinutosEntreHoras(horaInicio, horaFim);
     const tempoTotal = _formatarMinutosParaHHMM(tempoMinutos);
 
+    const selResp = document.getElementById('perdaVccSrl').value;
+    const respFinal = selResp === 'OUTROS'
+        ? document.getElementById('perdaVccSrlOutro').value.trim().toUpperCase()
+        : selResp;
+
+    const selTipo = document.getElementById('perdaTipo').value;
+    const tipoFinal = selTipo === 'OUTROS'
+        ? document.getElementById('perdaTipoOutro').value.trim().toUpperCase()
+        : selTipo;
+
     const payload = {
         filial_id: (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id) ? String(currentUser.filial_id) : null,
         data: document.getElementById('perdaData').value,
@@ -287,8 +621,8 @@ window.salvarControlePerda = async function(event) {
         controlador: document.getElementById('perdaControlador').value.trim().toUpperCase(),
         frota: document.getElementById('perdaFrota').value.trim().toUpperCase(),
         motorista: document.getElementById('perdaMotorista').value.trim().toUpperCase(),
-        tipo_perda: document.getElementById('perdaTipo').value.trim().toUpperCase(),
-        vcc_x_srl: document.getElementById('perdaVccSrl').value,
+        tipo_perda: tipoFinal,
+        vcc_x_srl: respFinal,
         local: document.getElementById('perdaLocal').value.trim().toUpperCase(),
         descricao: document.getElementById('perdaDescricao').value.trim().toUpperCase(),
         hora_inicio: horaInicio,
@@ -395,6 +729,7 @@ window.exportarPerdasExcel = function() {
         return;
     }
 
+    const cfg = _getConfigClientePerdas();
     const linhas = lista.map(item => ({
         'DATA': item.data ? item.data.split('-').reverse().join('/') : '',
         'TURNO': item.turno || '',
@@ -402,7 +737,7 @@ window.exportarPerdasExcel = function() {
         'FROTA': item.frota || '',
         'MOTORISTA': item.motorista || '',
         'TIPO DE PERDA': item.tipo_perda || '',
-        'VCC X SRL': item.vcc_x_srl || '',
+        [cfg.titulo]: item.vcc_x_srl || '',
         'LOCAL': item.local || '',
         'DESCRIÇÃO': item.descricao || '',
         'HORA ÍNICIO': item.hora_inicio ? item.hora_inicio.slice(0, 5) : '',
@@ -413,8 +748,8 @@ window.exportarPerdasExcel = function() {
 
     const ws = XLSX.utils.json_to_sheet(linhas);
     ws['!cols'] = [
-        { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 10 }, { wch: 28 },
-        { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 42 }, { wch: 13 },
+        { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 28 },
+        { wch: 18 }, { wch: 20 }, { wch: 18 }, { wch: 42 }, { wch: 13 },
         { wch: 13 }, { wch: 14 }, { wch: 30 }
     ];
 
