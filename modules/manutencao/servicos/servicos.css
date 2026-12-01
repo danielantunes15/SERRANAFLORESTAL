@@ -8,6 +8,11 @@
     --danger-glow: rgba(239, 68, 68, 0.15);
 }
 
+/* Garante que o SweetAlert2 fique sempre acima dos modais fullscreen */
+.swal2-container {
+    z-index: 20000 !important;
+}
+
 /* Barra Superior de Controles (Busca, Filtros e Auto-Refresh) */
 .serv-toolbar {
     display: flex;

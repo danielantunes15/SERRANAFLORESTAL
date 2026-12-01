@@ -21,6 +21,11 @@ window.itensKitRevisaoAtual = [];
 window.kitRevisaoContexto = {};
 
 // ==================== HELPERS DE TEMPO / SLA E SOM ====================
+function normalizarDataLocal(dataStr) {
+    if (!dataStr || dataStr === 'null' || dataStr === 'undefined') return '';
+    return String(dataStr).trim().replace(' ', 'T').replace('Z', '').replace(/\+00(:00)?$/, '');
+}
+
 function calcularTempoDecorrido(dataStr) {
     if (!dataStr) return '-';
     const inicio = new Date(dataStr);
@@ -35,8 +40,9 @@ function calcularTempoDecorrido(dataStr) {
 }
 
 function verificarPrevisaoEstourada(previsaoStr) {
-    if (!previsaoStr || previsaoStr === 'null' || previsaoStr === 'undefined') return false;
-    const prev = new Date(previsaoStr);
+    const norm = normalizarDataLocal(previsaoStr);
+    if (!norm) return false;
+    const prev = new Date(norm);
     return !isNaN(prev.getTime()) && prev.getTime() < Date.now();
 }
 
@@ -370,7 +376,7 @@ window.mecanicoRenderizarTabelas = function() {
                 
                 <div style="border-top: 1px solid #334155; margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 10px;">
                     <div class="card-actions row-tablet" style="margin-top: 0;">
-                        <button class="btn-acao-grande" style="background: #3b82f6; color: white; font-size:1rem;" onclick="mecanicoAbrirApontamento(${os.id}, '${os.placa}', '${os.previsao_entrega}')"><i class="fas fa-edit"></i> Preencher</button>
+                        <button class="btn-acao-grande" style="background: #3b82f6; color: white; font-size:1rem;" onclick="mecanicoAbrirApontamento(${os.id}, '${os.placa}', '${os.previsao_entrega || ''}')"><i class="fas fa-edit"></i> Preencher</button>
                         <button class="btn-acao-grande" style="background: #10b981; color: white; font-size:1rem;" onclick="abrirModalFinalizarOS(${os.id}, '${os.placa}')"><i class="fas fa-flag-checkered"></i> Finalizar</button>
                     </div>
                     <button style="background:transparent; border:1px solid #ef4444; color:#ef4444; padding:11px; border-radius:10px; font-weight:bold; width:100%; display:flex; justify-content:center; align-items:center; gap:8px; cursor:pointer;" onclick="mecanicoDevolverOS(${os.id}, '${os.placa}')"><i class="fas fa-undo"></i> Devolver O.S.</button>
@@ -627,13 +633,10 @@ window.mecanicoAbrirApontamento = async function(id, placa, previsao) {
     
     const inputPrev = document.getElementById('aponPrevisaoGlobal');
     if (inputPrev) {
-        if (previsao && previsao !== 'null' && previsao !== 'undefined') {
-            const dt = new Date(previsao);
-            dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
-            inputPrev.value = dt.toISOString().slice(0, 16);
-        } else {
-            inputPrev.value = '';
-        }
+        const osAtual = mOS_ListaGeral.find(o => String(o.id) === String(id));
+        const prevRef = (osAtual && osAtual.previsao_entrega) ? osAtual.previsao_entrega : previsao;
+        const prevNorm = normalizarDataLocal(prevRef);
+        inputPrev.value = prevNorm ? prevNorm.slice(0, 16) : '';
     }
     
     const modal = document.getElementById('modalApontamentoOS');
@@ -693,7 +696,24 @@ window.mecanicoSalvarPrevisaoOS = async function() {
         Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Defina a data e hora previstas.', background: '#1e293b', color: '#fff' });
         return;
     }
-    await window.supabaseClient.from('ordens_servico').update({ previsao_entrega: inputPrev.value }).eq('id', mOS_Atual);
+
+    const valorPrevisao = inputPrev.value;
+
+    const { error } = await window.supabaseClient
+        .from('ordens_servico')
+        .update({ previsao_entrega: valorPrevisao })
+        .eq('id', mOS_Atual);
+
+    if (error) {
+        console.error('Erro ao salvar previsão:', error);
+        Swal.fire({ icon: 'error', title: 'Erro ao salvar', text: error.message || 'Não foi possível salvar a previsão de término.', background: '#1e293b', color: '#fff' });
+        return;
+    }
+
+    const osLocal = mOS_ListaGeral.find(o => String(o.id) === String(mOS_Atual));
+    if (osLocal) osLocal.previsao_entrega = valorPrevisao;
+    mecanicoRenderizarTabelas();
+
     Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Previsão salva!', background: '#1e293b', color: '#fff', timer: 1500, showConfirmButton: false });
 };
 
