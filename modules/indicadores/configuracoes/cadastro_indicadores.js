@@ -5,46 +5,68 @@ window.initCadastroIndicadores = async function() {
     await cadCarregarFrentes();
 };
 
-// ======================= CONTROLADORES =======================
+// ======================= CONTROLADORES (INTEGRADO COM RH) =======================
 async function carregarListaControladoresDB() {
     const select = document.getElementById('cadControladorAtual');
     const listaDiv = document.getElementById('lista-controladores-db');
-    
-    const controladores = await db.getControladoresTrafego();
-    
-    let htmlLista = '';
-    if(controladores.length === 0) {
-        htmlLista = '<div style="color:#94a3b8; font-size: 0.9rem; text-align: center; padding: 20px 0;">Nenhum controlador cadastrado.</div>';
-        select.innerHTML = '<option value="">Sem controladores cadastrados</option>';
-    } else {
-        let options = '<option value="" disabled>Selecione...</option>';
-        controladores.forEach(c => {
-            options += `<option value="${c.nome}">${c.nome}</option>`;
-            htmlLista += `
-                <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 12px 15px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
-                    <span style="color: #fff; font-weight: bold;"><i class="fas fa-user" style="color: #94a3b8; margin-right: 8px;"></i> ${c.nome}</span>
-                    <button onclick="removerControladorDB('${c.id}')" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 5px;"><i class="fas fa-trash"></i></button>
-                </div>
-            `;
-        });
-        select.innerHTML = options;
+
+    if (!select) return;
+
+    select.innerHTML = '<option value="">Carregando...</option>';
+    if (listaDiv) {
+        listaDiv.innerHTML = '<div style="color:#94a3b8; font-size: 0.9rem; text-align: center; padding: 20px 0;">Carregando controladores do RH...</div>';
     }
-}
 
-window.addControladorDB = async function() {
-    const nomeInput = document.getElementById('novoControladorNome');
-    const nome = nomeInput.value.trim().toUpperCase();
-    if(!nome) return;
-    
-    await db.addControladorTrafego({ nome: nome });
-    nomeInput.value = '';
-    await carregarListaControladoresDB();
-}
+    try {
+        let query = supabaseClient
+            .from('rh_colaboradores')
+            .select('id, nome, funcao, status')
+            .eq('status', 'Ativo')
+            .order('nome', { ascending: true });
 
-window.removerControladorDB = async function(id) {
-    if(confirm('Tem certeza que deseja remover este controlador?')) {
-        await db.deleteControladorTrafego(id);
-        await carregarListaControladoresDB();
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        const { data, error } = await query;
+
+        if (error) throw error;
+
+        const normalizarTexto = (txt) => (txt || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .toLowerCase();
+
+        const controladores = (data || []).filter(c =>
+            normalizarTexto(c.funcao) === 'controlador de trafego'
+        );
+
+        let htmlLista = '';
+        if (controladores.length === 0) {
+            htmlLista = '<div style="color:#94a3b8; font-size: 0.9rem; text-align: center; padding: 20px 0;">Nenhum colaborador ativo com a função "Controlador de Tráfego" encontrado nesta filial.</div>';
+            select.innerHTML = '<option value="">Nenhum controlador ativo no RH</option>';
+        } else {
+            let options = '<option value="" disabled selected>Selecione...</option>';
+            controladores.forEach(c => {
+                options += `<option value="${c.nome}">${c.nome}</option>`;
+                htmlLista += `
+                    <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 12px 15px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
+                        <span style="color: #fff; font-weight: bold;"><i class="fas fa-user-shield" style="color: #38bdf8; margin-right: 8px;"></i> ${c.nome}</span>
+                        <span style="color: #10b981; font-size: 0.78rem; font-weight: bold; background: rgba(16, 185, 129, 0.12); padding: 3px 8px; border-radius: 4px;">Ativo (RH)</span>
+                    </div>
+                `;
+            });
+            select.innerHTML = options;
+        }
+
+        if (listaDiv) listaDiv.innerHTML = htmlLista;
+    } catch (error) {
+        console.error('Erro ao carregar controladores do RH:', error);
+        select.innerHTML = '<option value="">Erro ao carregar controladores</option>';
+        if (listaDiv) {
+            listaDiv.innerHTML = '<div style="color:#ef4444; font-size: 0.9rem; text-align: center; padding: 20px 0;">Erro ao carregar controladores do RH.</div>';
+        }
     }
 }
 
