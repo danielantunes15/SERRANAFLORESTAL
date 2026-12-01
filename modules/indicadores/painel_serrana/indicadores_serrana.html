@@ -1,13 +1,13 @@
 <style>
     .dash-pro-wrapper {
         background: radial-gradient(circle at top right, #0f172a 0%, #070b14 60%);
-        padding: 22px 28px;
+        padding: 20px 26px;
         border-radius: 16px;
         font-family: var(--font-family, 'Inter', system-ui, -apple-system, sans-serif);
         color: #f8fafc;
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 18px;
         min-height: calc(100vh - 80px);
         box-sizing: border-box;
     }
@@ -19,13 +19,13 @@
         align-items: center;
         gap: 16px;
         border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-        padding-bottom: 16px;
+        padding-bottom: 14px;
     }
 
     .header-left {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 6px;
         align-items: flex-start;
         justify-content: center;
     }
@@ -78,7 +78,7 @@
     }
 
     .pro-logo {
-        height: 62px;
+        height: 95px;
         object-fit: contain;
     }
 
@@ -107,14 +107,14 @@
     .dash-pro-kpis {
         display: grid;
         grid-template-columns: 1.2fr 1.2fr 0.95fr;
-        gap: 20px;
+        gap: 18px;
     }
 
     .serrana-card {
         background: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(15, 23, 42, 0.72) 100%);
         border: 1px solid rgba(148, 163, 184, 0.14);
         border-radius: 16px;
-        padding: 18px 20px;
+        padding: 16px 18px;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
         display: flex;
         flex-direction: column;
@@ -126,7 +126,11 @@
     .serrana-card.card-tritrem { border-top: 3px solid #38bdf8; }
     .serrana-card.card-grua { border-top: 3px solid #f59e0b; }
     .serrana-card.card-frentes { border-top: 3px solid #22c55e; }
-    .serrana-card.card-paradas { border-top: 3px solid #ef4444; }
+    .serrana-card.card-paradas {
+        border-top: 3px solid #ef4444;
+        border-radius: 8px;
+    }
+    .serrana-card.card-grafico-dm { border-top: 3px solid #38bdf8; }
 
     .cat-card-header {
         display: flex;
@@ -334,11 +338,11 @@
         padding-right: 4px;
     }
 
-    /* SEÇÃO INFERIOR (GRÁFICO + MANUTENÇÃO) */
+    /* SEÇÃO INFERIOR: MANUTENÇÃO EM CIMA + GRÁFICO DM 24H EMBAIXO (LARGURA TOTAL) */
     .serrana-bottom-grid {
         display: grid !important;
-        grid-template-columns: 1.3fr 1fr !important;
-        gap: 20px;
+        grid-template-columns: 1fr !important;
+        gap: 18px;
         align-items: stretch;
         width: 100%;
     }
@@ -347,14 +351,18 @@
         padding: 0;
         display: flex !important;
         flex-direction: column;
-        min-height: 390px;
+        width: 100%;
         visibility: visible !important;
         opacity: 1 !important;
     }
 
+    .serrana-panel-card.card-grafico-dm {
+        min-height: 390px;
+    }
+
     .panel-header-flex {
-        padding: 14px 18px;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+        padding: 11px 16px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -375,11 +383,11 @@
     .filter-pills-group {
         display: flex;
         align-items: center;
-        gap: 5px;
+        gap: 4px;
         background: rgba(7, 11, 20, 0.65);
-        padding: 4px;
-        border-radius: 10px;
-        border: 1px solid rgba(148, 163, 184, 0.14);
+        padding: 3px;
+        border-radius: 6px;
+        border: 1px solid rgba(148, 163, 184, 0.16);
     }
 
     .filter-pill-btn {
@@ -389,7 +397,7 @@
         font-size: 0.72rem;
         font-weight: 800;
         padding: 5px 10px;
-        border-radius: 7px;
+        border-radius: 5px;
         cursor: pointer;
         text-transform: uppercase;
         transition: all 0.2s ease;
@@ -421,70 +429,82 @@
         border: 1px solid rgba(245, 158, 11, 0.4);
     }
 
-    /* CARTÃO DE EQUIPAMENTO PARADO */
+    /* GRADE COMPACTA E PRÓXIMA PARA EQUIPAMENTOS EM MANUTENÇÃO */
+    .lista-paradas-grid {
+        flex-grow: 1;
+        padding: 10px 12px;
+        overflow-y: auto;
+        max-height: 430px;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 8px;
+        align-content: start;
+    }
+
+    .lista-paradas-grid > .empty-state,
+    .lista-paradas-grid > div:only-child:not(.parada-item-card) {
+        grid-column: 1 / -1;
+    }
+
+    /* CARTÃO DE EQUIPAMENTO PARADO - MAIS QUADRADO, PRÓXIMO E NÍTIDO */
     .parada-item-card {
-        background: rgba(7, 11, 20, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 12px;
-        padding: 13px 15px;
+        background: linear-gradient(180deg, rgba(17, 25, 45, 0.96) 0%, rgba(10, 15, 28, 0.96) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 6px;
+        padding: 9px 10px;
         display: flex;
         flex-direction: column;
-        gap: 9px;
+        justify-content: space-between;
+        gap: 6px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
     }
 
     .parada-top-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 10px;
+        gap: 6px;
         flex-wrap: wrap;
     }
 
     .parada-placa-group {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
     }
 
     .parada-placa {
-        font-size: 1.15rem;
+        font-size: 1.02rem;
         font-weight: 900;
         color: #ffffff;
-        letter-spacing: 0.6px;
+        letter-spacing: 0.4px;
     }
 
     .parada-tempo-badge {
-        background: rgba(239, 68, 68, 0.15);
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        color: #fca5a5;
-        padding: 4px 10px;
-        border-radius: 8px;
-        font-size: 0.78rem;
+        background: rgba(239, 68, 68, 0.18);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: #fecaca;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-size: 0.72rem;
         font-weight: 800;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         white-space: nowrap;
     }
 
     .parada-desc-box {
-        background: rgba(15, 23, 42, 0.75);
-        border: 1px solid rgba(148, 163, 184, 0.1);
-        border-radius: 8px;
-        padding: 9px 11px;
-        font-size: 0.86rem;
-        color: #e2e8f0;
-        line-height: 1.4;
-    }
-
-    .parada-desc-label {
-        font-size: 0.68rem;
-        font-weight: 800;
-        color: #94a3b8;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        display: block;
-        margin-bottom: 3px;
+        background: rgba(30, 41, 59, 0.52);
+        border: 1px solid rgba(148, 163, 184, 0.12);
+        border-radius: 4px;
+        padding: 6px 8px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #ffffff;
+        line-height: 1.32;
+        flex-grow: 1;
+        word-break: break-word;
     }
 
     .parada-meta-row {
@@ -492,7 +512,7 @@
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 6px;
+        gap: 5px;
     }
 
     .lista-scroll::-webkit-scrollbar { width: 6px; }
@@ -506,9 +526,14 @@
     .text-green { color: #22c55e !important; }
     .text-orange { color: #f59e0b !important; }
 
+    @media (max-width: 1600px) {
+        .lista-paradas-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
     @media (max-width: 1350px) {
         .dash-pro-kpis { grid-template-columns: 1fr 1fr; }
         .serrana-card.card-frentes { grid-column: span 2; }
+        .lista-paradas-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
     @media (max-width: 1080px) {
@@ -516,7 +541,11 @@
         .header-left, .header-right { align-items: center; justify-content: center; }
         .dash-pro-kpis { grid-template-columns: 1fr; }
         .serrana-card.card-frentes { grid-column: span 1; }
-        .serrana-bottom-grid { grid-template-columns: 1fr !important; }
+        .lista-paradas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 720px) {
+        .lista-paradas-grid { grid-template-columns: 1fr; }
     }
 </style>
 
@@ -668,27 +697,9 @@
         </div>
     </section>
 
-    <!-- SEÇÃO INFERIOR: GRÁFICO DM 24H + EQUIPAMENTOS PARADOS -->
+    <!-- SEÇÃO INFERIOR: EQUIPAMENTOS EM MANUTENÇÃO + GRÁFICO DM 24H (HORIZONTAL LARGURA TOTAL) -->
     <section id="serrana-bottom-grid" class="serrana-bottom-grid">
-        <!-- ESQUERDA: GRÁFICO DM 24H -->
-        <div class="serrana-card serrana-panel-card">
-            <div class="panel-header-flex">
-                <h3>
-                    <i class="fas fa-chart-line text-blue"></i>
-                    Disponibilidade Mecânica (24h)
-                </h3>
-                <div class="filter-pills-group" id="filtros-grafico-dm">
-                    <button type="button" class="filter-pill-btn active" onclick="alterarFiltroGraficoDMSerrana('AMBAS', this)">Ambas</button>
-                    <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('TRITREM', this)">Tritrem</button>
-                    <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('GRUA', this)">Grua</button>
-                </div>
-            </div>
-            <div id="graficoEvolucaoDmSerrana" style="flex-grow: 1; width: 100%; min-height: 320px; padding: 10px 14px;">
-                <div class="empty-state">Calculando Disponibilidade Mecânica 24h...</div>
-            </div>
-        </div>
-
-        <!-- DIREITA: EQUIPAMENTOS EM MANUTENÇÃO -->
+        <!-- 1. EQUIPAMENTOS EM MANUTENÇÃO -->
         <div id="painel-manutencao-serrana" class="serrana-card card-paradas serrana-panel-card">
             <div class="panel-header-flex">
                 <h3 style="color: #f87171;">
@@ -707,8 +718,26 @@
                     </button>
                 </div>
             </div>
-            <div id="lista-frotas-paradas" class="lista-scroll" style="flex-grow: 1; padding: 14px; overflow-y: auto; max-height: 360px; display: flex; flex-direction: column; gap: 10px;">
+            <div id="lista-frotas-paradas" class="lista-scroll lista-paradas-grid">
                 <div class="empty-state" style="color: #94a3b8; font-size: 0.9rem;">Buscando equipamentos parados...</div>
+            </div>
+        </div>
+
+        <!-- 2. GRÁFICO DM 24H (LARGURA TOTAL HORIZONTAL) -->
+        <div id="painel-grafico-dm-serrana" class="serrana-card serrana-panel-card card-grafico-dm">
+            <div class="panel-header-flex">
+                <h3>
+                    <i class="fas fa-chart-line text-blue"></i>
+                    Disponibilidade Mecânica (24h)
+                </h3>
+                <div class="filter-pills-group" id="filtros-grafico-dm">
+                    <button type="button" class="filter-pill-btn active" onclick="alterarFiltroGraficoDMSerrana('AMBAS', this)">Ambas</button>
+                    <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('TRITREM', this)">Tritrem</button>
+                    <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('GRUA', this)">Grua</button>
+                </div>
+            </div>
+            <div id="graficoEvolucaoDmSerrana" style="width: 100%; height: 340px; min-height: 340px; padding: 10px 14px; box-sizing: border-box;">
+                <div class="empty-state">Calculando Disponibilidade Mecânica 24h...</div>
             </div>
         </div>
     </section>

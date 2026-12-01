@@ -54,8 +54,8 @@ function garantirPainelManutencaoSerrana() {
     if (!gridInferior) return containerLista;
 
     gridInferior.style.display = 'grid';
-    gridInferior.style.gridTemplateColumns = '1.3fr 1fr';
-    gridInferior.style.gap = '20px';
+    gridInferior.style.gridTemplateColumns = '1fr';
+    gridInferior.style.gap = '18px';
 
     if (!painel) {
         painel = document.createElement('div');
@@ -79,14 +79,64 @@ function garantirPainelManutencaoSerrana() {
                     </button>
                 </div>
             </div>
-            <div id="lista-frotas-paradas" class="lista-scroll" style="flex-grow: 1; padding: 14px; overflow-y: auto; max-height: 360px; display: flex; flex-direction: column; gap: 10px;">
+            <div id="lista-frotas-paradas" class="lista-scroll lista-paradas-grid">
                 <div class="empty-state" style="color: #94a3b8; font-size: 0.9rem;">Buscando equipamentos parados...</div>
             </div>
         `;
-        gridInferior.appendChild(painel);
+        gridInferior.prepend(painel);
+    } else if (!containerLista) {
+        containerLista = document.createElement('div');
+        containerLista.id = 'lista-frotas-paradas';
+        containerLista.className = 'lista-scroll lista-paradas-grid';
+        containerLista.innerHTML = '<div class="empty-state" style="color: #94a3b8; font-size: 0.9rem;">Buscando equipamentos parados...</div>';
+        painel.appendChild(containerLista);
     }
 
     return document.getElementById('lista-frotas-paradas');
+}
+
+// GARANTE QUE O PAINEL DO GRÁFICO DM 24H SEMPRE EXISTA ABAIXO DA MANUTENÇÃO
+function garantirPainelGraficoDMSerrana() {
+    let chartDom = document.getElementById('graficoEvolucaoDmSerrana');
+    let painel = document.getElementById('painel-grafico-dm-serrana');
+
+    if (chartDom) {
+        if (painel) {
+            painel.style.display = 'flex';
+            painel.style.visibility = 'visible';
+            painel.style.opacity = '1';
+        }
+        return chartDom;
+    }
+
+    const gridInferior = document.getElementById('serrana-bottom-grid')
+        || document.querySelector('.serrana-bottom-grid')
+        || document.getElementById('area-print-dash');
+
+    if (!gridInferior) return null;
+
+    painel = document.createElement('div');
+    painel.id = 'painel-grafico-dm-serrana';
+    painel.className = 'serrana-card serrana-panel-card card-grafico-dm';
+    painel.innerHTML = `
+        <div class="panel-header-flex">
+            <h3>
+                <i class="fas fa-chart-line text-blue"></i>
+                Disponibilidade Mecânica (24h)
+            </h3>
+            <div class="filter-pills-group" id="filtros-grafico-dm">
+                <button type="button" class="filter-pill-btn active" onclick="alterarFiltroGraficoDMSerrana('AMBAS', this)">Ambas</button>
+                <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('TRITREM', this)">Tritrem</button>
+                <button type="button" class="filter-pill-btn" onclick="alterarFiltroGraficoDMSerrana('GRUA', this)">Grua</button>
+            </div>
+        </div>
+        <div id="graficoEvolucaoDmSerrana" style="width: 100%; height: 340px; min-height: 340px; padding: 10px 14px; box-sizing: border-box;">
+            <div class="empty-state">Calculando Disponibilidade Mecânica 24h...</div>
+        </div>
+    `;
+    gridInferior.appendChild(painel);
+
+    return document.getElementById('graficoEvolucaoDmSerrana');
 }
 
 window.carregarDadosDashboardSerrana = async function() {
@@ -94,6 +144,7 @@ window.carregarDadosDashboardSerrana = async function() {
     if (window._intervalDadosSerrana) clearInterval(window._intervalDadosSerrana);
 
     garantirPainelManutencaoSerrana();
+    garantirPainelGraficoDMSerrana();
     atualizarRelogioSerrana();
     window._intervalRelogioSerrana = setInterval(atualizarRelogioSerrana, 1000);
 
@@ -404,8 +455,33 @@ window.alterarFiltroGraficoDMSerrana = function(filtro, btnEl) {
     renderizarGraficoEvolucaoDmSerrana();
 };
 
+// FORMATA RÓTULOS DE FORMA LIMPA: EXIBE NO INÍCIO, NA HORA ATUAL, A CADA 2H OU QUANDO HÁ VARIAÇÃO
+function criarFormatterLabelDM(serieValores) {
+    let ultimoIdxValido = -1;
+    for (let i = serieValores.length - 1; i >= 0; i--) {
+        if (serieValores[i] !== null && serieValores[i] !== undefined) {
+            ultimoIdxValido = i;
+            break;
+        }
+    }
+
+    return function(params) {
+        const val = params.value;
+        const idx = params.dataIndex;
+        if (val === null || val === undefined) return '';
+
+        const prevVal = idx > 0 ? serieValores[idx - 1] : null;
+        const mudouRelevante = prevVal !== null && prevVal !== undefined && Math.abs(val - prevVal) >= 1.5;
+
+        if (idx === 0 || idx === ultimoIdxValido || idx % 2 === 0 || mudouRelevante) {
+            return `${val}%`;
+        }
+        return '';
+    };
+}
+
 function renderizarGraficoEvolucaoDmSerrana() {
-    const chartDom = document.getElementById('graficoEvolucaoDmSerrana');
+    const chartDom = garantirPainelGraficoDMSerrana();
     if (!chartDom) return;
 
     const { horas, tritrem, grua, totalTritrem, totalGrua } = window._serranaState.cacheDM;
@@ -436,20 +512,25 @@ function renderizarGraficoEvolucaoDmSerrana() {
             data: tritrem,
             smooth: true,
             symbol: 'circle',
-            symbolSize: 6,
+            symbolSize: 7,
             label: {
-                show: filtro === 'TRITREM',
+                show: true,
                 position: 'top',
-                formatter: '{c}%',
-                color: '#38bdf8',
-                fontSize: 10,
-                fontWeight: 'bold'
+                distance: 7,
+                formatter: criarFormatterLabelDM(tritrem),
+                color: '#7dd3fc',
+                fontSize: 11,
+                fontWeight: 'bold',
+                backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                padding: [2, 5],
+                borderRadius: 4
             },
+            labelLayout: { hideOverlap: true },
             itemStyle: { color: '#38bdf8' },
             lineStyle: { width: 3, color: '#38bdf8' },
             areaStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                    { offset: 0, color: 'rgba(56, 189, 248, 0.30)' },
+                    { offset: 0, color: 'rgba(56, 189, 248, 0.28)' },
                     { offset: 1, color: 'rgba(56, 189, 248, 0.01)' }
                 ])
             }
@@ -463,20 +544,25 @@ function renderizarGraficoEvolucaoDmSerrana() {
             data: grua,
             smooth: true,
             symbol: 'diamond',
-            symbolSize: 7,
+            symbolSize: 8,
             label: {
-                show: filtro === 'GRUA',
-                position: 'top',
-                formatter: '{c}%',
-                color: '#fbbf24',
-                fontSize: 10,
-                fontWeight: 'bold'
+                show: true,
+                position: filtro === 'AMBAS' ? 'bottom' : 'top',
+                distance: 7,
+                formatter: criarFormatterLabelDM(grua),
+                color: '#fcd34d',
+                fontSize: 11,
+                fontWeight: 'bold',
+                backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                padding: [2, 5],
+                borderRadius: 4
             },
+            labelLayout: { hideOverlap: true },
             itemStyle: { color: '#f59e0b' },
             lineStyle: { width: 3, color: '#f59e0b' },
             areaStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                    { offset: 0, color: 'rgba(245, 158, 11, 0.28)' },
+                    { offset: 0, color: 'rgba(245, 158, 11, 0.25)' },
                     { offset: 1, color: 'rgba(245, 158, 11, 0.01)' }
                 ])
             }
@@ -505,13 +591,13 @@ function renderizarGraficoEvolucaoDmSerrana() {
         },
         legend: {
             top: 4,
-            right: 10,
-            textStyle: { color: '#cbd5e1', fontWeight: 'bold', fontSize: 11 }
+            right: 12,
+            textStyle: { color: '#cbd5e1', fontWeight: 'bold', fontSize: 12 }
         },
         grid: {
             left: '2%',
-            right: '3%',
-            bottom: '4%',
+            right: '2.5%',
+            bottom: '5%',
             top: '16%',
             containLabel: true
         },
@@ -533,6 +619,9 @@ function renderizarGraficoEvolucaoDmSerrana() {
     };
 
     myChart.setOption(option, true);
+    requestAnimationFrame(() => {
+        if (myChart && !myChart.isDisposed()) myChart.resize();
+    });
 }
 
 window.alterarFiltroParadasSerrana = function(filtro, btnEl) {
@@ -582,9 +671,9 @@ function renderizarListaParadasSerrana() {
             : `Nenhum equipamento (${filtro}) em manutenção!`;
 
         container.innerHTML = `
-            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 240px; opacity: 0.8;">
-                <i class="fas fa-check-circle" style="font-size: 2.8rem; color: #22c55e; margin-bottom: 10px;"></i>
-                <div style="color: #22c55e; font-weight: 800; font-size: 1rem;">${textoVazio}</div>
+            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 150px; opacity: 0.85; grid-column: 1 / -1;">
+                <i class="fas fa-check-circle" style="font-size: 2.5rem; color: #22c55e; margin-bottom: 8px;"></i>
+                <div style="color: #22c55e; font-weight: 800; font-size: 0.95rem;">${textoVazio}</div>
             </div>`;
         return;
     }
@@ -617,29 +706,26 @@ function renderizarListaParadasSerrana() {
             <div class="parada-top-row">
                 <div class="parada-placa-group">
                     <span class="parada-placa">
-                        <i class="${iconStatus}" style="color: ${corBorder}; margin-right: 6px; font-size: 0.95rem;"></i>${os.placa || 'N/I'}
+                        <i class="${iconStatus}" style="color: ${corBorder}; margin-right: 5px; font-size: 0.88rem;"></i>${os.placa || 'N/I'}
                     </span>
-                    <span class="parada-cat-badge" style="font-size: 0.68rem; background: ${corCatBg}; color: ${corCatText}; border: 1px solid ${corCatBorder}; padding: 3px 8px; border-radius: 6px; font-weight: 800; letter-spacing: 0.4px; white-space: nowrap;">
-                        <i class="${iconCat}" style="margin-right: 4px;"></i>${os.categoria}
+                    <span class="parada-cat-badge" style="font-size: 0.64rem; background: ${corCatBg}; color: ${corCatText}; border: 1px solid ${corCatBorder}; padding: 2px 6px; border-radius: 4px; font-weight: 800; letter-spacing: 0.3px; white-space: nowrap;">
+                        <i class="${iconCat}" style="margin-right: 3px;"></i>${os.categoria}
                     </span>
                 </div>
 
                 <div class="parada-tempo-badge" title="Tempo total parado">
                     <i class="fas fa-clock"></i>
-                    <span>Parado: ${os.textoTempo}</span>
+                    <span>${os.textoTempo}</span>
                 </div>
             </div>
 
-            <div class="parada-desc-box">
-                <span class="parada-desc-label"><i class="fas fa-clipboard-list" style="margin-right: 4px;"></i>Descrição do Serviço</span>
-                <div>${descricaoServico}</div>
-            </div>
+            <div class="parada-desc-box">${descricaoServico}</div>
 
             <div class="parada-meta-row">
-                <span class="parada-meta-badge" style="font-size: 0.72rem; background: rgba(148, 163, 184, 0.1); color: #cbd5e1; padding: 3px 8px; border-radius: 6px; font-weight: 700; border: 1px solid rgba(148, 163, 184, 0.2);">
+                <span class="parada-meta-badge" style="font-size: 0.68rem; background: rgba(148, 163, 184, 0.1); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-weight: 700; border: 1px solid rgba(148, 163, 184, 0.18);">
                     <i class="fas fa-tag" style="margin-right: 4px; opacity: 0.75;"></i>${tipoTexto}
                 </span>
-                <span class="parada-meta-badge" style="font-size: 0.72rem; background: ${corBorder}22; color: ${corBorder}; padding: 3px 8px; border-radius: 6px; font-weight: 800; border: 1px solid ${corBorder}44;">
+                <span class="parada-meta-badge" style="font-size: 0.68rem; background: ${corBorder}24; color: ${corBorder}; padding: 2px 7px; border-radius: 4px; font-weight: 800; border: 1px solid ${corBorder}48;">
                     ${os.status}
                 </span>
             </div>
@@ -751,7 +837,7 @@ async function carregarFrentesTvSerrana() {
     }
 }
 
-// EXPORTAÇÃO PNG EM ALTA DEFINIÇÃO (LAYOUT ADAPTATIVO E PROPORCIONAL)
+// EXPORTAÇÃO PNG EM ALTA DEFINIÇÃO (CARDS MAIS QUADRADOS E PRÓXIMOS + GRÁFICO HORIZONTAL FULL WIDTH)
 window.exportarDashboardPNGSerrana = async function() {
     const elemento = document.getElementById('area-print-dash');
     const botaoPrint = document.getElementById('btn-gerar-print');
@@ -769,9 +855,7 @@ window.exportarDashboardPNGSerrana = async function() {
         }
 
         const qtdParadas = elemento.querySelectorAll('#lista-frotas-paradas .parada-item-card').length;
-        const modoWidescreen = qtdParadas >= 4;
-        const modoEmpilhado = qtdParadas > 10;
-        const exportWidth = modoWidescreen ? 1920 : 1600;
+        const exportWidth = 1920;
 
         let chartImgDataUrl = null;
         const chartDom = document.getElementById('graficoEvolucaoDmSerrana');
@@ -788,7 +872,7 @@ window.exportarDashboardPNGSerrana = async function() {
 
         const canvas = await html2canvas(elemento, {
             backgroundColor: '#070b14',
-            scale: modoWidescreen ? 2 : 2.5,
+            scale: 2,
             useCORS: true,
             allowTaint: true,
             logging: false,
@@ -802,7 +886,7 @@ window.exportarDashboardPNGSerrana = async function() {
                 cloneRoot.style.width = `${exportWidth}px`;
                 cloneRoot.style.minWidth = `${exportWidth}px`;
                 cloneRoot.style.maxWidth = `${exportWidth}px`;
-                cloneRoot.style.padding = '26px 32px';
+                cloneRoot.style.padding = '22px 28px';
                 cloneRoot.style.borderRadius = '0px';
                 cloneRoot.style.boxSizing = 'border-box';
                 cloneRoot.style.minHeight = 'auto';
@@ -814,20 +898,14 @@ window.exportarDashboardPNGSerrana = async function() {
                 if (kpis) {
                     kpis.style.display = 'grid';
                     kpis.style.gridTemplateColumns = '1.2fr 1.2fr 0.95fr';
-                    kpis.style.gap = '22px';
+                    kpis.style.gap = '18px';
                 }
 
                 const bottomGrid = clonedDoc.getElementById('serrana-bottom-grid') || cloneRoot.querySelector('.serrana-bottom-grid');
                 if (bottomGrid) {
                     bottomGrid.style.display = 'grid';
-                    bottomGrid.style.gap = '22px';
-                    if (modoEmpilhado) {
-                        bottomGrid.style.gridTemplateColumns = '1fr';
-                    } else if (modoWidescreen) {
-                        bottomGrid.style.gridTemplateColumns = '1fr 1.45fr';
-                    } else {
-                        bottomGrid.style.gridTemplateColumns = '1.3fr 1fr';
-                    }
+                    bottomGrid.style.gridTemplateColumns = '1fr';
+                    bottomGrid.style.gap = '18px';
                 }
 
                 const painelManut = clonedDoc.getElementById('painel-manutencao-serrana');
@@ -836,6 +914,7 @@ window.exportarDashboardPNGSerrana = async function() {
                     painelManut.style.visibility = 'visible';
                     painelManut.style.opacity = '1';
                     painelManut.style.minHeight = 'auto';
+                    painelManut.style.borderRadius = '8px';
                 }
 
                 // Corrige SVGs dos gauges
@@ -876,14 +955,14 @@ window.exportarDashboardPNGSerrana = async function() {
                 cloneRoot.querySelectorAll('.dm-pill, .header-badge-small, .parada-tempo-badge, .filter-pill-btn').forEach(el => {
                     el.style.lineHeight = '1.1';
                     el.style.paddingTop = '3px';
-                    el.style.paddingBottom = '8px';
+                    el.style.paddingBottom = '7px';
                     el.style.whiteSpace = 'nowrap';
                 });
 
                 cloneRoot.querySelectorAll('.parada-cat-badge, .parada-meta-badge').forEach(el => {
                     el.style.lineHeight = '1.1';
                     el.style.paddingTop = '2px';
-                    el.style.paddingBottom = '7px';
+                    el.style.paddingBottom = '6px';
                     el.style.display = 'inline-flex';
                     el.style.alignItems = 'center';
                 });
@@ -917,65 +996,59 @@ window.exportarDashboardPNGSerrana = async function() {
                     listaParadas.style.maxHeight = 'none';
                     listaParadas.style.overflow = 'visible';
 
-                    if (modoWidescreen) {
-                        const colunas = modoEmpilhado ? (qtdParadas > 15 ? 4 : 3) : 2;
-                        listaParadas.style.display = 'grid';
-                        listaParadas.style.gridTemplateColumns = `repeat(${colunas}, minmax(0, 1fr))`;
-                        listaParadas.style.gap = '10px';
-                        listaParadas.style.padding = '12px 14px';
-                        listaParadas.style.alignContent = 'start';
+                    // Até 5 colunas no print para deixar os cards mais quadrados e próximos
+                    const colunas = qtdParadas >= 5 ? 5 : Math.max(1, qtdParadas);
+                    listaParadas.style.display = 'grid';
+                    listaParadas.style.gridTemplateColumns = `repeat(${colunas}, minmax(0, 1fr))`;
+                    listaParadas.style.gap = '8px';
+                    listaParadas.style.padding = '10px 12px';
+                    listaParadas.style.alignContent = 'start';
 
-                        // Compacta os cards de manutenção para ficarem modernos e proporcionais
-                        listaParadas.querySelectorAll('.parada-item-card').forEach(card => {
-                            card.style.padding = '9px 11px';
-                            card.style.gap = '6px';
-                            card.style.borderRadius = '10px';
-                            card.style.justifyContent = 'space-between';
-                        });
+                    listaParadas.querySelectorAll('.parada-item-card').forEach(card => {
+                        card.style.padding = '9px 10px';
+                        card.style.gap = '6px';
+                        card.style.borderRadius = '6px';
+                        card.style.justifyContent = 'space-between';
+                    });
 
-                        listaParadas.querySelectorAll('.parada-placa').forEach(el => {
-                            el.style.fontSize = '0.96rem';
-                        });
+                    listaParadas.querySelectorAll('.parada-placa').forEach(el => {
+                        el.style.fontSize = '1.02rem';
+                    });
 
-                        listaParadas.querySelectorAll('.parada-cat-badge').forEach(el => {
-                            el.style.fontSize = '0.62rem';
-                            el.style.padding = '2px 6px 6px 6px';
-                        });
+                    listaParadas.querySelectorAll('.parada-cat-badge').forEach(el => {
+                        el.style.fontSize = '0.64rem';
+                        el.style.borderRadius = '4px';
+                    });
 
-                        listaParadas.querySelectorAll('.parada-tempo-badge').forEach(el => {
-                            el.style.fontSize = '0.68rem';
-                            el.style.padding = '2px 7px 6px 7px';
-                        });
+                    listaParadas.querySelectorAll('.parada-tempo-badge').forEach(el => {
+                        el.style.fontSize = '0.72rem';
+                        el.style.borderRadius = '4px';
+                    });
 
-                        listaParadas.querySelectorAll('.parada-desc-box').forEach(el => {
-                            el.style.padding = '6px 8px';
-                            el.style.fontSize = '0.74rem';
-                            el.style.lineHeight = '1.32';
-                            el.style.wordBreak = 'break-word';
-                            el.style.flexGrow = '1';
-                        });
+                    listaParadas.querySelectorAll('.parada-desc-box').forEach(el => {
+                        el.style.padding = '6px 8px';
+                        el.style.fontSize = '0.8rem';
+                        el.style.lineHeight = '1.32';
+                        el.style.borderRadius = '4px';
+                        el.style.wordBreak = 'break-word';
+                        el.style.flexGrow = '1';
+                    });
 
-                        listaParadas.querySelectorAll('.parada-desc-label').forEach(el => {
-                            el.style.fontSize = '0.6rem';
-                            el.style.marginBottom = '2px';
-                        });
-
-                        listaParadas.querySelectorAll('.parada-meta-badge').forEach(el => {
-                            el.style.fontSize = '0.64rem';
-                            el.style.padding = '2px 6px 6px 6px';
-                        });
-                    }
+                    listaParadas.querySelectorAll('.parada-meta-badge').forEach(el => {
+                        el.style.fontSize = '0.68rem';
+                        el.style.borderRadius = '4px';
+                    });
                 }
 
                 if (chartImgDataUrl) {
                     const cloneChart = clonedDoc.getElementById('graficoEvolucaoDmSerrana');
                     if (cloneChart) {
-                        const alturaGrafico = modoEmpilhado ? '320px' : (modoWidescreen ? '400px' : '320px');
                         cloneChart.style.display = 'flex';
                         cloneChart.style.alignItems = 'center';
                         cloneChart.style.justifyContent = 'center';
-                        cloneChart.style.minHeight = alturaGrafico;
-                        cloneChart.innerHTML = `<img src="${chartImgDataUrl}" style="width: 100%; height: ${alturaGrafico}; object-fit: contain; display: block;" />`;
+                        cloneChart.style.height = '340px';
+                        cloneChart.style.minHeight = '340px';
+                        cloneChart.innerHTML = `<img src="${chartImgDataUrl}" style="width: 100%; height: 340px; object-fit: contain; display: block;" />`;
                     }
                 }
             }
