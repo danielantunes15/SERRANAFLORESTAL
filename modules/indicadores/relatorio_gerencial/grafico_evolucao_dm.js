@@ -2,6 +2,65 @@
 // FUNÇÕES DO FILTRO GLOBAL E KPIS
 // =================================================================
 
+window.mapaOperacaoFrota6 = null;
+window.carregandoOperacaoFrota6 = false;
+
+window.isFilialEunapolis6 = function() {
+    try {
+        const lsFilial = localStorage.getItem('filial_ativa') || localStorage.getItem('ccol_filial_ativa') || localStorage.getItem('filialId');
+        if (lsFilial && String(lsFilial) === '6') return true;
+        if (window.filialAtivaId && String(window.filialAtivaId) === '6') return true;
+        if (window.filialAtual && String(window.filialAtual.id || window.filialAtual) === '6') return true;
+
+        if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao) && frotasManutencao.length > 0) {
+            const comFilial = frotasManutencao.filter(f => f.filial_id !== undefined && f.filial_id !== null);
+            if (comFilial.length > 0 && comFilial.every(f => String(f.filial_id) === '6')) {
+                return true;
+            }
+        }
+    } catch (e) {}
+    return false;
+};
+
+window.carregarMapaOperacaoFilial6 = async function() {
+    if (window.mapaOperacaoFrota6 !== null) return window.mapaOperacaoFrota6;
+    if (window.carregandoOperacaoFrota6) return null;
+    if (!window.supabaseClient) return {};
+
+    window.carregandoOperacaoFrota6 = true;
+    try {
+        const [{ data: frentes, error: errFrentes }, { data: alocacoes, error: errAloc }] = await Promise.all([
+            window.supabaseClient.from('config_gruas').select('id, frente').eq('filial_id', '6'),
+            window.supabaseClient.from('alocacao_frotas').select('frota_id, frente_id').eq('filial_id', 6)
+        ]);
+
+        if (errFrentes) throw errFrentes;
+        if (errAloc) throw errAloc;
+
+        const frentesMG = new Set();
+        (frentes || []).forEach(fr => {
+            const nomeFrente = String(fr.frente || '').toUpperCase();
+            if (nomeFrente.includes('MG')) {
+                frentesMG.add(String(fr.id));
+            }
+        });
+
+        const mapa = {};
+        (alocacoes || []).forEach(al => {
+            mapa[String(al.frota_id)] = frentesMG.has(String(al.frente_id)) ? 'MG' : 'BA';
+        });
+
+        window.mapaOperacaoFrota6 = mapa;
+        return mapa;
+    } catch (e) {
+        console.error('Erro ao carregar alocação BA/MG da filial 6:', e);
+        window.mapaOperacaoFrota6 = {};
+        return {};
+    } finally {
+        window.carregandoOperacaoFrota6 = false;
+    }
+};
+
 window.corrigirDataSupabase = window.corrigirDataSupabase || function(dateStr) {
     if (!dateStr || dateStr === 'null' || dateStr === 'undefined') return null;
     let str = String(dateStr).trim();
@@ -762,6 +821,16 @@ window.renderizarGraficoEvolucaoDM = function() {
 window.renderizarGraficoStatusFrotaHorario = function() {
     try {
         if (!frotasManutencao || frotasManutencao.length === 0) return;
+
+        const ehFilial6 = window.isFilialEunapolis6();
+
+        if (ehFilial6 && window.mapaOperacaoFrota6 === null && !window.carregandoOperacaoFrota6) {
+            window.carregarMapaOperacaoFilial6().then(() => {
+                window.renderizarGraficoStatusFrotaHorario();
+            });
+        }
+
+        const mapaOp = window.mapaOperacaoFrota6 || {};
         
         const agora = new Date();
         let dataBase = new Date(); 
@@ -784,6 +853,8 @@ window.renderizarGraficoStatusFrotaHorario = function() {
 
         const labelsX = [];
         const dadosBarraAtivos = [];
+        const dadosBarraAtivosBA = [];
+        const dadosBarraAtivosMG = [];
         const dadosBarraManut = [];
         const dadosBarraSOS = [];
         const dadosBarraGruaDisp = []; 
@@ -798,6 +869,8 @@ window.renderizarGraficoStatusFrotaHorario = function() {
             const fimHora = new Date(dataBase.getFullYear(), dataBase.getMonth(), dataBase.getDate(), i, 59, 59, 999);
             
             let qtdFrotaAtivaHora = 0;
+            let qtdAtivosBAHora = 0;
+            let qtdAtivosMGHora = 0;
             let qtdEmManutencao = 0;
             let qtdEmSOS = 0;
             
@@ -850,6 +923,10 @@ window.renderizarGraficoStatusFrotaHorario = function() {
                         qtdEmSOS++;
                     } else if (teveManutencaoComum) {
                         qtdEmManutencao++;
+                    } else if (ehFilial6) {
+                        const opFrota = mapaOp[String(frota.id)] || 'BA';
+                        if (opFrota === 'MG') qtdAtivosMGHora++;
+                        else qtdAtivosBAHora++;
                     }
                 } else if (cat === 'GRUA') {
                     if (!teveSOS && !teveManutencaoComum) {
@@ -863,6 +940,8 @@ window.renderizarGraficoStatusFrotaHorario = function() {
 
             labelsX.push(`${String(i).padStart(2,'0')}:00`);
             dadosBarraAtivos.push(qtdAtivos);
+            dadosBarraAtivosBA.push(qtdAtivosBAHora);
+            dadosBarraAtivosMG.push(qtdAtivosMGHora);
             dadosBarraManut.push(qtdEmManutencao);
             dadosBarraSOS.push(qtdEmSOS);
             dadosBarraGruaDisp.push(qtdGruaDisp);
@@ -879,8 +958,12 @@ window.renderizarGraficoStatusFrotaHorario = function() {
         
         if (msTotalDiaCalc > 0) {
             let totalMsDisponivelDia = 0;
+            let totalMsDisponivelDiaBA = 0;
+            let totalMsDisponivelDiaMG = 0;
             let msManutencaoComumDia = 0;
             let msSOSDia = 0;
+            let msManutTotalBA = 0;
+            let msManutTotalMG = 0;
             
             let totalVeiculosManutencaoDia = 0;
             let totalVeiculosSOSDia = 0;
@@ -943,6 +1026,17 @@ window.renderizarGraficoStatusFrotaHorario = function() {
                     totalMsDisponivelDia += tempoDisp;
                     msManutencaoComumDia += manutComumCavalo;
                     msSOSDia += sosCavalo;
+
+                    if (ehFilial6) {
+                        const opFrota = mapaOp[String(frota.id)] || 'BA';
+                        if (opFrota === 'MG') {
+                            totalMsDisponivelDiaMG += tempoDisp;
+                            msManutTotalMG += (manutComumCavalo + sosCavalo);
+                        } else {
+                            totalMsDisponivelDiaBA += tempoDisp;
+                            msManutTotalBA += (manutComumCavalo + sosCavalo);
+                        }
+                    }
                     
                     if (manutComumCavalo > 0) totalVeiculosManutencaoDia++;
                     if (sosCavalo > 0) totalVeiculosSOSDia++;
@@ -961,6 +1055,21 @@ window.renderizarGraficoStatusFrotaHorario = function() {
             
             const mediaAtivosReal = Math.round(dispNoDiaMs / msTotalDiaCalc);
             const mediaAtivosGruaReal = Math.round(dispNoDiaMsGrua / msTotalDiaCalc);
+
+            const elSplitBAMG = document.getElementById('avgAtivosSplitBAMG');
+            if (elSplitBAMG) {
+                if (ehFilial6) {
+                    let dispBA = Math.max(0, totalMsDisponivelDiaBA - msManutTotalBA);
+                    let dispMG = Math.max(0, totalMsDisponivelDiaMG - msManutTotalMG);
+                    const mediaBA = Math.round(dispBA / msTotalDiaCalc);
+                    const mediaMG = Math.round(dispMG / msTotalDiaCalc);
+                    elSplitBAMG.style.display = 'block';
+                    elSplitBAMG.innerHTML = `<span style="color:#10b981;">BA: ${mediaBA}</span> <span style="color:#475569;">|</span> <span style="color:#06b6d4;">MG: ${mediaMG}</span>`;
+                } else {
+                    elSplitBAMG.style.display = 'none';
+                    elSplitBAMG.innerHTML = '';
+                }
+            }
             
             const elAvgAtivosInterno = document.getElementById('avgAtivosInterno');
             const elAvgManutInterno = document.getElementById('avgManutInterno');
@@ -1035,33 +1144,49 @@ window.renderizarGraficoStatusFrotaHorario = function() {
             let myChartBarras = echarts.getInstanceByDom(chartDomBarras);
             if (!myChartBarras) myChartBarras = echarts.init(chartDomBarras);
 
-            const optionBarras = {
-                backgroundColor: 'transparent',
-                tooltip: { 
-                    trigger: 'axis', 
-                    axisPointer: { type: 'shadow' } 
-                },
-                legend: { 
-                    data: ['Disponível', 'Manutenção', 'SOS', 'GRUA Disp.'], 
-                    textStyle: { color: '#ffffff', fontWeight: 'bold' }, 
-                    top: 0 
-                },
-                grid: { 
-                    top: '15%', left: '3%', right: '3%', bottom: '5%', containLabel: true 
-                },
-                xAxis: { 
-                    type: 'category', 
-                    data: labelsX, 
-                    axisLabel: { color: '#ffffff', fontWeight: 'bold' } 
-                },
-                yAxis: { 
-                    type: 'value', 
-                    name: 'Quantidade de Veículos',
-                    nameTextStyle: { color: '#ffffff', padding: [0, 0, 0, 50], fontWeight: 'bold', fontSize: 13 },
-                    axisLabel: { color: '#ffffff', fontWeight: 'bold' }, 
-                    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } 
-                },
-                series: [
+            const legendData = ehFilial6
+                ? ['Disp. BA', 'Disp. MG', 'Manutenção', 'SOS', 'GRUA Disp.']
+                : ['Disponível', 'Manutenção', 'SOS', 'GRUA Disp.'];
+
+            const seriesData = ehFilial6
+                ? [
+                    { 
+                        name: 'Disp. BA', 
+                        type: 'bar', 
+                        itemStyle: { color: '#10b981' }, 
+                        data: dadosBarraAtivosBA,
+                        label: { show: true, position: 'top', color: '#10b981', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
+                    },
+                    { 
+                        name: 'Disp. MG', 
+                        type: 'bar', 
+                        itemStyle: { color: '#06b6d4' }, 
+                        data: dadosBarraAtivosMG,
+                        label: { show: true, position: 'top', color: '#06b6d4', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
+                    },
+                    { 
+                        name: 'Manutenção', 
+                        type: 'bar', 
+                        itemStyle: { color: '#f59e0b' }, 
+                        data: dadosBarraManut,
+                        label: { show: true, position: 'top', color: '#f59e0b', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
+                    },
+                    { 
+                        name: 'SOS', 
+                        type: 'bar', 
+                        itemStyle: { color: '#ef4444' }, 
+                        data: dadosBarraSOS,
+                        label: { show: true, position: 'top', color: '#ef4444', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
+                    },
+                    { 
+                        name: 'GRUA Disp.', 
+                        type: 'bar', 
+                        itemStyle: { color: '#3b82f6' }, 
+                        data: dadosBarraGruaDisp,
+                        label: { show: true, position: 'top', color: '#3b82f6', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
+                    }
+                ]
+                : [
                     { 
                         name: 'Disponível', 
                         type: 'bar', 
@@ -1090,10 +1215,38 @@ window.renderizarGraficoStatusFrotaHorario = function() {
                         data: dadosBarraGruaDisp,
                         label: { show: true, position: 'top', color: '#3b82f6', fontWeight: 'bold', formatter: (p) => p.value > 0 ? p.value : '', fontSize: 12 }
                     }
-                ]
+                ];
+
+            const optionBarras = {
+                backgroundColor: 'transparent',
+                tooltip: { 
+                    trigger: 'axis', 
+                    axisPointer: { type: 'shadow' } 
+                },
+                legend: { 
+                    data: legendData, 
+                    textStyle: { color: '#ffffff', fontWeight: 'bold' }, 
+                    top: 0 
+                },
+                grid: { 
+                    top: '15%', left: '3%', right: '3%', bottom: '5%', containLabel: true 
+                },
+                xAxis: { 
+                    type: 'category', 
+                    data: labelsX, 
+                    axisLabel: { color: '#ffffff', fontWeight: 'bold' } 
+                },
+                yAxis: { 
+                    type: 'value', 
+                    name: 'Quantidade de Veículos',
+                    nameTextStyle: { color: '#ffffff', padding: [0, 0, 0, 50], fontWeight: 'bold', fontSize: 13 },
+                    axisLabel: { color: '#ffffff', fontWeight: 'bold' }, 
+                    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } 
+                },
+                series: seriesData
             };
 
-            myChartBarras.setOption(optionBarras);
+            myChartBarras.setOption(optionBarras, true);
             window.addEventListener('resize', () => myChartBarras.resize());
         }
     } catch(e) {
