@@ -220,8 +220,17 @@ window.mudarTipoReferenciaOS = function() {
         frotasManutencao.forEach(f => {
             const catDb = (f.categoria || '').trim().toUpperCase();
             if (f.cavalo && catDb === categoriaSelecionada) {
-                const texto = `${f.cavalo.trim().toUpperCase()} ${f.go ? ' - ' + f.go : ''}`;
-                selectPlaca.innerHTML += `<option value="${f.cavalo.trim().toUpperCase()}">${texto}</option>`;
+                const placaCavalo = f.cavalo.trim().toUpperCase();
+                const numFrota = f.numero_frota ? String(f.numero_frota).trim().toUpperCase() : '';
+                const numRmt = f.go ? String(f.go).trim().toUpperCase() : '';
+
+                const partes = [];
+                if (numFrota) partes.push(numFrota);
+                partes.push(placaCavalo);
+                if (numRmt) partes.push(`RMT/GO: ${numRmt}`);
+
+                const texto = partes.join(' - ');
+                selectPlaca.innerHTML += `<option value="${placaCavalo}">${texto}</option>`;
             }
         });
     } else if (tipoRef === 'go') {
