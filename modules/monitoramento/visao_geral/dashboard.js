@@ -568,19 +568,112 @@ function renderizarTabelaComparativo(dadosFiltrados) {
         transpPropriaConfig = metasGlobaisObj.transp_propria.toUpperCase();
     }
 
+    const filialId = window.currentUser ? parseInt(window.currentUser.filial_id) : null;
+
     function isTransportadoraPropria(d) {
+        if (filialId === 5 || filialId === 6) return true;
         const transp = String(d.transportadora || '').trim().toUpperCase();
         return transp.includes(transpPropriaConfig) || transp === transpPropriaConfig;
     }
 
-    const filialId = window.currentUser ? parseInt(window.currentUser.filial_id) : null;
     let cenarios = [];
     let codesInativas = [];
 
+    const gruasAtivas = (configGruasObj && configGruasObj.length > 0)
+        ? configGruasObj.filter(item => item.ativo !== false)
+        : [];
+    const gruasInativas = (configGruasObj && configGruasObj.length > 0)
+        ? configGruasObj.filter(item => item.ativo === false)
+        : [];
+
+    gruasInativas.forEach(item => {
+        const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
+        codesInativas.push(...codes);
+    });
+
     // ==============================================================
-    // MONTAGEM DA TABELA (DIVISÃO BRACELL VS VERACEL VS SUZANO)
+    // MONTAGEM DA TABELA (PRIORIZA FRENTES CADASTRADAS SEPARADAS)
     // ==============================================================
-    if (filialId === 5) {
+    if (gruasAtivas.length > 0) {
+        let cenariosPropria = [];
+        let cenariosOutros = [];
+
+        const gruasSorted = [...gruasAtivas].sort((a, b) => {
+            const oa = a.ordem || 'ZZZ';
+            const ob = b.ordem || 'ZZZ';
+            return oa.localeCompare(ob);
+        });
+
+        gruasSorted.forEach((item, index) => {
+            const nome = (item.frente || `Frente ${index+1}`).toUpperCase().trim();
+            const tipo = item.tipo_frente || 'Outros';
+            const ordemDefinida = item.ordem ? item.ordem.toUpperCase() : `C${index+1}`;
+            const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
+            
+            const style = colorVariants[index % colorVariants.length];
+            const isPropria = (tipo === 'Propria' || tipo === 'Própria');
+            const icon = isPropria ? 'fa-star' : 'fa-leaf';
+
+            let dadosCenario = dadosFiltrados.filter(d => {
+                if (!isTransportadoraPropria(d)) return false;
+                if (codes.length > 0) {
+                    return checkLoaderDynamic(d, codes);
+                }
+                const frenteViagem = String(d.frente || '').trim().toUpperCase();
+                const regionalViagem = String(d.regional || '').trim().toUpperCase();
+                return frenteViagem === nome || regionalViagem === nome;
+            });
+            
+            let cenarioObj = {
+                nome: nome,
+                tipo: tipo,
+                style: style,
+                icon: icon,
+                dados: dadosCenario,
+                stats: calcStats(dadosCenario),
+                ordemLabel: ordemDefinida
+            };
+
+            if (isPropria) {
+                cenariosPropria.push(cenarioObj);
+            } else {
+                cenariosOutros.push(cenarioObj);
+            }
+        });
+
+        let codesPropria = [];
+        gruasAtivas.forEach(item => {
+            if (item.tipo_frente === 'Propria' || item.tipo_frente === 'Própria') {
+                const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
+                codesPropria.push(...codes);
+            }
+        });
+
+        function isASN(d) {
+            if (codesPropria.length > 0 && checkLoaderDynamic(d, codesPropria)) return true;
+            let grua = String(d.grua || '').trim().toUpperCase();
+            if (grua.startsWith('GSR')) return true; 
+            return false;
+        }
+
+        let dadosASN = dadosFiltrados.filter(d => !isTransportadoraPropria(d) && isASN(d));
+
+        if (filialId !== 5 && filialId !== 6) {
+            let cenarioASN = {
+                nome: 'TRANSP. ASN',
+                tipo: 'ASN',
+                style: { text: 'text-purple-400', bg: 'bg-purple-900/10' }, 
+                icon: 'fa-truck-moving',
+                dados: dadosASN,
+                stats: calcStats(dadosASN),
+                ordemLabel: 'ASN'
+            };
+            cenarios = [...cenariosPropria, cenarioASN, ...cenariosOutros];
+        } else {
+            cenarios = [...cenariosPropria, ...cenariosOutros];
+        }
+
+    } else if (filialId === 5) {
         const regionaisUnicas = [...new Set(dadosFiltrados.map(d => String(d.regional || 'SEM REGIONAL').toUpperCase().trim()))].sort();
         
         regionaisUnicas.forEach((reg, index) => {
@@ -617,66 +710,7 @@ function renderizarTabelaComparativo(dadosFiltrados) {
         });
 
     } else {
-        let cenariosPropria = [];
-        let cenariosOutros = [];
-
-        if (configGruasObj && configGruasObj.length > 0) {
-            const gruasAtivas = configGruasObj.filter(item => item.ativo !== false);
-            const gruasInativas = configGruasObj.filter(item => item.ativo === false);
-
-            gruasInativas.forEach(item => {
-                const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
-                codesInativas.push(...codes);
-            });
-
-            const gruasSorted = [...gruasAtivas].sort((a, b) => {
-                const oa = a.ordem || 'ZZZ';
-                const ob = b.ordem || 'ZZZ';
-                return oa.localeCompare(ob);
-            });
-
-            gruasSorted.forEach((item, index) => {
-                const nome = (item.frente || `Frente ${index+1}`).toUpperCase();
-                const tipo = item.tipo_frente || 'Outros';
-                const ordemDefinida = item.ordem ? item.ordem.toUpperCase() : `C${index+1}`;
-                const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
-                
-                const style = colorVariants[index % colorVariants.length];
-                const isPropria = (tipo === 'Propria' || tipo === 'Própria');
-                const icon = isPropria ? 'fa-star' : 'fa-leaf';
-
-                let dadosCenario = dadosFiltrados.filter(d => checkLoaderDynamic(d, codes) && isTransportadoraPropria(d));
-                
-                let cenarioObj = {
-                    nome: nome,
-                    tipo: tipo,
-                    style: style,
-                    icon: icon,
-                    dados: dadosCenario,
-                    stats: calcStats(dadosCenario),
-                    ordemLabel: ordemDefinida
-                };
-
-                if (isPropria) {
-                    cenariosPropria.push(cenarioObj);
-                } else {
-                    cenariosOutros.push(cenarioObj);
-                }
-            });
-        }
-
-        let codesPropria = [];
-        if (configGruasObj && configGruasObj.length > 0) {
-            configGruasObj.forEach(item => {
-                if(item.ativo !== false && (item.tipo_frente === 'Propria' || item.tipo_frente === 'Própria')) {
-                    const codes = (item.codigos || '').split(',').map(c => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean);
-                    codesPropria.push(...codes);
-                }
-            });
-        }
-
         function isASN(d) {
-            if (codesPropria.length > 0 && checkLoaderDynamic(d, codesPropria)) return true;
             let grua = String(d.grua || '').trim().toUpperCase();
             if (grua.startsWith('GSR')) return true; 
             return false;
@@ -694,7 +728,7 @@ function renderizarTabelaComparativo(dadosFiltrados) {
             ordemLabel: 'ASN'
         };
 
-        cenarios = [...cenariosPropria, cenarioASN, ...cenariosOutros];
+        cenarios = [cenarioASN];
     }
 
     let todasViagensValidas = [];
@@ -709,7 +743,7 @@ function renderizarTabelaComparativo(dadosFiltrados) {
         !checkLoaderDynamic(d, codesInativas)
     );
     
-    if (dadosNaoMapeados.length > 0 && filialId !== 6) { 
+    if (dadosNaoMapeados.length > 0 && (gruasAtivas.length > 0 || filialId !== 6)) { 
         let cenarioNaoMapeado = {
             nome: 'FRENTES NÃO MAPEADAS (Gruas sem cadastro)',
             tipo: 'SEM CADASTRO',
