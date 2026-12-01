@@ -82,7 +82,7 @@
             </div>
             <div class="col-span-2 flex gap-2">
                 <div class="flex-1">
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar (Frota, Motorista, Local, Tipo...)</label>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar (Frota, Motorista, Local, Tipo, Plano de Ação...)</label>
                     <input type="text" id="filtroPerdaBusca" oninput="filtrarControlePerdas()" placeholder="Digite para filtrar..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
                 </div>
                 <button onclick="carregarControlePerdas()" title="Atualizar dados" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs self-end h-[30px] transition">
@@ -110,13 +110,14 @@
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA ÍNICIO</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA FIM</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">TEMPO TOTAL</th>
+                        <th class="px-2 py-2.5">PLANO DE AÇÃO</th>
                         <th class="px-2 py-2.5">OBSERVAÇÕES</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center sticky right-0 bg-slate-900 z-30 shadow-[-4px_0_8px_rgba(0,0,0,0.3)]">AÇÕES</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyControlePerdas" class="divide-y divide-slate-700/50 text-slate-200">
                     <tr>
-                        <td colspan="14" class="p-8 text-center text-slate-400">
+                        <td colspan="15" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...
                         </td>
                     </tr>
@@ -228,6 +229,11 @@
                 <div class="form-group-dark mb-4">
                     <label>DESCRIÇÃO</label>
                     <textarea id="perdaDescricao" rows="2" placeholder="Descreva o ocorrido..." class="dark-select uppercase" style="width: 100%; padding: 10px;"></textarea>
+                </div>
+
+                <div class="form-group-dark mb-4">
+                    <label>PLANO DE AÇÃO / AÇÕES TOMADAS</label>
+                    <textarea id="perdaPlanoAcao" rows="2" placeholder="Descreva quais ações foram tomadas para resolver o impacto..." class="dark-select uppercase" style="width: 100%; padding: 10px;"></textarea>
                 </div>
 
                 <div class="form-group-dark">

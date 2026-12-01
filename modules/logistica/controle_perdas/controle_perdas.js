@@ -290,12 +290,12 @@ window.initControlePerdas = async function() {
 window.carregarControlePerdas = async function() {
     const tbody = document.getElementById('tbodyControlePerdas');
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="15" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...</td></tr>`;
     }
 
     const sb = _getSupabasePerdas();
     if (!sb) {
-        if (tbody) tbody.innerHTML = `<tr><td colspan="14" class="p-6 text-center text-rose-400">Erro: Conexão com banco de dados não encontrada.</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="15" class="p-6 text-center text-rose-400">Erro: Conexão com banco de dados não encontrada.</td></tr>`;
         return;
     }
 
@@ -318,7 +318,7 @@ window.carregarControlePerdas = async function() {
     } catch (err) {
         console.error('[Controle de Perdas] Erro ao carregar:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="14" class="p-6 text-center text-rose-400">Erro ao carregar dados: ${err.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="15" class="p-6 text-center text-rose-400">Erro ao carregar dados: ${err.message}</td></tr>`;
         }
     }
 };
@@ -359,6 +359,7 @@ window.filtrarControlePerdas = function() {
                 item.vcc_x_srl,
                 item.local,
                 item.descricao,
+                item.plano_acao,
                 item.observacoes
             ].join(' ').toLowerCase();
             if (!texto.includes(busca)) return false;
@@ -434,7 +435,7 @@ window.renderizarTabelaPerdas = function() {
 
     const lista = window._dadosControlePerdasFiltrados;
     if (!lista.length) {
-        tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="15" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
         return;
     }
 
@@ -458,6 +459,7 @@ window.renderizarTabelaPerdas = function() {
         const tipoPerda = _escaparHtmlPerdas(item.tipo_perda || '-');
         const local = _escaparHtmlPerdas(item.local || '-');
         const descricao = _escaparHtmlPerdas(item.descricao || '-');
+        const planoAcao = _escaparHtmlPerdas(item.plano_acao || '-');
         const observacoes = _escaparHtmlPerdas(item.observacoes || '-');
 
         return `
@@ -474,6 +476,7 @@ window.renderizarTabelaPerdas = function() {
                 <td class="px-2 py-2 whitespace-nowrap text-center font-mono text-slate-200">${hIni}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-center font-mono text-slate-200">${hFim}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-center font-mono font-bold text-amber-400">${_escaparHtmlPerdas(item.tempo_total || '-')}</td>
+                <td class="px-2 py-2 max-w-[220px] truncate text-emerald-300" title="${planoAcao}">${planoAcao}</td>
                 <td class="px-2 py-2 max-w-[140px] truncate text-slate-400" title="${observacoes}">${observacoes}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-center sticky right-0 ${stickyBg} shadow-[-4px_0_8px_rgba(0,0,0,0.3)]">
                     <div class="flex items-center justify-center gap-1.5">
@@ -583,6 +586,7 @@ window.editarControlePerda = async function(id) {
 
     document.getElementById('perdaLocal').value = item.local || '';
     document.getElementById('perdaDescricao').value = item.descricao || '';
+    document.getElementById('perdaPlanoAcao').value = item.plano_acao || '';
     document.getElementById('perdaHoraInicio').value = item.hora_inicio ? item.hora_inicio.slice(0, 5) : '';
     document.getElementById('perdaHoraFim').value = item.hora_fim ? item.hora_fim.slice(0, 5) : '';
     document.getElementById('perdaTempoTotal').value = item.tempo_total || '';
@@ -625,6 +629,7 @@ window.salvarControlePerda = async function(event) {
         vcc_x_srl: respFinal,
         local: document.getElementById('perdaLocal').value.trim().toUpperCase(),
         descricao: document.getElementById('perdaDescricao').value.trim().toUpperCase(),
+        plano_acao: document.getElementById('perdaPlanoAcao').value.trim().toUpperCase(),
         hora_inicio: horaInicio,
         hora_fim: horaFim,
         tempo_total: tempoTotal,
@@ -743,6 +748,7 @@ window.exportarPerdasExcel = function() {
         'HORA ÍNICIO': item.hora_inicio ? item.hora_inicio.slice(0, 5) : '',
         'HORA FIM': item.hora_fim ? item.hora_fim.slice(0, 5) : '',
         'TEMPO TOTAL': item.tempo_total || '',
+        'PLANO DE AÇÃO': item.plano_acao || '',
         'OBSERVAÇÕES': item.observacoes || ''
     }));
 
@@ -750,7 +756,7 @@ window.exportarPerdasExcel = function() {
     ws['!cols'] = [
         { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 28 },
         { wch: 18 }, { wch: 20 }, { wch: 18 }, { wch: 42 }, { wch: 13 },
-        { wch: 13 }, { wch: 14 }, { wch: 30 }
+        { wch: 13 }, { wch: 14 }, { wch: 40 }, { wch: 30 }
     ];
 
     const wb = XLSX.utils.book_new();
