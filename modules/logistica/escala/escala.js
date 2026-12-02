@@ -117,7 +117,7 @@ window.aplicarFiltroStatusEscala = function(status) {
 window.carregarAusenciasGlobais = async function() {
     try {
         let queryAbs = window.supabaseClient.from('rh_absenteismo')
-            .select('colaborador_id, tipo_registro, data_inicio, data_retorno, dias_afastamento');
+            .select('colaborador_id, tipo_registro, data_inicio, data_retorno, dias_afastamento, requer_autorizacao_rh, status_retorno_rh');
         if (typeof window.aplicarFiltroFilial === 'function') queryAbs = window.aplicarFiltroFilial(queryAbs);
         const { data } = await queryAbs;
         window.ausenciasGlobais = data || [];
@@ -159,27 +159,48 @@ window.getParadaNoDia = function(placa, dateStr) {
     }) || null;
 };
 
+window.temPendenciaRetornoRH = function(colabId) {
+    if (!window.ausenciasGlobais || window.ausenciasGlobais.length === 0) return false;
+    return window.ausenciasGlobais.some(aus => {
+        if (String(aus.colaborador_id) !== String(colabId)) return false;
+        if (aus.tipo_registro !== 'ATESTADO') return false;
+        const exigeRH = aus.requer_autorizacao_rh === true || Number(aus.dias_afastamento || 0) > 7;
+        return exigeRH && aus.status_retorno_rh !== 'Autorizado';
+    });
+};
+
 window.getAusenciaNoDia = function(colabId, dateStr) {
     if (!window.ausenciasGlobais || window.ausenciasGlobais.length === 0) return null;
     const targetDate = new Date(dateStr + 'T00:00:00');
+    let pendenteRH = false;
 
     for (let aus of window.ausenciasGlobais) {
         if (String(aus.colaborador_id) === String(colabId)) {
-            if (aus.tipo_registro === 'ATESTADO') {
+            if (aus.tipo_registro === 'ATESTADO' && aus.data_inicio) {
                 const start = new Date(aus.data_inicio + 'T00:00:00');
                 let end = new Date(start);
                 if (aus.data_retorno) {
                     end = new Date(aus.data_retorno + 'T00:00:00');
                     end.setDate(end.getDate() - 1);
                 } else if (aus.dias_afastamento) {
-                    end.setDate(end.getDate() + aus.dias_afastamento - 1);
+                    end.setDate(end.getDate() + Number(aus.dias_afastamento) - 1);
                 }
-                if (targetDate >= start && targetDate <= end) return 'ATESTADO';
+
+                if (targetDate >= start && targetDate <= end) {
+                    return 'ATESTADO';
+                }
+
+                const exigeRH = aus.requer_autorizacao_rh === true || Number(aus.dias_afastamento || 0) > 7;
+                if (exigeRH && aus.status_retorno_rh !== 'Autorizado' && targetDate > end) {
+                    pendenteRH = true;
+                }
             } else if (aus.tipo_registro === 'FALTA') {
                 if (dateStr === aus.data_inicio) return 'FALTA';
             }
         }
     }
+
+    if (pendenteRH) return 'PENDENTE RH';
     return null;
 };
 
@@ -613,6 +634,7 @@ window.renderizarEscala = async function(skipFetch = false) {
 
             grupo.forEach(m => {
                 const isBlocked = m.masterDrive === 'Não' || m.destra === 'Não' || m.status === 'Férias' || m.status === 'Afastado';
+                const temPendRH = window.temPendenciaRetornoRH(m.id);
                 let eq = window.getEq(m);
                 const grupoTurnoMot = ['D', 'E', 'F'].includes(eq) ? 'NOITE' : 'DIA';
 
@@ -644,8 +666,9 @@ window.renderizarEscala = async function(skipFetch = false) {
                 else if (eq === 'C' || eq === 'F') posicaoStr = 'FOLGUISTA';
 
                 let flagStatusRH = '';
-                if (m.status === 'Férias') flagStatusRH = ' <span style="font-size:0.6rem; background:#f59e0b; color:#fff; padding:2px 4px; border-radius:3px;">FÉRIAS</span>';
-                if (m.status === 'Afastado') flagStatusRH = ' <span style="font-size:0.6rem; background:#ef4444; color:#fff; padding:2px 4px; border-radius:3px;">AFASTADO</span>';
+                if (m.status === 'Férias') flagStatusRH += ' <span style="font-size:0.6rem; background:#f59e0b; color:#fff; padding:2px 4px; border-radius:3px;">FÉRIAS</span>';
+                if (m.status === 'Afastado') flagStatusRH += ' <span style="font-size:0.6rem; background:#ef4444; color:#fff; padding:2px 4px; border-radius:3px;">AFASTADO</span>';
+                if (temPendRH) flagStatusRH += ' <span title="Atestado acima de 7 dias aguardando liberação de retorno pelo RH" style="font-size:0.6rem; background:#dc2626; color:#fff; padding:2px 5px; border-radius:3px; font-weight:800;">🔒 PENDENTE RH</span>';
 
                 let horarioFixoDisplay = !isFilial7 ? `<td style="padding: 8px; border: 1px solid rgba(255,255,255,0.05); color: #38bdf8; font-weight: bold;">${displayTurno}</td>` : `<td style="padding: 8px; border: 1px solid rgba(255,255,255,0.05); color: #10b981; font-weight: bold;">Revezamento</td>`;
 
@@ -655,7 +678,7 @@ window.renderizarEscala = async function(skipFetch = false) {
                 rowsHtml += `<td style="padding: 8px; border: 1px solid rgba(255,255,255,0.05); font-weight: 800; color: #f8fafc;">${eq !== '-' ? eq : ''}</td>`;
                 rowsHtml += `<td style="padding: 8px; border: 1px solid rgba(255,255,255,0.05); font-weight: 600; color: #cbd5e1;">${posicaoStr}</td>`;
 
-                rowsHtml += `<td class="td-name" style="padding: 8px 15px; border: 1px solid rgba(255,255,255,0.05); text-align: left; ${isBlocked ? 'color: #f87171;' : 'color: #fff;'} font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                rowsHtml += `<td class="td-name" style="padding: 8px 15px; border: 1px solid rgba(255,255,255,0.05); text-align: left; ${isBlocked || temPendRH ? 'color: #f87171;' : 'color: #fff;'} font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 <div style="display: flex; justify-content: space-between; align-items: center;">
                                     <span style="overflow: hidden; text-overflow: ellipsis;">${m.nome}${flagStatusRH}</span>
                                     <button onclick="window.gerarFormularioTrocaTurnoPDF('${m.id}')" title="Gerar Termo de Opção de Turno" style="background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #93c5fd; border-radius: 4px; padding: 2px 6px; cursor: pointer; font-size: 0.65rem; margin-left: 8px; flex-shrink: 0;"><i class="fas fa-file-pdf"></i> Termo</button>
@@ -673,9 +696,15 @@ window.renderizarEscala = async function(skipFetch = false) {
                     let paradaInfo = null;
 
                     if (ausencia) {
-                        bgCell = ausencia === 'FALTA' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)';
-                        colorCell = ausencia === 'FALTA' ? '#ef4444' : '#f59e0b';
-                        borderSide = `1px solid rgba(${ausencia === 'FALTA' ? '239, 68, 68' : '245, 158, 11'}, 0.3)`;
+                        if (ausencia === 'PENDENTE RH') {
+                            bgCell = 'rgba(220, 38, 38, 0.24)';
+                            colorCell = '#fca5a5';
+                            borderSide = '1px solid rgba(239, 68, 68, 0.65)';
+                        } else {
+                            bgCell = ausencia === 'FALTA' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)';
+                            colorCell = ausencia === 'FALTA' ? '#ef4444' : '#f59e0b';
+                            borderSide = `1px solid rgba(${ausencia === 'FALTA' ? '239, 68, 68' : '245, 158, 11'}, 0.3)`;
+                        }
                         selectDisabled = true;
                         opcoes = `<option value="${ausencia}" selected style="background: #1e293b; color: ${colorCell};">${ausencia}</option>`;
                     } else {
@@ -721,6 +750,9 @@ window.renderizarEscala = async function(skipFetch = false) {
 
                     let badgesCelula = '';
                     let tooltipCelula = 'Botão direito para ações rápidas (Falta, Atestado, Extra)';
+                    if (ausencia === 'PENDENTE RH') {
+                        tooltipCelula = 'BLOQUEADO: Atestado superior a 7 dias. Aguardando liberação de retorno no menu RH > Absenteísmo.';
+                    }
                     if (isConflito) {
                         badgesCelula += `<span class="badge-conflito-celula" title="CONFLITO: Placa duplicada no mesmo turno!"><i class="fas fa-exclamation"></i></span>`;
                         tooltipCelula = `CONFLITO: A placa ${esc.caminhao} está alocada para mais de um motorista neste turno!`;
@@ -734,10 +766,12 @@ window.renderizarEscala = async function(skipFetch = false) {
                         badgesCelula += `<span class="badge-bh-celula">BH</span>`;
                     }
 
+                    const fontSizeCelula = ausencia === 'PENDENTE RH' ? '0.72rem' : '0.9rem';
+
                     rowsHtml += `<td class="celula-escala-td ${isConflito ? 'celula-conflito' : ''}" title="${tooltipCelula}" oncontextmenu="window.abrirMenuContextoEscala(event, '${m.id}', '${d.dateKey}', ${isManual})" style="padding: 4px; border: 1px solid rgba(255,255,255,0.05); border-left: ${borderSide}; border-right: ${borderSide}; background-color: ${bgCell}; text-align: center; vertical-align: middle;">
                         ${badgesCelula}
                         ${labelHorario}
-                        <select class="select-escala-excel" data-motorista="${m.id}" data-data="${d.dateKey}" ${selectDisabled ? 'disabled' : ''} style="width: 100%; padding: 4px 0; background: transparent; border: none; color: ${colorCell}; font-weight: 800; font-size: 0.9rem; text-align: center; appearance: none; cursor: pointer; outline: none; text-align-last: center;">
+                        <select class="select-escala-excel" data-motorista="${m.id}" data-data="${d.dateKey}" ${selectDisabled ? 'disabled' : ''} style="width: 100%; padding: 4px 0; background: transparent; border: none; color: ${colorCell}; font-weight: 800; font-size: ${fontSizeCelula}; text-align: center; appearance: none; cursor: ${selectDisabled ? 'not-allowed' : 'pointer'}; outline: none; text-align-last: center;">
                             ${isBlocked && !ausencia ? '<option value="F">Bloq</option>' : opcoes}
                         </select>
                     </td>`;
@@ -934,6 +968,12 @@ window.alocarMotoristaRapidoFsm = async function(idx, dateKey, placa, turnoDbVal
     }
 
     const motId = sel.value;
+    const ausenciaDia = window.getAusenciaNoDia(motId, dateKey);
+    if (ausenciaDia === 'PENDENTE RH') {
+        window.notificarEscala('error', 'Retorno Pendente de RH', 'Este colaborador possui atestado acima de 7 dias e só pode ser escalado após liberação no menu RH > Absenteísmo.');
+        return;
+    }
+
     const diasSeguidos = window.calcularDiasConsecutivos(motId, dateKey);
     if (diasSeguidos >= 6) {
         window.notificarEscala('warning', 'Alerta de Fadiga', `Este motorista completaria ${diasSeguidos} dias seguidos. Operação bloqueada.`);
@@ -1440,6 +1480,13 @@ window.handleEscalaChange = async function(e) {
     const m = motoristas.find(mot => String(mot.id) === motoristaIdStr);
     if (!m) return;
 
+    const ausenciaDia = window.getAusenciaNoDia(m.id, data);
+    if (ausenciaDia === 'PENDENTE RH') {
+        window.notificarEscala('error', 'Retorno Pendente de RH', `<b>${m.nome}</b> possui atestado superior a 7 dias e só pode ser escalado após liberação no menu RH > Absenteísmo.`);
+        window.renderizarEscala(true);
+        return;
+    }
+
     const idExcecao = String(`${m.id}_${data}`);
 
     if (novoCaminhao === 'AUTO') {
@@ -1635,6 +1682,9 @@ window.exportarEscalaMensalExcel = async function() {
                     if (ausencia === 'FALTA') {
                         cntFalta++;
                         estilosDias.push({ bg: 'FFFCA5A5', fg: 'FF7F1D1D' });
+                    } else if (ausencia === 'PENDENTE RH') {
+                        cntAtestado++;
+                        estilosDias.push({ bg: 'FFFECACA', fg: 'FF991B1B' });
                     } else {
                         cntAtestado++;
                         estilosDias.push({ bg: 'FFFDE047', fg: 'FF713F12' });
@@ -2147,6 +2197,12 @@ window.salvarBancoHoras = async function() {
 
     if (!dataStr || !motId || !caminhao || !turno) {
         window.notificarEscala('warning', 'Campos obrigatórios', 'Preencha todos os campos antes de confirmar.');
+        return;
+    }
+
+    const ausenciaDia = window.getAusenciaNoDia(motId, dataStr);
+    if (ausenciaDia === 'PENDENTE RH') {
+        window.notificarEscala('error', 'Retorno Pendente de RH', 'Este colaborador possui atestado acima de 7 dias e só pode ser convocado após liberação no menu RH > Absenteísmo.');
         return;
     }
 
