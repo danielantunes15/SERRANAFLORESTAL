@@ -92,11 +92,21 @@ window.renderizarTabelaSOS = function() {
     let filtradas = ordensServico.filter(o => o.status !== 'Concluída' && o.tipo && o.tipo.startsWith('S.O.S'));
 
     if (termo) {
-        filtradas = filtradas.filter(o => 
-            (o.placa && o.placa.toLowerCase().includes(termo)) ||
-            (o.motorista && o.motorista.toLowerCase().includes(termo)) ||
-            (o.mecanico_responsavel && o.mecanico_responsavel.toLowerCase().includes(termo))
-        );
+        filtradas = filtradas.filter(o => {
+            const placaOS = (o.placa || '').trim().toUpperCase();
+            const frotaBusca = (typeof frotasManutencao !== 'undefined' ? frotasManutencao : []).find(f =>
+                (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+                (f.go && f.go.trim().toUpperCase() === placaOS)
+            ) || {};
+            const numFrota = String(frotaBusca.numero_frota || frotaBusca.go || '').toLowerCase();
+
+            return (
+                (o.placa && o.placa.toLowerCase().includes(termo)) ||
+                (numFrota && numFrota.includes(termo)) ||
+                (o.motorista && o.motorista.toLowerCase().includes(termo)) ||
+                (o.mecanico_responsavel && o.mecanico_responsavel.toLowerCase().includes(termo))
+            );
+        });
     }
 
     tbody.innerHTML = filtradas.map(os => {
@@ -130,10 +140,31 @@ window.renderizarTabelaSOS = function() {
         const numeroExibicao = os.numero_os || os.id;
         const mecanicoExibicao = os.mecanico_responsavel ? `<span style="color: #34d399; font-weight: bold;">${os.mecanico_responsavel}</span>` : `<span style="color: #64748b; font-size: 0.8rem; font-weight: normal;">Não atribuído</span>`;
 
+        // Busca o numero_frota e RMT/GO na tabela frotas_manutencao
+        const placaOS = (os.placa || '').trim().toUpperCase();
+        const frota = (typeof frotasManutencao !== 'undefined' ? frotasManutencao : []).find(f =>
+            (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+            (f.go && f.go.trim().toUpperCase() === placaOS)
+        ) || {};
+        const numFrota = frota.numero_frota ? String(frota.numero_frota).trim().toUpperCase() : '';
+        const numRmt = frota.go ? String(frota.go).trim().toUpperCase() : '';
+
+        let rmtFrotaZap = '';
+        if (numFrota && numRmt && numFrota !== numRmt) {
+            rmtFrotaZap = `${numFrota} / ${numRmt}`;
+        } else {
+            rmtFrotaZap = numFrota || numRmt || '';
+        }
+
+        const placaTextoZap = placaOS || 'Não informada';
+        const linhaPlacaRmtZap = (rmtFrotaZap && rmtFrotaZap !== placaTextoZap)
+            ? `*${placaTextoZap}* | *RMT/Frota: ${rmtFrotaZap}*`
+            : `*${placaTextoZap}*`;
+
         let mensagemZap = `🚨 *NOVO CHAMADO DE S.O.S* 🚨\n`;
         mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
         mensagemZap += `📄 *O.S. Número:* #${numeroExibicao}\n`;
-        mensagemZap += `🚚 *Placa (Conjunto):* ${os.placa || 'Não informada'}\n`;
+        mensagemZap += `🚚 *Placa (Conjunto):* ${linhaPlacaRmtZap}\n`;
         mensagemZap += `👤 *Motorista:* ${os.motorista || 'Não informado'}\n`;
         mensagemZap += `⏱️ *Horário Abertura:* ${inicioStr}\n`;
         mensagemZap += `⚠️ *Tipo:* ${os.tipo || 'S.O.S'}\n`;
