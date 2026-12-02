@@ -1,6 +1,53 @@
 // ==================== js/os_impressao.js ====================
 // Módulo exclusivo para a lógica e formatação de Impressão de O.S. (Cavalos e GO)
 
+function extrairDadosBorrachariaImpressao(os) {
+    const isBorracharia = (os.tipo || '').toUpperCase().includes('BORRACHARIA') ||
+                          (os.problema || '').toUpperCase().includes('[PNEU]');
+    if (!isBorracharia) {
+        return { mostrar: false, posicao: '-', servico: '-', motivo: '-' };
+    }
+
+    let posicao = os.pneu_posicao || '';
+    let servico = os.pneu_servico || '';
+    let motivo = os.pneu_motivo || '';
+
+    if ((!posicao || !servico || !motivo) && os.problema) {
+        const match = os.problema.match(/\[PNEU\]\s*Posição:\s*([^|\n]*)\|\s*Serviço:\s*([^|\n]*)\|\s*Motivo:\s*([^\n]*)/i);
+        if (match) {
+            if (!posicao) posicao = (match[1] || '').trim();
+            if (!servico) servico = (match[2] || '').trim();
+            if (!motivo) motivo = (match[3] || '').trim();
+        }
+    }
+
+    return {
+        mostrar: true,
+        posicao: posicao || '-',
+        servico: servico || '-',
+        motivo: motivo || '-'
+    };
+}
+
+function limparObservacoesImpressao(obs) {
+    if (!obs) return '';
+    let texto = String(obs);
+    let qtdFotos = 0;
+
+    const matchFotos = texto.match(/\[FOTOS_OS\]:\s*([^\n]*)/i);
+    if (matchFotos && matchFotos[1]) {
+        const urls = matchFotos[1].split('|').map(u => u.trim()).filter(Boolean);
+        qtdFotos = urls.length;
+    }
+
+    texto = texto.replace(/\[FOTOS_OS\]:[^\n]*/gi, '').trim();
+    if (qtdFotos > 0) {
+        const avisoFoto = `📷 ${qtdFotos} foto(s) anexada(s) no sistema.`;
+        texto = texto ? `${texto}\n${avisoFoto}` : avisoFoto;
+    }
+    return texto;
+}
+
 window.imprimirOS = async function(osId) {
     const os = ordensServico.find(o => o.id === osId);
     if (!os) return;
@@ -30,18 +77,20 @@ window.imprimirOS = async function(osId) {
         }
     } catch(e) {}
     
+    const dadosPneu = extrairDadosBorrachariaImpressao(os);
     let painelBorracharia = '';
-    if (os.tipo === 'Borracharia (PNEU)') {
+    if (dadosPneu.mostrar) {
         painelBorracharia = `
             <div class="box-content" style="margin-top: 5px;">
                 <strong>🛠️ DETALHES DE BORRACHARIA:</strong>
-                Posição: <b>${os.pneu_posicao || '-'}</b> &nbsp;|&nbsp; Serviço: <b>${os.pneu_servico || '-'}</b> &nbsp;|&nbsp; Motivo: <b>${os.pneu_motivo || '-'}</b>
+                Posição: <b>${dadosPneu.posicao}</b> &nbsp;|&nbsp; Serviço: <b>${dadosPneu.servico}</b> &nbsp;|&nbsp; Motivo: <b>${dadosPneu.motivo}</b>
             </div>
         `;
     }
 
     let problemaLimpo = os.problema || '';
     if (problemaLimpo) {
+        problemaLimpo = problemaLimpo.replace(/\[PNEU\][^\n]*\n?/gi, '');
         problemaLimpo = problemaLimpo.replace(/https?:\/\/[^\s]+/g, '');
         problemaLimpo = problemaLimpo.replace(/📍\s*Localização GPS:?/gi, '');
         problemaLimpo = problemaLimpo.replace(/📍\s*Abrir Rota no GPS \(Maps\):?/gi, '');
@@ -49,6 +98,8 @@ window.imprimirOS = async function(osId) {
         problemaLimpo = problemaLimpo.replace(/\[?LINK S\.O\.S MAPS:?\]?/gi, ''); 
         problemaLimpo = problemaLimpo.trim();
     }
+
+    const obsLimpa = limparObservacoesImpressao(os.observacoes);
 
     let servicos = [];
     let pecas = [];
@@ -240,7 +291,7 @@ window.imprimirOS = async function(osId) {
             
             <div class="section-title" style="border-bottom: 1px solid #000; margin-bottom: 0;">Observações Gerais / Pendências</div>
             <div class="box-content" style="border-top: none; min-height: 25px; margin-bottom: 5px;">
-                ${os.observacoes ? os.observacoes.replace(/\n/g, '<br>') : ''}
+                ${obsLimpa ? obsLimpa.replace(/\n/g, '<br>') : ''}
             </div>
             
             <div class="assinaturas">
@@ -325,18 +376,20 @@ window.imprimirTodasOSFiltradas = async function() {
             }
         } catch(e) {}
 
+        const dadosPneu = extrairDadosBorrachariaImpressao(os);
         let painelBorracharia = '';
-        if (os.tipo === 'Borracharia (PNEU)') {
+        if (dadosPneu.mostrar) {
             painelBorracharia = `
                 <div class="box-content" style="margin-top: 5px;">
                     <strong>🛠️ DETALHES DE BORRACHARIA:</strong>
-                    Posição: <b>${os.pneu_posicao || '-'}</b> &nbsp;|&nbsp; Serviço: <b>${os.pneu_servico || '-'}</b> &nbsp;|&nbsp; Motivo: <b>${os.pneu_motivo || '-'}</b>
+                    Posição: <b>${dadosPneu.posicao}</b> &nbsp;|&nbsp; Serviço: <b>${dadosPneu.servico}</b> &nbsp;|&nbsp; Motivo: <b>${dadosPneu.motivo}</b>
                 </div>
             `;
         }
 
         let problemaLimpo = os.problema || '';
         if (problemaLimpo) {
+            problemaLimpo = problemaLimpo.replace(/\[PNEU\][^\n]*\n?/gi, '');
             problemaLimpo = problemaLimpo.replace(/https?:\/\/[^\s]+/g, '');
             problemaLimpo = problemaLimpo.replace(/📍\s*Localização GPS:?/gi, '');
             problemaLimpo = problemaLimpo.replace(/📍\s*Abrir Rota no GPS \(Maps\):?/gi, '');
@@ -344,6 +397,8 @@ window.imprimirTodasOSFiltradas = async function() {
             problemaLimpo = problemaLimpo.replace(/\[?LINK S\.O\.S MAPS:?\]?/gi, '');
             problemaLimpo = problemaLimpo.trim();
         }
+
+        const obsLimpa = limparObservacoesImpressao(os.observacoes);
 
         let servicos = [];
         let pecas = [];
@@ -522,7 +577,7 @@ window.imprimirTodasOSFiltradas = async function() {
                 </table>
                 <div class="section-title" style="border-bottom: 1px solid #000; margin-bottom: 0;">Observações Gerais / Pendências</div>
                 <div class="box-content" style="border-top: none; min-height: 25px; margin-bottom: 5px;">
-                    ${os.observacoes ? os.observacoes.replace(/\n/g, '<br>') : ''}
+                    ${obsLimpa ? obsLimpa.replace(/\n/g, '<br>') : ''}
                 </div>
                 <div class="assinaturas">
                     <div class="linha-ass">Motorista / Responsável</div>

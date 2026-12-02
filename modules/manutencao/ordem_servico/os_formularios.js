@@ -2,6 +2,368 @@
 
 let mapaSOSInstance = null;
 let marcadorSOS = null;
+window._opcoesDropdownOS = {
+    osPlaca: [],
+    osMotorista: []
+};
+window._ultimoHodometroPlacaAtual = null;
+window._osAbertasPlacaAtual = [];
+
+// ====== COMBOBOX PESQUISÁVEL (CAIXA ÚNICA PARA PLACA E MOTORISTA) ======
+function obterConfigDropdownOS(campoId) {
+    if (campoId === 'osPlaca') {
+        return {
+            hiddenId: 'osPlaca',
+            inputId: 'buscaOsPlaca',
+            dropdownId: 'dropdownOsPlaca',
+            btnLimparId: 'btnLimparPlacaOS'
+        };
+    }
+    return {
+        hiddenId: 'osMotorista',
+        inputId: 'buscaOsMotorista',
+        dropdownId: 'dropdownOsMotorista',
+        btnLimparId: 'btnLimparMotoristaOS'
+    };
+}
+
+window.renderizarListaDropdownOS = function(campoId, termo) {
+    const cfg = obterConfigDropdownOS(campoId);
+    const dropdown = document.getElementById(cfg.dropdownId);
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    if (!dropdown) return;
+
+    const lista = window._opcoesDropdownOS[campoId] || [];
+    const busca = (termo || '').trim().toLowerCase();
+    const valorSelecionado = hiddenEl ? hiddenEl.value : '';
+
+    const filtrados = busca
+        ? lista.filter(item => item.text.toLowerCase().includes(busca) || item.value.toLowerCase().includes(busca))
+        : lista;
+
+    if (filtrados.length === 0) {
+        dropdown.innerHTML = `<div style="padding: 12px 14px; color: #94a3b8; font-size: 0.85rem; text-align: center;">Nenhum resultado encontrado</div>`;
+        return;
+    }
+
+    dropdown.innerHTML = filtrados.map(item => {
+        const ativo = item.value === valorSelecionado;
+        const bg = ativo ? 'background: rgba(56, 189, 248, 0.22); color: #fff; font-weight: bold;' : 'color: #e2e8f0;';
+        const safeVal = item.value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const safeText = item.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `
+            <div onmousedown="event.preventDefault(); selecionarItemDropdownOS('${campoId}', '${safeVal}', '${safeText}')"
+                onmouseover="this.style.background='rgba(56,189,248,0.16)'"
+                onmouseout="this.style.background='${ativo ? 'rgba(56, 189, 248, 0.22)' : 'transparent'}'"
+                style="padding: 10px 14px; cursor: pointer; font-size: 0.88rem; border-bottom: 1px solid rgba(255,255,255,0.06); ${bg}">
+                ${item.text}
+            </div>
+        `;
+    }).join('');
+};
+
+window.abrirDropdownOS = function(campoId) {
+    const outroCampo = campoId === 'osPlaca' ? 'osMotorista' : 'osPlaca';
+    window.fecharDropdownOS(outroCampo);
+
+    const cfg = obterConfigDropdownOS(campoId);
+    const dropdown = document.getElementById(cfg.dropdownId);
+    const input = document.getElementById(cfg.inputId);
+    if (!dropdown || !input) return;
+
+    // Se já há um item selecionado e o usuário clicou na caixa, exibe a lista completa para facilitar a troca
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const termoFiltro = (hiddenEl && hiddenEl.value && input.dataset.selectedText === input.value) ? '' : input.value;
+
+    window.renderizarListaDropdownOS(campoId, termoFiltro);
+    dropdown.style.display = 'block';
+};
+
+window.filtrarDropdownOS = function(campoId) {
+    const cfg = obterConfigDropdownOS(campoId);
+    const input = document.getElementById(cfg.inputId);
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const btnLimpar = document.getElementById(cfg.btnLimparId);
+    const dropdown = document.getElementById(cfg.dropdownId);
+    if (!input || !dropdown) return;
+
+    if (hiddenEl && input.value !== input.dataset.selectedText) {
+        hiddenEl.value = '';
+        if (campoId === 'osPlaca') window.aoSelecionarPlacaOS();
+    }
+    if (btnLimpar) btnLimpar.style.display = input.value ? 'block' : 'none';
+
+    window.renderizarListaDropdownOS(campoId, input.value);
+    dropdown.style.display = 'block';
+};
+
+window.selecionarItemDropdownOS = function(campoId, valor, texto) {
+    const cfg = obterConfigDropdownOS(campoId);
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const input = document.getElementById(cfg.inputId);
+    const btnLimpar = document.getElementById(cfg.btnLimparId);
+
+    if (hiddenEl) hiddenEl.value = valor;
+    if (input) {
+        input.value = texto;
+        input.dataset.selectedText = texto;
+    }
+    if (btnLimpar) btnLimpar.style.display = valor ? 'block' : 'none';
+
+    window.fecharDropdownOS(campoId);
+
+    if (campoId === 'osPlaca') {
+        window.aoSelecionarPlacaOS();
+    }
+};
+
+window.limparSelecaoDropdownOS = function(campoId) {
+    const cfg = obterConfigDropdownOS(campoId);
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const input = document.getElementById(cfg.inputId);
+    const btnLimpar = document.getElementById(cfg.btnLimparId);
+
+    if (hiddenEl) hiddenEl.value = '';
+    if (input) {
+        input.value = '';
+        input.dataset.selectedText = '';
+        input.focus();
+    }
+    if (btnLimpar) btnLimpar.style.display = 'none';
+
+    if (campoId === 'osPlaca') {
+        window.aoSelecionarPlacaOS();
+    }
+    window.abrirDropdownOS(campoId);
+};
+
+window.fecharDropdownOS = function(campoId) {
+    const cfg = obterConfigDropdownOS(campoId);
+    const dropdown = document.getElementById(cfg.dropdownId);
+    if (dropdown) dropdown.style.display = 'none';
+};
+
+// Fecha os dropdowns ao clicar fora
+if (!window._listenerDropdownOSRegistrado) {
+    window._listenerDropdownOSRegistrado = true;
+    document.addEventListener('click', function(e) {
+        ['osPlaca', 'osMotorista'].forEach(campoId => {
+            const cfg = obterConfigDropdownOS(campoId);
+            const input = document.getElementById(cfg.inputId);
+            const dropdown = document.getElementById(cfg.dropdownId);
+            const btnLimpar = document.getElementById(cfg.btnLimparId);
+            if (!dropdown || dropdown.style.display === 'none') return;
+            if (
+                (input && input.contains(e.target)) ||
+                dropdown.contains(e.target) ||
+                (btnLimpar && btnLimpar.contains(e.target))
+            ) {
+                return;
+            }
+            dropdown.style.display = 'none';
+        });
+    });
+}
+
+// ====== VERIFICAÇÃO DE O.S. DUPLICADA E ÚLTIMO HODÔMETRO ======
+window.obterUltimoHodometroPlaca = function(placa) {
+    if (!placa || typeof ordensServico === 'undefined' || !Array.isArray(ordensServico)) return null;
+    const placaNorm = placa.trim().toUpperCase();
+    let ultimoRegistro = null;
+
+    ordensServico.forEach(o => {
+        if (!o.placa || o.placa.trim().toUpperCase() !== placaNorm) return;
+        const km = Number(o.hodometro);
+        if (!km || isNaN(km) || km <= 0) return;
+
+        const dataRef = o.data_abertura ? new Date(String(o.data_abertura).replace('Z', '').replace('+00:00', '')).getTime() : 0;
+        if (!ultimoRegistro || km > ultimoRegistro.km || (km === ultimoRegistro.km && dataRef > ultimoRegistro.dataMs)) {
+            ultimoRegistro = { km: km, dataMs: dataRef, dataStr: o.data_abertura };
+        }
+    });
+
+    return ultimoRegistro;
+};
+
+window.aoSelecionarPlacaOS = function() {
+    const selectPlaca = document.getElementById('osPlaca');
+    const alertaDiv = document.getElementById('alertaOSDuplicada');
+    const infoKmDiv = document.getElementById('infoUltimoHodometro');
+    const alertaKmDiv = document.getElementById('alertaHodometroOS');
+
+    const placa = selectPlaca ? selectPlaca.value.trim().toUpperCase() : '';
+
+    window._ultimoHodometroPlacaAtual = null;
+    window._osAbertasPlacaAtual = [];
+
+    if (alertaDiv) {
+        alertaDiv.style.display = 'none';
+        alertaDiv.innerHTML = '';
+    }
+    if (infoKmDiv) {
+        infoKmDiv.style.display = 'none';
+        infoKmDiv.innerHTML = '';
+    }
+    if (alertaKmDiv) {
+        alertaKmDiv.style.display = 'none';
+        alertaKmDiv.innerHTML = '';
+    }
+
+    if (!placa) return;
+
+    // 1. Checa se já existe O.S. aberta/andamento/sinistrada para esta placa
+    if (typeof ordensServico !== 'undefined' && Array.isArray(ordensServico)) {
+        const osAbertas = ordensServico.filter(o =>
+            o.placa &&
+            o.placa.trim().toUpperCase() === placa &&
+            o.status !== 'Concluída'
+        );
+
+        window._osAbertasPlacaAtual = osAbertas;
+
+        if (osAbertas.length > 0 && alertaDiv) {
+            const itensHtml = osAbertas.map(o => {
+                const numOS = o.numero_os || o.id;
+                const dataAb = typeof formatarDataHoraBrasil === 'function' ? formatarDataHoraBrasil(o.data_abertura) : (o.data_abertura || '-');
+                return `
+                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 6px; margin-top: 8px;">
+                        <div style="font-size: 0.88rem;">
+                            <strong style="color: #fbbf24;">O.S. #${numOS}</strong> •
+                            <span>${o.tipo || 'Manutenção'}</span> •
+                            <span style="color: #38bdf8; font-weight: bold;">${o.status}</span>
+                            <span style="color: #cbd5e1; font-size: 0.8rem;"> (Aberta em ${dataAb})</span>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" class="btn-primary-blue" onclick="abrirModalServicoExtra(${o.id})" style="padding: 6px 12px; font-size: 0.78rem; border-radius: 5px; font-weight: bold;">
+                                ➕ Lançar como Serviço Extra
+                            </button>
+                            <button type="button" class="btn-secondary-dark" onclick="abrirVisualizacaoOS(${o.id})" style="padding: 6px 10px; font-size: 0.78rem; border-radius: 5px;">
+                                👁️ Ver O.S.
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            alertaDiv.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 0.95rem; color: #fbbf24;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    Atenção: o veículo ${placa} já possui ${osAbertas.length} O.S. em aberto!
+                </div>
+                <div style="font-size: 0.83rem; color: #fde68a; margin-top: 4px;">
+                    Evite duplicar ordens de serviço. Se for um complemento da manutenção atual, use o botão <strong>Lançar como Serviço Extra</strong>:
+                </div>
+                ${itensHtml}
+            `;
+            alertaDiv.style.display = 'block';
+        }
+    }
+
+    // 2. Busca o último hodômetro registrado para o veículo
+    const ultimoKm = window.obterUltimoHodometroPlaca(placa);
+    if (ultimoKm && infoKmDiv) {
+        window._ultimoHodometroPlacaAtual = ultimoKm.km;
+        const kmFormatado = ultimoKm.km.toLocaleString('pt-BR');
+        infoKmDiv.innerHTML = `<i class="fas fa-tachometer-alt" style="color: #38bdf8;"></i> Último registrado: <strong style="color: #e2e8f0;">${kmFormatado} km</strong>`;
+        infoKmDiv.style.display = 'block';
+        window.validarHodometroOS();
+    }
+};
+
+window.validarHodometroOS = function() {
+    const inputKm = document.getElementById('osHodometro');
+    const alertaKmDiv = document.getElementById('alertaHodometroOS');
+    if (!inputKm || !alertaKmDiv) return;
+
+    alertaKmDiv.style.display = 'none';
+    alertaKmDiv.innerHTML = '';
+
+    const val = Number(inputKm.value);
+    const ultimoKm = window._ultimoHodometroPlacaAtual;
+
+    if (!inputKm.value || isNaN(val) || !ultimoKm) return;
+
+    if (val < ultimoKm) {
+        alertaKmDiv.style.color = '#f87171';
+        alertaKmDiv.innerHTML = `⚠️ Valor menor que o último registrado (${ultimoKm.toLocaleString('pt-BR')} km). Verifique a digitação.`;
+        alertaKmDiv.style.display = 'block';
+    } else if ((val - ultimoKm) > 50000) {
+        alertaKmDiv.style.color = '#fbbf24';
+        alertaKmDiv.innerHTML = `⚠️ Diferença muito alta (+${(val - ultimoKm).toLocaleString('pt-BR')} km) em relação ao último registro. Confirme o número.`;
+        alertaKmDiv.style.display = 'block';
+    }
+};
+
+// ====== GERADOR DE LINK WHATSAPP PARA S.O.S ======
+window.montarUrlWhatsappSOS = function(osObj) {
+    const numeroExibicao = osObj.numero_os || osObj.id || '-';
+    const inicioStr = typeof formatarDataHoraBrasil === 'function' ? formatarDataHoraBrasil(osObj.data_abertura) : (osObj.data_abertura || '-');
+
+    const placaOS = (osObj.placa || '').trim().toUpperCase();
+    const frota = (typeof frotasManutencao !== 'undefined' ? frotasManutencao : []).find(f =>
+        (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+        (f.go && f.go.trim().toUpperCase() === placaOS)
+    ) || {};
+    const numFrota = frota.numero_frota ? String(frota.numero_frota).trim().toUpperCase() : '';
+    const numRmt = frota.go ? String(frota.go).trim().toUpperCase() : '';
+
+    let rmtFrotaZap = '';
+    if (numFrota && numRmt && numFrota !== numRmt) {
+        rmtFrotaZap = `${numFrota} / ${numRmt}`;
+    } else {
+        rmtFrotaZap = numFrota || numRmt || '';
+    }
+
+    const placaTextoZap = placaOS || 'Não informada';
+    const linhaPlacaRmtZap = (rmtFrotaZap && rmtFrotaZap !== placaTextoZap)
+        ? `*${placaTextoZap}* | *RMT/Frota: ${rmtFrotaZap}*`
+        : `*${placaTextoZap}*`;
+
+    let local = osObj.localizacao_sos || '';
+    let linkMapa = '';
+    let ref = '';
+    if (local.includes('http')) {
+        const partes = local.split(' | Ref: ');
+        linkMapa = partes[0].trim();
+        ref = partes.length > 1 ? partes[1].trim() : '';
+    } else {
+        ref = local;
+    }
+
+    let problemaLimpo = osObj.problema || 'Não detalhado';
+    if (problemaLimpo !== 'Não detalhado') {
+        problemaLimpo = problemaLimpo.replace(/\[?LINK S\.O\.S MAPS:.*?\]?\n?/gi, '');
+        problemaLimpo = problemaLimpo.replace(/https?:\/\/[^\s]+/g, '');
+        problemaLimpo = problemaLimpo.replace(/📍\s*Localização GPS:?/gi, '');
+        problemaLimpo = problemaLimpo.replace(/📍\s*Abrir Rota no GPS \(Maps\):?/gi, '');
+        problemaLimpo = problemaLimpo.replace(/Localização:/gi, '');
+        problemaLimpo = problemaLimpo.trim();
+    }
+
+    let obsLimpa = (osObj.observacoes || '').trim();
+
+    let mensagemZap = `🚨 *NOVO CHAMADO DE S.O.S* 🚨\n`;
+    mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+    mensagemZap += `📄 *O.S. Número:* #${numeroExibicao}\n`;
+    mensagemZap += `🚚 *Placa (Conjunto):* ${linhaPlacaRmtZap}\n`;
+    mensagemZap += `👤 *Motorista:* ${osObj.motorista || 'Não informado'}\n`;
+    mensagemZap += `⏱️ *Horário Abertura:* ${inicioStr}\n`;
+    mensagemZap += `⚠️ *Tipo:* ${osObj.tipo || 'S.O.S'}\n`;
+    mensagemZap += `🚥 *Status Inicial:* ${osObj.status || 'Aberto'}\n`;
+    if (osObj.prioridade) mensagemZap += `🔥 *Prioridade:* ${osObj.prioridade}\n`;
+    if (osObj.hodometro) mensagemZap += `🛣️ *Hodômetro/Horímetro:* ${osObj.hodometro}\n`;
+    mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+    mensagemZap += `🔧 *Problema Relatado / Descrição do Sinistro:*\n${problemaLimpo || 'Não detalhado'}\n`;
+    if (obsLimpa !== '') {
+        mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+        mensagemZap += `📝 *Observações da O.S:*\n${obsLimpa}\n`;
+    }
+    mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+    mensagemZap += ref ? `📌 *Ponto de Referência / Local:*\n${ref}\n\n` : `📌 *Ponto de Referência:*\nNão informado\n\n`;
+    mensagemZap += linkMapa ? `📍 *Abrir Rota no GPS (Maps):*\n${linkMapa}` : `📍 *Localização GPS:*\nSem link cadastrado`;
+
+    return 'https://api.whatsapp.com/send?text=' + encodeURIComponent(mensagemZap);
+};
 
 window.inicializarMapaSOS = function() {
     if (mapaSOSInstance !== null) {
@@ -106,7 +468,7 @@ window.tratarCamposDinamicos = function() {
     const camposPneu = document.getElementById('camposPneu');
     const camposSOS = document.getElementById('camposSOS');
 
-    if (tipo && tipo.includes('Borracharia')) {
+    if (tipo && tipo.toUpperCase().includes('BORRACHARIA')) {
         camposPneu.style.display = 'block';
     } else {
         camposPneu.style.display = 'none';
@@ -151,22 +513,19 @@ window.mudarModoEntrada = function() {
 };
 
 window.carregarMotoristasSelectOS = async function() {
-    const select = document.getElementById('osMotorista');
-    const osCategoriaFrota = document.getElementById('osCategoriaFrota');
-    const categoriaSelecionada = osCategoriaFrota ? osCategoriaFrota.value.trim().toUpperCase() : '';
+    const hiddenEl = document.getElementById('osMotorista');
+    const inputBusca = document.getElementById('buscaOsMotorista');
+    const btnLimpar = document.getElementById('btnLimparMotoristaOS');
 
-    if (!select) return;
-    
-    // Evita recarregar a lista se o usuário continuar na mesma categoria de veículo
-    if (select.dataset.categoriaCarregada === categoriaSelecionada && select.options.length > 1) {
+    if (!hiddenEl) return;
+
+    if (window._opcoesDropdownOS.osMotorista && window._opcoesDropdownOS.osMotorista.length > 0) {
         return;
     }
 
-    select.innerHTML = '<option value="">Carregando...</option>';
-    
-    try {
-        let options = '<option value="">Selecione...</option>';
+    if (inputBusca) inputBusca.placeholder = 'Carregando motoristas...';
 
+    try {
         let query = supabaseClient.from('rh_colaboradores').select('nome').order('nome', { ascending: true });
         
         if (typeof window.aplicarFiltroFilial === 'function') {
@@ -174,19 +533,18 @@ window.carregarMotoristasSelectOS = async function() {
         }
         
         const { data, error } = await query;
-            
         if (error) throw error;
-        if (data) {
-            data.forEach(m => {
-                options += `<option value="${m.nome}">${m.nome}</option>`;
-            });
-        }
 
-        select.innerHTML = options;
-        select.dataset.categoriaCarregada = categoriaSelecionada; 
+        window._opcoesDropdownOS.osMotorista = (data || []).map(m => ({
+            value: m.nome,
+            text: m.nome
+        }));
+
+        if (inputBusca) inputBusca.placeholder = 'Clique ou digite o nome do motorista...';
+        if (btnLimpar) btnLimpar.style.display = hiddenEl.value ? 'block' : 'none';
     } catch (error) {
         console.error("Erro ao carregar colaboradores para OS:", error);
-        select.innerHTML = '<option value="">Erro ao carregar</option>';
+        if (inputBusca) inputBusca.placeholder = 'Erro ao carregar motoristas';
     }
 };
 
@@ -194,26 +552,36 @@ window.mudarTipoReferenciaOS = function() {
     const tipoRef = document.getElementById('osTipoReferencia').value;
     const osCategoriaFrota = document.getElementById('osCategoriaFrota');
     const categoriaSelecionada = osCategoriaFrota ? osCategoriaFrota.value.trim().toUpperCase() : 'TRITREM';
-    const selectPlaca = document.getElementById('osPlaca');
+    const hiddenPlaca = document.getElementById('osPlaca');
+    const inputPlaca = document.getElementById('buscaOsPlaca');
+    const btnLimparPlaca = document.getElementById('btnLimparPlacaOS');
     const labelPlaca = document.getElementById('labelOsPlaca');
     const wrapperMotorista = document.getElementById('wrapperMotorista');
     const wrapperHodometro = document.getElementById('wrapperHodometro');
-    
+
+    if (hiddenPlaca) hiddenPlaca.value = '';
+    if (inputPlaca) {
+        inputPlaca.value = '';
+        inputPlaca.dataset.selectedText = '';
+    }
+    if (btnLimparPlaca) btnLimparPlaca.style.display = 'none';
+    window.fecharDropdownOS('osPlaca');
+
     if (typeof window.carregarMotoristasSelectOS === 'function') {
         window.carregarMotoristasSelectOS();
     }
-    
-    if (!selectPlaca) return;
-    
-    selectPlaca.innerHTML = '<option value="">Selecione...</option>';
-    
+
+    const opcoes = [];
+
     if (!frotasManutencao || frotasManutencao.length === 0) {
-        selectPlaca.innerHTML = '<option value="">Nenhum cadastro encontrado...</option>';
+        window._opcoesDropdownOS.osPlaca = [];
+        window.aoSelecionarPlacaOS();
         return;
     }
 
     if (tipoRef === 'cavalo') {
         labelPlaca.innerText = 'Selecione o Veículo Principal (Cavalo / Placa Única)';
+        if (inputPlaca) inputPlaca.placeholder = 'Clique ou digite placa, frota ou RMT...';
         if(wrapperMotorista) wrapperMotorista.style.display = 'block';
         if(wrapperHodometro) wrapperHodometro.style.display = 'block';
         
@@ -229,18 +597,23 @@ window.mudarTipoReferenciaOS = function() {
                 partes.push(placaCavalo);
                 if (numRmt) partes.push(`RMT/GO: ${numRmt}`);
 
-                const texto = partes.join(' - ');
-                selectPlaca.innerHTML += `<option value="${placaCavalo}">${texto}</option>`;
+                opcoes.push({
+                    value: placaCavalo,
+                    text: partes.join(' - ')
+                });
             }
         });
     } else if (tipoRef === 'go') {
         labelPlaca.innerText = 'Selecione apenas o Implemento / GO';
+        if (inputPlaca) inputPlaca.placeholder = 'Clique ou digite o GO ou carreta...';
         if(wrapperMotorista) wrapperMotorista.style.display = 'none';
         if(wrapperHodometro) wrapperHodometro.style.display = 'none';
         
         const osMotorista = document.getElementById('osMotorista');
+        const buscaMotorista = document.getElementById('buscaOsMotorista');
         const osHodometro = document.getElementById('osHodometro');
         if (osMotorista) osMotorista.value = '';
+        if (buscaMotorista) { buscaMotorista.value = ''; buscaMotorista.dataset.selectedText = ''; }
         if (osHodometro) osHodometro.value = '';
         
         const gosUnicos = [];
@@ -253,16 +626,18 @@ window.mudarTipoReferenciaOS = function() {
             }
         });
 
-        if (gosUnicos.length === 0) {
-            selectPlaca.innerHTML = '<option value="">Nenhum GO cadastrado nesta categoria...</option>';
-        } else {
-            gosUnicos.forEach(f => {
-                let carretas = [f.carreta1, f.carreta2, f.carreta3].filter(c => c && c.trim() !== '').join(' / ');
-                let textoExibicao = `${f.go.trim().toUpperCase()} ${carretas ? '(' + carretas + ')' : ''}`;
-                selectPlaca.innerHTML += `<option value="${f.go.trim().toUpperCase()}">${textoExibicao}</option>`;
+        gosUnicos.forEach(f => {
+            let carretas = [f.carreta1, f.carreta2, f.carreta3].filter(c => c && c.trim() !== '').join(' / ');
+            let textoExibicao = `${f.go.trim().toUpperCase()} ${carretas ? '(' + carretas + ')' : ''}`;
+            opcoes.push({
+                value: f.go.trim().toUpperCase(),
+                text: textoExibicao
             });
-        }
+        });
     }
+
+    window._opcoesDropdownOS.osPlaca = opcoes;
+    window.aoSelecionarPlacaOS();
 };
 
 window.carregarTiposOS = async function(categoriaSelecionada) {
@@ -360,6 +735,28 @@ window.salvarNovaOS = async function() {
         return;
     }
 
+    // Confirmação se já houver O.S. aberta para o mesmo veículo
+    if (window._osAbertasPlacaAtual && window._osAbertasPlacaAtual.length > 0) {
+        const nums = window._osAbertasPlacaAtual.map(o => '#' + (o.numero_os || o.id)).join(', ');
+        const prosseguirDuplicada = confirm(`ATENÇÃO: O veículo ${placa} já possui O.S. em aberto (${nums}).\n\nDeseja realmente abrir uma NOVA Ordem de Serviço em vez de lançar como Serviço Extra?`);
+        if (!prosseguirDuplicada) {
+            resetBtnState();
+            return;
+        }
+    }
+
+    // Confirmação se o hodômetro digitado for menor que o último registrado
+    if (hodometro && window._ultimoHodometroPlacaAtual) {
+        const kmDigitado = Number(hodometro.replace(/[^0-9]/g, ''));
+        if (kmDigitado > 0 && kmDigitado < window._ultimoHodometroPlacaAtual) {
+            const prosseguirKm = confirm(`ATENÇÃO: O hodômetro informado (${kmDigitado.toLocaleString('pt-BR')} km) é MENOR que o último registrado para ${placa} (${window._ultimoHodometroPlacaAtual.toLocaleString('pt-BR')} km).\n\nDeseja salvar mesmo assim?`);
+            if (!prosseguirKm) {
+                resetBtnState();
+                return;
+            }
+        }
+    }
+
     let statusInicial = 'Aguardando Oficina';
     if (modoEntrada === 'agendada') statusInicial = 'Agendada';
     else if (tipo.toUpperCase().includes('SINISTRO')) statusInicial = 'Sinistrado';
@@ -413,6 +810,21 @@ window.salvarNovaOS = async function() {
         console.warn("Não foi possível capturar o usuário logado automaticamente.", e);
     }
 
+    // --- LÓGICA DE SEQUÊNCIA POR FILIAL BASEADA ESTRITAMENTE NA COLUNA numero_os ---
+    let maxNum = 0;
+    let listaParaNum = (typeof ordensServicoTodas !== 'undefined' && ordensServicoTodas.length > 0) ? ordensServicoTodas : ordensServico;
+    if (typeof listaParaNum !== 'undefined' && listaParaNum && listaParaNum.length > 0) {
+        listaParaNum.forEach(os => {
+            let num = parseInt(os.numero_os);
+            if (!isNaN(num) && num > maxNum) {
+                maxNum = num;
+            }
+        });
+    }
+    const proximoNumeroOS = maxNum > 0 ? maxNum + 1 : 1;
+    pacoteDadosOS.numero_os = proximoNumeroOS;
+    // --- FIM DA LÓGICA ---
+
     if (motorista) pacoteDadosOS.motorista = motorista;
     if (observacoes) pacoteDadosOS.observacoes = observacoes;
     if (localizacao_sos) pacoteDadosOS.localizacao_sos = localizacao_sos;
@@ -442,7 +854,7 @@ window.salvarNovaOS = async function() {
     let pneuServico = '';
     let pneuMotivo = '';
     
-    if (tipo.includes('Borracharia')) {
+    if (tipo.toUpperCase().includes('BORRACHARIA')) {
         pneuPosicao = document.getElementById('osPneuPosicao') ? document.getElementById('osPneuPosicao').value.trim() : '';
         pneuServico = document.getElementById('osPneuServico') ? document.getElementById('osPneuServico').value : '';
         pneuMotivo = document.getElementById('osPneuMotivo') ? document.getElementById('osPneuMotivo').value.trim() : '';
@@ -461,23 +873,6 @@ window.salvarNovaOS = async function() {
         pacoteDadosOS = window.injetarFilial(pacoteDadosOS);
     }
 
-    // --- LÓGICA DE SEQUÊNCIA POR FILIAL BASEADA ESTRITAMENTE NA COLUNA numero_os ---
-    let maxNum = 0;
-    
-    let listaParaNum = (typeof ordensServicoTodas !== 'undefined' && ordensServicoTodas.length > 0) ? ordensServicoTodas : ordensServico;
-    
-    if (typeof listaParaNum !== 'undefined' && listaParaNum && listaParaNum.length > 0) {
-        listaParaNum.forEach(os => {
-            let num = parseInt(os.numero_os);
-            if (!isNaN(num) && num > maxNum) {
-                maxNum = num;
-            }
-        });
-    }
-
-    pacoteDadosOS.numero_os = maxNum > 0 ? maxNum + 1 : 1;
-    // --- FIM DA LÓGICA ---
-
     try {
         const { error } = await supabaseClient.from('ordens_servico').insert([pacoteDadosOS]);
         if (error) {
@@ -486,9 +881,43 @@ window.salvarNovaOS = async function() {
             return;
         }
         
+        // Limpa campos do formulário após salvar
+        if (document.getElementById('osProblema')) document.getElementById('osProblema').value = '';
+        if (document.getElementById('osObservacoes')) document.getElementById('osObservacoes').value = '';
+        if (document.getElementById('osHodometro')) document.getElementById('osHodometro').value = '';
+
         await carregarDadosOS();
-        
         resetBtnState();
+
+        // Ação imediata para S.O.S: vai direto ao Painel S.O.S e oferece envio imediato no WhatsApp
+        if (tipo.startsWith('S.O.S')) {
+            await alternarTelaOS('sos');
+            const urlZap = window.montarUrlWhatsappSOS(pacoteDadosOS);
+
+            if (typeof Swal !== 'undefined') {
+                const resSwal = await Swal.fire({
+                    icon: 'success',
+                    title: `🚨 S.O.S #${proximoNumeroOS} Registrado!`,
+                    html: `O chamado para a placa <strong>${placa}</strong> já está no Painel S.O.S.<br>Deseja disparar o alerta no WhatsApp agora?`,
+                    showCancelButton: true,
+                    confirmButtonColor: '#22c55e',
+                    cancelButtonColor: '#334155',
+                    confirmButtonText: '<i class="fab fa-whatsapp"></i> Enviar no WhatsApp agora',
+                    cancelButtonText: 'Agora não',
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+                if (resSwal.isConfirmed) {
+                    window.open(urlZap, '_blank');
+                }
+            } else {
+                if (confirm(`S.O.S #${proximoNumeroOS} registrado com sucesso!\nDeseja enviar no WhatsApp agora?`)) {
+                    window.open(urlZap, '_blank');
+                }
+            }
+            return;
+        }
+
         if (tipo.toUpperCase().includes('SINISTRO')) alternarTelaOS('sinistro');
         else if (modoEntrada === 'agendada') alternarTelaOS('historico');
         else alternarTelaOS('lista');
@@ -594,6 +1023,7 @@ window.salvarConclusaoOS = async function() {
         await carregarDadosOS();
         
         if(typeof renderizarTabelaOS === 'function') renderizarTabelaOS();
+        if(typeof renderizarTabelaSOS === 'function') renderizarTabelaSOS();
         if(typeof renderizarTabelaSinistro === 'function') renderizarTabelaSinistro();
         
         alert("Ordem de Serviço concluída com sucesso!");

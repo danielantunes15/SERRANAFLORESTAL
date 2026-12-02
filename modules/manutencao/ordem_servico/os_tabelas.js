@@ -161,6 +161,8 @@ window.renderizarTabelaSOS = function() {
             ? `*${placaTextoZap}* | *RMT/Frota: ${rmtFrotaZap}*`
             : `*${placaTextoZap}*`;
 
+        let obsLimpaZap = (os.observacoes || '').replace(/\[FOTOS_OS\]:[^\n]*/gi, '').trim();
+
         let mensagemZap = `🚨 *NOVO CHAMADO DE S.O.S* 🚨\n`;
         mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
         mensagemZap += `📄 *O.S. Número:* #${numeroExibicao}\n`;
@@ -176,9 +178,9 @@ window.renderizarTabelaSOS = function() {
         mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
         mensagemZap += `🔧 *Problema Relatado / Descrição do Sinistro:*\n${problemaLimpo || 'Não detalhado'}\n`;
         
-        if (os.observacoes && os.observacoes.trim() !== '') {
+        if (obsLimpaZap !== '') {
             mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
-            mensagemZap += `📝 *Observações da O.S:*\n${os.observacoes}\n`;
+            mensagemZap += `📝 *Observações da O.S:*\n${obsLimpaZap}\n`;
         }
 
         mensagemZap += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
@@ -276,7 +278,7 @@ function renderizarTabelaSinistro() {
     }).join('');
 }
 
-// ====== FUNÇÃO DE VISUALIZAÇÃO COM O ERRO 400 CORRIGIDO ======
+// ====== FUNÇÃO DE VISUALIZAÇÃO COM O ERRO 400 CORRIGIDO E GALERIA DE FOTOS ======
 window.abrirVisualizacaoOS = async function(id) {
     const os = ordensServico.find(o => o.id === id);
     if (!os) return;
@@ -319,9 +321,34 @@ window.abrirVisualizacaoOS = async function(id) {
     problemaFormatado = problemaFormatado.replace(/\n/g, '<br>');
     document.getElementById('visOSProblema').innerHTML = problemaFormatado;
 
-    let obsFormatada = os.observacoes || 'Nenhuma observação extra informada.';
+    // Extrai fotos anexadas das observações e limpa o texto
+    let obsBruta = os.observacoes || '';
+    let urlsFotos = [];
+    const matchFotos = obsBruta.match(/\[FOTOS_OS\]:\s*([^\n]*)/i);
+    if (matchFotos && matchFotos[1]) {
+        urlsFotos = matchFotos[1].split('|').map(u => u.trim()).filter(Boolean);
+    }
+
+    let obsLimpa = obsBruta.replace(/\[FOTOS_OS\]:[^\n]*/gi, '').trim();
+    let obsFormatada = obsLimpa || 'Nenhuma observação extra informada.';
     obsFormatada = obsFormatada.replace(/\n/g, '<br>');
     document.getElementById('visOSObservacoes').innerHTML = obsFormatada;
+
+    const fotosContainer = document.getElementById('visOSFotosContainer');
+    const fotosGrid = document.getElementById('visOSFotosGrid');
+    if (fotosContainer && fotosGrid) {
+        if (urlsFotos.length > 0) {
+            fotosGrid.innerHTML = urlsFotos.map(url => `
+                <a href="${url}" target="_blank" title="Clique para ampliar" style="display: block; width: 110px; height: 110px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(56,189,248,0.5);">
+                    <img src="${url}" style="width: 100%; height: 100%; object-fit: cover;">
+                </a>
+            `).join('');
+            fotosContainer.style.display = 'block';
+        } else {
+            fotosGrid.innerHTML = '';
+            fotosContainer.style.display = 'none';
+        }
+    }
 
     document.getElementById('modalVisualizarOS').style.display = 'flex';
 
