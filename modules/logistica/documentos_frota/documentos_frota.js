@@ -7,10 +7,10 @@ if (typeof window.PDFLib === 'undefined') {
 }
 
 const ESTRUTURA_DOCUMENTOS = [
-    { id: 'crlv_cavalo', nome: 'CRLV-e - CAVALO', ref_key: 'cavalo' },
-    { id: 'crlv_c1', nome: 'CRLV - 1º C', ref_key: 'carreta1' },
-    { id: 'crlv_c2', nome: 'CRLV - 2º C', ref_key: 'carreta2' },
-    { id: 'crlv_c3', nome: 'CRLV - 3º C', ref_key: 'carreta3' },
+    { id: 'crlv_cavalo', nome: 'CRLV-e - CAVALO', ref_key: 'cavalo', is_crlv_gestao: true },
+    { id: 'crlv_c1', nome: 'CRLV - 1º C', ref_key: 'carreta1', is_crlv_gestao: true },
+    { id: 'crlv_c2', nome: 'CRLV - 2º C', ref_key: 'carreta2', is_crlv_gestao: true },
+    { id: 'crlv_c3', nome: 'CRLV - 3º C', ref_key: 'carreta3', is_crlv_gestao: true },
     { id: 'cronotacografo', nome: 'Certificado Cronotacógrafo', ref_key: 'cavalo' },
     { id: 'antt', nome: 'Registro de ANTT', is_global: true },
     { id: 'aet_fed_dia', nome: 'AET Federal Diurna', ref_key: 'cavalo' },
@@ -30,9 +30,42 @@ const ESTRUTURA_DOCUMENTOS = [
 ];
 
 let frotaSelecionadaDocs = null;
-let documentosAtuaisDB = []; 
+let documentosAtuaisDB = [];
+let crlvsGestaoFrotasDB = [];
 let documentosGlobaisAtuaisDB = [];
-let listaDeFrotasIndependente = []; 
+let listaDeFrotasIndependente = [];
+
+function normalizarPlacaDoc(placa) {
+    return String(placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+async function buscarCrlvsGestaoFrotas() {
+    try {
+        if (typeof db !== 'undefined' && typeof db.getFrotasDocumentos === 'function') {
+            return (await db.getFrotasDocumentos()) || [];
+        }
+        return [];
+    } catch (e) {
+        console.error("Erro ao buscar CRLVs em Gestão de Frotas:", e);
+        return [];
+    }
+}
+
+function encontrarCrlvGestaoPorPlaca(listaCrlvs, placa, filialId) {
+    const placaNorm = normalizarPlacaDoc(placa);
+    if (!placaNorm || !Array.isArray(listaCrlvs)) return null;
+
+    // Prioriza registro da mesma filial que já possua PDF anexado
+    const mesmaFilialComPdf = listaCrlvs.find(c =>
+        normalizarPlacaDoc(c.placa) === placaNorm &&
+        c.pdf_url &&
+        (filialId === null || filialId === undefined || String(c.filial_id) === String(filialId))
+    );
+    if (mesmaFilialComPdf) return mesmaFilialComPdf;
+
+    // Fallback: qualquer registro da mesma placa com PDF anexado
+    return listaCrlvs.find(c => normalizarPlacaDoc(c.placa) === placaNorm && c.pdf_url) || null;
+}
 
 window.renderizarTelaDocumentosFrota = async function() {
     const tbody = document.getElementById('tabelaDocumentosFrota');
@@ -115,7 +148,13 @@ window.abrirModalGerenciarDocs = async function(id) {
         frotaSelecionadaDocs.cavalo, frotaSelecionadaDocs.carreta1, frotaSelecionadaDocs.carreta2, frotaSelecionadaDocs.carreta3, 'GLOBAL_DOCS'
     ].filter(Boolean);
 
-    documentosAtuaisDB = await db.getDocumentosFrota(identificadoresConjunto);
+    const [docsFrota, crlvsGestao] = await Promise.all([
+        db.getDocumentosFrota(identificadoresConjunto),
+        buscarCrlvsGestaoFrotas()
+    ]);
+
+    documentosAtuaisDB = docsFrota || [];
+    crlvsGestaoFrotasDB = crlvsGestao || [];
     renderizarItensUpload();
 };
 
@@ -132,16 +171,34 @@ function renderizarItensUpload() {
         const placaAlvo = tipoDoc.is_global ? 'GLOBAL_DOCS' : frotaSelecionadaDocs[tipoDoc.ref_key];
         if (!tipoDoc.is_global && !placaAlvo) return; 
 
-        const docEncontrado = documentosAtuaisDB.find(d => d.identificador === placaAlvo && d.tipo_documento === tipoDoc.id);
-
         let acoesHtml = '';
-        if (tipoDoc.is_global) {
+        let tagOrigem = '';
+        let infoExtra = '';
+
+        if (tipoDoc.is_crlv_gestao) {
+            const crlvEncontrado = encontrarCrlvGestaoPorPlaca(crlvsGestaoFrotasDB, placaAlvo, frotaSelecionadaDocs.filial_id);
+            tagOrigem = '<span style="font-size: 0.7rem; background: #6366f1; color: #fff; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">GESTÃO DE FROTAS</span>';
+
+            if (crlvEncontrado && crlvEncontrado.pdf_url) {
+                if (crlvEncontrado.exercicio) {
+                    infoExtra = ` • Exercício ${crlvEncontrado.exercicio}`;
+                }
+                acoesHtml = `<a href="${crlvEncontrado.pdf_url}" target="_blank" class="btn-primary-blue" style="padding: 5px 10px; text-decoration: none; font-size: 0.8rem; background-color: var(--ccol-blue-dark);"><i class="fas fa-eye"></i> Visualizar CRLV</a>`;
+            } else {
+                acoesHtml = `<span style="font-size: 0.8rem; color: #f59e0b; padding: 5px;"><i class="fas fa-exclamation-triangle"></i> Pendente em Cadastros e Documentos</span>`;
+            }
+        } else if (tipoDoc.is_global) {
+            const docEncontrado = documentosAtuaisDB.find(d => d.identificador === placaAlvo && d.tipo_documento === tipoDoc.id);
+            tagOrigem = '<span style="font-size: 0.7rem; background: #10b981; color: #fff; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">GLOBAL</span>';
+
             if (docEncontrado) {
                 acoesHtml = `<a href="${docEncontrado.arquivo_url}" target="_blank" class="btn-primary-blue" style="padding: 5px 10px; text-decoration: none; font-size: 0.8rem; background-color: var(--ccol-blue-dark);"><i class="fas fa-eye"></i> Visualizar Global</a>`;
             } else {
                 acoesHtml = `<span style="font-size: 0.8rem; color: #f59e0b; padding: 5px;"><i class="fas fa-exclamation-triangle"></i> Pendente no Menu Global</span>`;
             }
         } else {
+            const docEncontrado = documentosAtuaisDB.find(d => d.identificador === placaAlvo && d.tipo_documento === tipoDoc.id);
+
             if (docEncontrado) {
                 acoesHtml = `
                     <div style="display: flex; gap: 5px; align-items: center;">
@@ -167,14 +224,13 @@ function renderizarItensUpload() {
             }
         }
 
-        const refText = tipoDoc.is_global ? 'Todos os Conjuntos (Global)' : placaAlvo;
-        const refColor = tipoDoc.is_global ? '#10b981' : 'var(--ccol-blue-bright)';
-        const tagGlobal = tipoDoc.is_global ? '<span style="font-size: 0.7rem; background: #10b981; color: #fff; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">GLOBAL</span>' : '';
+        const refText = tipoDoc.is_global ? 'Todos os Conjuntos (Global)' : `${placaAlvo}${infoExtra}`;
+        const refColor = tipoDoc.is_global ? '#10b981' : (tipoDoc.is_crlv_gestao ? '#a5b4fc' : 'var(--ccol-blue-bright)');
 
         container.innerHTML += `
             <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-dim); padding: 10px 15px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 5px;">
                 <div>
-                    <strong style="color: #fff; display: block; font-size: 0.95rem;">${tipoDoc.nome} ${tagGlobal}</strong>
+                    <strong style="color: #fff; display: block; font-size: 0.95rem;">${tipoDoc.nome} ${tagOrigem}</strong>
                     <span style="color: #94a3b8; font-size: 0.8rem;">Ref: <span style="color: ${refColor};">${refText}</span></span>
                 </div>
                 ${acoesHtml}
@@ -410,9 +466,20 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
         color: rgb(0, 0, 0) // PRETO ABSOLUTO
     });
 
-    // 4. Buscar os arquivos (Específicos + Globais) para listar o índice
+    // 4. Buscar os arquivos (Específicos + Globais + CRLVs de Gestão de Frotas) para listar o índice
     const identificadores = [frotaObj.cavalo, frotaObj.carreta1, frotaObj.carreta2, frotaObj.carreta3, 'GLOBAL_DOCS'].filter(Boolean);
-    const docs = await db.getDocumentosFrota(identificadores);
+    const [docs, crlvsGestao] = await Promise.all([
+        db.getDocumentosFrota(identificadores),
+        buscarCrlvsGestaoFrotas()
+    ]);
+
+    const resolverDocumento = (tipo, placaRef) => {
+        if (tipo.is_crlv_gestao) {
+            const crlv = encontrarCrlvGestaoPorPlaca(crlvsGestao, placaRef, frotaObj.filial_id);
+            return crlv && crlv.pdf_url ? { arquivo_url: crlv.pdf_url } : null;
+        }
+        return (docs || []).find(d => d.identificador === placaRef && d.tipo_documento === tipo.id) || null;
+    };
 
     // Título do índice/relação de documentos
     const indexTitle = "RELAÇÃO DE DOCUMENTOS DO CONJUNTO";
@@ -442,7 +509,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
         const placaRef = tipo.is_global ? 'GLOBAL_DOCS' : frotaObj[tipo.ref_key];
         if (!tipo.is_global && !placaRef) continue; 
 
-        const docEncontrado = docs.find(d => d.identificador === placaRef && d.tipo_documento === tipo.id);
+        const docEncontrado = resolverDocumento(tipo, placaRef);
         
         const statusBox = docEncontrado ? "[ X ]" : "[   ]";
         const itemColor = docEncontrado ? rgb(0.1, 0.55, 0.1) : rgb(0, 0, 0); 
@@ -471,7 +538,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
         const placaRef = tipo.is_global ? 'GLOBAL_DOCS' : frotaObj[tipo.ref_key];
         if (!tipo.is_global && !placaRef) continue;
 
-        const docEncontrado = docs.find(d => d.identificador === placaRef && d.tipo_documento === tipo.id);
+        const docEncontrado = resolverDocumento(tipo, placaRef);
         if (docEncontrado) {
             try {
                 const pdfArquivoBytes = await fetch(docEncontrado.arquivo_url).then(res => res.arrayBuffer());
