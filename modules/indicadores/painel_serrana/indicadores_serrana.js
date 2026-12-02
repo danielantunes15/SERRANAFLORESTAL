@@ -188,7 +188,7 @@ async function carregarIndicadoresFrotaEDMSerrana() {
     try {
         let queryFrota = supabaseClient
             .from('frotas_manutencao')
-            .select('cavalo, categoria, status')
+            .select('*')
             .eq('status', 'Ativo');
 
         if (typeof window.aplicarFiltroFilial === 'function') {
@@ -199,6 +199,7 @@ async function carregarIndicadoresFrotaEDMSerrana() {
         if (frotaError) throw frotaError;
 
         const mapaPlacaCategoria = new Map();
+        const mapaPlacaFrota = new Map();
         const setTritrem = new Set();
         const setGrua = new Set();
 
@@ -207,6 +208,11 @@ async function carregarIndicadoresFrotaEDMSerrana() {
             const cat = normalizarCategoriaSerrana(f.categoria);
             const placaNorm = normalizarPlacaSerrana(f.cavalo);
             if (!placaNorm) return;
+
+            const numFrota = String(f.numero_frota || f.frota || '').trim();
+            if (numFrota) {
+                mapaPlacaFrota.set(placaNorm, numFrota);
+            }
 
             if (cat === 'TRITREM') {
                 setTritrem.add(placaNorm);
@@ -277,6 +283,7 @@ async function carregarIndicadoresFrotaEDMSerrana() {
         const listaParadas = osAbertas.map(os => {
             const placaNorm = normalizarPlacaSerrana(os.placa);
             const categoria = mapaPlacaCategoria.get(placaNorm) || 'TRITREM';
+            const numeroFrota = mapaPlacaFrota.get(placaNorm) || '';
             let diffMs = 0;
             let textoTempo = 'N/I';
 
@@ -301,6 +308,7 @@ async function carregarIndicadoresFrotaEDMSerrana() {
             return {
                 ...os,
                 categoria,
+                numeroFrota,
                 diffMs,
                 textoTempo
             };
@@ -701,12 +709,17 @@ function renderizarListaParadasSerrana() {
             ? os.problema
             : 'Sem descrição do serviço informada.';
 
+        const placaExibicao = os.placa || 'N/I';
+        const tituloEquipamento = os.numeroFrota && normalizarPlacaSerrana(os.numeroFrota) !== normalizarPlacaSerrana(placaExibicao)
+            ? `${os.numeroFrota} - ${placaExibicao}`
+            : placaExibicao;
+
         html += `
         <div class="parada-item-card" style="border-left: 4px solid ${corBorder};">
             <div class="parada-top-row">
                 <div class="parada-placa-group">
                     <span class="parada-placa">
-                        <i class="${iconStatus}" style="color: ${corBorder}; margin-right: 5px; font-size: 0.88rem;"></i>${os.placa || 'N/I'}
+                        <i class="${iconStatus}" style="color: ${corBorder}; margin-right: 5px; font-size: 0.88rem;"></i>${tituloEquipamento}
                     </span>
                     <span class="parada-cat-badge" style="font-size: 0.64rem; background: ${corCatBg}; color: ${corCatText}; border: 1px solid ${corCatBorder}; padding: 2px 6px; border-radius: 4px; font-weight: 800; letter-spacing: 0.3px; white-space: nowrap;">
                         <i class="${iconCat}" style="margin-right: 3px;"></i>${os.categoria}
