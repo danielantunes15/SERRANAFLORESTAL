@@ -256,19 +256,6 @@ window.renderizarPainelAcompanhamentoRH = function(listaBase) {
 };
 
 window.abrirModalAutorizacaoRetornoRH = function(id) {
-    const userRole = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
-    const isRH = userRole && typeof userRole === 'string' && userRole.toUpperCase().includes('RH');
-    const allowedRoles = ['Supervisor', 'Admin', 'SuperAdmin'];
-
-    if (!isRH && !allowedRoles.includes(userRole)) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({ icon: 'error', title: 'Acesso Negado', text: 'Apenas usuários do RH, Supervisor ou Admin podem acompanhar ou autorizar o retorno.', background: '#1e293b', color: '#fff' });
-        } else {
-            alert('Acesso Negado: Apenas usuários do RH, Supervisor ou Admin podem autorizar o retorno.');
-        }
-        return;
-    }
-
     const item = window.listaAbsenteismo.find(x => String(x.id) === String(id));
     if (!item) return;
 
