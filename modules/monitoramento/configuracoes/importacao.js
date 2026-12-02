@@ -50,6 +50,174 @@ window.sanitizeString = function(str) {
 };
 
 // =========================================================================
+// VALIDAÇÃO OBRIGATÓRIA DE KM ASFALTO / TERRA ZERADOS POR UP
+// =========================================================================
+window.validarEPreencherKmZeradoPorUP = async function(registros) {
+    if (!Array.isArray(registros) || registros.length === 0) return true;
+
+    const obterChaveUP = (r) => {
+        if (r.up && String(r.up).trim() !== '' && String(r.up).trim() !== '-') {
+            return String(r.up).trim().toUpperCase();
+        }
+        if (r.projeto && String(r.projeto).trim() !== '') {
+            const proj = String(r.projeto).trim().toUpperCase();
+            const talh = r.talhao && String(r.talhao).trim() !== '' ? String(r.talhao).trim().toUpperCase() : '';
+            return talh ? `${proj} (TALHÃO ${talh})` : proj;
+        }
+        return 'SEM UP IDENTIFICADA';
+    };
+
+    const isKmZerado = (r) => {
+        const asfalto = Number(r.distanciaAsfalto) || 0;
+        const terra = Number(r.distanciaTerra) || 0;
+        return asfalto <= 0 && terra <= 0;
+    };
+
+    const mapaUPsZeradas = new Map();
+    registros.forEach((r, idx) => {
+        if (isKmZerado(r)) {
+            const chave = obterChaveUP(r);
+            if (!mapaUPsZeradas.has(chave)) {
+                mapaUPsZeradas.set(chave, []);
+            }
+            mapaUPsZeradas.get(chave).push(idx);
+        }
+    });
+
+    if (mapaUPsZeradas.size === 0) return true;
+
+    const listaUPs = Array.from(mapaUPsZeradas.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+    const linhasHTML = listaUPs.map(([upNome, indices], i) => `
+        <tr style="border-bottom: 1px solid #334155;">
+            <td style="padding: 8px 10px; text-align: left; font-weight: 700; color: #f8fafc; font-size: 12px;">
+                ${upNome}
+                <div style="font-size: 10px; color: #94a3b8; font-weight: 400;">${indices.length} viagem(ns) zerada(s)</div>
+            </td>
+            <td style="padding: 8px 6px; text-align: center;">
+                <input type="number" step="0.01" min="0" id="swal_km_asfalto_${i}" placeholder="0.00"
+                    style="width: 100%; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 6px 8px; color: #f8fafc; font-size: 12px; text-align: right; outline: none;">
+            </td>
+            <td style="padding: 8px 6px; text-align: center;">
+                <input type="number" step="0.01" min="0" id="swal_km_terra_${i}" placeholder="0.00"
+                    style="width: 100%; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 6px 8px; color: #f8fafc; font-size: 12px; text-align: right; outline: none;">
+            </td>
+        </tr>
+    `).join('');
+
+    const htmlModal = `
+        <div style="text-align: left; font-size: 13px; color: #cbd5e1; margin-bottom: 12px;">
+            Foram encontradas <strong style="color: #fbbf24;">${listaUPs.length} UP(s)</strong> nesta importação com
+            <strong>KM Asfalto</strong> e <strong>KM Terra</strong> zerados. Informe as distâncias abaixo para todas elas antes de concluir:
+        </div>
+        <div style="max-height: 360px; overflow-y: auto; border: 1px solid #334155; border-radius: 8px; background: #1e293b;">
+            <table style="width: 100%; border-collapse: collapse;">
+                <thead style="position: sticky; top: 0; background: #0f172a; z-index: 1;">
+                    <tr style="border-bottom: 1px solid #334155; font-size: 11px; text-transform: uppercase; color: #94a3b8;">
+                        <th style="padding: 8px 10px; text-align: left;">UP / Projeto</th>
+                        <th style="padding: 8px 6px; text-align: center; width: 120px;">KM Asfalto</th>
+                        <th style="padding: 8px 6px; text-align: center; width: 120px;">KM Terra</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${linhasHTML}
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    if (typeof Swal !== 'undefined') {
+        const result = await Swal.fire({
+            title: '<span style="color: #fbbf24;"><i class="fas fa-road mr-2"></i>UPs com KM Zerado</span>',
+            html: htmlModal,
+            width: 680,
+            background: '#1e293b',
+            color: '#f8fafc',
+            showCancelButton: true,
+            confirmButtonText: '<i class="fas fa-check mr-1"></i> Aplicar e Continuar Importação',
+            cancelButtonText: 'Cancelar Importação',
+            confirmButtonColor: '#10b981',
+            cancelButtonColor: '#ef4444',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            preConfirm: () => {
+                const valoresPreenchidos = [];
+                for (let i = 0; i < listaUPs.length; i++) {
+                    const [upNome] = listaUPs[i];
+                    const elAsfalto = document.getElementById(`swal_km_asfalto_${i}`);
+                    const elTerra = document.getElementById(`swal_km_terra_${i}`);
+
+                    const rawAsfalto = elAsfalto ? String(elAsfalto.value).trim() : '';
+                    const rawTerra = elTerra ? String(elTerra.value).trim() : '';
+
+                    if (rawAsfalto === '' && rawTerra === '') {
+                        Swal.showValidationMessage(`Preencha o KM Asfalto e/ou KM Terra para a UP "${upNome}".`);
+                        return false;
+                    }
+
+                    const kmAsfalto = rawAsfalto === '' ? 0 : parseFloat(rawAsfalto.replace(',', '.'));
+                    const kmTerra = rawTerra === '' ? 0 : parseFloat(rawTerra.replace(',', '.'));
+
+                    if (isNaN(kmAsfalto) || isNaN(kmTerra) || kmAsfalto < 0 || kmTerra < 0) {
+                        Swal.showValidationMessage(`Valores inválidos para a UP "${upNome}". Informe números válidos maiores ou iguais a zero.`);
+                        return false;
+                    }
+
+                    if ((kmAsfalto + kmTerra) <= 0) {
+                        Swal.showValidationMessage(`A soma de KM Asfalto + KM Terra da UP "${upNome}" precisa ser maior que zero.`);
+                        return false;
+                    }
+
+                    valoresPreenchidos.push({ kmAsfalto, kmTerra });
+                }
+                return valoresPreenchidos;
+            }
+        });
+
+        if (!result.isConfirmed || !result.value) {
+            return false;
+        }
+
+        result.value.forEach((vals, i) => {
+            const [, indices] = listaUPs[i];
+            indices.forEach((idx) => {
+                registros[idx].distanciaAsfalto = vals.kmAsfalto;
+                registros[idx].distanciaTerra = vals.kmTerra;
+                if (Object.prototype.hasOwnProperty.call(registros[idx], 'distancia_total')) {
+                    registros[idx].distancia_total = Number((vals.kmAsfalto + vals.kmTerra).toFixed(2));
+                }
+            });
+        });
+
+        return true;
+    } else {
+        for (let i = 0; i < listaUPs.length; i++) {
+            const [upNome, indices] = listaUPs[i];
+            const strAsf = prompt(`UP "${upNome}" (${indices.length} viagens) está com KM zerado.\nInforme o KM Asfalto:`);
+            if (strAsf === null) return false;
+            const strTer = prompt(`UP "${upNome}" (${indices.length} viagens):\nInforme o KM Terra:`);
+            if (strTer === null) return false;
+
+            const kmAsfalto = parseFloat(String(strAsf).replace(',', '.')) || 0;
+            const kmTerra = parseFloat(String(strTer).replace(',', '.')) || 0;
+            if ((kmAsfalto + kmTerra) <= 0) {
+                alert(`KM inválido para a UP "${upNome}". Importação cancelada.`);
+                return false;
+            }
+
+            indices.forEach((idx) => {
+                registros[idx].distanciaAsfalto = kmAsfalto;
+                registros[idx].distanciaTerra = kmTerra;
+                if (Object.prototype.hasOwnProperty.call(registros[idx], 'distancia_total')) {
+                    registros[idx].distancia_total = Number((kmAsfalto + kmTerra).toFixed(2));
+                }
+            });
+        }
+        return true;
+    }
+};
+
+// =========================================================================
 // 1. IMPORTAÇÃO BRACELL (SÃO PAULO - FILIAL 5)
 // =========================================================================
 window.processarImportacaoBracell = async function(input) {
@@ -191,6 +359,20 @@ window.processarImportacaoBracell = async function(input) {
             const qtdRepetidos = dadosCompletosParaSalvar.length - registrosNovos.length;
 
             if (registrosNovos.length > 0) {
+                const kmValidado = await window.validarEPreencherKmZeradoPorUP(registrosNovos);
+                if (!kmValidado) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Importação Cancelada',
+                            text: 'Nenhum registro foi salvo no banco de dados.',
+                            background: '#1e293b',
+                            color: '#f8fafc'
+                        });
+                    }
+                    return;
+                }
+
                 const insertBatchSize = 500;
                 for (let i = 0; i < registrosNovos.length; i += insertBatchSize) {
                     const loteInsert = registrosNovos.slice(i, i + insertBatchSize);
@@ -655,6 +837,20 @@ window.processAndSaveFile = async function(file) {
             throw new Error(msg);
         }
 
+        const kmValidado = await window.validarEPreencherKmZeradoPorUP(viagensNovasArray);
+        if (!kmValidado) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Importação Cancelada',
+                    text: 'Nenhum registro foi salvo no banco de dados.',
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            }
+            return;
+        }
+
         const gruasDesconhecidas = new Set();
         viagensNovasArray.forEach(v => {
             const gruaRaw = String(v.grua || '').trim().toUpperCase();
@@ -860,6 +1056,20 @@ window.processarImportacaoVeracel = async function(input) {
             const qtdRepetidos = dadosCompletosParaSalvar.length - registrosNovos.length;
 
             if (registrosNovos.length > 0) {
+                const kmValidado = await window.validarEPreencherKmZeradoPorUP(registrosNovos);
+                if (!kmValidado) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Importação Cancelada',
+                            text: 'Nenhum registro foi salvo no banco de dados.',
+                            background: '#1e293b',
+                            color: '#f8fafc'
+                        });
+                    }
+                    return;
+                }
+
                 const insertBatchSize = 500; // Reduzido para evitar sobrecarga (Timeout 400)
                 for (let i = 0; i < registrosNovos.length; i += insertBatchSize) {
                     const loteInsert = registrosNovos.slice(i, i + insertBatchSize);
