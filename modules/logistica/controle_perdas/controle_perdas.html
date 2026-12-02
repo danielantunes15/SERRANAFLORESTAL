@@ -98,7 +98,7 @@
             <table class="w-full text-left border-collapse text-[11px]">
                 <thead class="sticky top-0 z-20 bg-slate-900 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-700">
                     <tr>
-                        <th class="px-2 py-2.5 whitespace-nowrap text-center">DATA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">DATA INÍCIO</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">TURNO</th>
                         <th class="px-2 py-2.5 whitespace-nowrap">CONTROLADOR</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">FROTA</th>
@@ -107,7 +107,8 @@
                         <th id="thPerdaResp" class="px-2 py-2.5 whitespace-nowrap text-center">VERACEL X SERRANALOG</th>
                         <th class="px-2 py-2.5 whitespace-nowrap">LOCAL</th>
                         <th class="px-2 py-2.5">DESCRIÇÃO</th>
-                        <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA ÍNICIO</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA INÍCIO</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">DATA FIM</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">HORA FIM</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">TEMPO TOTAL</th>
                         <th class="px-2 py-2.5">PLANO DE AÇÃO</th>
@@ -117,7 +118,7 @@
                 </thead>
                 <tbody id="tbodyControlePerdas" class="divide-y divide-slate-700/50 text-slate-200">
                     <tr>
-                        <td colspan="15" class="p-8 text-center text-slate-400">
+                        <td colspan="16" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...
                         </td>
                     </tr>
@@ -140,10 +141,6 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                     <div class="form-group-dark">
-                        <label>DATA *</label>
-                        <input type="date" id="perdaData" required class="dark-select">
-                    </div>
-                    <div class="form-group-dark">
                         <label>TURNO *</label>
                         <select id="perdaTurno" required class="dark-select">
                             <option value="">Selecione...</option>
@@ -156,6 +153,10 @@
                     <div class="form-group-dark">
                         <label>CONTROLADOR *</label>
                         <input type="text" id="perdaControlador" required placeholder="Nome do controlador" class="dark-select uppercase">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>LOCAL</label>
+                        <input type="text" id="perdaLocal" placeholder="Ex: MM438, FABRICA..." class="dark-select uppercase">
                     </div>
                 </div>
 
@@ -207,21 +208,25 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 mb-4">
                     <div class="form-group-dark">
-                        <label>LOCAL</label>
-                        <input type="text" id="perdaLocal" placeholder="Ex: MM438, FABRICA..." class="dark-select uppercase">
+                        <label>DATA INÍCIO *</label>
+                        <input type="date" id="perdaDataInicio" required onchange="aoAlterarDataInicioPerda()" class="dark-select">
                     </div>
                     <div class="form-group-dark">
-                        <label>HORA ÍNICIO *</label>
+                        <label>HORA INÍCIO *</label>
                         <input type="time" id="perdaHoraInicio" required onchange="calcularTempoTotalPerda()" class="dark-select">
+                    </div>
+                    <div class="form-group-dark">
+                        <label>DATA FIM *</label>
+                        <input type="date" id="perdaDataFim" required onchange="calcularTempoTotalPerda()" class="dark-select">
                     </div>
                     <div class="form-group-dark">
                         <label>HORA FIM *</label>
                         <input type="time" id="perdaHoraFim" required onchange="calcularTempoTotalPerda()" class="dark-select">
                     </div>
                     <div class="form-group-dark">
-                        <label>TEMPO TOTAL (Automático)</label>
+                        <label>TEMPO TOTAL</label>
                         <input type="text" id="perdaTempoTotal" readonly placeholder="00:00" class="dark-select font-bold text-amber-400" style="background: rgba(15,23,42,0.8);">
                     </div>
                 </div>
