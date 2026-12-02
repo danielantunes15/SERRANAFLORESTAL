@@ -13,18 +13,16 @@ window.filtroDuplicadosAtivo = false;
 window.paginaAtualRH = 1;
 window.itensPorPaginaRH = 15;
 
-// Campos Base Obrigatórios (Incluindo Setor, Função, ASO e Toxicológico)
+// Campos Base Obrigatórios (RG removido; Toxicológico validado condicionalmente para Motoristas)
 window.camposBaseObrigatorios = [
     { key: 'cpf', id: 'colCpf' },
-    { key: 'rg', id: 'colRg' },
     { key: 'data_nascimento', id: 'colDataNascimento' },
     { key: 'data_admissao', id: 'colDataAdmissao' },
     { key: 'funcao', id: 'colFuncao' },
     { key: 'setor_id', id: 'colSetorId' },
     { key: 'telefone', id: 'colTelefone' },
     { key: 'endereco', id: 'colEndereco' },
-    { key: 'aso_vencimento', id: 'colAsoVencimento' },
-    { key: 'toxicologico_vencimento', id: 'colToxicologico' }
+    { key: 'aso_vencimento', id: 'colAsoVencimento' }
 ];
 
 // ==================== UTILITÁRIOS DE NORMALIZAÇÃO E DUPLICIDADE ====================
@@ -36,6 +34,38 @@ window.normalizarTextoRH = function(texto) {
         .trim()
         .replace(/\s+/g, ' ')
         .toLowerCase();
+};
+
+window.isFuncaoMotorista = function(funcao) {
+    if (!funcao) return false;
+    return window.normalizarTextoRH(funcao).includes('motorista');
+};
+
+window.atualizarObrigatoriedadeToxicologico = function(funcao) {
+    const lbl = document.getElementById('lblToxicologico');
+    const hint = document.getElementById('hintToxicologico');
+    const inputTox = document.getElementById('colToxicologico');
+    const obrigatorio = window.isFuncaoMotorista(funcao);
+
+    if (lbl) {
+        lbl.innerText = obrigatorio ? 'Vencimento Toxicológico *' : 'Vencimento Toxicológico (Opcional)';
+    }
+    if (hint) {
+        hint.innerText = obrigatorio
+            ? 'Obrigatório para a função selecionada (Motorista).'
+            : 'Obrigatório apenas para funções de Motorista.';
+        hint.style.color = obrigatorio ? '#fbbf24' : 'var(--text-secondary)';
+    }
+    if (!obrigatorio && inputTox) {
+        inputTox.classList.remove('campo-pendente');
+        if (lbl) lbl.classList.remove('label-pendente');
+    }
+};
+
+window.aoAlterarFuncaoRH = function(valor) {
+    const headerCargo = document.getElementById('displayCargoHeader');
+    if (headerCargo) headerCargo.innerText = valor || 'Função a definir';
+    window.atualizarObrigatoriedadeToxicologico(valor);
 };
 
 window.mapearNomesDuplicadosRH = function() {
@@ -117,6 +147,8 @@ window.filtrarCargosPorSetor = function(setorId) {
         selCargo.innerHTML += `<option value="${valorAtual}">${valorAtual}</option>`;
         selCargo.value = valorAtual;
     }
+
+    window.atualizarObrigatoriedadeToxicologico(selCargo.value);
 };
 
 // FUNÇÃO AUXILIAR PARA RESGATAR A FILIAL DO USUÁRIO NO RH
@@ -959,6 +991,17 @@ window.verificarPendenciasCadastro = function(colaborador) {
         }
     });
 
+    // Toxicológico obrigatório apenas para funções relacionadas a Motorista
+    if (window.isFuncaoMotorista(colaborador.funcao)) {
+        if (!colaborador.toxicologico_vencimento || String(colaborador.toxicologico_vencimento).trim() === '') {
+            camposFaltando.push({
+                key: 'toxicologico_vencimento',
+                id: 'colToxicologico',
+                nome: 'TOXICOLÓGICO VENCIMENTO'
+            });
+        }
+    }
+
     if (colaborador.cpf && !window.validarCPF(colaborador.cpf)) {
         camposFaltando.push({ key: 'cpf', id: 'colCpf', nome: 'CPF Inválido' });
     }
@@ -989,8 +1032,14 @@ window.limparValidacaoVisualFicha = function() {
     const inputNome = document.getElementById('colNome');
     if (inputNome) inputNome.classList.remove('campo-pendente');
 
-    window.camposBaseObrigatorios.forEach(campo => {
-        const el = document.getElementById(campo.id);
+    const idsParaLimpar = [
+        ...window.camposBaseObrigatorios.map(c => c.id),
+        'colRg',
+        'colToxicologico'
+    ];
+
+    idsParaLimpar.forEach(id => {
+        const el = document.getElementById(id);
         if (el) {
             el.classList.remove('campo-pendente');
             if (el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL') {
@@ -1035,6 +1084,11 @@ window.abrirFichaCompleta = async function(id = null) {
     
     document.getElementById('colFoto').value = '';
     document.getElementById('colAnexos').value = '';
+    const inputAsoArq = document.getElementById('colAsoArquivo');
+    if (inputAsoArq) inputAsoArq.value = '';
+    const containerLinkAso = document.getElementById('containerLinkAsoAtual');
+    if (containerLinkAso) containerLinkAso.innerHTML = '';
+
     document.getElementById('containerLinksArquivos').innerHTML = '<p style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic; margin:0;">Nenhum arquivo anexado ainda.</p>';
     
     if (id) {
@@ -1076,6 +1130,7 @@ window.abrirFichaCompleta = async function(id = null) {
         window.atualizarLabelsTempo(); 
         
         document.getElementById('colFuncao').value = c.funcao || '';
+        window.atualizarObrigatoriedadeToxicologico(c.funcao || '');
         
         document.getElementById('colTelefone').value = c.telefone || '';
         if (c.telefone) window.mascaraTelefone(document.getElementById('colTelefone'));
@@ -1116,14 +1171,21 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colAsoVencimento').value = c.aso_vencimento || '';
         document.getElementById('colToxicologico').value = c.toxicologico_vencimento || '';
         document.getElementById('colObservacoes').value = c.observacoes || '';
+
+        if (c.aso_arquivo_url && containerLinkAso) {
+            containerLinkAso.innerHTML = `<a href="${c.aso_arquivo_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; align-items:center; gap:6px; padding: 6px 12px; font-size: 0.8rem; text-decoration: none;"><i class="fas fa-file-medical"></i> Visualizar ASO Anexado</a>`;
+        }
         
         window.montarCamposCursosDinamicosFull(c.cursos_vencimentos || {});
         
-        if (c.foto_url || (c.documentos_urls && c.documentos_urls.length > 0)) {
+        if (c.foto_url || c.aso_arquivo_url || (c.documentos_urls && c.documentos_urls.length > 0)) {
              document.getElementById('containerLinksArquivos').innerHTML = '';
         }
         if (c.foto_url) {
             document.getElementById('containerLinksArquivos').innerHTML += `<a href="${c.foto_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; padding: 6px 12px; margin-right:10px;"><i class="fas fa-image"></i> Ver Foto de Perfil Atual</a>`;
+        }
+        if (c.aso_arquivo_url) {
+            document.getElementById('containerLinksArquivos').innerHTML += `<a href="${c.aso_arquivo_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; padding: 6px 12px; margin-right:10px;"><i class="fas fa-file-medical"></i> Visualizar ASO</a>`;
         }
         if (c.documentos_urls && Array.isArray(c.documentos_urls)) {
             c.documentos_urls.forEach((url, i) => {
@@ -1179,6 +1241,7 @@ window.abrirFichaCompleta = async function(id = null) {
         
         document.getElementById('colSetorId').value = '';
         window.filtrarCargosPorSetor('');
+        window.atualizarObrigatoriedadeToxicologico('');
 
         document.getElementById('colPlanoSaude').value = 'Não';
         document.getElementById('colSindicato').value = 'Não';
@@ -1306,11 +1369,16 @@ window.salvarColaboradorFicha = async function() {
     try {
         const inputFoto = document.getElementById('colFoto');
         const inputAnexos = document.getElementById('colAnexos');
+        const inputAsoArquivo = document.getElementById('colAsoArquivo');
         
-        if (window.supabaseClient && (inputFoto.files.length > 0 || inputAnexos.files.length > 0)) {
+        const temFoto = inputFoto && inputFoto.files.length > 0;
+        const temAnexos = inputAnexos && inputAnexos.files.length > 0;
+        const temAsoArquivo = inputAsoArquivo && inputAsoArquivo.files.length > 0;
+
+        if (window.supabaseClient && (temFoto || temAnexos || temAsoArquivo)) {
             let basePath = `colab_${dados.cod_funcionario || id}_${Date.now()}`;
             
-            if (inputFoto.files.length > 0) {
+            if (temFoto) {
                 const file = inputFoto.files[0];
                 const fileExt = file.name.split('.').pop();
                 const fileName = `${basePath}_foto.${fileExt}`;
@@ -1320,8 +1388,19 @@ window.salvarColaboradorFicha = async function() {
                     dados.foto_url = publicUrlData.publicUrl;
                 }
             }
+
+            if (temAsoArquivo) {
+                const file = inputAsoArquivo.files[0];
+                const fileExt = file.name.split('.').pop();
+                const fileName = `${basePath}_aso.${fileExt}`;
+                const { error } = await window.supabaseClient.storage.from('rh_arquivos').upload(fileName, file, { upsert: true });
+                if (!error) {
+                    const { data: publicUrlData } = window.supabaseClient.storage.from('rh_arquivos').getPublicUrl(fileName);
+                    dados.aso_arquivo_url = publicUrlData.publicUrl;
+                }
+            }
             
-            if (inputAnexos.files.length > 0) {
+            if (temAnexos) {
                 let docUrls = [];
                 for(let i = 0; i < inputAnexos.files.length; i++) {
                     const file = inputAnexos.files[i];
