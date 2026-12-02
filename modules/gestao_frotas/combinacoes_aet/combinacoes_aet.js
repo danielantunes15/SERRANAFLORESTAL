@@ -7,6 +7,7 @@
        Passo 1: Conectar Cavalos às Carretas Principais (por GO)
        Passo 2: Selecionar Carretas e distribuir 10, 15, 20 ou 30 complementares
    - Exportação moderna em ExcelJS (.xlsx) com bordas, cores e mesclagens
+   - Exportação em lote de CRLV (.zip) das placas relacionadas no rascunho
    ========================================================= */
 
 window.initFrotaCombinacoesAET = async function() {
@@ -1600,6 +1601,201 @@ window.initFrotaCombinacoesAET = async function() {
         const lista = rascunhosSalvos.filter(r => !filialId || String(r.filial_id) === String(filialId));
         const hoje = new Date().toISOString().slice(0, 10);
         gerarExcelCombinacoes(lista, `Rascunho_Combinacoes_AET_${hoje}.xlsx`);
+    };
+
+    // =====================================================
+    // EXPORTAÇÃO DE CRLV EM ZIP (PLACAS RELACIONADAS NO RASCUNHO)
+    // =====================================================
+    async function carregarJSZip() {
+        if (window.JSZip) return window.JSZip;
+        return new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+            script.onload = () => resolve(window.JSZip);
+            script.onerror = () => reject(new Error("Não foi possível carregar a biblioteca JSZip."));
+            document.head.appendChild(script);
+        });
+    }
+
+    function obterUrlDocumentoCRLV(doc) {
+        if (!doc) return "";
+        return (
+            doc.arquivo_url ||
+            doc.url_arquivo ||
+            doc.crlv_url ||
+            doc.documento_url ||
+            doc.url_pdf ||
+            doc.pdf_url ||
+            doc.url ||
+            ""
+        ).trim();
+    }
+
+    function extrairExtensaoArquivo(url, contentType) {
+        const urlLimpa = String(url || "").split("?")[0].toLowerCase();
+        const match = urlLimpa.match(/\.([a-z0-9]{2,5})$/);
+        if (match && ["pdf", "jpg", "jpeg", "png", "webp"].includes(match[1])) {
+            return match[1];
+        }
+        const ct = String(contentType || "").toLowerCase();
+        if (ct.includes("pdf")) return "pdf";
+        if (ct.includes("jpeg") || ct.includes("jpg")) return "jpg";
+        if (ct.includes("png")) return "png";
+        if (ct.includes("webp")) return "webp";
+        return "pdf";
+    }
+
+    window.exportarCrlvRascunhosZip = async function() {
+        const filialId = document.getElementById("simFilialSelect")?.value;
+        const lista = rascunhosSalvos.filter(r => !filialId || String(r.filial_id) === String(filialId));
+
+        if (!lista || lista.length === 0) {
+            alert("Não há rascunhos salvos para exportar os CRLVs.");
+            return;
+        }
+
+        // Coleta todas as placas únicas relacionadas nos rascunhos (Cavalo + Principal + Complementares)
+        const placasSet = new Set();
+        const addPlaca = (p) => {
+            const np = normPlaca(p);
+            if (np) placasSet.add(np);
+        };
+
+        lista.forEach(r => {
+            addPlaca(r.cavalo_placa);
+            const p = r.composicao_principal || {};
+            addPlaca(p.carreta1?.placa);
+            addPlaca(p.carreta2?.placa);
+            addPlaca(p.carreta3?.placa);
+            (r.composicoes_complementares || []).forEach(c => {
+                addPlaca(c.carreta1?.placa);
+                addPlaca(c.carreta2?.placa);
+                addPlaca(c.carreta3?.placa);
+            });
+        });
+
+        const placasOrdenadas = Array.from(placasSet).sort();
+        if (placasOrdenadas.length === 0) {
+            alert("Nenhuma placa encontrada nos rascunhos.");
+            return;
+        }
+
+        const btn = document.getElementById("btnExportarCrlvZipRascunho");
+        const htmlOriginal = btn ? btn.innerHTML : "";
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gerando ZIP...';
+        }
+
+        try {
+            const JSZip = await carregarJSZip();
+            const zip = new JSZip();
+
+            const baixados = [];
+            const semDocumento = [];
+            const errosDownload = [];
+
+            for (const placa of placasOrdenadas) {
+                const doc = mapaCRLVPorPlaca.get(placa);
+                const url = obterUrlDocumentoCRLV(doc);
+
+                if (!url) {
+                    semDocumento.push(placa);
+                    continue;
+                }
+
+                try {
+                    const resp = await fetch(url);
+                    if (!resp.ok) {
+                        errosDownload.push(`${placa} (HTTP ${resp.status})`);
+                        continue;
+                    }
+                    const blob = await resp.blob();
+                    const ext = extrairExtensaoArquivo(url, resp.headers.get("content-type"));
+                    zip.file(`CRLV_${placa}.${ext}`, blob);
+                    baixados.push(placa);
+                } catch (errFetch) {
+                    console.error(`Erro ao baixar CRLV da placa ${placa}:`, errFetch);
+                    errosDownload.push(`${placa} (Erro de rede/CORS)`);
+                }
+            }
+
+            if (baixados.length === 0) {
+                const msgAviso = `Nenhum arquivo de CRLV pôde ser baixado para as ${placasOrdenadas.length} placa(s) do rascunho.\n` +
+                    `Sem CRLV cadastrado: ${semDocumento.length}\n` +
+                    `Erros de download: ${errosDownload.length}`;
+                if (typeof Swal !== "undefined") {
+                    Swal.fire({
+                        icon: "warning",
+                        title: "Nenhum CRLV Encontrado",
+                        text: msgAviso,
+                        background: "#1e293b",
+                        color: "#f8fafc"
+                    });
+                } else {
+                    alert(msgAviso);
+                }
+                return;
+            }
+
+            const nomeOp = obterNomeOperacaoFilial(filialId);
+            const hoje = new Date().toISOString().slice(0, 10);
+
+            const linhasResumo = [
+                `EXPORTAÇÃO DE CRLV - SIMULADOR / RASCUNHO AET`,
+                `Operação: ${nomeOp}`,
+                `Data: ${hoje}`,
+                `Total de placas relacionadas: ${placasOrdenadas.length}`,
+                `CRLVs incluídos no ZIP: ${baixados.length}`,
+                `Placas sem CRLV cadastrado: ${semDocumento.length}`,
+                `Erros no download: ${errosDownload.length}`,
+                ``,
+                `--- PLACAS INCLUÍDAS (${baixados.length}) ---`,
+                ...baixados,
+                ``,
+                `--- PLACAS SEM CRLV CADASTRADO (${semDocumento.length}) ---`,
+                ...(semDocumento.length ? semDocumento : ["Nenhuma"]),
+                ``,
+                `--- ERROS NO DOWNLOAD (${errosDownload.length}) ---`,
+                ...(errosDownload.length ? errosDownload : ["Nenhum"])
+            ];
+            zip.file("RESUMO_CRLV.txt", linhasResumo.join("\r\n"));
+
+            const zipBlob = await zip.generateAsync({ type: "blob" });
+            const urlZip = URL.createObjectURL(zipBlob);
+            const link = document.createElement("a");
+            link.href = urlZip;
+            const opLimpa = String(nomeOp).replace(/[^a-zA-Z0-9_-]/g, "_");
+            link.download = `CRLV_Rascunho_AET_${opLimpa}_${hoje}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(urlZip);
+
+            if (typeof Swal !== "undefined") {
+                Swal.fire({
+                    icon: semDocumento.length > 0 || errosDownload.length > 0 ? "info" : "success",
+                    title: "ZIP de CRLVs Gerado!",
+                    html: `
+                        <div style="text-align:left; font-size:0.9rem;">
+                            <p><strong>${baixados.length}</strong> de <strong>${placasOrdenadas.length}</strong> CRLV(s) exportado(s).</p>
+                            ${semDocumento.length > 0 ? `<p style="color:#fbbf24;">Sem CRLV cadastrado (${semDocumento.length}): ${semDocumento.join(", ")}</p>` : ""}
+                            ${errosDownload.length > 0 ? `<p style="color:#f87171;">Falha ao baixar (${errosDownload.length}): ${errosDownload.join(", ")}</p>` : ""}
+                        </div>
+                    `,
+                    background: "#1e293b",
+                    color: "#f8fafc"
+                });
+            }
+        } catch (err) {
+            console.error("Erro ao exportar CRLVs em ZIP:", err);
+            alert("Erro ao gerar arquivo ZIP de CRLVs: " + (err.message || err));
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = htmlOriginal;
+            }
+        }
     };
 
     // =====================================================
