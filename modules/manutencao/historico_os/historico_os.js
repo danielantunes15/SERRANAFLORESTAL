@@ -484,11 +484,26 @@ window.abrirVisualizacaoOS = async function(id) {
     statusEl.innerText = os.status;
     statusEl.style.color = corStatus;
 
-    document.getElementById('visOSPlaca').innerText = os.placa || '-';
+    // Busca o número da frota na tabela frotas_manutencao para exibir antes da placa
+    const placaOS = (os.placa || '').trim().toUpperCase();
+    const frotaVis = (window.frotasManutencao || []).find(f =>
+        (f.cavalo && f.cavalo.trim().toUpperCase() === placaOS) ||
+        (f.go && f.go.trim().toUpperCase() === placaOS)
+    ) || {};
+    const numFrotaVis = frotaVis.numero_frota
+        ? String(frotaVis.numero_frota).trim().toUpperCase()
+        : (frotaVis.go ? String(frotaVis.go).trim().toUpperCase() : '');
+    const textoPlacaConjunto = (numFrotaVis && placaOS && numFrotaVis !== placaOS)
+        ? `${numFrotaVis} - ${placaOS}`
+        : (numFrotaVis || placaOS || '-');
+
+    document.getElementById('visOSPlaca').innerText = textoPlacaConjunto;
     document.getElementById('visOSAbertura').innerText = window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_abertura) : os.data_abertura;
     document.getElementById('visOSConclusao').innerText = os.data_conclusao ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao) : 'Em Andamento';
     
     document.getElementById('visOSMotorista').innerText = os.motorista || '-';
+    const elMecanico = document.getElementById('visOSMecanico');
+    if (elMecanico) elMecanico.innerText = os.mecanico_responsavel || 'Não atribuído';
     document.getElementById('visOSTipo').innerText = os.tipo || '-';
     
     let prioridadeBadge = `<span style="background: rgba(255,255,255,0.1); padding: 3px 8px; border-radius: 4px; font-size: 0.85rem;">${os.prioridade || 'Normal'}</span>`;
