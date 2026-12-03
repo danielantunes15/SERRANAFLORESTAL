@@ -13,6 +13,59 @@ window.filtroDuplicadosAtivo = false;
 window.paginaAtualRH = 1;
 window.itensPorPaginaRH = 15;
 
+// Estado dos arquivos do Dossiê do colaborador aberto
+window.dossieArquivosSalvos = [];
+window.dossieArquivosPendentes = {}; // { docKey: [File, ...] }
+window.dossieAvulsosPendentes = [];  // [File, ...]
+
+// Checklist pré-definido do Dossiê
+window.CHECKLIST_DOSSIE_RH = [
+    {
+        categoria: 'DOCUMENTOS DO CANDIDATO',
+        icone: 'fa-id-card',
+        cor: '#60a5fa',
+        itens: [
+            { key: 'foto_3x4', titulo: 'FOTO DIGITAL EM FORMATO 3X4', desc: '' },
+            { key: 'titulo_eleitor', titulo: 'TÍTULO DE ELEITOR', desc: '' },
+            { key: 'rg_cpf', titulo: 'RG E CPF (FRENTE E VERSO)', desc: '' },
+            { key: 'comprovante_residencia', titulo: 'COMPROVANTE DE RESIDÊNCIA', desc: 'Correspondência em nome do candidato ou pais / esposo(a) / companheiro(a). Se estiver em nome de terceiros, trazer contrato de aluguel ou declaração do proprietário e a conta de água ou luz (atualizado).' },
+            { key: 'historico_escolar', titulo: 'HISTÓRICO ESCOLAR OU DIPLOMA', desc: 'Estagiário trazer declaração de matrícula atual e original.' },
+            { key: 'pix_dados_bancarios', titulo: 'PIX (INFORMANDO O BANCO, A AGÊNCIA E A CONTA)', desc: '' },
+            { key: 'conta_bradesco', titulo: 'CONTA BRADESCO', desc: '' },
+            { key: 'cartao_sus', titulo: 'CARTÃO DO SUS', desc: '' },
+            { key: 'pis_nit', titulo: 'PIS / NIT (ATUAL)', desc: '' },
+            { key: 'cnh', titulo: 'CARTEIRA DE HABILITAÇÃO', desc: 'Somente para Motoristas, Operador, Líder de Campo e Instrutor.' },
+            { key: 'carteira_digital', titulo: 'CARTEIRA DIGITAL (DADOS CADASTRAIS)', desc: 'Parte que contém os dados cadastrais.' },
+            { key: 'cartao_vacina', titulo: 'CARTÃO DE VACINA ATUALIZADO', desc: 'Com Antitetânica e Covid.' },
+            { key: 'certificado_grua_escavadeira', titulo: 'CERTIFICADO DE OPERADOR DE GRUA / ESCAVADEIRA HIDRÁULICA', desc: 'Se solicitado.' },
+            { key: 'certificado_mopp_dir_defensiva', titulo: 'CERTIFICADO DE CURSO MOPP E DIREÇÃO DEFENSIVA', desc: 'Somente para Motoristas.' }
+        ]
+    },
+    {
+        categoria: 'CASADO / UNIÃO ESTÁVEL',
+        icone: 'fa-ring',
+        cor: '#c084fc',
+        itens: [
+            { key: 'certidao_casamento_uniao', titulo: 'CERTIDÃO DE CASAMENTO OU DA UNIÃO ESTÁVEL', desc: 'Instrumento público.' },
+            { key: 'certidao_divorcio', titulo: 'CERTIDÃO DE CASAMENTO COM HOMOLOGAÇÃO DO DIVÓRCIO', desc: 'Se for o caso.' },
+            { key: 'rg_cpf_conjuge', titulo: 'RG E CPF DO ESPOSO(A) OU COMPANHEIRO(A)', desc: '' },
+            { key: 'cartao_sus_conjuge', titulo: 'CARTÃO DO SUS DO ESPOSO(A) OU COMPANHEIRO(A)', desc: '' }
+        ]
+    },
+    {
+        categoria: 'FILHOS',
+        icone: 'fa-child',
+        cor: '#34d399',
+        itens: [
+            { key: 'certidao_cpf_filhos_menor14', titulo: 'CERTIDÃO DE NASCIMENTO E CPF DOS FILHOS MENORES DE 14 ANOS', desc: '' },
+            { key: 'vacinacao_filhos_menor7', titulo: 'CARTEIRA DE VACINAÇÃO DOS FILHOS MENORES DE 7 ANOS', desc: '' },
+            { key: 'cpf_filhos_geral', titulo: 'CPF DOS FILHOS', desc: 'Obrigatório independente da idade.' },
+            { key: 'declaracao_escolar_filhos', titulo: 'DECLARAÇÃO ESCOLAR (ORIGINAL E ATUAL)', desc: 'Dos filhos acima de 7 anos e menores de 14 anos.' },
+            { key: 'cartao_sus_filhos_ate24', titulo: 'CARTÃO DO SUS DOS FILHOS ATÉ 24 ANOS (ESTUDANTES)', desc: '' }
+        ]
+    }
+];
+
 // Campos Base Obrigatórios (RG removido; Toxicológico validado condicionalmente para Motoristas)
 window.camposBaseObrigatorios = [
     { key: 'cpf', id: 'colCpf' },
@@ -24,6 +77,229 @@ window.camposBaseObrigatorios = [
     { key: 'endereco', id: 'colEndereco' },
     { key: 'aso_vencimento', id: 'colAsoVencimento' }
 ];
+
+// ==================== CHECKLIST DO DOSSIÊ E PASTA NO STORAGE ====================
+window.gerarPastaColaboradorStorage = function(nome) {
+    if (!nome) return 'sem_nome';
+    return String(nome)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '_');
+};
+
+window.extrairChaveDocUrl = function(url) {
+    if (!url || typeof url !== 'string') return null;
+    const matchHash = url.match(/#doc_key=([a-zA-Z0-9_-]+)/);
+    if (matchHash && matchHash[1]) return matchHash[1];
+    return null;
+};
+
+window.sincronizarFardamentoDossie = function(origem) {
+    const mapCampos = [
+        { op: 'colTamanhoCamisa', dos: 'dossieTamanhoCamisa' },
+        { op: 'colTamanhoCalca', dos: 'dossieTamanhoCalca' },
+        { op: 'colTamanhoCalcado', dos: 'dossieTamanhoCalcado' }
+    ];
+
+    let preenchidos = 0;
+    mapCampos.forEach(pair => {
+        const elOp = document.getElementById(pair.op);
+        const elDos = document.getElementById(pair.dos);
+        if (!elOp || !elDos) return;
+        if (origem === 'operacional') {
+            elDos.value = elOp.value;
+        } else if (origem === 'dossie') {
+            elOp.value = elDos.value;
+        }
+        if (elOp.value) preenchidos++;
+    });
+
+    const badge = document.getElementById('badgeStatusFardamentoDossie');
+    if (badge) {
+        badge.innerText = `${preenchidos} / 3 preenchidos`;
+        badge.classList.toggle('completo', preenchidos === 3);
+    }
+};
+
+window.aoSelecionarArquivoChecklist = function(docKey, input) {
+    if (!input || !input.files || input.files.length === 0) return;
+    if (!window.dossieArquivosPendentes[docKey]) {
+        window.dossieArquivosPendentes[docKey] = [];
+    }
+    Array.from(input.files).forEach(file => {
+        window.dossieArquivosPendentes[docKey].push(file);
+    });
+    input.value = '';
+    window.renderizarChecklistDossie();
+};
+
+window.removerArquivoPendenteChecklist = function(docKey, index) {
+    if (!window.dossieArquivosPendentes[docKey]) return;
+    window.dossieArquivosPendentes[docKey].splice(index, 1);
+    if (window.dossieArquivosPendentes[docKey].length === 0) {
+        delete window.dossieArquivosPendentes[docKey];
+    }
+    window.renderizarChecklistDossie();
+};
+
+window.removerArquivoSalvoDossie = function(urlAlvo) {
+    if (!confirm('Remover este documento do dossiê? (A alteração será efetivada ao clicar em Salvar Dossiê)')) return;
+    window.dossieArquivosSalvos = (window.dossieArquivosSalvos || []).filter(u => u !== urlAlvo);
+    window.renderizarChecklistDossie();
+};
+
+window.aoSelecionarAnexosAvulsos = function(input) {
+    if (!input || !input.files || input.files.length === 0) return;
+    Array.from(input.files).forEach(file => {
+        window.dossieAvulsosPendentes.push(file);
+    });
+    input.value = '';
+    window.renderizarChecklistDossie();
+};
+
+window.removerAvulsoPendente = function(index) {
+    window.dossieAvulsosPendentes.splice(index, 1);
+    window.renderizarChecklistDossie();
+};
+
+window.renderizarChecklistDossie = function() {
+    const container = document.getElementById('containerChecklistDossie');
+    if (!container) return;
+
+    const todasChavesValidas = new Set();
+    window.CHECKLIST_DOSSIE_RH.forEach(cat => cat.itens.forEach(it => todasChavesValidas.add(it.key)));
+
+    const salvosPorChave = {};
+    const avulsosSalvos = [];
+
+    (window.dossieArquivosSalvos || []).forEach(url => {
+        const key = window.extrairChaveDocUrl(url);
+        if (key && todasChavesValidas.has(key)) {
+            if (!salvosPorChave[key]) salvosPorChave[key] = [];
+            salvosPorChave[key].push(url);
+        } else {
+            avulsosSalvos.push(url);
+        }
+    });
+
+    let totalItensChecklist = 0;
+    let totalItensPreenchidos = 0;
+    let html = '';
+
+    window.CHECKLIST_DOSSIE_RH.forEach(cat => {
+        let catPreenchidos = 0;
+        let itensHtml = '';
+
+        cat.itens.forEach(item => {
+            totalItensChecklist++;
+            const urlsSalvas = salvosPorChave[item.key] || [];
+            const pendentes = window.dossieArquivosPendentes[item.key] || [];
+            const temArquivo = urlsSalvas.length > 0 || pendentes.length > 0;
+
+            if (temArquivo) {
+                catPreenchidos++;
+                totalItensPreenchidos++;
+            }
+
+            const iconHtml = temArquivo
+                ? `<i class="fas fa-check-circle dossie-item-status-icon" style="color: #10b981;" title="Documento anexado"></i>`
+                : `<i class="far fa-circle dossie-item-status-icon" style="color: #64748b;" title="Pendente"></i>`;
+
+            let chipsHtml = '';
+            urlsSalvas.forEach((url, idx) => {
+                const urlEscapada = String(url).replace(/'/g, "\\'");
+                const rotulo = urlsSalvas.length > 1 ? `Ver Anexo ${idx + 1}` : 'Visualizar';
+                chipsHtml += `
+                    <span class="dossie-file-chip">
+                        <a href="${url}" target="_blank" title="Abrir arquivo"><i class="fas fa-file-alt"></i> ${rotulo}</a>
+                        <button type="button" onclick="window.removerArquivoSalvoDossie('${urlEscapada}')" title="Remover anexo"><i class="fas fa-times"></i></button>
+                    </span>
+                `;
+            });
+
+            pendentes.forEach((file, idx) => {
+                const nomeCurto = file.name.length > 22 ? file.name.substring(0, 19) + '...' : file.name;
+                chipsHtml += `
+                    <span class="dossie-file-chip pendente-upload" title="Será enviado ao clicar em Salvar Dossiê">
+                        <i class="fas fa-cloud-upload-alt"></i> ${nomeCurto}
+                        <button type="button" onclick="window.removerArquivoPendenteChecklist('${item.key}', ${idx})" title="Cancelar envio"><i class="fas fa-times"></i></button>
+                    </span>
+                `;
+            });
+
+            itensHtml += `
+                <div class="dossie-item-row ${temArquivo ? 'anexado' : ''}">
+                    <div class="dossie-item-info">
+                        ${iconHtml}
+                        <div>
+                            <div class="dossie-item-title">${item.titulo}</div>
+                            ${item.desc ? `<div class="dossie-item-desc">${item.desc}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="dossie-item-actions">
+                        ${chipsHtml}
+                        <label class="btn-anexar-doc" title="Anexar PDF ou Imagem">
+                            <i class="fas fa-upload"></i> ${temArquivo ? 'Add' : 'Anexar'}
+                            <input type="file" accept=".pdf,image/*" multiple onchange="window.aoSelecionarArquivoChecklist('${item.key}', this)">
+                        </label>
+                    </div>
+                </div>
+            `;
+        });
+
+        const completoClass = catPreenchidos === cat.itens.length ? 'completo' : '';
+        html += `
+            <div class="dossie-categoria-card">
+                <div class="dossie-categoria-header">
+                    <h4><i class="fas ${cat.icone}" style="color: ${cat.cor};"></i> ${cat.categoria}</h4>
+                    <span class="dossie-cat-badge ${completoClass}">${catPreenchidos} / ${cat.itens.length} anexados</span>
+                </div>
+                <div class="dossie-checklist-list">
+                    ${itensHtml}
+                </div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+
+    const pct = totalItensChecklist > 0 ? Math.round((totalItensPreenchidos / totalItensChecklist) * 100) : 0;
+    const elTexto = document.getElementById('dossieProgressoTexto');
+    const elBarra = document.getElementById('dossieProgressoBarra');
+    if (elTexto) elTexto.innerText = `${totalItensPreenchidos} / ${totalItensChecklist} itens preenchidos (${pct}%)`;
+    if (elBarra) elBarra.style.width = `${pct}%`;
+
+    const containerAvulsos = document.getElementById('containerLinksArquivos');
+    if (containerAvulsos) {
+        if (avulsosSalvos.length === 0 && window.dossieAvulsosPendentes.length === 0) {
+            containerAvulsos.innerHTML = '<p style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic; margin:0;">Nenhum arquivo avulso anexado.</p>';
+        } else {
+            let avulsosHtml = '';
+            avulsosSalvos.forEach((url, i) => {
+                const urlEscapada = String(url).replace(/'/g, "\\'");
+                avulsosHtml += `
+                    <span class="dossie-file-chip">
+                        <a href="${url}" target="_blank"><i class="fas fa-file-pdf"></i> Anexo Avulso ${i + 1}</a>
+                        <button type="button" onclick="window.removerArquivoSalvoDossie('${urlEscapada}')" title="Remover anexo"><i class="fas fa-times"></i></button>
+                    </span>
+                `;
+            });
+            window.dossieAvulsosPendentes.forEach((file, idx) => {
+                const nomeCurto = file.name.length > 26 ? file.name.substring(0, 23) + '...' : file.name;
+                avulsosHtml += `
+                    <span class="dossie-file-chip pendente-upload" title="Será enviado ao clicar em Salvar Dossiê">
+                        <i class="fas fa-cloud-upload-alt"></i> ${nomeCurto}
+                        <button type="button" onclick="window.removerAvulsoPendente(${idx})" title="Cancelar envio"><i class="fas fa-times"></i></button>
+                    </span>
+                `;
+            });
+            containerAvulsos.innerHTML = avulsosHtml;
+        }
+    }
+};
 
 // ==================== UTILITÁRIOS DE NORMALIZAÇÃO E DUPLICIDADE ====================
 window.normalizarTextoRH = function(texto) {
@@ -504,7 +780,6 @@ window.filtrarColaboradoresLista = function() {
         return nomeMatch && matMatch && setorMatch && statusMatch && pendenciaMatch && duplicadoMatch;
     });
 
-    // Se estiver filtrando duplicados, ordena por nome para agrupar os iguais juntos
     if (window.filtroDuplicadosAtivo) {
         window.colaboradoresFiltradosRH.sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
     }
@@ -685,6 +960,11 @@ window.mudarAbaFichaRH = function(abaId) {
     }
     const btnAtivo = document.querySelector(`[onclick="window.mudarAbaFichaRH('${abaId}')"]`);
     if(btnAtivo) btnAtivo.classList.add('active');
+
+    if (abaId === 'tabDocumentos') {
+        window.sincronizarFardamentoDossie('operacional');
+        window.renderizarChecklistDossie();
+    }
 };
 
 window.atualizarBadgeStatusHeader = function() {
@@ -991,7 +1271,6 @@ window.verificarPendenciasCadastro = function(colaborador) {
         }
     });
 
-    // Toxicológico obrigatório apenas para funções relacionadas a Motorista
     if (window.isFuncaoMotorista(colaborador.funcao)) {
         if (!colaborador.toxicologico_vencimento || String(colaborador.toxicologico_vencimento).trim() === '') {
             camposFaltando.push({
@@ -1083,13 +1362,18 @@ window.abrirFichaCompleta = async function(id = null) {
     await window.carregarCargosControladoria();
     
     document.getElementById('colFoto').value = '';
-    document.getElementById('colAnexos').value = '';
+    const elAnexosAvulsos = document.getElementById('colAnexos');
+    if (elAnexosAvulsos) elAnexosAvulsos.value = '';
     const inputAsoArq = document.getElementById('colAsoArquivo');
     if (inputAsoArq) inputAsoArq.value = '';
     const containerLinkAso = document.getElementById('containerLinkAsoAtual');
     if (containerLinkAso) containerLinkAso.innerHTML = '';
+    const containerLinkFoto = document.getElementById('containerLinkFotoAtual');
+    if (containerLinkFoto) containerLinkFoto.innerHTML = '';
 
-    document.getElementById('containerLinksArquivos').innerHTML = '<p style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic; margin:0;">Nenhum arquivo anexado ainda.</p>';
+    window.dossieArquivosSalvos = [];
+    window.dossieArquivosPendentes = {};
+    window.dossieAvulsosPendentes = [];
     
     if (id) {
         const c = window.listaColaboradoresDb.find(x => x.id === id);
@@ -1162,6 +1446,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colTamanhoCamisa').value = c.tamanho_camisa || '';
         document.getElementById('colTamanhoCalca').value = c.tamanho_calca || '';
         document.getElementById('colTamanhoCalcado').value = c.tamanho_calcado || '';
+        window.sincronizarFardamentoDossie('operacional');
         
         document.getElementById('colCnhNumero').value = c.cnh_numero || '';
         document.getElementById('colCnhCategoria').value = c.cnh_categoria || '';
@@ -1175,23 +1460,17 @@ window.abrirFichaCompleta = async function(id = null) {
         if (c.aso_arquivo_url && containerLinkAso) {
             containerLinkAso.innerHTML = `<a href="${c.aso_arquivo_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; align-items:center; gap:6px; padding: 6px 12px; font-size: 0.8rem; text-decoration: none;"><i class="fas fa-file-medical"></i> Visualizar ASO Anexado</a>`;
         }
+
+        if (c.foto_url && containerLinkFoto) {
+            containerLinkFoto.innerHTML = `<a href="${c.foto_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; align-items:center; gap:6px; padding: 6px 12px; font-size: 0.8rem; text-decoration: none;"><i class="fas fa-image"></i> Ver Foto Atual</a>`;
+        }
         
         window.montarCamposCursosDinamicosFull(c.cursos_vencimentos || {});
         
-        if (c.foto_url || c.aso_arquivo_url || (c.documentos_urls && c.documentos_urls.length > 0)) {
-             document.getElementById('containerLinksArquivos').innerHTML = '';
-        }
-        if (c.foto_url) {
-            document.getElementById('containerLinksArquivos').innerHTML += `<a href="${c.foto_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; padding: 6px 12px; margin-right:10px;"><i class="fas fa-image"></i> Ver Foto de Perfil Atual</a>`;
-        }
-        if (c.aso_arquivo_url) {
-            document.getElementById('containerLinksArquivos').innerHTML += `<a href="${c.aso_arquivo_url}" target="_blank" class="btn-primary-green" style="display:inline-flex; padding: 6px 12px; margin-right:10px;"><i class="fas fa-file-medical"></i> Visualizar ASO</a>`;
-        }
         if (c.documentos_urls && Array.isArray(c.documentos_urls)) {
-            c.documentos_urls.forEach((url, i) => {
-                document.getElementById('containerLinksArquivos').innerHTML += `<a href="${url}" target="_blank" class="btn-secondary-dark" style="display:inline-flex; padding: 6px 12px; margin-right:10px;"><i class="fas fa-file-pdf"></i> Visualizar Anexo ${i+1}</a>`;
-            });
+            window.dossieArquivosSalvos = [...c.documentos_urls];
         }
+        window.renderizarChecklistDossie();
         
         const pendencias = window.verificarPendenciasCadastro(c);
         if (pendencias.length > 0) {
@@ -1234,6 +1513,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colTamanhoCamisa').value = '';
         document.getElementById('colTamanhoCalca').value = '';
         document.getElementById('colTamanhoCalcado').value = '';
+        window.sincronizarFardamentoDossie('operacional');
         
         document.getElementById('colStatus').value = 'Ativo';
         document.getElementById('colTipoContrato').value = 'CLT';
@@ -1248,6 +1528,7 @@ window.abrirFichaCompleta = async function(id = null) {
         
         window.atualizarLabelsTempo();
         window.montarCamposCursosDinamicosFull({});
+        window.renderizarChecklistDossie();
     }
 };
 
@@ -1271,7 +1552,6 @@ window.salvarColaboradorFicha = async function() {
         window.normalizarTextoRH(c.nome) === nomeNormalizado && String(c.id) !== String(id)
     );
 
-    // Verifica também globalmente no banco (todas as filiais) para evitar duplicidade entre filiais
     if (!duplicadoEncontrado && window.supabaseClient) {
         try {
             const { data: todosNomes } = await window.supabaseClient
@@ -1368,20 +1648,25 @@ window.salvarColaboradorFicha = async function() {
 
     try {
         const inputFoto = document.getElementById('colFoto');
-        const inputAnexos = document.getElementById('colAnexos');
         const inputAsoArquivo = document.getElementById('colAsoArquivo');
         
         const temFoto = inputFoto && inputFoto.files.length > 0;
-        const temAnexos = inputAnexos && inputAnexos.files.length > 0;
         const temAsoArquivo = inputAsoArquivo && inputAsoArquivo.files.length > 0;
+        const chavesChecklistPendentes = Object.keys(window.dossieArquivosPendentes || {});
+        const temChecklistPendente = chavesChecklistPendentes.length > 0;
+        const temAvulsosPendentes = (window.dossieAvulsosPendentes || []).length > 0;
 
-        if (window.supabaseClient && (temFoto || temAnexos || temAsoArquivo)) {
-            let basePath = `colab_${dados.cod_funcionario || id}_${Date.now()}`;
+        let docUrlsFinais = [...(window.dossieArquivosSalvos || [])];
+
+        if (window.supabaseClient && (temFoto || temAsoArquivo || temChecklistPendente || temAvulsosPendentes)) {
+            // Pasta exclusiva do colaborador dentro do bucket rh_arquivos (ex: joaozinho/arquivo.pdf)
+            const pastaColab = window.gerarPastaColaboradorStorage(nomeLimpo);
+            const timestamp = Date.now();
             
             if (temFoto) {
                 const file = inputFoto.files[0];
                 const fileExt = file.name.split('.').pop();
-                const fileName = `${basePath}_foto.${fileExt}`;
+                const fileName = `${pastaColab}/foto_perfil_${timestamp}.${fileExt}`;
                 const { error } = await window.supabaseClient.storage.from('rh_arquivos').upload(fileName, file, { upsert: true });
                 if (!error) {
                     const { data: publicUrlData } = window.supabaseClient.storage.from('rh_arquivos').getPublicUrl(fileName);
@@ -1392,29 +1677,43 @@ window.salvarColaboradorFicha = async function() {
             if (temAsoArquivo) {
                 const file = inputAsoArquivo.files[0];
                 const fileExt = file.name.split('.').pop();
-                const fileName = `${basePath}_aso.${fileExt}`;
+                const fileName = `${pastaColab}/aso_${timestamp}.${fileExt}`;
                 const { error } = await window.supabaseClient.storage.from('rh_arquivos').upload(fileName, file, { upsert: true });
                 if (!error) {
                     const { data: publicUrlData } = window.supabaseClient.storage.from('rh_arquivos').getPublicUrl(fileName);
                     dados.aso_arquivo_url = publicUrlData.publicUrl;
                 }
             }
-            
-            if (temAnexos) {
-                let docUrls = [];
-                for(let i = 0; i < inputAnexos.files.length; i++) {
-                    const file = inputAnexos.files[i];
+
+            // Upload dos arquivos categorizados do Checklist do Dossiê dentro da pasta do colaborador
+            for (const docKey of chavesChecklistPendentes) {
+                const arquivos = window.dossieArquivosPendentes[docKey] || [];
+                for (let i = 0; i < arquivos.length; i++) {
+                    const file = arquivos[i];
                     const fileExt = file.name.split('.').pop();
-                    const fileName = `${basePath}_doc_${i}.${fileExt}`;
+                    const fileName = `${pastaColab}/${docKey}_${timestamp}_${i}.${fileExt}`;
                     const { error } = await window.supabaseClient.storage.from('rh_arquivos').upload(fileName, file, { upsert: true });
                     if (!error) {
                         const { data: publicUrlData } = window.supabaseClient.storage.from('rh_arquivos').getPublicUrl(fileName);
-                        docUrls.push(publicUrlData.publicUrl);
+                        docUrlsFinais.push(`${publicUrlData.publicUrl}#doc_key=${docKey}`);
                     }
                 }
-                if (docUrls.length > 0) dados.documentos_urls = docUrls; 
+            }
+
+            // Upload dos arquivos avulsos dentro da pasta do colaborador
+            for (let i = 0; i < (window.dossieAvulsosPendentes || []).length; i++) {
+                const file = window.dossieAvulsosPendentes[i];
+                const fileExt = file.name.split('.').pop();
+                const fileName = `${pastaColab}/avulso_${timestamp}_${i}.${fileExt}`;
+                const { error } = await window.supabaseClient.storage.from('rh_arquivos').upload(fileName, file, { upsert: true });
+                if (!error) {
+                    const { data: publicUrlData } = window.supabaseClient.storage.from('rh_arquivos').getPublicUrl(fileName);
+                    docUrlsFinais.push(publicUrlData.publicUrl);
+                }
             }
         }
+
+        dados.documentos_urls = docUrlsFinais;
         
         if (!id) {
             dados.filial_id = window.obterFilialUsuarioLogadoRH();

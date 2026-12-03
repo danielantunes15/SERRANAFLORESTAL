@@ -301,6 +301,192 @@
         align-items: center;
         gap: 10px;
     }
+
+    /* ========================================================== */
+    /* CHECKLIST ESTRUTURADO DE ARQUIVOS DO DOSSIÊ                */
+    /* ========================================================== */
+    .dossie-progress-bar-box {
+        background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+        border: 1px solid var(--border-dim);
+        border-radius: 10px;
+        padding: 16px 20px;
+        margin-bottom: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+    }
+    .dossie-progress-track {
+        width: 100%;
+        height: 8px;
+        background: rgba(255,255,255,0.08);
+        border-radius: 99px;
+        overflow: hidden;
+        margin-top: 8px;
+    }
+    .dossie-progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #3b82f6, #10b981);
+        border-radius: 99px;
+        transition: width 0.3s ease;
+        width: 0%;
+    }
+    .dossie-categoria-card {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid var(--border-dim);
+        border-radius: 10px;
+        margin-bottom: 22px;
+        overflow: hidden;
+    }
+    .dossie-categoria-header {
+        background: rgba(30, 41, 59, 0.85);
+        padding: 13px 18px;
+        border-bottom: 1px solid var(--border-dim);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .dossie-categoria-header h4 {
+        margin: 0;
+        color: #fff;
+        font-size: 0.95rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .dossie-cat-badge {
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 20px;
+        background: rgba(59, 130, 246, 0.15);
+        color: #60a5fa;
+        border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .dossie-cat-badge.completo {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border-color: rgba(16, 185, 129, 0.4);
+    }
+    .dossie-checklist-list {
+        display: flex;
+        flex-direction: column;
+    }
+    .dossie-item-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        padding: 14px 18px;
+        border-bottom: 1px solid rgba(255,255,255,0.04);
+        transition: background 0.15s;
+        flex-wrap: wrap;
+    }
+    .dossie-item-row:last-child {
+        border-bottom: none;
+    }
+    .dossie-item-row:hover {
+        background: rgba(255,255,255,0.025);
+    }
+    .dossie-item-row.anexado {
+        background: rgba(16, 185, 129, 0.04);
+    }
+    .dossie-item-info {
+        flex: 1;
+        min-width: 260px;
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .dossie-item-status-icon {
+        font-size: 1.15rem;
+        margin-top: 2px;
+        flex-shrink: 0;
+    }
+    .dossie-item-title {
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.9rem;
+        line-height: 1.35;
+    }
+    .dossie-item-desc {
+        color: var(--text-secondary);
+        font-size: 0.78rem;
+        margin-top: 3px;
+        line-height: 1.35;
+    }
+    .dossie-item-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    .dossie-file-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .dossie-file-chip a {
+        color: #34d399;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .dossie-file-chip a:hover {
+        text-decoration: underline;
+        color: #fff;
+    }
+    .dossie-file-chip button {
+        background: transparent;
+        border: none;
+        color: #f87171;
+        cursor: pointer;
+        padding: 0 2px;
+        font-size: 0.85rem;
+        line-height: 1;
+    }
+    .dossie-file-chip.pendente-upload {
+        background: rgba(245, 158, 11, 0.14);
+        border-color: rgba(245, 158, 11, 0.4);
+        color: #fbbf24;
+    }
+    .btn-anexar-doc {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(59, 130, 246, 0.14);
+        border: 1px dashed rgba(96, 165, 250, 0.6);
+        color: #93c5fd;
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .btn-anexar-doc:hover {
+        background: rgba(59, 130, 246, 0.28);
+        color: #fff;
+        border-color: #60a5fa;
+    }
+    .btn-anexar-doc input[type="file"] {
+        display: none;
+    }
 </style>
 
 <!-- TELA PRINCIPAL (LISTA PAGINADA) -->
@@ -610,7 +796,7 @@
             <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
                 <div class="form-group-dark">
                     <label>Tamanho da Camisa</label>
-                    <select id="colTamanhoCamisa" class="dark-select">
+                    <select id="colTamanhoCamisa" class="dark-select" onchange="window.sincronizarFardamentoDossie('operacional')">
                         <option value="">Selecione...</option>
                         <option value="PP">PP</option><option value="P">P</option><option value="M">M</option>
                         <option value="G">G</option><option value="GG">GG</option><option value="XG">XG</option>
@@ -619,7 +805,7 @@
                 </div>
                 <div class="form-group-dark">
                     <label>Tamanho da Calça</label>
-                    <select id="colTamanhoCalca" class="dark-select">
+                    <select id="colTamanhoCalca" class="dark-select" onchange="window.sincronizarFardamentoDossie('operacional')">
                         <option value="">Selecione...</option>
                         <option value="36">36</option><option value="38">38</option><option value="40">40</option>
                         <option value="42">42</option><option value="44">44</option><option value="46">46</option>
@@ -628,11 +814,12 @@
                 </div>
                 <div class="form-group-dark">
                     <label>Nº do Calçado (Botina)</label>
-                    <select id="colTamanhoCalcado" class="dark-select">
+                    <select id="colTamanhoCalcado" class="dark-select" onchange="window.sincronizarFardamentoDossie('operacional')">
                         <option value="">Selecione...</option>
                         <option value="35">35</option><option value="36">36</option><option value="37">37</option>
                         <option value="38">38</option><option value="39">39</option><option value="40">40</option>
                         <option value="41">41</option><option value="42">42</option><option value="43">43</option>
+                        <option value="44">44</option><option value="45">45</option><option value="46">46</option>
                     </select>
                 </div>
             </div>
@@ -682,28 +869,102 @@
             </div>
         </div>
 
-        <!-- ================= ABA 5: DOCUMENTOS ================= -->
+        <!-- ================= ABA 5: DOCUMENTOS (CHECKLIST DO DOSSIÊ) ================= -->
         <div id="tabDocumentos" class="rh-tab-content content-panel" style="padding: 30px;">
-            <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 30px;">
-                <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 10px; border: 1px solid var(--border-dim);">
-                    <div class="rh-section-title"><i class="fas fa-camera" style="color: var(--ccol-green-bright);"></i> Foto de Perfil</div>
-                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 15px;">Atualiza o crachá visual do colaborador no sistema.</p>
-                    <input type="file" id="colFoto" accept="image/*" class="search-input-dark" style="background: rgba(0,0,0,0.4); padding: 10px; border: 1px dashed var(--ccol-green-bright); width: 100%; cursor: pointer;" onchange="window.previewAvatarRH(this)">
+
+            <!-- BARRA DE PROGRESSO DO CHECKLIST -->
+            <div class="dossie-progress-bar-box">
+                <div style="flex: 1; min-width: 240px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="color: #fff; font-weight: 800; font-size: 1rem;">
+                            <i class="fas fa-clipboard-check" style="color: #10b981; margin-right: 8px;"></i>
+                            Checklist de Arquivos do Dossiê
+                        </span>
+                        <span id="dossieProgressoTexto" style="color: #60a5fa; font-weight: 800; font-size: 0.9rem;">0 / 0 itens preenchidos</span>
+                    </div>
+                    <div class="dossie-progress-track">
+                        <div id="dossieProgressoBarra" class="dossie-progress-fill"></div>
+                    </div>
                 </div>
-                
-                <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 10px; border: 1px solid var(--border-dim);">
-                    <div class="rh-section-title"><i class="fas fa-file-upload" style="color: var(--ccol-blue-bright);"></i> Arquivos do Dossiê</div>
-                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 15px;">Selecione PDFs ou Imagens (CNH, RG, Atestados, Comprovantes).</p>
-                    <input type="file" id="colAnexos" accept=".pdf,image/*" multiple class="search-input-dark" style="background: rgba(0,0,0,0.4); padding: 10px; border: 1px dashed var(--ccol-blue-bright); width: 100%; cursor: pointer;">
+                <div style="font-size: 0.8rem; color: var(--text-secondary);">
+                    <i class="fas fa-info-circle" style="color: #60a5fa;"></i> Após anexar os arquivos desejados, clique em <strong style="color: #fff;">Salvar Dossiê</strong> no topo.
                 </div>
             </div>
 
-            <div class="rh-section-title" style="margin-top: 30px;"><i class="fas fa-cloud-download-alt" style="color: #f59e0b;"></i> Arquivos Salvos na Nuvem</div>
-            <div id="containerLinksArquivos" style="display: flex; flex-wrap: wrap; gap: 10px; padding: 15px; background: rgba(255,255,255,0.02); border-radius: 8px;">
-                <p style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic; margin:0;">Nenhum arquivo anexado ainda.</p>
+            <!-- FOTO DE PERFIL (CRACHÁ) -->
+            <div style="background: rgba(0,0,0,0.2); padding: 18px 20px; border-radius: 10px; border: 1px solid var(--border-dim); margin-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px;">
+                <div>
+                    <div style="color: #fff; font-weight: 700; font-size: 0.98rem; margin-bottom: 4px;">
+                        <i class="fas fa-camera" style="color: var(--ccol-green-bright); margin-right: 8px;"></i> Foto de Perfil do Crachá (Sistema)
+                    </div>
+                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0;">Atualiza a foto exibida no cabeçalho e na listagem do colaborador.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div id="containerLinkFotoAtual"></div>
+                    <input type="file" id="colFoto" accept="image/*" class="search-input-dark" style="background: rgba(0,0,0,0.4); padding: 8px 10px; border: 1px dashed var(--ccol-green-bright); max-width: 280px; cursor: pointer;" onchange="window.previewAvatarRH(this)">
+                </div>
+            </div>
+
+            <!-- CHECKLIST ESTRUTURADO (RENDERIZADO VIA JS) -->
+            <div id="containerChecklistDossie">
+                <!-- Preenchido via JS -->
+            </div>
+
+            <!-- INFORMAÇÕES COMPLEMENTARES DE FARDAMENTO (SINCRONIZADO COM ABA UNIFORME) -->
+            <div class="dossie-categoria-card">
+                <div class="dossie-categoria-header">
+                    <h4><i class="fas fa-tshirt" style="color: #38bdf8;"></i> Informações Complementares de Fardamento</h4>
+                    <span id="badgeStatusFardamentoDossie" class="dossie-cat-badge">0 / 3 preenchidos</span>
+                </div>
+                <div style="padding: 18px;">
+                    <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px;">
+                        <div class="form-group-dark">
+                            <label>Tamanho de Camisa</label>
+                            <select id="dossieTamanhoCamisa" class="dark-select" onchange="window.sincronizarFardamentoDossie('dossie')">
+                                <option value="">Selecione...</option>
+                                <option value="PP">PP</option><option value="P">P</option><option value="M">M</option>
+                                <option value="G">G</option><option value="GG">GG</option><option value="XG">XG</option>
+                                <option value="EXG">EXG</option>
+                            </select>
+                        </div>
+                        <div class="form-group-dark">
+                            <label>Tamanho de Calça</label>
+                            <select id="dossieTamanhoCalca" class="dark-select" onchange="window.sincronizarFardamentoDossie('dossie')">
+                                <option value="">Selecione...</option>
+                                <option value="36">36</option><option value="38">38</option><option value="40">40</option>
+                                <option value="42">42</option><option value="44">44</option><option value="46">46</option>
+                                <option value="48">48</option><option value="50">50</option><option value="52">52</option>
+                            </select>
+                        </div>
+                        <div class="form-group-dark">
+                            <label>Numeração de Bota</label>
+                            <select id="dossieTamanhoCalcado" class="dark-select" onchange="window.sincronizarFardamentoDossie('dossie')">
+                                <option value="">Selecione...</option>
+                                <option value="35">35</option><option value="36">36</option><option value="37">37</option>
+                                <option value="38">38</option><option value="39">39</option><option value="40">40</option>
+                                <option value="41">41</option><option value="42">42</option><option value="43">43</option>
+                                <option value="44">44</option><option value="45">45</option><option value="46">46</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- OUTROS DOCUMENTOS / ANEXOS AVULSOS -->
+            <div class="dossie-categoria-card">
+                <div class="dossie-categoria-header">
+                    <h4><i class="fas fa-paperclip" style="color: #f59e0b;"></i> Outros Documentos / Anexos Avulsos</h4>
+                    <label class="btn-anexar-doc" style="margin: 0;">
+                        <i class="fas fa-plus"></i> Anexar Outros Arquivos
+                        <input type="file" id="colAnexos" accept=".pdf,image/*" multiple onchange="window.aoSelecionarAnexosAvulsos(this)">
+                    </label>
+                </div>
+                <div id="containerLinksArquivos" style="display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 18px;">
+                    <p style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic; margin:0;">Nenhum arquivo avulso anexado.</p>
+                </div>
             </div>
             
-            <div class="rh-section-title" style="margin-top: 30px;"><i class="fas fa-comment-dots" style="color: #94a3b8;"></i> Observações Gerais (RH)</div>
+            <div class="rh-section-title" style="margin-top: 25px;"><i class="fas fa-comment-dots" style="color: #94a3b8;"></i> Observações Gerais (RH)</div>
             <div class="form-group-dark">
                 <textarea id="colObservacoes" rows="5" placeholder="Anotações livres, histórico, advertências..."></textarea>
             </div>
