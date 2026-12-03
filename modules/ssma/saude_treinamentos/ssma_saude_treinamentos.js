@@ -1,15 +1,21 @@
 // ==================== modules/ssma/saude_treinamentos/ssma_saude_treinamentos.js ====================
 
 window.ssmaStState = {
-    abaAtual: 'docs',
+    abaAtual: 'aso_rh',
     colaboradores: [],
     tipos: [],
     documentos: [],
+    asoRhLista: [],
+    asoRhFiltrados: [],
     docsFiltrados: [],
     prontidaoLista: []
 };
 
 window.initSSMASaudeTreinamentos = async function() {
+    const tbodyAso = document.getElementById('tbodyStAsoRh');
+    if (tbodyAso) {
+        tbodyAso.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando ASOs sincronizados do RH...</td></tr>';
+    }
     const tbody = document.getElementById('tbodyStDocs');
     if (tbody) {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando dados de Saúde e Treinamentos...</td></tr>';
@@ -18,6 +24,7 @@ window.initSSMASaudeTreinamentos = async function() {
     try {
         await window.carregarDadosSaudeTreinamentos();
         window.preencherSelectsSaudeTreinamentos();
+        window.alternarAbaSaudeTreinamentos(window.ssmaStState.abaAtual || 'aso_rh');
         window.aplicarFiltrosSaudeTreinamentos();
     } catch (e) {
         console.error('[SSMA Saúde/Treinamentos] Erro ao inicializar:', e);
@@ -26,7 +33,7 @@ window.initSSMASaudeTreinamentos = async function() {
 };
 
 window.carregarDadosSaudeTreinamentos = async function() {
-    // 1. Colaboradores ativos/cadastrados via padrão do SGC
+    // 1. Colaboradores ativos/cadastrados via padrão do SGC (traz aso_vencimento e aso_arquivo_url do RH)
     const colabs = (window.db && typeof window.db.getColaboradores === 'function')
         ? await window.db.getColaboradores()
         : [];
@@ -41,7 +48,7 @@ window.carregarDadosSaudeTreinamentos = async function() {
     if (errTipos) throw errTipos;
     window.ssmaStState.tipos = tipos || [];
 
-    // 3. Documentos lançados (com filtro de filial)
+    // 3. Documentos lançados no SSMA (com filtro de filial)
     let qDocs = window.supabaseClient
         .from('ssma_colaborador_documentos')
         .select('*')
@@ -58,11 +65,12 @@ window.carregarDadosSaudeTreinamentos = async function() {
 window.preencherSelectsSaudeTreinamentos = function() {
     const { colaboradores, tipos } = window.ssmaStState;
 
-    // Filtro de tipos na barra superior
+    // Filtro de tipos na barra superior (inclui opção ASO do RH)
     const selFiltroTipo = document.getElementById('filtroStTipo');
     if (selFiltroTipo) {
         const valorAtual = selFiltroTipo.value;
         selFiltroTipo.innerHTML = '<option value="">Todos os Tipos</option>' +
+            '<option value="RH_ASO">ASO (RH) - Atestado de Saúde Ocupacional</option>' +
             tipos.map(t => `<option value="${t.id}">${t.codigo} - ${t.nome}</option>`).join('');
         selFiltroTipo.value = valorAtual;
     }
@@ -75,11 +83,12 @@ window.preencherSelectsSaudeTreinamentos = function() {
             ordenados.map(c => `<option value="${c.id}">${c.nome} (${c.funcao || 'Sem função'})</option>`).join('');
     }
 
-    // Select de tipo no modal
+    // Select de tipo no modal (oculta ASO pois o ASO é preenchido somente no RH)
     const selTipo = document.getElementById('stDocTipo');
     if (selTipo) {
+        const tiposLancaveis = tipos.filter(t => String(t.codigo || '').trim().toUpperCase() !== 'ASO');
         selTipo.innerHTML = '<option value="">Selecione o tipo...</option>' +
-            tipos.map(t => `<option value="${t.id}">${t.codigo} - ${t.nome} (${t.validade_meses}m)</option>`).join('');
+            tiposLancaveis.map(t => `<option value="${t.id}">${t.codigo} - ${t.nome} (${t.validade_meses}m)</option>`).join('');
     }
 };
 
@@ -91,11 +100,15 @@ window.calcularStatusDocSSMA = function(doc, tipo) {
         return { codigo: 'EM_RENOVACAO', label: 'Em Renovação', classe: 'info', dias: null };
     }
 
+    if (!doc.data_vencimento) {
+        return { codigo: 'PENDENTE', label: 'Pendente (Sem ASO)', classe: 'danger', dias: null };
+    }
+
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    const partes = (doc.data_vencimento || '').split('-');
+    const partes = String(doc.data_vencimento).split('T')[0].split('-');
     if (partes.length !== 3) {
-        return { codigo: 'VENCIDO', label: 'Sem Data', classe: 'danger', dias: -999 };
+        return { codigo: 'PENDENTE', label: 'Pendente', classe: 'danger', dias: null };
     }
 
     const dtVenc = new Date(parseInt(partes[0]), parseInt(partes[1]) - 1, parseInt(partes[2]));
@@ -113,7 +126,7 @@ window.calcularStatusDocSSMA = function(doc, tipo) {
 
 window.formatarDataBR_SSMA = function(isoDate) {
     if (!isoDate) return '-';
-    const p = isoDate.split('T')[0].split('-');
+    const p = String(isoDate).split('T')[0].split('-');
     return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : isoDate;
 };
 
@@ -131,26 +144,59 @@ window.aplicarFiltrosSaudeTreinamentos = function() {
     const mapTipo = {};
     tipos.forEach(t => { mapTipo[String(t.id)] = t; });
 
-    // Enriquecer documentos
-    const docsEnriquecidos = documentos.map(d => {
+    // Tipo virtual padrão para o ASO sincronizado do RH
+    const tipoAsoRh = {
+        id: 'RH_ASO',
+        codigo: 'ASO (RH)',
+        nome: 'Atestado de Saúde Ocupacional (Sincronizado do RH)',
+        categoria: 'SAUDE',
+        dias_alerta: 30,
+        obrigatorio_bloqueio: true
+    };
+
+    // 1. Monta automaticamente a lista de ASOs de TODOS os colaboradores ativos vindos do RH
+    const asoRhLista = colaboradores.map(c => {
+        const docVirtual = {
+            id: `RH_ASO_${c.id}`,
+            origem_rh: true,
+            colaborador_id: String(c.id),
+            tipo_documento_id: 'RH_ASO',
+            data_realizacao: null,
+            data_vencimento: c.aso_vencimento || null,
+            arquivo_url: c.aso_arquivo_url || null,
+            numero_documento: null,
+            entidade_emissora: 'Módulo RH (Somente Leitura)',
+            status_manual: null
+        };
+        const st = window.calcularStatusDocSSMA(docVirtual, tipoAsoRh);
+        return { ...docVirtual, colab: c, tipo: tipoAsoRh, st };
+    });
+
+    window.ssmaStState.asoRhLista = asoRhLista;
+
+    // 2. Enriquecer documentos lançados manualmente no SSMA
+    const docsManuais = documentos.map(d => {
         const colab = mapColab[String(d.colaborador_id)] || { nome: 'Colaborador não localizado', cpf: '-', funcao: '-' };
         const tipo = mapTipo[String(d.tipo_documento_id)] || { codigo: 'DOC', nome: 'Tipo removido', categoria: '-', dias_alerta: 30, obrigatorio_bloqueio: false };
         const st = window.calcularStatusDocSSMA(d, tipo);
-        return { ...d, colab, tipo, st };
+        return { ...d, origem_rh: false, colab, tipo, st };
     });
 
-    // Calcular Prontidão por Colaborador
+    // Combina ASOs do RH + documentos do SSMA para visão unificada e prontidão
+    const todosDocsUnificados = [...asoRhLista, ...docsManuais];
+
+    // 3. Calcular Prontidão por Colaborador (considerando ASO do RH + NRs/Docs do SSMA)
     const prontidao = colaboradores.map(c => {
-        const meusDocs = docsEnriquecidos.filter(d => String(d.colaborador_id) === String(c.id));
-        const vencidos = meusDocs.filter(d => d.st.codigo === 'VENCIDO');
+        const meusDocs = todosDocsUnificados.filter(d => String(d.colaborador_id) === String(c.id));
+        const vencidosOuPend = meusDocs.filter(d => d.st.codigo === 'VENCIDO' || d.st.codigo === 'PENDENTE');
         const vencendo = meusDocs.filter(d => d.st.codigo === 'VENCENDO');
         const emDia = meusDocs.filter(d => d.st.codigo === 'EM_DIA');
-        const temBloqueio = vencidos.some(d => d.tipo.obrigatorio_bloqueio !== false);
+        const temBloqueio = vencidosOuPend.some(d => d.tipo.obrigatorio_bloqueio !== false);
 
         let selo = { codigo: 'EM_DIA', label: 'APTO', classe: 'ok' };
-        if (vencidos.length > 0 && temBloqueio) {
+        if (vencidosOuPend.length > 0 && temBloqueio) {
             selo = { codigo: 'VENCIDO', label: 'INAPTO', classe: 'danger' };
-        } else if (vencidos.length > 0 || vencendo.length > 0) {
+        } else if (vencidosOuPend.length > 0 || vencendo.length > 0) {
             selo = { codigo: 'VENCENDO', label: 'ATENÇÃO', classe: 'warn' };
         }
 
@@ -158,7 +204,7 @@ window.aplicarFiltrosSaudeTreinamentos = function() {
             colab: c,
             emDia: emDia.length,
             vencendo: vencendo.length,
-            vencidos: vencidos.length,
+            vencidos: vencidosOuPend.length,
             total: meusDocs.length,
             selo
         };
@@ -166,10 +212,10 @@ window.aplicarFiltrosSaudeTreinamentos = function() {
 
     window.ssmaStState.prontidaoLista = prontidao;
 
-    // Atualizar KPIs Globais
+    // 4. Atualizar KPIs Globais
     const totalAptos = prontidao.filter(p => p.selo.codigo === 'EM_DIA').length;
-    const totalVencendoDocs = docsEnriquecidos.filter(d => d.st.codigo === 'VENCENDO').length;
-    const totalVencidosDocs = docsEnriquecidos.filter(d => d.st.codigo === 'VENCIDO').length;
+    const totalVencendoDocs = todosDocsUnificados.filter(d => d.st.codigo === 'VENCENDO').length;
+    const totalVencidosOuPendDocs = todosDocsUnificados.filter(d => d.st.codigo === 'VENCIDO' || d.st.codigo === 'PENDENTE').length;
 
     const elTotalColabs = document.getElementById('kpiStTotalColabs');
     const elAptos = document.getElementById('kpiStAptos');
@@ -180,11 +226,22 @@ window.aplicarFiltrosSaudeTreinamentos = function() {
     if (elTotalColabs) elTotalColabs.innerText = colaboradores.length;
     if (elAptos) elAptos.innerText = totalAptos;
     if (elVencendo) elVencendo.innerText = totalVencendoDocs;
-    if (elVencidos) elVencidos.innerText = totalVencidosDocs;
-    if (elTotalDocs) elTotalDocs.innerText = docsEnriquecidos.length;
+    if (elVencidos) elVencidos.innerText = totalVencidosOuPendDocs;
+    if (elTotalDocs) elTotalDocs.innerText = todosDocsUnificados.length;
 
-    // Filtrar Documentos (Aba 1)
-    const filtrados = docsEnriquecidos.filter(d => {
+    // 5. Filtrar Controle de ASO (RH) - Aba 0
+    const asoRhFiltrados = asoRhLista.filter(d => {
+        if (busca) {
+            const texto = `${d.colab.nome} ${d.colab.cpf || ''} ${d.colab.funcao || ''} ${d.colab.cod_funcionario || ''}`.toLowerCase();
+            if (!texto.includes(busca)) return false;
+        }
+        if (statusFiltro && d.st.codigo !== statusFiltro) return false;
+        return true;
+    });
+    window.ssmaStState.asoRhFiltrados = asoRhFiltrados;
+
+    // 6. Filtrar Documentos Lançados (Aba 1 - unificado RH + SSMA)
+    const filtrados = todosDocsUnificados.filter(d => {
         if (busca) {
             const texto = `${d.colab.nome} ${d.colab.cpf || ''} ${d.colab.funcao || ''} ${d.tipo.codigo} ${d.tipo.nome}`.toLowerCase();
             if (!texto.includes(busca)) return false;
@@ -196,19 +253,76 @@ window.aplicarFiltrosSaudeTreinamentos = function() {
     });
     window.ssmaStState.docsFiltrados = filtrados;
 
-    // Filtrar Prontidão (Aba 2)
+    // 7. Filtrar Prontidão (Aba 2)
     const prontidaoFiltrada = prontidao.filter(p => {
         if (busca) {
             const texto = `${p.colab.nome} ${p.colab.cpf || ''} ${p.colab.funcao || ''}`.toLowerCase();
             if (!texto.includes(busca)) return false;
         }
-        if (statusFiltro && p.selo.codigo !== statusFiltro) return false;
+        if (statusFiltro) {
+            if (statusFiltro === 'PENDENTE') {
+                if (p.selo.codigo !== 'VENCIDO') return false;
+            } else if (p.selo.codigo !== statusFiltro) {
+                return false;
+            }
+        }
         return true;
     });
 
+    window.renderizarTabelaAsoRhSSMA(asoRhFiltrados);
     window.renderizarTabelaDocsSSMA(filtrados);
     window.renderizarTabelaProntidaoSSMA(prontidaoFiltrada);
     window.renderizarTabelaCatalogoSSMA();
+};
+
+window.renderizarTabelaAsoRhSSMA = function(lista) {
+    const tbody = document.getElementById('tbodyStAsoRh');
+    if (!tbody) return;
+
+    if (!lista || lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">Nenhum colaborador encontrado com os filtros aplicados.</td></tr>';
+        return;
+    }
+
+    // Ordena: Vencidos -> Pendentes (Sem ASO) -> Vencendo -> Em Dia
+    const ordem = { 'VENCIDO': 1, 'PENDENTE': 2, 'VENCENDO': 3, 'EM_DIA': 4 };
+    const ordenada = [...lista].sort((a, b) => {
+        const diffOrd = (ordem[a.st.codigo] || 9) - (ordem[b.st.codigo] || 9);
+        if (diffOrd !== 0) return diffOrd;
+        if (a.st.dias !== null && b.st.dias !== null) return a.st.dias - b.st.dias;
+        return (a.colab.nome || '').localeCompare(b.colab.nome || '');
+    });
+
+    tbody.innerHTML = ordenada.map(d => {
+        const mat = d.colab.cod_funcionario ? String(d.colab.cod_funcionario).padStart(4, '0') : '-';
+        let prazoHtml = '<span style="color:#ef4444; font-weight:700;">Sem data no RH</span>';
+        if (d.st.dias !== null) {
+            if (d.st.dias < 0) {
+                prazoHtml = `<span style="color:#ef4444; font-weight:700;">Vencido há ${Math.abs(d.st.dias)}d</span>`;
+            } else if (d.st.dias === 0) {
+                prazoHtml = `<span style="color:#f59e0b; font-weight:700;">Vence hoje</span>`;
+            } else {
+                prazoHtml = `<span style="color:${d.st.classe === 'warn' ? '#f59e0b' : '#10b981'}; font-weight:600;">${d.st.dias} dias</span>`;
+            }
+        }
+
+        const anexoHtml = d.arquivo_url
+            ? `<a href="${d.arquivo_url}" target="_blank" class="btn-st btn-st-green" style="padding:5px 10px; font-size:0.76rem; text-decoration:none;"><i class="fas fa-file-medical"></i> Ver ASO</a>`
+            : `<span class="st-badge neutral" style="font-size:0.7rem;">Sem anexo</span>`;
+
+        return `
+            <tr>
+                <td style="font-weight:800; color:#60a5fa;">${mat}</td>
+                <td style="font-weight:700; color:#fff;">${d.colab.nome}</td>
+                <td style="color:#94a3b8; font-size:0.82rem;">${d.colab.cpf || '-'}</td>
+                <td style="color:#94a3b8; font-size:0.82rem;">${d.colab.funcao || '-'}</td>
+                <td style="font-weight:700;">${d.data_vencimento ? window.formatarDataBR_SSMA(d.data_vencimento) : '<span style="color:#ef4444;">Não informado</span>'}</td>
+                <td style="text-align:center;">${prazoHtml}</td>
+                <td style="text-align:center;"><span class="st-badge ${d.st.classe}">${d.st.label}</span></td>
+                <td style="text-align:right; white-space:nowrap;">${anexoHtml}</td>
+            </tr>
+        `;
+    }).join('');
 };
 
 window.renderizarTabelaDocsSSMA = function(lista) {
@@ -220,9 +334,14 @@ window.renderizarTabelaDocsSSMA = function(lista) {
         return;
     }
 
-    tbody.innerHTML = lista.map(d => {
+    const ordem = { 'VENCIDO': 1, 'PENDENTE': 2, 'VENCENDO': 3, 'EM_RENOVACAO': 4, 'EM_DIA': 5, 'DISPENSADO': 6 };
+    const ordenada = [...lista].sort((a, b) => (ordem[a.st.codigo] || 9) - (ordem[b.st.codigo] || 9));
+
+    tbody.innerHTML = ordenada.map(d => {
         let prazoHtml = '<span style="color:#94a3b8;">-</span>';
-        if (d.st.dias !== null) {
+        if (d.st.codigo === 'PENDENTE') {
+            prazoHtml = '<span style="color:#ef4444; font-weight:700;">Sem data</span>';
+        } else if (d.st.dias !== null) {
             if (d.st.dias < 0) {
                 prazoHtml = `<span style="color:#ef4444; font-weight:700;">Vencido há ${Math.abs(d.st.dias)}d</span>`;
             } else if (d.st.dias === 0) {
@@ -233,28 +352,33 @@ window.renderizarTabelaDocsSSMA = function(lista) {
         }
 
         const btnAnexo = d.arquivo_url
-            ? `<a href="${d.arquivo_url}" target="_blank" class="btn-icon-st" title="Abrir Certificado"><i class="fas fa-paperclip"></i></a>`
+            ? `<a href="${d.arquivo_url}" target="_blank" class="btn-icon-st" title="Abrir Arquivo"><i class="fas fa-paperclip"></i></a>`
             : '';
+
+        const acoesHtml = d.origem_rh
+            ? `<div style="display:inline-flex; align-items:center; gap:6px;">
+                   ${btnAnexo}
+                   <span class="st-badge info" style="font-size:0.68rem;" title="Gerenciado no módulo RH (Somente Leitura)"><i class="fas fa-lock"></i> RH</span>
+               </div>`
+            : `<div style="display:inline-flex; gap:6px;">
+                   ${btnAnexo}
+                   <button class="btn-icon-st" title="Editar" onclick="window.abrirModalLancamentoDocSSMA(${d.id})"><i class="fas fa-edit"></i></button>
+                   <button class="btn-icon-st del" title="Excluir" onclick="window.excluirLancamentoDocSSMA(${d.id})"><i class="fas fa-trash"></i></button>
+               </div>`;
 
         return `
             <tr>
                 <td style="font-weight:700; color:#fff;">${d.colab.nome}</td>
                 <td style="color:#94a3b8; font-size:0.82rem;">${d.colab.funcao || '-'}</td>
                 <td>
-                    <strong style="color:#60a5fa;">${d.tipo.codigo}</strong>
+                    <strong style="color:${d.origem_rh ? '#10b981' : '#60a5fa'};">${d.tipo.codigo}</strong>
                     <div style="font-size:0.78rem; color:#94a3b8;">${d.tipo.nome}</div>
                 </td>
-                <td>${window.formatarDataBR_SSMA(d.data_realizacao)}</td>
+                <td>${d.origem_rh ? '<span style="color:#94a3b8; font-size:0.78rem;">Via RH</span>' : window.formatarDataBR_SSMA(d.data_realizacao)}</td>
                 <td style="font-weight:700;">${window.formatarDataBR_SSMA(d.data_vencimento)}</td>
                 <td style="text-align:center;">${prazoHtml}</td>
                 <td style="text-align:center;"><span class="st-badge ${d.st.classe}">${d.st.label}</span></td>
-                <td style="text-align:right; white-space:nowrap;">
-                    <div style="display:inline-flex; gap:6px;">
-                        ${btnAnexo}
-                        <button class="btn-icon-st" title="Editar" onclick="window.abrirModalLancamentoDocSSMA(${d.id})"><i class="fas fa-edit"></i></button>
-                        <button class="btn-icon-st del" title="Excluir" onclick="window.excluirLancamentoDocSSMA(${d.id})"><i class="fas fa-trash"></i></button>
-                    </div>
-                </td>
+                <td style="text-align:right; white-space:nowrap;">${acoesHtml}</td>
             </tr>
         `;
     }).join('');
@@ -284,7 +408,7 @@ window.renderizarTabelaProntidaoSSMA = function(lista) {
             <td style="text-align:center;"><span class="st-badge ${p.selo.classe}">${p.selo.label}</span></td>
             <td style="text-align:right;">
                 <button class="btn-st btn-st-green" style="padding:6px 12px; font-size:0.78rem;" onclick="window.abrirModalLancamentoDocSSMA(null, '${p.colab.id}')">
-                    <i class="fas fa-plus"></i> Lançar Doc
+                    <i class="fas fa-plus"></i> Lançar NR
                 </button>
             </td>
         </tr>
@@ -326,14 +450,28 @@ window.renderizarTabelaCatalogoSSMA = function() {
 window.alternarAbaSaudeTreinamentos = function(aba) {
     window.ssmaStState.abaAtual = aba;
 
-    document.getElementById('abaStDocs').style.display = aba === 'docs' ? 'block' : 'none';
-    document.getElementById('abaStProntidao').style.display = aba === 'prontidao' ? 'block' : 'none';
-    document.getElementById('abaStCatalogo').style.display = aba === 'catalogo' ? 'block' : 'none';
-    document.getElementById('barraFiltrosST').style.display = aba === 'catalogo' ? 'none' : 'flex';
+    const elAsoRh = document.getElementById('abaStAsoRh');
+    const elDocs = document.getElementById('abaStDocs');
+    const elPront = document.getElementById('abaStProntidao');
+    const elCat = document.getElementById('abaStCatalogo');
+    const elFiltros = document.getElementById('barraFiltrosST');
+    const wrapCat = document.getElementById('wrapFiltroCategoria');
+    const wrapTipo = document.getElementById('wrapFiltroTipo');
 
-    document.getElementById('tabBtnDocs').classList.toggle('active', aba === 'docs');
-    document.getElementById('tabBtnProntidao').classList.toggle('active', aba === 'prontidao');
-    document.getElementById('tabBtnCatalogo').classList.toggle('active', aba === 'catalogo');
+    if (elAsoRh) elAsoRh.style.display = aba === 'aso_rh' ? 'block' : 'none';
+    if (elDocs) elDocs.style.display = aba === 'docs' ? 'block' : 'none';
+    if (elPront) elPront.style.display = aba === 'prontidao' ? 'block' : 'none';
+    if (elCat) elCat.style.display = aba === 'catalogo' ? 'block' : 'none';
+    if (elFiltros) elFiltros.style.display = aba === 'catalogo' ? 'none' : 'flex';
+
+    // Na aba ASO (RH), esconde os filtros de Categoria e Tipo para deixar mais limpo
+    if (wrapCat) wrapCat.style.display = aba === 'docs' ? 'flex' : 'none';
+    if (wrapTipo) wrapTipo.style.display = aba === 'docs' ? 'flex' : 'none';
+
+    document.getElementById('tabBtnAsoRh')?.classList.toggle('active', aba === 'aso_rh');
+    document.getElementById('tabBtnDocs')?.classList.toggle('active', aba === 'docs');
+    document.getElementById('tabBtnProntidao')?.classList.toggle('active', aba === 'prontidao');
+    document.getElementById('tabBtnCatalogo')?.classList.toggle('active', aba === 'catalogo');
 };
 
 // ==================== MODAL 1: LANÇAR / EDITAR DOCUMENTO ====================
@@ -362,7 +500,7 @@ window.abrirModalLancamentoDocSSMA = function(docId = null, preColabId = null) {
             document.getElementById('stDocObs').value = doc.observacoes || '';
         }
     } else {
-        titulo.innerHTML = '<i class="fas fa-file-medical" style="color:#10b981;"></i> Lançar Exame / Treinamento';
+        titulo.innerHTML = '<i class="fas fa-file-medical" style="color:#10b981;"></i> Lançar Treinamento / NR';
         if (preColabId) {
             document.getElementById('stDocColaborador').value = String(preColabId);
         }
@@ -559,17 +697,30 @@ window.desativarTipoDocSSMA = async function(id) {
 // ==================== EXPORTAÇÃO EXCEL & WHATSAPP ====================
 
 window.exportarExcelSaudeTreinamentos = function() {
+    const asoRh = window.ssmaStState.asoRhFiltrados || [];
     const docs = window.ssmaStState.docsFiltrados || [];
     const pront = window.ssmaStState.prontidaoLista || [];
 
-    if (docs.length === 0 && pront.length === 0) {
+    if (asoRh.length === 0 && docs.length === 0 && pront.length === 0) {
         return Swal.fire({ icon: 'info', title: 'Sem Dados', text: 'Não há registros para exportar.', background: '#1e293b', color: '#fff' });
     }
+
+    const dadosAsoRh = asoRh.map(d => ({
+        'Matrícula': d.colab.cod_funcionario ? String(d.colab.cod_funcionario).padStart(4, '0') : '-',
+        'Colaborador': d.colab.nome,
+        'CPF': d.colab.cpf || '-',
+        'Função': d.colab.funcao || '-',
+        'Vencimento ASO': d.data_vencimento ? window.formatarDataBR_SSMA(d.data_vencimento) : 'Não informado',
+        'Dias Restantes': d.st.dias !== null ? d.st.dias : '-',
+        'Situação': d.st.label,
+        'Possui Anexo': d.arquivo_url ? 'Sim' : 'Não'
+    }));
 
     const dadosDocs = docs.map(d => ({
         'Colaborador': d.colab.nome,
         'CPF': d.colab.cpf || '-',
         'Função': d.colab.funcao || '-',
+        'Origem': d.origem_rh ? 'RH (Automático)' : 'SSMA',
         'Código': d.tipo.codigo,
         'Documento / Treinamento': d.tipo.nome,
         'Categoria': d.tipo.categoria,
@@ -587,11 +738,12 @@ window.exportarExcelSaudeTreinamentos = function() {
         'Função': p.colab.funcao || '-',
         'Docs Em Dia': p.emDia,
         'Docs Vencendo': p.vencendo,
-        'Docs Vencidos': p.vencidos,
+        'Docs Vencidos/Pendentes': p.vencidos,
         'Selo SSMA': p.selo.label
     }));
 
     const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dadosAsoRh), 'ASO_RH');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dadosDocs), 'Documentos_SSMA');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dadosProntidao), 'Prontidao_Colaboradores');
     XLSX.writeFile(wb, `SSMA_Saude_Treinamentos_${new Date().toISOString().split('T')[0]}.xlsx`);
@@ -600,6 +752,7 @@ window.exportarExcelSaudeTreinamentos = function() {
 window.copiarResumoWhatsAppSSMA = function() {
     const docs = window.ssmaStState.docsFiltrados || [];
     const vencidos = docs.filter(d => d.st.codigo === 'VENCIDO');
+    const pendentes = docs.filter(d => d.st.codigo === 'PENDENTE');
     const vencendo = docs.filter(d => d.st.codigo === 'VENCENDO');
 
     let msg = `*RESUMO SSMA - SAÚDE E TREINAMENTOS*\n`;
@@ -613,6 +766,16 @@ window.copiarResumoWhatsAppSSMA = function() {
             msg += `- ${d.colab.nome} | *${d.tipo.codigo}* (Venc: ${window.formatarDataBR_SSMA(d.data_vencimento)})\n`;
         });
         if (vencidos.length > 15) msg += `... e mais ${vencidos.length - 15} vencidos.\n`;
+    }
+
+    msg += `\n*PENDENTES / SEM ASO NO RH (${pendentes.length}):*\n`;
+    if (pendentes.length === 0) {
+        msg += `- Nenhum colaborador sem ASO.\n`;
+    } else {
+        pendentes.slice(0, 15).forEach(d => {
+            msg += `- ${d.colab.nome} (${d.colab.funcao || 'Sem função'})\n`;
+        });
+        if (pendentes.length > 15) msg += `... e mais ${pendentes.length - 15} pendentes.\n`;
     }
 
     msg += `\n*VENCENDO EM BREVE (${vencendo.length}):*\n`;

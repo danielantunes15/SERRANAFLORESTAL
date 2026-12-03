@@ -36,6 +36,22 @@
     .st-kpi-val { font-size: 2rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
     .st-kpi-sub { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
 
+    /* Banner informativo de sincronização com RH */
+    .st-rh-sync-banner {
+        background: rgba(16, 185, 129, 0.08);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        border-radius: 10px;
+        padding: 12px 18px;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 0.85rem;
+        color: #d1fae5;
+    }
+
     /* Abas */
     .ssma-st-tabs { display: flex; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid #334155; padding-bottom: 10px; flex-wrap: wrap; }
     .st-tab-btn { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; }
@@ -66,7 +82,7 @@
     .st-badge.neutral { background: rgba(148,163,184,0.15); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3); }
 
     /* Botões de Ação na Tabela */
-    .btn-icon-st { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .btn-icon-st { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; text-decoration: none; }
     .btn-icon-st:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
     .btn-icon-st.del:hover { background: #ef4444; border-color: #ef4444; }
     .btn-icon-st.add:hover { background: #10b981; border-color: #10b981; }
@@ -98,7 +114,7 @@
             <button class="btn-st btn-st-whatsapp" onclick="window.copiarResumoWhatsAppSSMA()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
             <button class="btn-st btn-st-purple" onclick="window.exportarExcelSaudeTreinamentos()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
             <button class="btn-st btn-st-blue" onclick="window.abrirModalTipoDocSSMA()"><i class="fas fa-cog"></i> Novo Tipo (NR/Exame)</button>
-            <button class="btn-st btn-st-green" onclick="window.abrirModalLancamentoDocSSMA()"><i class="fas fa-plus-circle"></i> Lançar Documento</button>
+            <button class="btn-st btn-st-green" onclick="window.abrirModalLancamentoDocSSMA()"><i class="fas fa-plus-circle"></i> Lançar Treinamento / NR</button>
         </div>
     </div>
 
@@ -118,7 +134,7 @@
                 <div class="st-kpi-icon"><i class="fas fa-check-circle"></i></div>
             </div>
             <div class="st-kpi-val" id="kpiStAptos">0</div>
-            <div class="st-kpi-sub">Sem bloqueios vencidos</div>
+            <div class="st-kpi-sub">ASO e docs em dia</div>
         </div>
         <div class="st-kpi-card orange">
             <div class="st-kpi-top">
@@ -126,15 +142,15 @@
                 <div class="st-kpi-icon"><i class="fas fa-clock"></i></div>
             </div>
             <div class="st-kpi-val" id="kpiStVencendo">0</div>
-            <div class="st-kpi-sub">Documentos no prazo de alerta</div>
+            <div class="st-kpi-sub">ASO / Docs no prazo de alerta</div>
         </div>
         <div class="st-kpi-card red">
             <div class="st-kpi-top">
-                <span class="st-kpi-label">Inaptos / Vencidos</span>
+                <span class="st-kpi-label">Pendentes / Vencidos</span>
                 <div class="st-kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
             </div>
             <div class="st-kpi-val" id="kpiStVencidos">0</div>
-            <div class="st-kpi-sub">Requerem renovação imediata</div>
+            <div class="st-kpi-sub">Sem ASO ou vencidos</div>
         </div>
         <div class="st-kpi-card purple">
             <div class="st-kpi-top">
@@ -142,14 +158,17 @@
                 <div class="st-kpi-icon"><i class="fas fa-file-medical-alt"></i></div>
             </div>
             <div class="st-kpi-val" id="kpiStTotalDocs">0</div>
-            <div class="st-kpi-sub">Exames, NRs e integrações</div>
+            <div class="st-kpi-sub">ASOs (RH) + NRs e cursos</div>
         </div>
     </div>
 
     <!-- Abas -->
     <div class="ssma-st-tabs">
-        <button class="st-tab-btn active" id="tabBtnDocs" onclick="window.alternarAbaSaudeTreinamentos('docs')">
-            <i class="fas fa-list-alt"></i> Documentos Lançados
+        <button class="st-tab-btn active" id="tabBtnAsoRh" onclick="window.alternarAbaSaudeTreinamentos('aso_rh')">
+            <i class="fas fa-stethoscope"></i> Controle de ASO (RH)
+        </button>
+        <button class="st-tab-btn" id="tabBtnDocs" onclick="window.alternarAbaSaudeTreinamentos('docs')">
+            <i class="fas fa-list-alt"></i> Documentos &amp; NRs Lançados
         </button>
         <button class="st-tab-btn" id="tabBtnProntidao" onclick="window.alternarAbaSaudeTreinamentos('prontidao')">
             <i class="fas fa-user-shield"></i> Prontidão por Colaborador (Apto / Inapto)
@@ -165,7 +184,7 @@
             <label>Buscar Colaborador / CPF / Função</label>
             <input type="text" id="filtroStBusca" placeholder="Digite nome, CPF ou cargo..." onkeyup="window.aplicarFiltrosSaudeTreinamentos()">
         </div>
-        <div class="st-filter-item">
+        <div class="st-filter-item" id="wrapFiltroCategoria">
             <label>Categoria</label>
             <select id="filtroStCategoria" onchange="window.aplicarFiltrosSaudeTreinamentos()">
                 <option value="">Todas as Categorias</option>
@@ -175,7 +194,7 @@
                 <option value="INTEGRACAO">Integração Cliente</option>
             </select>
         </div>
-        <div class="st-filter-item">
+        <div class="st-filter-item" id="wrapFiltroTipo">
             <label>Tipo de Documento</label>
             <select id="filtroStTipo" onchange="window.aplicarFiltrosSaudeTreinamentos()">
                 <option value="">Todos os Tipos</option>
@@ -185,6 +204,7 @@
             <label>Situação / Semáforo</label>
             <select id="filtroStStatus" onchange="window.aplicarFiltrosSaudeTreinamentos()">
                 <option value="">Todas</option>
+                <option value="PENDENTE">Pendente (Sem ASO)</option>
                 <option value="VENCIDO">Vencido / Inapto</option>
                 <option value="VENCENDO">Vencendo (Alerta)</option>
                 <option value="EM_DIA">Em Dia / Apto</option>
@@ -194,8 +214,43 @@
         </div>
     </div>
 
+    <!-- ABA 0: Controle Automático de ASO (Vindo do RH - Somente Visualização) -->
+    <div id="abaStAsoRh">
+        <div class="st-rh-sync-banner">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <i class="fas fa-sync-alt" style="color:#10b981; font-size:1.1rem;"></i>
+                <span>
+                    <strong>Sincronizado automaticamente com o Módulo RH:</strong> Os dados de ASO abaixo vêm direto da ficha do colaborador (aba <em>Saúde &amp; Cursos</em>). Esta tela é <strong>somente para visualização e controle</strong>.
+                </span>
+            </div>
+            <span class="st-badge info"><i class="fas fa-lock"></i> Somente Leitura (RH)</span>
+        </div>
+
+        <div class="st-panel">
+            <div class="st-table-wrap">
+                <table class="st-table">
+                    <thead>
+                        <tr>
+                            <th>Matrícula</th>
+                            <th>Colaborador</th>
+                            <th>CPF</th>
+                            <th>Cargo / Função</th>
+                            <th>Vencimento ASO</th>
+                            <th style="text-align:center;">Prazo</th>
+                            <th style="text-align:center;">Situação</th>
+                            <th style="text-align:right;">Arquivo ASO (RH)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyStAsoRh">
+                        <tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando ASOs do RH...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- ABA 1: Documentos Lançados -->
-    <div id="abaStDocs" class="st-panel">
+    <div id="abaStDocs" class="st-panel" style="display:none;">
         <div class="st-table-wrap">
             <table class="st-table">
                 <thead>
@@ -228,7 +283,7 @@
                         <th>Cargo / Função</th>
                         <th style="text-align:center;">Em Dia</th>
                         <th style="text-align:center;">Vencendo</th>
-                        <th style="text-align:center;">Vencidos</th>
+                        <th style="text-align:center;">Vencidos / Pend.</th>
                         <th style="text-align:center;">Selo SSMA</th>
                         <th style="text-align:right;">Ação Rápida</th>
                     </tr>
@@ -285,6 +340,7 @@
                         <select id="stDocTipo" required onchange="window.calcularVencimentoAutomaticoSSMA()">
                             <option value="">Selecione o tipo...</option>
                         </select>
+                        <small style="color:#94a3b8; font-size:0.75rem;">Nota: O ASO é gerenciado exclusivamente no módulo RH e sincronizado automaticamente aqui.</small>
                     </div>
                     <div class="st-form-group">
                         <label>Data de Realização *</label>
@@ -345,7 +401,7 @@
                 <div class="st-form-grid">
                     <div class="st-form-group">
                         <label>Código Curto *</label>
-                        <input type="text" id="stTipoCodigo" required placeholder="Ex: NR-20, ASO, MOPP" style="text-transform:uppercase;">
+                        <input type="text" id="stTipoCodigo" required placeholder="Ex: NR-20, MOPP" style="text-transform:uppercase;">
                     </div>
                     <div class="st-form-group">
                         <label>Categoria *</label>
