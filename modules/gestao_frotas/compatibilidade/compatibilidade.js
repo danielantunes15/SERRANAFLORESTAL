@@ -2,15 +2,189 @@
    COMPATIBILIDADE E CADASTRO DE ENGATES (GO)
    - Exclusivo para Cadastros e Documentos (frotas_documentos)
    - Tabela Frotas Engates (frotas_engates)
+   - Validação real de compatibilidade cruzada com AETs (Federal e Estadual)
+     usando a estrutura exata de db.getAets()
    ========================================================= */
 
 window.initFrotaCompatibilidade = async function() {
     let dbDocumentos = [];
-    let dbEngatesSalvos = []; 
+    let dbEngatesSalvos = [];
+    let dbAets = [];
     let compatCavaloSelecionado = null;
     let compatSimulacao = { principal: ["", "", ""] };
 
     const safeUpper = (str) => (str || "").toString().toUpperCase().trim();
+    const normalizarPlaca = (p) => safeUpper(p).replace(/[^A-Z0-9]/g, "");
+
+    function safeParseArray(val) {
+        if (!val) return [];
+        if (typeof val === "string") {
+            try {
+                const parsed = JSON.parse(val);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        if (Array.isArray(val)) return val;
+        return [];
+    }
+
+    // =========================================================
+    // EXTRAÇÃO E VALIDAÇÃO DE AETs (FEDERAL E ESTADUAL)
+    // =========================================================
+    function extrairPlacasDaAET(aet) {
+        const placas = new Set();
+
+        const adicionarPlaca = (val) => {
+            if (!val) return;
+            if (Array.isArray(val)) {
+                val.forEach(adicionarPlaca);
+                return;
+            }
+            if (typeof val === "object") {
+                if (val.placa) adicionarPlaca(val.placa);
+                return;
+            }
+            const str = String(val).toUpperCase().trim();
+            const limpaDireta = normalizarPlaca(str);
+            if (limpaDireta.length === 7 && /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(limpaDireta)) {
+                placas.add(limpaDireta);
+                return;
+            }
+            const matches = str.match(/[A-Z]{3}[-\s]?\d[A-Z0-9]\d{2}/g);
+            if (matches) {
+                matches.forEach(m => {
+                    const limpa = normalizarPlaca(m);
+                    if (limpa.length === 7) placas.add(limpa);
+                });
+            }
+        };
+
+        // 1. Placa do Cavalo (Federal e Estadual)
+        adicionarPlaca(aet.placa_cavalo);
+
+        // 2. Reboques da AET Federal (JSON ou Array de objetos { placa })
+        safeParseArray(aet.unidades_complementares).forEach(adicionarPlaca);
+        safeParseArray(aet.carretas_complementares).forEach(adicionarPlaca);
+
+        // 3. Reboques da AET Estadual
+        adicionarPlaca(aet.placa_reb1);
+        adicionarPlaca(aet.placa_reb2);
+        adicionarPlaca(aet.placa_reb3);
+        safeParseArray(aet.placas_adicionais).forEach(adicionarPlaca);
+
+        return placas;
+    }
+
+    function obterDataVencimentoAET(aet) {
+        const raw = aet.validade_fim || aet.validadeFim || aet.data_vencimento || aet.vencimento || null;
+        if (!raw) return null;
+
+        const str = String(raw).trim();
+        // Formato DD/MM/YYYY (padrão salvo por licencas.js)
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+            const [dia, mes, ano] = str.split("/").map(Number);
+            return new Date(ano, mes - 1, dia, 23, 59, 59);
+        }
+        // Formato YYYY-MM-DD
+        if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+            const [ano, mes, dia] = str.split("T")[0].split("-").map(Number);
+            return new Date(ano, mes - 1, dia, 23, 59, 59);
+        }
+        const d = new Date(str);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    function formatarDataBR(dateObj) {
+        if (!dateObj || isNaN(dateObj.getTime())) return "S/ Data";
+        const d = String(dateObj.getDate()).padStart(2, "0");
+        const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+        const y = dateObj.getFullYear();
+        return `${d}/${m}/${y}`;
+    }
+
+    function verificarStatusAET(aet) {
+        const venc = obterDataVencimentoAET(aet);
+        if (!venc) {
+            return { vigente: true, motivo: "Sem data de vencimento", vencimento: null };
+        }
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+        const diffDias = Math.ceil((venc - hoje) / (1000 * 60 * 60 * 24));
+        if (diffDias < 0) {
+            return { vigente: false, motivo: `Vencida há ${Math.abs(diffDias)}d (${formatarDataBR(venc)})`, vencimento: venc };
+        }
+        return { vigente: true, motivo: `até ${formatarDataBR(venc)}`, vencimento: venc };
+    }
+
+    function avaliarCompatibilidadeAET(placaCavalo, placaCarreta) {
+        const pCav = normalizarPlaca(placaCavalo);
+        const pCar = normalizarPlaca(placaCarreta);
+
+        if (!pCar) return { status: "empty", mensagem: "Aguardando Placa...", aets: [] };
+
+        const aetsDaCarreta = dbAets.filter(aet => aet._placas.has(pCar));
+
+        // Caso não haja cavalo selecionado (ex: categoria CARRETA avulsa)
+        if (!pCav) {
+            if (aetsDaCarreta.length === 0) {
+                return { status: "error", mensagem: "Carreta sem AET cadastrada", aets: [] };
+            }
+            const vigentes = aetsDaCarreta.filter(a => a._statusAet.vigente);
+            if (vigentes.length > 0) {
+                const ref = vigentes[0];
+                const num = ref.numero_aet || "AET";
+                const tipo = ref.tipo || "";
+                return { status: "ok", mensagem: `${tipo} ${num} (${ref._statusAet.motivo})`, aets: vigentes };
+            }
+            return { status: "warn", mensagem: `AET Vencida (${aetsDaCarreta[0]._statusAet.motivo})`, aets: aetsDaCarreta };
+        }
+
+        // Quando há cavalo selecionado: exige AET onde o cavalo é o titular (placa_cavalo) e a carreta consta nos reboques
+        if (aetsDaCarreta.length === 0) {
+            return {
+                status: "error",
+                mensagem: "Incompatível: Carreta NÃO possui AET cadastrada",
+                aets: []
+            };
+        }
+
+        const aetsEmComum = aetsDaCarreta.filter(aet => aet._placaCavalo === pCav || aet._placas.has(pCav));
+        if (aetsEmComum.length === 0) {
+            return {
+                status: "error",
+                mensagem: `Incompatível: Carreta sem AET vinculada ao cavalo ${pCav}`,
+                aets: []
+            };
+        }
+
+        const aetsVigentes = aetsEmComum.filter(a => a._statusAet.vigente);
+        if (aetsVigentes.length > 0) {
+            aetsVigentes.sort((a, b) => {
+                const da = a._statusAet.vencimento ? a._statusAet.vencimento.getTime() : 0;
+                const db = b._statusAet.vencimento ? b._statusAet.vencimento.getTime() : 0;
+                return db - da;
+            });
+            const melhor = aetsVigentes[0];
+            const num = melhor.numero_aet || "AET";
+            const tipo = melhor.tipo || "";
+            const turno = melhor.turno_operacao ? ` • ${melhor.turno_operacao}` : "";
+            return {
+                status: "ok",
+                mensagem: `Compatível • ${tipo} ${num}${turno} (${melhor._statusAet.motivo})`,
+                aets: aetsVigentes
+            };
+        }
+
+        const maisRecente = aetsEmComum[0];
+        const numVenc = maisRecente.numero_aet || "AET";
+        return {
+            status: "warn",
+            mensagem: `AET ${numVenc} Vencida (${maisRecente._statusAet.motivo})`,
+            aets: aetsEmComum
+        };
+    }
 
     // =========================================================
     // CONTROLE DE ABAS E LAYOUT
@@ -38,6 +212,7 @@ window.initFrotaCompatibilidade = async function() {
         const painelSimulador = document.getElementById('painelSimuladorCarretas');
         
         compatSimulacao.principal = ["", "", ""];
+        compatCavaloSelecionado = null;
         
         const selCav = document.getElementById("compatCavaloSelect");
         const selGo = document.getElementById("inputNumeroGoEngate");
@@ -85,17 +260,45 @@ window.initFrotaCompatibilidade = async function() {
     };
 
     // =========================================================
-    // CARREGAMENTO DO BANCO DE DADOS
+    // CARREGAMENTO DO BANCO DE DADOS (DOCS + ENGATES + AETs)
     // =========================================================
+    async function carregarAetsDoBanco() {
+        let listaAets = [];
+        try {
+            if (typeof db !== "undefined" && typeof db.getAets === "function") {
+                listaAets = await db.getAets() || [];
+            } else if (window.supabaseClient) {
+                let q = window.supabaseClient.from("frotas_aets").select("*");
+                if (typeof window.aplicarFiltroFilial === "function") q = window.aplicarFiltroFilial(q);
+                const { data } = await q;
+                listaAets = data || [];
+            }
+        } catch (e) {
+            console.error("Erro ao carregar AETs:", e);
+            listaAets = [];
+        }
+
+        return listaAets.map(aet => ({
+            ...aet,
+            _placaCavalo: normalizarPlaca(aet.placa_cavalo),
+            _placas: extrairPlacasDaAET(aet),
+            _statusAet: verificarStatusAET(aet)
+        }));
+    }
+
     async function carregarDadosBanco() {
         try {
             const queryDocs = typeof db.getFrotasDocumentos === "function" ? db.getFrotasDocumentos() : Promise.resolve([]);
-            dbDocumentos = await queryDocs || [];
+            const docsRaw = await queryDocs || [];
+            // Ignora veículos inativados (soft delete)
+            dbDocumentos = docsRaw.filter(d => d.ativo !== false);
             
             let queryEngates = window.supabaseClient.from('frotas_engates').select('*');
             if (typeof window.aplicarFiltroFilial === 'function') queryEngates = window.aplicarFiltroFilial(queryEngates);
             const resEngates = await queryEngates;
             dbEngatesSalvos = resEngates.data || [];
+
+            dbAets = await carregarAetsDoBanco();
         } catch (e) {
             console.error("Erro ao carregar dados do banco:", e);
         }
@@ -199,7 +402,7 @@ window.initFrotaCompatibilidade = async function() {
                     theadHTML = `<tr><th>Status</th><th>Nº Frota</th><th>Placa (Cavalo)</th><th style="text-align: right;">Ações</th></tr>`;
                 } else {
                     tituloComplemento = ' <span style="font-size:0.8rem; color:#facc15; font-weight:normal;">(Conjuntos Formados)</span>';
-                    theadHTML = `<tr><th>Status</th><th>Nº Frota</th><th>Placa (Cavalo)</th><th>Nº GO</th><th>Carreta 1</th><th>Carreta 2</th><th>Carreta 3</th><th style="text-align: right;">Ações</th></tr>`;
+                    theadHTML = `<tr><th>Status</th><th>Nº Frota</th><th>Placa (Cavalo)</th><th>Nº GO</th><th>Carreta 1</th><th>Carreta 2</th><th>Carreta 3</th><th>AET</th><th style="text-align: right;">Ações</th></tr>`;
                 }
 
                 let htmlSecao = `
@@ -256,7 +459,19 @@ window.initFrotaCompatibilidade = async function() {
                                 </td>
                             </tr>
                         `;
-                    } else { // TRITREM, BITREM
+                    } else { // TRITREM, BITREM, RODOTREM, PRANCHA
+                        const carretasConj = [frota.placa_carreta1, frota.placa_carreta2, frota.placa_carreta3].filter(Boolean);
+                        const avaliacoes = carretasConj.map(p => avaliarCompatibilidadeAET(frota.placa_cavalo, p));
+                        const temErro = avaliacoes.some(a => a.status === "error");
+                        const temWarn = avaliacoes.some(a => a.status === "warn");
+
+                        let badgeAet = `<span style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.35); padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">AET OK</span>`;
+                        if (temErro || carretasConj.length === 0) {
+                            badgeAet = `<span style="background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.35); padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">SEM AET</span>`;
+                        } else if (temWarn) {
+                            badgeAet = `<span style="background:rgba(245,158,11,0.15); color:#fbbf24; border:1px solid rgba(245,158,11,0.35); padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">AET VENCIDA</span>`;
+                        }
+
                         trHtml += `
                             <tr>
                                 <td>${statusBadge}</td>
@@ -266,6 +481,7 @@ window.initFrotaCompatibilidade = async function() {
                                 <td><span class="sim-tag">${frota.placa_carreta1 || '-'}</span></td>
                                 <td><span class="sim-tag">${frota.placa_carreta2 || '-'}</span></td>
                                 <td><span class="sim-tag">${frota.placa_carreta3 || '-'}</span></td>
+                                <td>${badgeAet}</td>
                                 <td style="text-align: right; display: flex; gap: 5px; justify-content: flex-end;">
                                     <button title="Desengatar" class="btn-action-sm btn-trash" onclick="window.desengatarConjunto(${frota.id})"><i class="fas fa-unlink"></i> Desengatar</button>
                                     <button title="Trocar Cavalo" class="btn-action-sm" style="background-color: #3b82f6;" onclick="window.abrirModalTransferenciaFrotaCompat(${frota.id})"><i class="fas fa-exchange-alt"></i> Trocar Cavalo</button>
@@ -317,7 +533,7 @@ window.initFrotaCompatibilidade = async function() {
     };
 
     // =========================================================
-    // MODAL DE TROCAR CAVALO
+    // MODAL DE TROCAR CAVALO (COM VALIDAÇÃO DE AET)
     // =========================================================
     window.abrirModalTransferenciaFrotaCompat = function(idOriginal) {
         const engate = dbEngatesSalvos.find(f => f.id === idOriginal);
@@ -329,6 +545,8 @@ window.initFrotaCompatibilidade = async function() {
         const selectDestino = document.getElementById('selectFrotaDestinoCompat');
         selectDestino.innerHTML = '<option value="">Selecione um Cavalo Livre...</option>';
         
+        const carretasConj = [engate.placa_carreta1, engate.placa_carreta2, engate.placa_carreta3].filter(Boolean);
+
         const cavalosLivres = dbDocumentos.filter(d => {
             const tipo = safeUpper(d.tipo_veiculo);
             const esp = safeUpper(d.especie_tipo);
@@ -340,7 +558,9 @@ window.initFrotaCompatibilidade = async function() {
 
         if (cavalosLivres.length > 0) {
             cavalosLivres.forEach(c => {
-                selectDestino.innerHTML += `<option value="${c.placa}">Assumir no Cavalo: ${c.placa} (${c.apelido || 'S/ Frota'})</option>`;
+                const todosCompat = carretasConj.length > 0 && carretasConj.every(p => avaliarCompatibilidadeAET(c.placa, p).status === "ok");
+                const tagAet = todosCompat ? "✅ AET Compatível" : "❌ Sem AET p/ este GO";
+                selectDestino.innerHTML += `<option value="${c.placa}">${c.placa} (${c.apelido || 'S/ Frota'}) — ${tagAet}</option>`;
             });
         } else {
             selectDestino.innerHTML += `<option value="" disabled>Nenhum Cavalo Livre no momento.</option>`;
@@ -362,9 +582,21 @@ window.initFrotaCompatibilidade = async function() {
         const engateOrigem = dbEngatesSalvos.find(f => String(f.id) === String(idOrigem));
         if (!engateOrigem) return;
 
+        const carretasConj = [engateOrigem.placa_carreta1, engateOrigem.placa_carreta2, engateOrigem.placa_carreta3].filter(Boolean);
+        const incompat = carretasConj.filter(p => avaliarCompatibilidadeAET(novaPlacaCavalo, p).status !== "ok");
+
+        if (incompat.length > 0) {
+            alert(`Troca bloqueada: o cavalo ${novaPlacaCavalo} não possui AET vigente compatível com a(s) carreta(s): ${incompat.join(", ")}.`);
+            return;
+        }
+
         try {
+            const docNovo = obterDadosDocumento(novaPlacaCavalo);
             await window.supabaseClient.from('frotas_engates')
-                .update({ placa_cavalo: novaPlacaCavalo })
+                .update({
+                    placa_cavalo: novaPlacaCavalo,
+                    numero_frota: docNovo ? (docNovo.apelido || engateOrigem.numero_frota) : engateOrigem.numero_frota
+                })
                 .eq('id', engateOrigem.id);
 
             alert("Cavalo substituído no engate com sucesso!");
@@ -425,7 +657,6 @@ window.initFrotaCompatibilidade = async function() {
             const group = document.createElement("optgroup");
             group.label = ` CARRETAS CADASTRADAS POR GO (${goMap.size})`;
             
-            // TRANSFORMA O MAPA EM ARRAY E ORDENA A-Z NUMERICAMENTE
             const gosOrdenados = Array.from(goMap.keys()).sort((a, b) => {
                 return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
             });
@@ -474,6 +705,13 @@ window.initFrotaCompatibilidade = async function() {
         }
 
         if (docCavalo) {
+            const pCav = normalizarPlaca(cavaloPlaca);
+            const aetsCavalo = dbAets.filter(a => a._placaCavalo === pCav || a._placas.has(pCav));
+            const aetsVigentesCavalo = aetsCavalo.filter(a => a._statusAet.vigente);
+            const aetResumoHtml = aetsVigentesCavalo.length > 0
+                ? `<span style="color:#10b981; font-weight:700;">${aetsVigentesCavalo.length} AET(s) vigente(s)</span>`
+                : `<span style="color:#ef4444; font-weight:700;">Nenhuma AET vigente</span>`;
+
             const formatCMT = docCavalo.peso > 0 ? docCavalo.peso.toFixed(3).replace(".", ",") + " t" : "<span style='color:var(--warn);'>Não Informado</span>";
             el.innerHTML = `
                 <table class="sim-details-table">
@@ -482,6 +720,7 @@ window.initFrotaCompatibilidade = async function() {
                         <tr><td>Marca / Modelo</td><td>${docCavalo.marca} ${docCavalo.modelo}</td></tr>
                         <tr><td>Capacidade (CMT)</td><td>${formatCMT}</td></tr>
                         <tr><td>Nº Frota (Apelido)</td><td>${docCavalo.apelido || "-"}</td></tr>
+                        <tr><td>AETs do Cavalo</td><td>${aetResumoHtml}</td></tr>
                     </tbody>
                 </table>
             `;
@@ -509,6 +748,12 @@ window.initFrotaCompatibilidade = async function() {
         if (placasColetadas[0]) compatSimulacao.principal[0] = placasColetadas[0];
         if (placasColetadas[1]) compatSimulacao.principal[1] = placasColetadas[1];
         if (placasColetadas[2]) compatSimulacao.principal[2] = placasColetadas[2];
+
+        const categoria = document.getElementById("engateCategoria").value;
+        if (categoria === "CARRETA") {
+            document.getElementById("simWorkspace").style.display = "grid";
+            renderizarResumo();
+        }
         
         renderizarSlots();
     }
@@ -521,7 +766,7 @@ window.initFrotaCompatibilidade = async function() {
         for (let i = 0; i < 3; i++) {
             const placa = compatSimulacao.principal[i] || "";
             htmlSlots += `
-                <div class="sim-slot ${placa ? 'filled ok' : ''}" id="slot-card-${i}">
+                <div class="sim-slot ${placa ? 'filled' : ''}" id="slot-card-${i}">
                     <div class="slot-header"><span><i class="fas fa-trailer"></i> Unidade ${i + 2} (Carreta ${i + 1})</span></div>
                     <div id="slot-info-${i}" style="min-height: 80px;"></div>
                 </div>
@@ -533,27 +778,50 @@ window.initFrotaCompatibilidade = async function() {
     }
 
     function revalidarTudo(goSelecionado) {
+        const cavaloPlaca = document.getElementById("compatCavaloSelect")?.value || "";
+
         for (let i = 0; i < 3; i++) {
             const placa = compatSimulacao.principal[i] || "";
+            const cardEl = document.getElementById(`slot-card-${i}`);
             const infoEl = document.getElementById(`slot-info-${i}`);
+            if (!infoEl || !cardEl) continue;
+
+            cardEl.classList.remove("ok", "warn", "error");
             
             if (!placa) {
-                if(infoEl) infoEl.innerHTML = `<span style="color: #64748b; font-style: italic;">Aguardando Placa...</span>`;
+                infoEl.innerHTML = `<span style="color: #64748b; font-style: italic;">Aguardando Placa...</span>`;
                 continue;
             }
 
             const doc = obterDadosDocumento(placa);
+            const avaliacao = avaliarCompatibilidadeAET(cavaloPlaca, placa);
             let goHtml = goSelecionado ? `<span class="sim-tag go-tag">GO ${goSelecionado}</span>` : "";
+
+            cardEl.classList.add(avaliacao.status);
+
+            let corStatus = "#10b981";
+            let iconeStatus = "fa-check-circle";
+            let corBordaTag = "#34d399";
+
+            if (avaliacao.status === "warn") {
+                corStatus = "#f59e0b";
+                iconeStatus = "fa-exclamation-triangle";
+                corBordaTag = "#fbbf24";
+            } else if (avaliacao.status === "error") {
+                corStatus = "#ef4444";
+                iconeStatus = "fa-times-circle";
+                corBordaTag = "#f87171";
+            }
 
             infoEl.innerHTML = `
                 <div class="slot-info-box">
-                    <strong><span class="sim-tag" style="border-color:#34d399;">${placa}</span></strong><br>
+                    <strong><span class="sim-tag" style="border-color:${corBordaTag};">${placa}</span></strong><br>
                     <strong>${doc.marca} ${doc.modelo}</strong><br>
                     Tara: ${doc.peso > 0 ? doc.peso + ' t' : '?'} <br>
                     ${goHtml}
                 </div>
-                <div class="slot-status-msg" style="color: var(--ccol-green-bright); margin-top: 10px;">
-                    <i class="fas fa-check-circle"></i> Placa Puxada do GO
+                <div class="slot-status-msg" style="color: ${corStatus}; margin-top: 10px; font-size: 0.85rem;">
+                    <i class="fas ${iconeStatus}"></i> ${avaliacao.mensagem}
                 </div>
             `;
         }
@@ -578,14 +846,48 @@ window.initFrotaCompatibilidade = async function() {
             return;
         }
 
+        // Validação cruzada com AET para conjuntos com carretas
+        const errosAet = [];
+        const avisosAet = [];
+
+        if (categoria !== 'CAVALO') {
+            escolhidas.forEach((placaCarreta, idx) => {
+                const av = avaliarCompatibilidadeAET(cavalo, placaCarreta);
+                if (av.status === "error") {
+                    errosAet.push(`Carreta ${idx + 1} (${placaCarreta}): ${av.mensagem}`);
+                } else if (av.status === "warn") {
+                    avisosAet.push(`Carreta ${idx + 1} (${placaCarreta}): ${av.mensagem}`);
+                }
+            });
+        }
+
         container.style.display = "block";
-        container.innerHTML = `
-            <div class="sim-report ok">
-                <h3><i class="fas fa-check-double"></i> Relatório: Registro Válido</h3>
-                <p style="color:#cbd5e1; margin:0;">Clique no botão abaixo para gravar a composição na tabela de engates ativos.</p>
-            </div>
-        `;
-        painelSalvar.style.display = "flex";
+
+        if (errosAet.length > 0 || avisosAet.length > 0) {
+            const listaProblemas = [...errosAet, ...avisosAet]
+                .map(msg => `<li>${msg}</li>`)
+                .join("");
+
+            container.innerHTML = `
+                <div class="sim-report error">
+                    <h3><i class="fas fa-times-circle"></i> Engate Incompatível — Pendência de AET</h3>
+                    <p style="color:#fca5a5; margin:0 0 10px 0;">
+                        Não é possível gravar este conjunto porque há carretas sem AET vigente vinculada ao cavalo <strong>${cavalo || "-"}</strong>:
+                    </p>
+                    <ul>${listaProblemas}</ul>
+                </div>
+            `;
+            painelSalvar.style.display = "none";
+        } else {
+            container.innerHTML = `
+                <div class="sim-report ok">
+                    <h3><i class="fas fa-check-double"></i> Relatório: Conjunto Compatível (AET Validada)</h3>
+                    <p style="color:#cbd5e1; margin:0;">Todas as carretas possuem AET vigente compatível com o cavalo selecionado. Clique abaixo para gravar o engate.</p>
+                </div>
+            `;
+            painelSalvar.style.display = "flex";
+        }
+
         container.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
 
@@ -594,7 +896,7 @@ window.initFrotaCompatibilidade = async function() {
     // =========================================================
     window.salvarEngateNoBanco = async function() {
         const categoria = document.getElementById("engateCategoria").value;
-        const status = document.getElementById("engateStatus").value;
+        const status = document.getElementById("engateStatus")?.value || "Engatado";
         const cavaloPlaca = document.getElementById("compatCavaloSelect").value;
         const numeroFrota = document.getElementById("engateNumeroFrota").value;
         const goSelecionado = document.getElementById("inputNumeroGoEngate").value;
@@ -669,6 +971,7 @@ window.initFrotaCompatibilidade = async function() {
                 if (compatCavaloSelecionado) {
                     document.getElementById("simWorkspace").style.display = "grid";
                     renderizarResumo();
+                    renderizarSlots();
                 } else {
                     document.getElementById("simWorkspace").style.display = "none";
                 }
