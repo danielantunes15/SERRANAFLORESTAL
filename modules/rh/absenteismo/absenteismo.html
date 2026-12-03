@@ -62,6 +62,49 @@
     </div>
 </div>
 
+<!-- Painel de Acompanhamento INSS: Atestados com 15 dias ou mais -->
+<div id="painelAcompanhamentoINSS" class="content-panel" style="margin-bottom: 25px; border: 1px solid rgba(168, 85, 247, 0.5); animation: terminalFadeIn 0.52s ease-out;">
+    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(168, 85, 247, 0.1);">
+        <div>
+            <h3 style="margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-hospital-user"></i> Colaboradores pelo INSS — Atestados a partir de 15 dias
+                <span id="badgeTotalINSS" style="background: rgba(168, 85, 247, 0.22); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 10px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;">0 pelo INSS</span>
+            </h3>
+            <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.8rem;">
+                Atestados com 15 dias ou mais são sinalizados automaticamente como afastamento pelo INSS para acompanhamento previdenciário e retorno ao trabalho.
+            </p>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button id="btnFiltroInssAtivos" class="btn-primary-blue" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarFiltroINSS('ATIVOS')">
+                <i class="fas fa-user-injured"></i> Em Afastamento / Pendentes
+            </button>
+            <button id="btnFiltroInssTodos" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarFiltroINSS('TODOS')">
+                <i class="fas fa-list-check"></i> Todos INSS (&ge; 15 dias)
+            </button>
+        </div>
+    </div>
+
+    <div class="table-modern-wrapper">
+        <table class="data-table-modern">
+            <thead>
+                <tr>
+                    <th>Colaborador</th>
+                    <th>Período / Dias / Retorno Previsto</th>
+                    <th>Médico / CID / Motivo</th>
+                    <th>Enquadramento / Status RH</th>
+                    <th>Parecer / Acompanhamento RH</th>
+                    <th style="text-align: right;">Ação RH</th>
+                </tr>
+            </thead>
+            <tbody id="tbAcompanhamentoINSS">
+                <tr>
+                    <td colspan="6" style="text-align:center; color:#94a3b8; padding: 18px;">Carregando colaboradores pelo INSS...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <!-- Painel de Acompanhamento RH: Atestados com mais de 7 dias -->
 <div id="painelAcompanhamentoLongos" class="content-panel" style="margin-bottom: 25px; border: 1px solid rgba(245, 158, 11, 0.45); animation: terminalFadeIn 0.55s ease-out;">
     <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(245, 158, 11, 0.08);">
@@ -202,6 +245,12 @@
                     <input type="number" id="absDias" min="1" placeholder="Ex: 3" onkeyup="window.calcularDataRetornoAbs()" onchange="window.calcularDataRetornoAbs()">
                 </div>
 
+                <!-- Aviso automático para atestado de 15 dias ou mais (INSS) -->
+                <div id="alertaAtestadoINSS" style="display: none; grid-column: 1 / -1; background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(168, 85, 247, 0.55); color: #e9d5ff; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.4;">
+                    <i class="fas fa-hospital-user" style="color: #c084fc; margin-right: 6px;"></i>
+                    <strong>Afastamento pelo INSS (&ge; 15 dias):</strong> Este colaborador será sinalizado automaticamente como <strong>INSS</strong> e exibido no <strong>Painel de Colaboradores pelo INSS</strong>, além de exigir autorização do RH para retorno ao trabalho.
+                </div>
+
                 <!-- Aviso automático para atestado acima de 7 dias -->
                 <div id="alertaAtestadoLongoRH" style="display: none; grid-column: 1 / -1; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.5); color: #fde68a; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.4;">
                     <i class="fas fa-exclamation-triangle" style="color: #fbbf24; margin-right: 6px;"></i>
@@ -321,7 +370,7 @@
             </div>
 
             <div class="form-group-dark">
-                <label>Parecer / Observações do RH (Ex: Passará por médico do trabalho, ASO de retorno, perícia...)</label>
+                <label>Parecer / Observações do RH (Ex: Passará por médico do trabalho, ASO de retorno, perícia INSS...)</label>
                 <textarea id="rhRetornoObservacao" rows="3" placeholder="Registre o acompanhamento médico ou a justificativa da liberação..." style="width: 100%;"></textarea>
             </div>
 

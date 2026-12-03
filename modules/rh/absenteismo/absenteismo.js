@@ -8,6 +8,7 @@ window.graficoEvolucaoAbs = null;
 window.graficoCidAbs = null;
 window.abaAtualAbsenteismo = 'todos';
 window.filtroAcompanhamentoRH = 'PENDENTES';
+window.filtroINSS = 'ATIVOS';
 window.datasMultiplasFalta = [];
 
 window.dicionarioCid = {
@@ -135,6 +136,7 @@ window.carregarAbsenteismo = async function() {
         }
         
         window.renderizarDashboardAbsenteismo();
+        window.renderizarPainelINSS();
         window.renderizarPainelAcompanhamentoRH();
         window.renderizarTabelaAbsenteismo();
     } catch (e) {
@@ -144,8 +146,12 @@ window.carregarAbsenteismo = async function() {
 };
 
 // =====================================================
-// PAINEL DE ACOMPANHAMENTO RH (ATESTADOS > 7 DIAS)
+// PAINEL INSS (ATESTADOS >= 15 DIAS) E ACOMPANHAMENTO RH (> 7 DIAS)
 // =====================================================
+function ehAtestadoINSS(item) {
+    return item && item.tipo_registro === 'ATESTADO' && (Number(item.dias_afastamento || 0) >= 15 || item.afastamento_inss === true);
+}
+
 function ehAtestadoLongoRH(item) {
     return item && item.tipo_registro === 'ATESTADO' && Number(item.dias_afastamento || 0) > 7;
 }
@@ -153,6 +159,10 @@ function ehAtestadoLongoRH(item) {
 function obterStatusRetornoRH(item) {
     if (!ehAtestadoLongoRH(item)) return null;
     return item.status_retorno_rh || 'Aguardando RH';
+}
+
+function gerarBadgeINSS() {
+    return `<span style="background: rgba(168, 85, 247, 0.22); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.55); padding: 3px 9px; border-radius: 12px; font-size: 0.72rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;"><i class="fas fa-hospital-user"></i> INSS</span>`;
 }
 
 function gerarBadgeStatusRetornoRH(status) {
@@ -164,6 +174,101 @@ function gerarBadgeStatusRetornoRH(status) {
     }
     return `<span style="background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); padding: 3px 9px; border-radius: 12px; font-size: 0.72rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;"><i class="fas fa-lock"></i> Aguardando RH</span>`;
 }
+
+window.mudarFiltroINSS = function(filtro) {
+    window.filtroINSS = filtro;
+    const btnAtivos = document.getElementById('btnFiltroInssAtivos');
+    const btnTodos = document.getElementById('btnFiltroInssTodos');
+
+    if (btnAtivos) btnAtivos.className = filtro === 'ATIVOS' ? 'btn-primary-blue' : 'btn-secondary-dark';
+    if (btnTodos) btnTodos.className = filtro === 'TODOS' ? 'btn-primary-blue' : 'btn-secondary-dark';
+
+    window.renderizarPainelINSS();
+};
+
+window.renderizarPainelINSS = function(listaBase) {
+    const tbody = document.getElementById('tbAcompanhamentoINSS');
+    const badgeTotal = document.getElementById('badgeTotalINSS');
+    if (!tbody) return;
+
+    const origem = Array.isArray(listaBase) ? listaBase : window.listaAbsenteismo;
+    const todosINSS = origem.filter(ehAtestadoINSS);
+    const ativosINSS = todosINSS.filter(item => obterStatusRetornoRH(item) !== 'Autorizado');
+
+    if (badgeTotal) {
+        badgeTotal.textContent = `${ativosINSS.length} pelo INSS`;
+        badgeTotal.style.background = ativosINSS.length > 0 ? 'rgba(168, 85, 247, 0.25)' : 'rgba(16, 185, 129, 0.2)';
+        badgeTotal.style.color = ativosINSS.length > 0 ? '#e9d5ff' : '#4ade80';
+        badgeTotal.style.borderColor = ativosINSS.length > 0 ? 'rgba(168, 85, 247, 0.55)' : 'rgba(16, 185, 129, 0.45)';
+    }
+
+    const listaExibir = window.filtroINSS === 'ATIVOS' ? ativosINSS : todosINSS;
+
+    if (listaExibir.length === 0) {
+        const msg = window.filtroINSS === 'ATIVOS'
+            ? 'Nenhum colaborador em afastamento pelo INSS (15+ dias) pendente de retorno.'
+            : 'Nenhum atestado com 15 dias ou mais registrado.';
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#94a3b8; padding: 18px;">${msg}</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = '';
+    listaExibir.forEach(item => {
+        const nomeColaborador = item.rh_colaboradores ? item.rh_colaboradores.nome : '<span style="color:#ef4444;">Removido</span>';
+        const mat = item.rh_colaboradores && item.rh_colaboradores.cod_funcionario
+            ? `[${String(item.rh_colaboradores.cod_funcionario).padStart(4, '0')}]`
+            : '';
+        const statusRetorno = obterStatusRetornoRH(item);
+        const badgeStatus = gerarBadgeStatusRetornoRH(statusRetorno);
+        const dataRetornoStr = item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-');
+
+        const parecerHtml = item.observacao_retorno_rh
+            ? `<div style="color:#e2e8f0; font-size:0.82rem;">${item.observacao_retorno_rh}</div>`
+            : `<span style="color:#64748b; font-style:italic; font-size:0.8rem;">Sem parecer registrado</span>`;
+
+        let auditoriaHtml = '';
+        if (statusRetorno === 'Autorizado' && item.autorizado_retorno_por) {
+            const dtAut = item.autorizado_retorno_em
+                ? new Date(item.autorizado_retorno_em).toLocaleDateString('pt-BR') + ' ' + new Date(item.autorizado_retorno_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                : '';
+            auditoriaHtml = `<div style="font-size:0.72rem; color:#4ade80; margin-top:3px;">Liberado por ${item.autorizado_retorno_por}${dtAut ? ` em ${dtAut}` : ''}</div>`;
+        }
+
+        const btnTexto = statusRetorno === 'Autorizado' ? 'Ver / Alterar' : 'Acompanhar / Liberar';
+        const btnClasse = statusRetorno === 'Autorizado' ? 'btn-secondary-dark' : 'btn-primary-green';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td style="text-align:left;">
+                <b><span style="color:var(--text-secondary); font-size:0.8rem;">${mat}</span> ${nomeColaborador}</b>
+            </td>
+            <td>
+                <div>${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong style="color:#d8b4fe;">${item.dias_afastamento} dias</strong></div>
+                <div style="font-size:0.76rem; color:#60a5fa; margin-top:2px;">Retorno previsto: <strong>${dataRetornoStr}</strong></div>
+            </td>
+            <td style="text-align:left;">
+                <strong style="color:var(--ccol-blue-bright);"><i class="fas fa-user-md"></i> ${item.medico_nome || '-'}</strong><br>
+                <strong style="color:#f59e0b;">CID: ${item.cid || 'N/A'}</strong> - ${item.motivo || '-'}
+            </td>
+            <td>
+                <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                    ${gerarBadgeINSS()}
+                    ${badgeStatus}
+                </div>
+            </td>
+            <td style="text-align:left;">
+                ${parecerHtml}
+                ${auditoriaHtml}
+            </td>
+            <td style="text-align:right; white-space:nowrap;">
+                <button class="${btnClasse}" style="padding: 6px 12px; font-size: 0.76rem;" onclick="window.abrirModalAutorizacaoRetornoRH('${item.id}')">
+                    <i class="fas fa-user-check"></i> ${btnTexto}
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+};
 
 window.mudarFiltroAcompanhamentoRH = function(filtro) {
     window.filtroAcompanhamentoRH = filtro;
@@ -210,6 +315,7 @@ window.renderizarPainelAcompanhamentoRH = function(listaBase) {
             : '';
         const statusRetorno = obterStatusRetornoRH(item);
         const badgeStatus = gerarBadgeStatusRetornoRH(statusRetorno);
+        const badgeInssHtml = ehAtestadoINSS(item) ? `<div style="margin-bottom:4px;">${gerarBadgeINSS()}</div>` : '';
 
         const dataRetornoStr = item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-');
         const parecerHtml = item.observacao_retorno_rh
@@ -240,7 +346,7 @@ window.renderizarPainelAcompanhamentoRH = function(listaBase) {
                 <strong style="color:var(--ccol-blue-bright);"><i class="fas fa-user-md"></i> ${item.medico_nome || '-'}</strong><br>
                 <strong style="color:#f59e0b;">CID: ${item.cid || 'N/A'}</strong> - ${item.motivo || '-'}
             </td>
-            <td>${badgeStatus}</td>
+            <td>${badgeInssHtml}${badgeStatus}</td>
             <td style="text-align:left;">
                 ${parecerHtml}
                 ${auditoriaHtml}
@@ -262,6 +368,7 @@ window.abrirModalAutorizacaoRetornoRH = function(id) {
     const nome = item.rh_colaboradores ? item.rh_colaboradores.nome : 'Colaborador';
     const mat = item.rh_colaboradores && item.rh_colaboradores.cod_funcionario ? `[${String(item.rh_colaboradores.cod_funcionario).padStart(4, '0')}] ` : '';
     const dataRet = item.data_retorno ? formatarData(item.data_retorno) : '-';
+    const tagInss = ehAtestadoINSS(item) ? ` ${gerarBadgeINSS()}` : '';
 
     document.getElementById('rhRetornoAbsId').value = item.id;
     document.getElementById('rhRetornoStatus').value = obterStatusRetornoRH(item);
@@ -270,7 +377,7 @@ window.abrirModalAutorizacaoRetornoRH = function(id) {
     const resumoEl = document.getElementById('rhRetornoResumoColab');
     if (resumoEl) {
         resumoEl.innerHTML = `
-            <div style="font-size:0.95rem; font-weight:800; color:#fff; margin-bottom:4px;">${mat}${nome}</div>
+            <div style="font-size:0.95rem; font-weight:800; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${mat}${nome}${tagInss}</div>
             <div><strong>Período:</strong> ${formatarData(item.data_inicio)} — <strong>${item.dias_afastamento} dias</strong> (Retorno previsto: ${dataRet})</div>
             <div><strong>CID / Motivo:</strong> ${item.cid || 'N/A'} — ${item.motivo || '-'}</div>
         `;
@@ -459,6 +566,7 @@ window.imprimirRelatorioAbsenteismo = function() {
         
         let tipoStr = item.tipo_registro;
         if(tipoStr === 'BANCO_HORAS') tipoStr = 'Banco Horas';
+        if(ehAtestadoINSS(item)) tipoStr = 'ATESTADO (INSS)';
 
         let dataOcorrencia = formatarData(item.data_inicio);
         if (item.data_fim && item.tipo_registro === 'ATESTADO') {
@@ -717,6 +825,10 @@ window.renderizarTabelaAbsenteismo = function() {
             ? `<a href="${item.anexo_url}" target="_blank" class="btn-primary-blue" style="padding:4px 8px; font-size:0.75rem; text-decoration:none; border-radius:4px;"><i class="fas fa-paperclip"></i> Ver</a>` 
             : `<button class="btn-secondary-dark" onclick="window.abrirModalAnexoAbs('${item.id}')" style="padding:4px 8px; font-size:0.75rem; border-radius:4px;"><i class="fas fa-paperclip"></i> Anexar</button>`;
 
+        const badgeInss = ehAtestadoINSS(item)
+            ? `<div style="margin-top:4px;">${gerarBadgeINSS()}</div>`
+            : '';
+
         const badgeRetornoLongo = ehAtestadoLongoRH(item)
             ? `<div style="margin-top:4px;">${gerarBadgeStatusRetornoRH(obterStatusRetornoRH(item))}</div>`
             : '';
@@ -725,7 +837,7 @@ window.renderizarTabelaAbsenteismo = function() {
         if(window.abaAtualAbsenteismo === 'todos' || window.abaAtualAbsenteismo === 'relatorio') {
             let badge = '';
             if(item.tipo_registro === 'ATESTADO') {
-                badge = '<span style="background:rgba(96,165,250,0.2); color:var(--ccol-blue-bright); padding:3px 8px; border-radius:12px; font-size:0.75rem; font-weight:bold;">Atestado</span>' + badgeRetornoLongo;
+                badge = '<span style="background:rgba(96,165,250,0.2); color:var(--ccol-blue-bright); padding:3px 8px; border-radius:12px; font-size:0.75rem; font-weight:bold;">Atestado</span>' + badgeInss + badgeRetornoLongo;
             } else if(item.tipo_registro === 'FALTA') {
                 let statusRh = item.status_rh || 'Pendente';
                 let corStatus = statusRh === 'Tratado' ? 'var(--ccol-green-bright)' : (statusRh === 'Pendente' ? '#f59e0b' : '#3b82f6');
@@ -758,6 +870,7 @@ window.renderizarTabelaAbsenteismo = function() {
                 <td style="text-align:left;"><b>${mat} ${nomeColaborador}</b></td>
                 <td>
                     ${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> ${item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-')}
+                    ${badgeInss}
                     ${badgeRetornoLongo}
                 </td>
                 <td style="text-align:left;"><strong style="color:#f59e0b;">CID: ${item.cid || 'N/A'}</strong><br>${item.medico_nome || '-'}</td>
@@ -846,6 +959,7 @@ window.filtrarAbsenteismo = function() {
         return passaTexto && passaColab && passaSetor;
     });
     
+    window.renderizarPainelINSS(filtrados);
     window.renderizarPainelAcompanhamentoRH(filtrados);
     const backupLista = window.listaAbsenteismo;
     window.listaAbsenteismo = filtrados;
@@ -923,6 +1037,7 @@ window.abrirModalAbsenteismo = function(tipo) {
     setValueSafe('absAnexo', '');
     setValueSafe('absObservacoes', '');
     setTextSafe('absCidDescricao', '');
+    setDisplaySafe('alertaAtestadoINSS', 'none');
     setDisplaySafe('alertaAtestadoLongoRH', 'none');
 
     window.datasMultiplasFalta = [];
@@ -991,17 +1106,6 @@ window.abrirModalAbsenteismo = function(tipo) {
 };
 
 window.editarAbsenteismo = function(id) {
-    const userRole = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
-    const isRH = userRole && typeof userRole === 'string' && userRole.toUpperCase().includes('RH');
-    const allowedRoles = ['Supervisor', 'Admin', 'SuperAdmin'];
-    
-    if (!isRH && !allowedRoles.includes(userRole)) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({ icon: 'error', title: 'Acesso Negado', text: 'Apenas usuários do RH, Supervisor ou Admin podem editar registros.', background: '#1e293b', color: '#fff' });
-        } else alert('Acesso Negado: Apenas a função ligada ao RH ou Supervisor pode editar registros.');
-        return;
-    }
-
     const item = window.listaAbsenteismo.find(x => String(x.id) === String(id));
     if(!item) return;
 
@@ -1024,8 +1128,11 @@ window.editarAbsenteismo = function(id) {
     setValueSafe('absObservacoes', item.observacoes || '');
 
     if (item.tipo_registro === 'ATESTADO') {
-        const alerta = document.getElementById('alertaAtestadoLongoRH');
-        if (alerta) alerta.style.display = Number(item.dias_afastamento || 0) > 7 ? 'block' : 'none';
+        const qtdDias = Number(item.dias_afastamento || 0);
+        const alertaInss = document.getElementById('alertaAtestadoINSS');
+        const alertaLongo = document.getElementById('alertaAtestadoLongoRH');
+        if (alertaInss) alertaInss.style.display = qtdDias >= 15 ? 'block' : 'none';
+        if (alertaLongo) alertaLongo.style.display = (qtdDias > 7 && qtdDias < 15) ? 'block' : 'none';
     }
 
     if (item.tipo_registro === 'FALTA') {
@@ -1080,16 +1187,20 @@ window.calcularDataRetornoAbs = function() {
     const diasEl = document.getElementById('absDias');
     const retEl = document.getElementById('absDataRetorno');
     const tipoEl = document.getElementById('absTipoRegistro');
+    const alertaInss = document.getElementById('alertaAtestadoINSS');
     const alertaLongo = document.getElementById('alertaAtestadoLongoRH');
 
     if (!dataEl || !diasEl || !retEl) return;
 
     const dataStr = dataEl.value;
     const dias = parseInt(diasEl.value);
+    const ehAtestado = !tipoEl || tipoEl.value === 'ATESTADO';
 
+    if (alertaInss) {
+        alertaInss.style.display = (ehAtestado && !isNaN(dias) && dias >= 15) ? 'block' : 'none';
+    }
     if (alertaLongo) {
-        const ehAtestado = !tipoEl || tipoEl.value === 'ATESTADO';
-        alertaLongo.style.display = (ehAtestado && !isNaN(dias) && dias > 7) ? 'block' : 'none';
+        alertaLongo.style.display = (ehAtestado && !isNaN(dias) && dias > 7 && dias < 15) ? 'block' : 'none';
     }
 
     if (dataStr && !isNaN(dias) && dias > 0) {
@@ -1185,6 +1296,7 @@ window.salvarAbsenteismo = async function() {
 
         const diasAfastamento = tipo === 'ATESTADO' ? (getValSafe('absDias', true) || 1) : null;
         const precisaAutorizacaoRH = tipo === 'ATESTADO' && diasAfastamento > 7;
+        const ehINSS = tipo === 'ATESTADO' && diasAfastamento >= 15;
 
         if (editId) {
             const regAntigo = window.listaAbsenteismo.find(x => String(x.id) === String(editId));
@@ -1200,7 +1312,8 @@ window.salvarAbsenteismo = async function() {
                 observacoes: getValSafe('absObservacoes') || '',
                 medico_nome: tipo === 'ATESTADO' ? getValSafe('absMedicoNome') : null,
                 medico_crm: tipo === 'ATESTADO' ? getValSafe('absMedicoCrm') : null,
-                requer_autorizacao_rh: precisaAutorizacaoRH
+                requer_autorizacao_rh: precisaAutorizacaoRH,
+                afastamento_inss: ehINSS
             };
 
             if (precisaAutorizacaoRH) {
@@ -1236,7 +1349,8 @@ window.salvarAbsenteismo = async function() {
                     medico_crm: tipo === 'ATESTADO' ? getValSafe('absMedicoCrm') : null,
                     anexo_url: anexoUrlFinal,
                     requer_autorizacao_rh: precisaAutorizacaoRH,
-                    status_retorno_rh: precisaAutorizacaoRH ? 'Aguardando RH' : null
+                    status_retorno_rh: precisaAutorizacaoRH ? 'Aguardando RH' : null,
+                    afastamento_inss: ehINSS
                 };
 
                 await db.addAbsenteismo(dados);
@@ -1339,26 +1453,6 @@ window.salvarAnexoAbs = async function() {
 };
 
 window.excluirAbsenteismo = async function(id, anexoUrl) {
-    const userRole = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
-    const isRH = userRole && typeof userRole === 'string' && userRole.toUpperCase().includes('RH');
-    const allowedRoles = ['Supervisor', 'Admin', 'SuperAdmin'];
-    
-    if (!isRH && !allowedRoles.includes(userRole)) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                icon: 'error',
-                title: 'Acesso Negado',
-                text: 'Apenas usuários com a função relacionada ao RH, Supervisor ou Admin podem excluir registros de absenteísmo.',
-                confirmButtonColor: '#ef4444',
-                background: '#1e293b',
-                color: '#fff'
-            });
-        } else {
-            alert('Acesso Negado: Apenas a função ligada ao RH ou Supervisor pode excluir registros.');
-        }
-        return;
-    }
-
     if (confirm('Atenção: Deseja realmente excluir este lançamento?')) {
         try {
             if (anexoUrl && anexoUrl !== 'null') {
@@ -1386,17 +1480,6 @@ window.excluirAbsenteismo = async function(id, anexoUrl) {
 };
 
 window.editarBancoHorasAbs = async function(id) {
-    const userRole = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
-    const isRH = userRole && typeof userRole === 'string' && userRole.toUpperCase().includes('RH');
-    const allowedRoles = ['Supervisor', 'Admin', 'SuperAdmin'];
-    
-    if (!isRH && !allowedRoles.includes(userRole)) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({ icon: 'error', title: 'Acesso Negado', text: 'Apenas usuários do RH, Supervisor ou Admin podem editar registros.', background: '#1e293b', color: '#fff' });
-        } else alert('Acesso Negado: Apenas a função ligada ao RH ou Supervisor pode editar registros.');
-        return;
-    }
-
     const item = window.listaConvocadosExtraBH.find(x => String(x.id) === String(id));
     if(!item) return;
 
@@ -1441,26 +1524,6 @@ window.editarBancoHorasAbs = async function(id) {
 };
 
 window.excluirConvocadoExtra = async function(id, dataBH, colabNome) {
-    const userRole = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
-    const isRH = userRole && typeof userRole === 'string' && userRole.toUpperCase().includes('RH');
-    const allowedRoles = ['Supervisor', 'Admin', 'SuperAdmin'];
-    
-    if (!isRH && !allowedRoles.includes(userRole)) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                icon: 'error',
-                title: 'Acesso Negado',
-                text: 'Apenas usuários com a função relacionada ao RH, Supervisor ou Admin podem excluir registros do banco de horas/extras.',
-                confirmButtonColor: '#ef4444',
-                background: '#1e293b',
-                color: '#fff'
-            });
-        } else {
-            alert('Acesso Negado: Apenas a função ligada ao RH ou Supervisor pode excluir registros.');
-        }
-        return;
-    }
-
     if (!confirm(`Deseja remover a convocação extra do motorista ${colabNome} no dia ${dataBH.split('-').reverse().join('/')}?`)) return;
     
     try {
