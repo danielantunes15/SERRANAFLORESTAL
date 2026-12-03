@@ -82,7 +82,7 @@
             </div>
             <div class="col-span-2 flex gap-2">
                 <div class="flex-1">
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar (Frota, Motorista, Local, Tipo, Plano de Ação...)</label>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar (Frota, Motorista, Carga, Local, Tipo...)</label>
                     <input type="text" id="filtroPerdaBusca" oninput="filtrarControlePerdas()" placeholder="Digite para filtrar..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
                 </div>
                 <button onclick="carregarControlePerdas()" title="Atualizar dados" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs self-end h-[30px] transition">
@@ -102,6 +102,7 @@
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">TURNO</th>
                         <th class="px-2 py-2.5 whitespace-nowrap">CONTROLADOR</th>
                         <th class="px-2 py-2.5 whitespace-nowrap text-center">FROTA</th>
+                        <th class="px-2 py-2.5 whitespace-nowrap text-center">CARGA</th>
                         <th class="px-2 py-2.5 whitespace-nowrap">MOTORISTA</th>
                         <th class="px-2 py-2.5 whitespace-nowrap">TIPO DE PERDA</th>
                         <th id="thPerdaResp" class="px-2 py-2.5 whitespace-nowrap text-center">VERACEL X SERRANALOG</th>
@@ -118,7 +119,7 @@
                 </thead>
                 <tbody id="tbodyControlePerdas" class="divide-y divide-slate-700/50 text-slate-200">
                     <tr>
-                        <td colspan="16" class="p-8 text-center text-slate-400">
+                        <td colspan="17" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...
                         </td>
                     </tr>
@@ -130,7 +131,7 @@
 
 <!-- Modal Cadastro / Edição -->
 <div id="modalControlePerda" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 860px; width: 95%;">
+    <div class="custom-modal" style="max-width: 960px; width: 95%;">
         <div class="modal-header">
             <h3 id="tituloModalPerda"><i class="fas fa-exclamation-circle text-amber-400 mr-2"></i>Registrar Perda</h3>
             <button class="close-modal" onclick="fecharModalPerda()">&times;</button>
@@ -139,6 +140,7 @@
             <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
                 <input type="hidden" id="perdaId">
 
+                <!-- Dados Gerais do Evento -->
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                     <div class="form-group-dark">
                         <label>TURNO *</label>
@@ -160,26 +162,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                    <div class="form-group-dark">
-                        <label>FROTA *</label>
-                        <select id="perdaFrota" required onchange="aoSelecionarFrotaPerda()" class="dark-select">
-                            <option value="">Carregando frotas...</option>
-                        </select>
-                    </div>
-                    <div class="form-group-dark">
-                        <label>PLACA (Automático)</label>
-                        <input type="text" id="perdaPlaca" readonly placeholder="Selecione a frota..." class="dark-select uppercase font-bold text-sky-300" style="background: rgba(15,23,42,0.8);">
-                    </div>
-                    <div class="form-group-dark">
-                        <label>MOTORISTA</label>
-                        <select id="perdaMotorista" class="dark-select">
-                            <option value="">Carregando motoristas...</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
                     <div class="form-group-dark">
                         <label id="labelModalPerdaResp">VERACEL X SERRANALOG *</label>
                         <select id="perdaVccSrl" required onchange="aoAlterarRespPerda()" class="dark-select">
@@ -208,29 +191,25 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-                    <div class="form-group-dark">
-                        <label>DATA INÍCIO *</label>
-                        <input type="date" id="perdaDataInicio" required onchange="aoAlterarDataInicioPerda()" class="dark-select">
+                <!-- Seção Dinâmica de Frotas / Lançamentos -->
+                <div class="mb-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-700/80">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-truck text-sky-400"></i>
+                            <span class="text-xs font-bold uppercase tracking-wider text-white">Frotas Envolvidas no Evento</span>
+                            <span id="badgeQtdFrotasPerda" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40">1 frota</span>
+                        </div>
+                        <button type="button" id="btnAdicionarFrotaPerda" onclick="adicionarLinhaFrotaPerda()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition shadow">
+                            <i class="fas fa-plus"></i> Adicionar Frota
+                        </button>
                     </div>
-                    <div class="form-group-dark">
-                        <label>HORA INÍCIO *</label>
-                        <input type="time" id="perdaHoraInicio" required onchange="calcularTempoTotalPerda()" class="dark-select">
-                    </div>
-                    <div class="form-group-dark">
-                        <label>DATA FIM *</label>
-                        <input type="date" id="perdaDataFim" required onchange="calcularTempoTotalPerda()" class="dark-select">
-                    </div>
-                    <div class="form-group-dark">
-                        <label>HORA FIM *</label>
-                        <input type="time" id="perdaHoraFim" required onchange="calcularTempoTotalPerda()" class="dark-select">
-                    </div>
-                    <div class="form-group-dark">
-                        <label>TEMPO TOTAL</label>
-                        <input type="text" id="perdaTempoTotal" readonly placeholder="00:00" class="dark-select font-bold text-amber-400" style="background: rgba(15,23,42,0.8);">
+
+                    <div id="containerFrotasPerda" class="space-y-3">
+                        <!-- Linhas de frota renderizadas dinamicamente via JS -->
                     </div>
                 </div>
 
+                <!-- Detalhes Gerais do Evento -->
                 <div class="form-group-dark mb-4">
                     <label>DESCRIÇÃO</label>
                     <textarea id="perdaDescricao" rows="2" placeholder="Descreva o ocorrido..." class="dark-select uppercase" style="width: 100%; padding: 10px;"></textarea>

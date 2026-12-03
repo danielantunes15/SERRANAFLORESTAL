@@ -125,6 +125,228 @@ function _aplicarLabelsFilialPerdas() {
     }
 }
 
+function _gerarOptionsFrotasPerdas(valorSelecionado = '') {
+    let options = `<option value="">Selecione a frota...</option>`;
+    let encontrou = false;
+    const valUpper = String(valorSelecionado || '').trim().toUpperCase();
+
+    window._frotasControlePerdas.forEach(f => {
+        const num = String(f.numero_frota || f.frota || '').trim().toUpperCase();
+        const placa = String(f.cavalo || '').trim().toUpperCase();
+        const label = num ? (placa ? `${num} - ${placa}` : num) : placa;
+        const val = label;
+
+        let selected = '';
+        if (valUpper && (val === valUpper || num === valUpper || placa === valUpper)) {
+            encontrou = true;
+            selected = 'selected';
+        }
+
+        options += `<option value="${_escaparHtmlPerdas(val)}" data-placa="${_escaparHtmlPerdas(placa)}" data-numero="${_escaparHtmlPerdas(num)}" ${selected}>${_escaparHtmlPerdas(label)}</option>`;
+    });
+
+    if (valUpper && !encontrou) {
+        options += `<option value="${_escaparHtmlPerdas(valUpper)}" data-placa="" data-numero="${_escaparHtmlPerdas(valUpper)}" selected>${_escaparHtmlPerdas(valUpper)}</option>`;
+    }
+
+    return options;
+}
+
+function _gerarOptionsMotoristasPerdas(valorSelecionado = '') {
+    let options = `<option value="">Selecione o motorista...</option>`;
+    let encontrou = false;
+    const valUpper = String(valorSelecionado || '').trim().toUpperCase();
+
+    window._motoristasControlePerdas.forEach(m => {
+        const nome = String(m.nome || '').trim().toUpperCase();
+        if (!nome) return;
+        let selected = '';
+        if (valUpper && nome === valUpper) {
+            encontrou = true;
+            selected = 'selected';
+        }
+        options += `<option value="${_escaparHtmlPerdas(nome)}" ${selected}>${_escaparHtmlPerdas(nome)}</option>`;
+    });
+
+    if (valUpper && !encontrou) {
+        options += `<option value="${_escaparHtmlPerdas(valUpper)}" selected>${_escaparHtmlPerdas(valUpper)}</option>`;
+    }
+
+    return options;
+}
+
+function _atualizarNumeracaoLinhasFrotaPerda() {
+    const container = document.getElementById('containerFrotasPerda');
+    if (!container) return;
+
+    const linhas = container.querySelectorAll('.linha-frota-perda');
+    linhas.forEach((linha, idx) => {
+        const titulo = linha.querySelector('.titulo-linha-frota');
+        if (titulo) titulo.textContent = `Frota #${idx + 1}`;
+
+        const btnRemover = linha.querySelector('.btn-remover-frota');
+        if (btnRemover) {
+            btnRemover.style.display = linhas.length > 1 ? 'inline-flex' : 'none';
+        }
+    });
+
+    const badge = document.getElementById('badgeQtdFrotasPerda');
+    if (badge) {
+        badge.textContent = linhas.length === 1 ? '1 frota' : `${linhas.length} frotas`;
+    }
+}
+
+window.adicionarLinhaFrotaPerda = function(dados = null) {
+    const container = document.getElementById('containerFrotasPerda');
+    if (!container) return;
+
+    const hojeIso = _formatarDataLocalISO(new Date());
+    const linhasExistentes = container.querySelectorAll('.linha-frota-perda');
+    const ultimaLinha = linhasExistentes.length ? linhasExistentes[linhasExistentes.length - 1] : null;
+
+    const dataIniPadrao = dados?.data_inicio || ultimaLinha?.querySelector('.campo-data-inicio')?.value || hojeIso;
+    const dataFimPadrao = dados?.data_fim || ultimaLinha?.querySelector('.campo-data-fim')?.value || dataIniPadrao;
+    const horaIniPadrao = dados?.hora_inicio ? dados.hora_inicio.slice(0, 5) : '';
+    const horaFimPadrao = dados?.hora_fim ? dados.hora_fim.slice(0, 5) : '';
+    const statusCargaPadrao = (dados?.status_carga || '').toUpperCase().trim();
+    const frotaPadrao = (dados?.frota || '').toUpperCase().trim();
+    const motoristaPadrao = (dados?.motorista || '').toUpperCase().trim();
+    const tempoTotalPadrao = dados?.tempo_total || '';
+
+    const card = document.createElement('div');
+    card.className = 'linha-frota-perda bg-slate-900/70 border border-slate-700/80 rounded-xl p-3.5 shadow-sm';
+    card.innerHTML = `
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+            <span class="titulo-linha-frota text-xs font-bold uppercase tracking-wider text-sky-400">Frota #1</span>
+            <button type="button" onclick="removerLinhaFrotaPerda(this)" class="btn-remover-frota text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 px-2 py-1 rounded text-[11px] font-semibold items-center gap-1 transition" style="display: none;">
+                <i class="fas fa-trash-alt"></i> Remover
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+            <div class="form-group-dark">
+                <label>FROTA *</label>
+                <select required onchange="aoSelecionarFrotaLinhaPerda(this)" class="dark-select campo-frota">
+                    ${_gerarOptionsFrotasPerdas(frotaPadrao)}
+                </select>
+            </div>
+            <div class="form-group-dark">
+                <label>PLACA (Automático)</label>
+                <input type="text" readonly placeholder="Selecione a frota..." class="dark-select uppercase font-bold text-sky-300 campo-placa" style="background: rgba(15,23,42,0.8);">
+            </div>
+            <div class="form-group-dark">
+                <label>MOTORISTA</label>
+                <select class="dark-select campo-motorista">
+                    ${_gerarOptionsMotoristasPerdas(motoristaPadrao)}
+                </select>
+            </div>
+            <div class="form-group-dark">
+                <label>STATUS CARGA *</label>
+                <select required class="dark-select campo-status-carga">
+                    <option value="">Selecione...</option>
+                    <option value="VAZIO" ${statusCargaPadrao === 'VAZIO' ? 'selected' : ''}>VAZIO</option>
+                    <option value="CARREGADA" ${statusCargaPadrao === 'CARREGADA' ? 'selected' : ''}>CARREGADA</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+            <div class="form-group-dark">
+                <label>DATA INÍCIO *</label>
+                <input type="date" required value="${_escaparHtmlPerdas(dataIniPadrao)}" onchange="aoAlterarDataInicioLinhaPerda(this)" class="dark-select campo-data-inicio">
+            </div>
+            <div class="form-group-dark">
+                <label>HORA INÍCIO *</label>
+                <input type="time" required value="${_escaparHtmlPerdas(horaIniPadrao)}" onchange="calcularTempoLinhaPerda(this)" class="dark-select campo-hora-inicio">
+            </div>
+            <div class="form-group-dark">
+                <label>DATA FIM *</label>
+                <input type="date" required value="${_escaparHtmlPerdas(dataFimPadrao)}" onchange="calcularTempoLinhaPerda(this)" class="dark-select campo-data-fim">
+            </div>
+            <div class="form-group-dark">
+                <label>HORA FIM *</label>
+                <input type="time" required value="${_escaparHtmlPerdas(horaFimPadrao)}" onchange="calcularTempoLinhaPerda(this)" class="dark-select campo-hora-fim">
+            </div>
+            <div class="form-group-dark">
+                <label>TEMPO TOTAL</label>
+                <input type="text" readonly value="${_escaparHtmlPerdas(tempoTotalPadrao)}" placeholder="00:00" class="dark-select font-bold text-amber-400 campo-tempo-total" style="background: rgba(15,23,42,0.8);">
+            </div>
+        </div>
+    `;
+
+    container.appendChild(card);
+
+    const selFrota = card.querySelector('.campo-frota');
+    if (selFrota) window.aoSelecionarFrotaLinhaPerda(selFrota);
+
+    const inpHoraIni = card.querySelector('.campo-hora-inicio');
+    if (inpHoraIni && horaIniPadrao && horaFimPadrao) {
+        window.calcularTempoLinhaPerda(inpHoraIni);
+    }
+
+    _atualizarNumeracaoLinhasFrotaPerda();
+};
+
+window.removerLinhaFrotaPerda = function(btn) {
+    const linha = btn?.closest('.linha-frota-perda');
+    if (!linha) return;
+    linha.remove();
+    _atualizarNumeracaoLinhasFrotaPerda();
+};
+
+window.aoSelecionarFrotaLinhaPerda = function(selectEl) {
+    const linha = selectEl?.closest('.linha-frota-perda');
+    if (!linha) return;
+    const inpPlaca = linha.querySelector('.campo-placa');
+    if (!inpPlaca) return;
+
+    const opt = selectEl.options[selectEl.selectedIndex];
+    if (opt && opt.dataset && opt.dataset.placa) {
+        inpPlaca.value = opt.dataset.placa;
+    } else {
+        inpPlaca.value = '';
+    }
+};
+
+window.aoAlterarDataInicioLinhaPerda = function(inputEl) {
+    const linha = inputEl?.closest('.linha-frota-perda');
+    if (!linha) return;
+    const inpDataFim = linha.querySelector('.campo-data-fim');
+    if (inpDataFim && inputEl.value && (!inpDataFim.value || inpDataFim.value < inputEl.value)) {
+        inpDataFim.value = inputEl.value;
+    }
+    window.calcularTempoLinhaPerda(inputEl);
+};
+
+window.calcularTempoLinhaPerda = function(el) {
+    const linha = el?.closest('.linha-frota-perda');
+    if (!linha) return;
+
+    const dataIni = linha.querySelector('.campo-data-inicio')?.value;
+    const horaIni = linha.querySelector('.campo-hora-inicio')?.value;
+    const dataFim = linha.querySelector('.campo-data-fim')?.value;
+    const horaFim = linha.querySelector('.campo-hora-fim')?.value;
+    const campoTotal = linha.querySelector('.campo-tempo-total');
+    if (!campoTotal) return;
+
+    if (dataIni && horaIni && dataFim && horaFim) {
+        const diffMin = _calcularMinutosEntreDataHora(dataIni, horaIni, dataFim, horaFim);
+        if (diffMin < 0) {
+            campoTotal.value = 'INVÁLIDO';
+            campoTotal.classList.remove('text-amber-400');
+            campoTotal.classList.add('text-rose-400');
+        } else {
+            campoTotal.value = _formatarMinutosParaHHMM(diffMin);
+            campoTotal.classList.remove('text-rose-400');
+            campoTotal.classList.add('text-amber-400');
+        }
+    } else {
+        campoTotal.value = '';
+        campoTotal.classList.remove('text-rose-400');
+        campoTotal.classList.add('text-amber-400');
+    }
+};
+
 window.carregarListasAuxiliaresPerdas = async function() {
     const sb = _getSupabasePerdas();
     if (!sb) return;
@@ -153,12 +375,9 @@ window.carregarListasAuxiliaresPerdas = async function() {
             const numB = String(b.numero_frota || b.frota || b.cavalo || '');
             return numA.localeCompare(numB, 'pt-BR', { numeric: true });
         });
-
-        _popularSelectFrotasPerdas();
     } catch (err) {
         console.error('[Controle de Perdas] Erro ao carregar frotas:', err);
         window._frotasControlePerdas = [];
-        _popularSelectFrotasPerdas();
     }
 
     // 2. Carregar Motoristas (rh_colaboradores)
@@ -179,89 +398,9 @@ window.carregarListasAuxiliaresPerdas = async function() {
         const somenteMotoristas = ativos.filter(c => String(c.funcao || '').toUpperCase().includes('MOTORISTA'));
 
         window._motoristasControlePerdas = somenteMotoristas.length > 0 ? somenteMotoristas : ativos;
-        _popularSelectMotoristasPerdas();
     } catch (err) {
         console.error('[Controle de Perdas] Erro ao carregar motoristas:', err);
         window._motoristasControlePerdas = [];
-        _popularSelectMotoristasPerdas();
-    }
-};
-
-function _popularSelectFrotasPerdas(valorSelecionado = '') {
-    const sel = document.getElementById('perdaFrota');
-    if (!sel) return;
-
-    let options = `<option value="">Selecione a frota...</option>`;
-    let encontrou = false;
-
-    window._frotasControlePerdas.forEach(f => {
-        const num = String(f.numero_frota || f.frota || '').trim().toUpperCase();
-        const placa = String(f.cavalo || '').trim().toUpperCase();
-        const label = num ? (placa ? `${num} - ${placa}` : num) : placa;
-        const val = label;
-
-        if (valorSelecionado && (val === valorSelecionado || num === valorSelecionado || placa === valorSelecionado)) {
-            encontrou = true;
-        }
-
-        options += `<option value="${_escaparHtmlPerdas(val)}" data-placa="${_escaparHtmlPerdas(placa)}" data-numero="${_escaparHtmlPerdas(num)}">${_escaparHtmlPerdas(label)}</option>`;
-    });
-
-    if (valorSelecionado && !encontrou) {
-        options += `<option value="${_escaparHtmlPerdas(valorSelecionado)}" data-placa="" data-numero="${_escaparHtmlPerdas(valorSelecionado)}">${_escaparHtmlPerdas(valorSelecionado)}</option>`;
-    }
-
-    sel.innerHTML = options;
-
-    if (valorSelecionado) {
-        const match = Array.from(sel.options).find(opt =>
-            opt.value === valorSelecionado ||
-            opt.dataset.numero === valorSelecionado ||
-            opt.dataset.placa === valorSelecionado
-        );
-        if (match) sel.value = match.value;
-    }
-
-    window.aoSelecionarFrotaPerda();
-}
-
-function _popularSelectMotoristasPerdas(valorSelecionado = '') {
-    const sel = document.getElementById('perdaMotorista');
-    if (!sel) return;
-
-    let options = `<option value="">Selecione o motorista...</option>`;
-    let encontrou = false;
-
-    window._motoristasControlePerdas.forEach(m => {
-        const nome = String(m.nome || '').trim().toUpperCase();
-        if (!nome) return;
-        if (valorSelecionado && nome === valorSelecionado.toUpperCase()) {
-            encontrou = true;
-        }
-        options += `<option value="${_escaparHtmlPerdas(nome)}">${_escaparHtmlPerdas(nome)}</option>`;
-    });
-
-    if (valorSelecionado && !encontrou) {
-        const valUpper = valorSelecionado.toUpperCase();
-        options += `<option value="${_escaparHtmlPerdas(valUpper)}">${_escaparHtmlPerdas(valUpper)}</option>`;
-    }
-
-    sel.innerHTML = options;
-    if (valorSelecionado) {
-        sel.value = valorSelecionado.toUpperCase();
-    }
-}
-
-window.aoSelecionarFrotaPerda = function() {
-    const sel = document.getElementById('perdaFrota');
-    const inpPlaca = document.getElementById('perdaPlaca');
-    if (!sel || !inpPlaca) return;
-
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.dataset && opt.dataset.placa) {
-        inpPlaca.value = opt.dataset.placa;
-    } else {
-        inpPlaca.value = '';
     }
 };
 
@@ -297,17 +436,6 @@ window.aoAlterarTipoPerda = function() {
     }
 };
 
-window.aoAlterarDataInicioPerda = function() {
-    const inpDataIni = document.getElementById('perdaDataInicio');
-    const inpDataFim = document.getElementById('perdaDataFim');
-    if (!inpDataIni || !inpDataFim) return;
-
-    if (inpDataIni.value && (!inpDataFim.value || inpDataFim.value < inpDataIni.value)) {
-        inpDataFim.value = inpDataIni.value;
-    }
-    window.calcularTempoTotalPerda();
-};
-
 window.initControlePerdas = async function() {
     const hoje = new Date();
     const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
@@ -328,12 +456,12 @@ window.initControlePerdas = async function() {
 window.carregarControlePerdas = async function() {
     const tbody = document.getElementById('tbodyControlePerdas');
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="16" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="17" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...</td></tr>`;
     }
 
     const sb = _getSupabasePerdas();
     if (!sb) {
-        if (tbody) tbody.innerHTML = `<tr><td colspan="16" class="p-6 text-center text-rose-400">Erro: Conexão com banco de dados não encontrada.</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="17" class="p-6 text-center text-rose-400">Erro: Conexão com banco de dados não encontrada.</td></tr>`;
         return;
     }
 
@@ -356,7 +484,7 @@ window.carregarControlePerdas = async function() {
     } catch (err) {
         console.error('[Controle de Perdas] Erro ao carregar:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="16" class="p-6 text-center text-rose-400">Erro ao carregar dados: ${err.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="17" class="p-6 text-center text-rose-400">Erro ao carregar dados: ${err.message}</td></tr>`;
         }
     }
 };
@@ -395,6 +523,7 @@ window.filtrarControlePerdas = function() {
             const texto = [
                 item.controlador,
                 item.frota,
+                item.status_carga,
                 item.motorista,
                 item.tipo_perda,
                 item.vcc_x_srl,
@@ -434,32 +563,6 @@ function _calcularMinutosEntreDataHora(dataIni, horaIni, dataFim, horaFim) {
     return Math.round((dtFim.getTime() - dtIni.getTime()) / 60000);
 }
 
-window.calcularTempoTotalPerda = function() {
-    const dataIni = document.getElementById('perdaDataInicio')?.value;
-    const horaIni = document.getElementById('perdaHoraInicio')?.value;
-    const dataFim = document.getElementById('perdaDataFim')?.value;
-    const horaFim = document.getElementById('perdaHoraFim')?.value;
-    const campoTotal = document.getElementById('perdaTempoTotal');
-    if (!campoTotal) return;
-
-    if (dataIni && horaIni && dataFim && horaFim) {
-        const diffMin = _calcularMinutosEntreDataHora(dataIni, horaIni, dataFim, horaFim);
-        if (diffMin < 0) {
-            campoTotal.value = 'INVÁLIDO';
-            campoTotal.classList.remove('text-amber-400');
-            campoTotal.classList.add('text-rose-400');
-        } else {
-            campoTotal.value = _formatarMinutosParaHHMM(diffMin);
-            campoTotal.classList.remove('text-rose-400');
-            campoTotal.classList.add('text-amber-400');
-        }
-    } else {
-        campoTotal.value = '';
-        campoTotal.classList.remove('text-rose-400');
-        campoTotal.classList.add('text-amber-400');
-    }
-};
-
 window.atualizarKPIsPerdas = function() {
     const lista = window._dadosControlePerdasFiltrados;
     let totalMin = 0;
@@ -496,7 +599,7 @@ window.renderizarTabelaPerdas = function() {
 
     const lista = window._dadosControlePerdasFiltrados;
     if (!lista.length) {
-        tbody.innerHTML = `<tr><td colspan="16" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="17" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
         return;
     }
 
@@ -510,12 +613,20 @@ window.renderizarTabelaPerdas = function() {
         const hIni = item.hora_inicio ? item.hora_inicio.slice(0, 5) : '-';
         const hFim = item.hora_fim ? item.hora_fim.slice(0, 5) : '-';
         const resp = (item.vcc_x_srl || '-').toUpperCase().trim();
+        const statusCarga = (item.status_carga || '').toUpperCase().trim();
 
         let badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-600/40 text-slate-300 border border-slate-500/40">${_escaparHtmlPerdas(resp)}</span>`;
         if (resp === 'VCC' || resp === 'VERACEL' || resp === 'SUZANO') {
             badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">${_escaparHtmlPerdas(resp)}</span>`;
         } else if (resp === 'SRL' || resp === 'SERRANALOG') {
             badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">${_escaparHtmlPerdas(resp)}</span>`;
+        }
+
+        let badgeCarga = `<span class="text-slate-500">-</span>`;
+        if (statusCarga === 'CARREGADA') {
+            badgeCarga = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">CARREGADA</span>`;
+        } else if (statusCarga === 'VAZIO') {
+            badgeCarga = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-600/40 text-slate-200 border border-slate-500/40">VAZIO</span>`;
         }
 
         const rowBg = idx % 2 === 0 ? 'bg-slate-800/40' : 'bg-slate-900/30';
@@ -538,6 +649,7 @@ window.renderizarTabelaPerdas = function() {
                 <td class="px-2 py-2 whitespace-nowrap text-center text-slate-300">${_escaparHtmlPerdas(item.turno || '-')}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-slate-300">${_escaparHtmlPerdas(item.controlador || '-')}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-center font-bold text-white">${_escaparHtmlPerdas(item.frota || '-')}</td>
+                <td class="px-2 py-2 whitespace-nowrap text-center">${badgeCarga}</td>
                 <td class="px-2 py-2 max-w-[150px] truncate text-slate-200" title="${motorista}">${motorista}</td>
                 <td class="px-2 py-2 max-w-[120px] truncate text-slate-200" title="${tipoPerda}">${tipoPerda}</td>
                 <td class="px-2 py-2 whitespace-nowrap text-center">${badgeResp}</td>
@@ -572,23 +684,17 @@ window.abrirModalPerda = async function() {
 
     if (!window._frotasControlePerdas.length || !window._motoristasControlePerdas.length) {
         await window.carregarListasAuxiliaresPerdas();
-    } else {
-        _popularSelectFrotasPerdas('');
-        _popularSelectMotoristasPerdas('');
     }
 
-    const hojeIso = _formatarDataLocalISO(new Date());
     document.getElementById('perdaId').value = '';
     document.getElementById('tituloModalPerda').innerHTML = `<i class="fas fa-exclamation-circle text-amber-400 mr-2"></i>Registrar Perda`;
-    document.getElementById('perdaDataInicio').value = hojeIso;
-    document.getElementById('perdaDataFim').value = hojeIso;
 
-    const campoTotal = document.getElementById('perdaTempoTotal');
-    if (campoTotal) {
-        campoTotal.value = '';
-        campoTotal.classList.remove('text-rose-400');
-        campoTotal.classList.add('text-amber-400');
-    }
+    const btnAdd = document.getElementById('btnAdicionarFrotaPerda');
+    if (btnAdd) btnAdd.style.display = 'inline-flex';
+
+    const container = document.getElementById('containerFrotasPerda');
+    if (container) container.innerHTML = '';
+    window.adicionarLinhaFrotaPerda();
 
     if (typeof currentUser !== 'undefined' && currentUser && currentUser.username) {
         document.getElementById('perdaControlador').value = currentUser.username.toUpperCase();
@@ -596,7 +702,6 @@ window.abrirModalPerda = async function() {
 
     window.aoAlterarRespPerda();
     window.aoAlterarTipoPerda();
-    window.aoSelecionarFrotaPerda();
 
     const modal = document.getElementById('modalControlePerda');
     if (modal) modal.style.display = 'flex';
@@ -622,13 +727,25 @@ window.editarControlePerda = async function(id) {
 
     document.getElementById('perdaId').value = item.id;
     document.getElementById('tituloModalPerda').innerHTML = `<i class="fas fa-edit text-blue-400 mr-2"></i>Editar Registro de Perda`;
-    document.getElementById('perdaDataInicio').value = dIni;
-    document.getElementById('perdaDataFim').value = dFim;
     document.getElementById('perdaTurno').value = (item.turno || '').toUpperCase().trim();
     document.getElementById('perdaControlador').value = item.controlador || '';
 
-    _popularSelectFrotasPerdas((item.frota || '').toUpperCase().trim());
-    _popularSelectMotoristasPerdas((item.motorista || '').toUpperCase().trim());
+    const btnAdd = document.getElementById('btnAdicionarFrotaPerda');
+    if (btnAdd) btnAdd.style.display = 'none';
+
+    const container = document.getElementById('containerFrotasPerda');
+    if (container) container.innerHTML = '';
+
+    window.adicionarLinhaFrotaPerda({
+        frota: item.frota || '',
+        motorista: item.motorista || '',
+        status_carga: item.status_carga || '',
+        data_inicio: dIni,
+        hora_inicio: item.hora_inicio || '',
+        data_fim: dFim,
+        hora_fim: item.hora_fim || '',
+        tempo_total: item.tempo_total || ''
+    });
 
     // Responsabilidade (Cliente x Serranalog ou Outros)
     const cfg = _getConfigClientePerdas();
@@ -671,12 +788,7 @@ window.editarControlePerda = async function(id) {
     document.getElementById('perdaLocal').value = item.local || '';
     document.getElementById('perdaDescricao').value = item.descricao || '';
     document.getElementById('perdaPlanoAcao').value = item.plano_acao || '';
-    document.getElementById('perdaHoraInicio').value = item.hora_inicio ? item.hora_inicio.slice(0, 5) : '';
-    document.getElementById('perdaHoraFim').value = item.hora_fim ? item.hora_fim.slice(0, 5) : '';
-    document.getElementById('perdaTempoTotal').value = item.tempo_total || '';
     document.getElementById('perdaObservacoes').value = item.observacoes || '';
-
-    window.calcularTempoTotalPerda();
 
     const modal = document.getElementById('modalControlePerda');
     if (modal) modal.style.display = 'flex';
@@ -689,28 +801,9 @@ window.salvarControlePerda = async function(event) {
 
     const btn = document.getElementById('btnSalvarPerda');
     const id = document.getElementById('perdaId').value;
-    const dataInicio = document.getElementById('perdaDataInicio').value;
-    const horaInicio = document.getElementById('perdaHoraInicio').value;
-    const dataFim = document.getElementById('perdaDataFim').value;
-    const horaFim = document.getElementById('perdaHoraFim').value;
+    const linhas = Array.from(document.querySelectorAll('#containerFrotasPerda .linha-frota-perda'));
 
-    const tempoMinutos = _calcularMinutosEntreDataHora(dataInicio, horaInicio, dataFim, horaFim);
-    if (tempoMinutos < 0) {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Período inválido',
-                text: 'A Data/Hora Fim não pode ser anterior à Data/Hora Início. Se a perda virou o dia, ajuste a Data Fim.',
-                background: '#1e293b',
-                color: '#f8fafc'
-            });
-        } else {
-            alert('A Data/Hora Fim não pode ser anterior à Data/Hora Início.');
-        }
-        return;
-    }
-
-    const tempoTotal = _formatarMinutosParaHHMM(tempoMinutos);
+    if (!linhas.length) return;
 
     const selResp = document.getElementById('perdaVccSrl').value;
     const respFinal = selResp === 'OUTROS'
@@ -722,27 +815,61 @@ window.salvarControlePerda = async function(event) {
         ? document.getElementById('perdaTipoOutro').value.trim().toUpperCase()
         : selTipo;
 
-    const payload = {
+    const dadosComuns = {
         filial_id: (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id) ? String(currentUser.filial_id) : null,
-        data: dataInicio,
-        data_inicio: dataInicio,
-        data_fim: dataFim,
         turno: document.getElementById('perdaTurno').value,
         controlador: document.getElementById('perdaControlador').value.trim().toUpperCase(),
-        frota: document.getElementById('perdaFrota').value.trim().toUpperCase(),
-        motorista: document.getElementById('perdaMotorista').value.trim().toUpperCase(),
         tipo_perda: tipoFinal,
         vcc_x_srl: respFinal,
         local: document.getElementById('perdaLocal').value.trim().toUpperCase(),
         descricao: document.getElementById('perdaDescricao').value.trim().toUpperCase(),
         plano_acao: document.getElementById('perdaPlanoAcao').value.trim().toUpperCase(),
-        hora_inicio: horaInicio,
-        hora_fim: horaFim,
-        tempo_total: tempoTotal,
-        tempo_minutos: tempoMinutos,
         observacoes: document.getElementById('perdaObservacoes').value.trim().toUpperCase(),
         created_by: (typeof currentUser !== 'undefined' && currentUser && currentUser.username) ? currentUser.username : null
     };
+
+    const payloads = [];
+
+    for (let i = 0; i < linhas.length; i++) {
+        const linha = linhas[i];
+        const dataInicio = linha.querySelector('.campo-data-inicio')?.value || '';
+        const horaInicio = linha.querySelector('.campo-hora-inicio')?.value || '';
+        const dataFim = linha.querySelector('.campo-data-fim')?.value || '';
+        const horaFim = linha.querySelector('.campo-hora-fim')?.value || '';
+        const frota = (linha.querySelector('.campo-frota')?.value || '').trim().toUpperCase();
+        const motorista = (linha.querySelector('.campo-motorista')?.value || '').trim().toUpperCase();
+        const statusCarga = (linha.querySelector('.campo-status-carga')?.value || '').trim().toUpperCase();
+
+        const tempoMinutos = _calcularMinutosEntreDataHora(dataInicio, horaInicio, dataFim, horaFim);
+        if (tempoMinutos < 0) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'warning',
+                    title: `Período inválido na Frota #${i + 1}`,
+                    text: 'A Data/Hora Fim não pode ser anterior à Data/Hora Início. Se a perda virou o dia, ajuste a Data Fim.',
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            } else {
+                alert(`Período inválido na Frota #${i + 1}: A Data/Hora Fim não pode ser anterior à Data/Hora Início.`);
+            }
+            return;
+        }
+
+        payloads.push({
+            ...dadosComuns,
+            data: dataInicio,
+            data_inicio: dataInicio,
+            data_fim: dataFim,
+            frota: frota,
+            motorista: motorista,
+            status_carga: statusCarga,
+            hora_inicio: horaInicio,
+            hora_fim: horaFim,
+            tempo_total: _formatarMinutosParaHHMM(tempoMinutos),
+            tempo_minutos: tempoMinutos
+        });
+    }
 
     try {
         if (btn) {
@@ -752,10 +879,10 @@ window.salvarControlePerda = async function(event) {
 
         let error;
         if (id) {
-            const res = await sb.from('logistica_controle_perdas').update(payload).eq('id', id);
+            const res = await sb.from('logistica_controle_perdas').update(payloads[0]).eq('id', id);
             error = res.error;
         } else {
-            const res = await sb.from('logistica_controle_perdas').insert([payload]);
+            const res = await sb.from('logistica_controle_perdas').insert(payloads);
             error = res.error;
         }
 
@@ -765,9 +892,12 @@ window.salvarControlePerda = async function(event) {
         await window.carregarControlePerdas();
 
         if (typeof Swal !== 'undefined') {
+            const msgSucesso = id
+                ? 'Registro atualizado!'
+                : (payloads.length > 1 ? `${payloads.length} perdas registradas!` : 'Perda registrada!');
             Swal.fire({
                 icon: 'success',
-                title: id ? 'Registro atualizado!' : 'Perda registrada!',
+                title: msgSucesso,
                 timer: 1500,
                 showConfirmButton: false,
                 background: '#1e293b',
@@ -849,6 +979,7 @@ window.exportarPerdasExcel = function() {
             'TURNO': item.turno || '',
             'CONTROLADOR': item.controlador || '',
             'FROTA': item.frota || '',
+            'STATUS CARGA': item.status_carga || '',
             'MOTORISTA': item.motorista || '',
             'TIPO DE PERDA': item.tipo_perda || '',
             [cfg.titulo]: item.vcc_x_srl || '',
@@ -865,7 +996,7 @@ window.exportarPerdasExcel = function() {
 
     const ws = XLSX.utils.json_to_sheet(linhas);
     ws['!cols'] = [
-        { wch: 13 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 28 },
+        { wch: 13 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 28 },
         { wch: 18 }, { wch: 20 }, { wch: 18 }, { wch: 42 }, { wch: 13 },
         { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 40 }, { wch: 30 }
     ];
