@@ -5,6 +5,8 @@
    - Importação em Lote com cruzamento em frotas_manutencao.
    - Listagem agrupada por Tipo de Veículo (Categoria).
    - Edição Rápida de Apelido.
+   - Transferência de Veículo entre Filiais.
+   - Inativação Lógica (Soft Delete) com histórico e último dia de trabalho.
    ========================================================= */
 
 window.initFrotaCadastros = function() {
@@ -29,6 +31,41 @@ window.initFrotaCadastros = function() {
 
     function normalizarPlaca(p) {
         return (p || "").toUpperCase().replace(/[^A-Z0-9]/g, "").trim();
+    }
+
+    function getSupabaseClient() {
+        return window.supabaseClient || (typeof supabase !== "undefined" ? supabase : (typeof db !== "undefined" && db.supabase ? db.supabase : null));
+    }
+
+    function getUsuarioAtualNome() {
+        if (!window.currentUser) return "Sistema";
+        return window.currentUser.nome || window.currentUser.email || window.currentUser.username || "Usuário";
+    }
+
+    function formatarDataBR(isoDate) {
+        if (!isoDate) return "-";
+        const partes = String(isoDate).split("T")[0].split("-");
+        if (partes.length === 3) return `${partes[2]}/${partes[1]}/${partes[0]}`;
+        return isoDate;
+    }
+
+    async function registrarHistoricoVeiculo(veiculo, acao, detalhes = {}) {
+        try {
+            const sb = getSupabaseClient();
+            if (!sb) return;
+            await sb.from("frotas_documentos_historico").insert({
+                frota_documento_id: veiculo.id || null,
+                placa: veiculo.placa,
+                filial_id: detalhes.filial_id !== undefined ? detalhes.filial_id : veiculo.filial_id,
+                acao: acao,
+                ultimo_dia_trabalho: detalhes.ultimo_dia_trabalho || null,
+                motivo: detalhes.motivo || null,
+                usuario: getUsuarioAtualNome(),
+                criado_em: new Date().toISOString()
+            });
+        } catch (err) {
+            console.warn("Aviso: não foi possível gravar em frotas_documentos_historico:", err);
+        }
     }
 
     // =====================================================
@@ -235,10 +272,22 @@ window.initFrotaCadastros = function() {
         if (typeof window.configurarModaisBaseFrotas === "function") {
             window.configurarModaisBaseFrotas();
         }
+        adicionarOpcaoInativosNoFiltro();
         await carregarFiliaisSelect();
         popularSelectUFs();
         configurarEventosGerais();
         await carregarListaVeiculos();
+    }
+
+    function adicionarOpcaoInativosNoFiltro() {
+        const selStatus = document.getElementById("filtroStatusTabela");
+        if (!selStatus) return;
+        if (!selStatus.querySelector('option[value="inativo"]')) {
+            const opt = document.createElement("option");
+            opt.value = "inativo";
+            opt.textContent = "Inativos (Histórico)";
+            selStatus.appendChild(opt);
+        }
     }
 
     async function carregarFiliaisSelect() {
@@ -259,12 +308,14 @@ window.initFrotaCadastros = function() {
         }
 
         mapaFiliais = {};
+        filiais.forEach(f => {
+            mapaFiliais[f.id] = f.nome;
+        });
 
         if (isGlobal) {
             selectForm.innerHTML = '<option value="">-- Selecione a Filial --</option>';
             selectForm.disabled = false;
             filiais.forEach(f => {
-                mapaFiliais[f.id] = f.nome;
                 selectForm.innerHTML += `<option value="${f.id}">${f.nome}</option>`;
             });
             if (window.currentUser && window.currentUser.filial_id) {
@@ -1187,6 +1238,10 @@ window.initFrotaCadastros = function() {
     }
 
     function calcularStatus(veiculo) {
+        if (veiculo.ativo === false) {
+            const ultDia = veiculo.ultimo_dia_trabalho ? ` (Últ. dia: ${formatarDataBR(veiculo.ultimo_dia_trabalho)})` : "";
+            return { tipo: "inativo", texto: `Inativo${ultDia}` };
+        }
         const venc = calcularVencimento(veiculo);
         if (!venc) return { tipo: "warn", texto: "Sem Exercício" };
         const hoje = new Date();
@@ -1204,7 +1259,7 @@ window.initFrotaCadastros = function() {
         const mapaDocsPorFilial = new Map();
         const mapaDocsGlobal = new Map();
 
-        docsExistentes.forEach(d => {
+        docsExistentes.filter(d => d.ativo !== false).forEach(d => {
             const p = normalizarPlaca(d.placa);
             if (!p) return;
             const fid = d.filial_id || 1;
@@ -1328,7 +1383,7 @@ window.initFrotaCadastros = function() {
     };
 
     // =====================================================
-    // SUBMISSÃO DO FORMULÁRIO E EDIÇÃO RAPIDA
+    // SUBMISSÃO DO FORMULÁRIO, EDIÇÃO RÁPIDA E TRANSFERÊNCIA
     // =====================================================
     async function submeterFormularioCRLV(e) {
         e.preventDefault();
@@ -1481,6 +1536,158 @@ window.initFrotaCadastros = function() {
         }
     };
 
+    window.transferirFilialVeiculo = async function(placa, filialId) {
+        const v = encontrarVeiculo(placa, filialId);
+        if (!v) return;
+
+        // Garante que temos a lista completa de filiais carregada
+        if (Object.keys(mapaFiliais).length <= 1) {
+            try {
+                let filiais = [];
+                if (typeof db.getTodasFiliaisAdmin === "function") {
+                    filiais = await db.getTodasFiliaisAdmin();
+                } else if (typeof db.getFiliais === "function") {
+                    filiais = await db.getFiliais();
+                }
+                filiais.forEach(f => { mapaFiliais[f.id] = f.nome; });
+            } catch (e) {
+                console.error("Erro ao buscar filiais para transferência:", e);
+            }
+        }
+
+        const opcoesFiliais = Object.entries(mapaFiliais).filter(
+            ([id]) => String(id) !== String(v.filial_id)
+        );
+
+        if (opcoesFiliais.length === 0) {
+            Swal.fire({
+                icon: 'info',
+                title: 'Sem filiais disponíveis',
+                text: 'Não há outra filial cadastrada para realizar a transferência.',
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+            return;
+        }
+
+        const filialAtualNome = mapaFiliais[v.filial_id] || `Filial ${v.filial_id}`;
+        const optionsHtml = opcoesFiliais
+            .map(([id, nome]) => `<option value="${id}" style="background-color:#0f172a; color:#f8fafc;">${nome}</option>`)
+            .join("");
+
+        const { value: novaFilialIdStr } = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.3rem;">Transferir Veículo de Filial</span>',
+            html: `
+                <div style="text-align:left; margin-top:10px;">
+                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px 15px; margin-bottom:16px;">
+                        <div style="font-size:0.85rem; color:#94a3b8; margin-bottom:4px;">
+                            Placa: <strong style="color:#ffffff; font-size:0.95rem;">${v.placa}</strong>
+                        </div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">
+                            Filial atual: <strong style="color:#60a5fa;">${filialAtualNome}</strong>
+                        </div>
+                    </div>
+
+                    <label for="swalSelectFilialDestino" style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">
+                        Filial de Destino
+                    </label>
+                    <select id="swalSelectFilialDestino" class="dark-select" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; outline:none;">
+                        <option value="" style="background-color:#0f172a; color:#94a3b8;">Selecione a filial de destino...</option>
+                        ${optionsHtml}
+                    </select>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Transferir',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#3b82f6',
+            cancelButtonColor: '#475569',
+            background: "#1e293b",
+            color: "#f8fafc",
+            focusConfirm: false,
+            preConfirm: () => {
+                const val = document.getElementById('swalSelectFilialDestino')?.value;
+                if (!val) {
+                    Swal.showValidationMessage('Selecione a filial de destino.');
+                    return false;
+                }
+                return val;
+            }
+        });
+
+        if (!novaFilialIdStr) return;
+
+        const novaFilialId = parseInt(novaFilialIdStr, 10);
+        const novaFilialNome = mapaFiliais[novaFilialId] || `Filial ${novaFilialId}`;
+
+        try {
+            const agora = new Date().toISOString();
+            const sb = getSupabaseClient();
+
+            if (sb && v.id) {
+                const { error } = await sb
+                    .from("frotas_documentos")
+                    .update({ filial_id: novaFilialId, atualizado_em: agora })
+                    .eq("id", v.id);
+                if (error) throw error;
+            } else if (sb) {
+                const { error } = await sb
+                    .from("frotas_documentos")
+                    .update({ filial_id: novaFilialId, atualizado_em: agora })
+                    .eq("placa", v.placa)
+                    .eq("filial_id", v.filial_id);
+                if (error) throw error;
+            } else {
+                const payload = {
+                    ...v,
+                    filial_id: novaFilialId,
+                    tipoVeiculo: v.tipo_veiculo,
+                    anoFabricacao: v.ano_fabricacao,
+                    anoModelo: v.ano_modelo,
+                    numeroCRV: v.numero_crv,
+                    marcaModelo: v.marca_modelo,
+                    especieTipo: v.especie_tipo,
+                    pesoBruto: v.peso_bruto,
+                    cpfCnpj: v.cpf_cnpj,
+                    proprietario_nome: v.proprietario_nome,
+                    nome: v.proprietario_nome,
+                    local: v.local_registro || v.municipio_registro,
+                    data: v.data_emissao,
+                    apelido: v.apelido || "",
+                    numeroGO: v.numero_go || "",
+                    atualizado_em: agora
+                };
+                await db.upsertFrotaDocumento(payload);
+            }
+
+            await registrarHistoricoVeiculo(v, "TRANSFERENCIA_FILIAL", {
+                filial_id: novaFilialId,
+                motivo: `Transferido de "${filialAtualNome}" para "${novaFilialNome}"`
+            });
+
+            await carregarListaVeiculos();
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Veículo Transferido!',
+                text: `Placa ${v.placa} transferida para ${novaFilialNome}.`,
+                timer: 2000,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (err) {
+            console.error("Erro ao transferir veículo de filial:", err);
+            Swal.fire({
+                icon: 'error',
+                title: 'Erro na Transferência',
+                text: 'Não foi possível transferir o veículo: ' + (err.message || err),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+    };
+
     // =====================================================
     // CARREGAMENTO E RENDERIZAÇÃO DA TABELA AGRUPADA E KPIS
     // =====================================================
@@ -1512,7 +1719,10 @@ window.initFrotaCadastros = function() {
     }
 
     function atualizarKPIs(lista) {
-        let total = lista.length;
+        // KPIs contabilizam apenas a frota ativa
+        const listaAtiva = lista.filter(v => v.ativo !== false);
+
+        let total = listaAtiva.length;
         let emDia = 0;
         let vencendo = 0;
         let vencidos = 0;
@@ -1523,7 +1733,7 @@ window.initFrotaCadastros = function() {
         let countFrotaLeve = 0;
         let countOutros = 0;
 
-        lista.forEach(v => {
+        listaAtiva.forEach(v => {
             const st = calcularStatus(v);
             if (st.tipo === "ok") emDia++;
             else if (st.tipo === "warn") vencendo++;
@@ -1582,10 +1792,19 @@ window.initFrotaCadastros = function() {
 
         let filtrados = listaVeiculosMemoria.filter(v => {
             if (filtroFilial !== "TODAS" && String(v.filial_id) !== String(filtroFilial)) return false;
-            const st = calcularStatus(v);
-            if (filtroStatus !== "TODOS" && st.tipo !== filtroStatus) return false;
+
+            const isInativo = v.ativo === false;
+            if (filtroStatus === "inativo") {
+                if (!isInativo) return false;
+            } else {
+                // Nos demais filtros, exibe apenas veículos ativos
+                if (isInativo) return false;
+                const st = calcularStatus(v);
+                if (filtroStatus !== "TODOS" && st.tipo !== filtroStatus) return false;
+            }
+
             if (termoBusca) {
-                const buscaTexto = `${v.placa || ""} ${v.marca_modelo || ""} ${v.apelido || ""} ${v.numero_go || ""} ${v.chassi || ""}`.toLowerCase();
+                const buscaTexto = `${v.placa || ""} ${v.marca_modelo || ""} ${v.apelido || ""} ${v.numero_go || ""} ${v.chassi || ""} ${v.motivo_inativacao || ""}`.toLowerCase();
                 if (!buscaTexto.includes(termoBusca)) return false;
             }
             return true;
@@ -1645,6 +1864,7 @@ window.initFrotaCadastros = function() {
             veiculos.forEach(v => {
                 const venc = calcularVencimento(v);
                 const status = calcularStatus(v);
+                const isInativo = v.ativo === false;
                 const nomeFilial = mapaFiliais[v.filial_id] || (v.filiais ? v.filiais.nome : "Filial Padrão");
                 
                 let ident = "-";
@@ -1659,18 +1879,33 @@ window.initFrotaCadastros = function() {
                 const btnPdfStyle = temPdf ? '' : 'opacity: 0.3; cursor: not-allowed;';
                 const acaoPdf = temPdf ? `window.visualizarPdfDocumento('${v.placa}', ${v.filial_id})` : `alert('Sem PDF anexado. Clique no botão de upload (setinha) para anexar.')`;
 
+                const badgeHtml = isInativo
+                    ? `<span class="badge-status" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);"><i class="fas fa-ban"></i> ${status.texto}</span>`
+                    : `<span class="badge-status ${status.tipo}">${status.texto}</span>`;
+
+                const btnInativarOuReativar = isInativo
+                    ? `<button class="tabela-acoes-btn" style="color: #4ade80; border-color: rgba(34, 197, 94, 0.35);" title="Reativar Veículo" onclick="window.reativarVeiculoCRLV('${v.placa}', ${v.filial_id})">
+                           <i class="fas fa-undo"></i>
+                       </button>`
+                    : `<button class="tabela-acoes-btn btn-trash" title="Inativar Veículo" onclick="window.excluirVeiculoCRLV('${v.placa}', ${v.filial_id})">
+                           <i class="fas fa-ban"></i>
+                       </button>`;
+
                 linhasHtml += `
-                    <tr>
+                    <tr style="${isInativo ? 'opacity: 0.8;' : ''}">
                         <td><span class="badge-filial">${nomeFilial}</span></td>
                         <td><strong style="color:#fff; font-size: 0.95rem;">${v.placa}</strong></td>
                         <td>${ident}</td>
                         <td>${v.marca_modelo || "-"}</td>
                         <td>${v.exercicio || "-"}</td>
                         <td>${window.formatarData(venc)}</td>
-                        <td><span class="badge-status ${status.tipo}">${status.texto}</span></td>
+                        <td>${badgeHtml}</td>
                         <td>
                             <button class="tabela-acoes-btn btn-edit" title="Editar Apelido/GO" onclick="window.editarApelidoVeiculo('${v.placa}', ${v.filial_id})">
                                 <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="tabela-acoes-btn" style="color: #c084fc; border-color: rgba(192, 132, 252, 0.3);" title="Transferir para outra Filial" onclick="window.transferirFilialVeiculo('${v.placa}', ${v.filial_id})">
+                                <i class="fas fa-exchange-alt"></i>
                             </button>
                             <button class="tabela-acoes-btn" title="Ver Detalhes" onclick="window.abrirModalDadosCRLV('${v.placa}', ${v.filial_id})">
                                 <i class="fas fa-eye"></i>
@@ -1681,9 +1916,7 @@ window.initFrotaCadastros = function() {
                             <button class="tabela-acoes-btn btn-upload" title="Anexar / Atualizar Documento" onclick="window.solicitarAtualizacaoCRLV('${v.placa}', ${v.filial_id})">
                                 <i class="fas fa-upload"></i>
                             </button>
-                            <button class="tabela-acoes-btn btn-trash" title="Excluir Veículo" onclick="window.excluirVeiculoCRLV('${v.placa}', ${v.filial_id})">
-                                <i class="fas fa-trash"></i>
-                            </button>
+                            ${btnInativarOuReativar}
                         </td>
                     </tr>
                 `;
@@ -1739,6 +1972,7 @@ window.initFrotaCadastros = function() {
         
         const tipoV = v.tipo_veiculo;
         const campos = [
+            ["Situação", v.ativo === false ? "INATIVO" : "ATIVO"],
             ["Filial / Unidade", nomeFilial],
             ["Tipo de Veículo", tipoV],
             [tipoUsaGO(tipoV) ? "Número do GO" : "Apelido Interno", v.numero_go || v.apelido],
@@ -1762,6 +1996,13 @@ window.initFrotaCadastros = function() {
             ["Válido até", window.formatarData(calcularVencimento(v))],
             ["Status do Documento", calcularStatus(v).texto]
         ];
+
+        if (v.ativo === false) {
+            campos.push(["Último Dia de Trabalho", formatarDataBR(v.ultimo_dia_trabalho)]);
+            campos.push(["Motivo da Inativação", v.motivo_inativacao || "-"]);
+            campos.push(["Inativado por", v.inativado_por || "-"]);
+            campos.push(["Data da Inativação", v.inativado_em ? formatarDataBR(v.inativado_em) : "-"]);
+        }
 
         tbody.innerHTML = campos.map(([label, val]) => `
             <tr>
@@ -1855,6 +2096,9 @@ window.initFrotaCadastros = function() {
         }
     }
 
+    // =====================================================
+    // INATIVAÇÃO LÓGICA (SOFT DELETE) E REATIVAÇÃO
+    // =====================================================
     window.excluirVeiculoCRLV = async function(placa, filialId) {
         const v = encontrarVeiculo(placa, filialId);
         if (!v) {
@@ -1863,19 +2107,169 @@ window.initFrotaCadastros = function() {
         }
 
         const nomeFilial = mapaFiliais[v.filial_id] || `Filial ID ${v.filial_id}`;
-        if (!confirm(`Confirma a exclusão do veículo placa ${placa} da filial "${nomeFilial}"?\n\nO PDF também será removido do Storage.`)) return;
+        const hojeISO = new Date().toISOString().split("T")[0];
 
-        if (typeof db !== "undefined" && typeof db.deleteFrotaDocumento === "function") {
-            try {
-                await db.deleteFrotaDocumento(placa, v.filial_id);
-            } catch (e) {
-                console.error("Erro ao excluir:", e);
-                alert("Erro ao excluir: " + e.message);
-                return;
+        const { value: formValues } = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.3rem;">Inativar Veículo</span>',
+            html: `
+                <div style="text-align:left; margin-top:10px;">
+                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px 15px; margin-bottom:16px;">
+                        <div style="font-size:0.85rem; color:#94a3b8; margin-bottom:4px;">
+                            Placa: <strong style="color:#ffffff; font-size:0.95rem;">${v.placa}</strong>
+                        </div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">
+                            Filial: <strong style="color:#60a5fa;">${nomeFilial}</strong>
+                        </div>
+                        <div style="font-size:0.8rem; color:#fbbf24; margin-top:8px;">
+                            <i class="fas fa-shield-alt"></i> O registro e o PDF serão mantidos no histórico para rastreabilidade.
+                        </div>
+                    </div>
+
+                    <label for="swalUltimoDiaTrabalho" style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">
+                        Último Dia de Trabalho <span style="color:#ef4444;">*</span>
+                    </label>
+                    <input type="date" id="swalUltimoDiaTrabalho" value="${hojeISO}" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; margin-bottom:14px; box-sizing:border-box;" />
+
+                    <label for="swalMotivoInativacao" style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">
+                        Motivo da Inativação <span style="color:#ef4444;">*</span>
+                    </label>
+                    <input type="text" id="swalMotivoInativacao" placeholder="Ex: Venda, Fim de contrato, Sinistro, Baixa..." style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; box-sizing:border-box;" />
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar Inativação',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#475569',
+            background: "#1e293b",
+            color: "#f8fafc",
+            focusConfirm: false,
+            preConfirm: () => {
+                const ultimoDia = document.getElementById('swalUltimoDiaTrabalho')?.value;
+                const motivo = document.getElementById('swalMotivoInativacao')?.value.trim();
+                if (!ultimoDia) {
+                    Swal.showValidationMessage('Informe o último dia de trabalho do veículo.');
+                    return false;
+                }
+                if (!motivo) {
+                    Swal.showValidationMessage('Informe o motivo da inativação.');
+                    return false;
+                }
+                return { ultimoDia, motivo };
             }
-        }
+        });
 
-        await carregarListaVeiculos();
+        if (!formValues) return;
+
+        try {
+            const sb = getSupabaseClient();
+            if (!sb) throw new Error("Conexão com Supabase indisponível.");
+
+            const agora = new Date().toISOString();
+            const usuario = getUsuarioAtualNome();
+            const updatePayload = {
+                ativo: false,
+                ultimo_dia_trabalho: formValues.ultimoDia,
+                motivo_inativacao: formValues.motivo,
+                inativado_em: agora,
+                inativado_por: usuario,
+                atualizado_em: agora
+            };
+
+            let query = sb.from("frotas_documentos").update(updatePayload);
+            query = v.id ? query.eq("id", v.id) : query.eq("placa", v.placa).eq("filial_id", v.filial_id);
+
+            const { error } = await query;
+            if (error) throw error;
+
+            await registrarHistoricoVeiculo(v, "INATIVACAO", {
+                ultimo_dia_trabalho: formValues.ultimoDia,
+                motivo: formValues.motivo
+            });
+
+            await carregarListaVeiculos();
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Veículo Inativado!',
+                text: `Placa ${v.placa} inativada com último dia em ${formatarDataBR(formValues.ultimoDia)}.`,
+                timer: 2200,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (e) {
+            console.error("Erro ao inativar veículo:", e);
+            Swal.fire({
+                icon: 'error',
+                title: 'Erro ao Inativar',
+                text: e.message || 'Não foi possível inativar o veículo.',
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+    };
+
+    window.reativarVeiculoCRLV = async function(placa, filialId) {
+        const v = encontrarVeiculo(placa, filialId);
+        if (!v) return;
+
+        const { isConfirmed } = await Swal.fire({
+            title: 'Reativar Veículo?',
+            html: `<p style="color:#cbd5e1; font-size:0.95rem;">Deseja reativar a placa <strong style="color:#fff;">${v.placa}</strong> na frota ativa?</p>`,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, Reativar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#22c55e',
+            cancelButtonColor: '#475569',
+            background: "#1e293b",
+            color: "#f8fafc"
+        });
+
+        if (!isConfirmed) return;
+
+        try {
+            const sb = getSupabaseClient();
+            if (!sb) throw new Error("Conexão com Supabase indisponível.");
+
+            const agora = new Date().toISOString();
+            const updatePayload = {
+                ativo: true,
+                atualizado_em: agora
+            };
+
+            let query = sb.from("frotas_documentos").update(updatePayload);
+            query = v.id ? query.eq("id", v.id) : query.eq("placa", v.placa).eq("filial_id", v.filial_id);
+
+            const { error } = await query;
+            if (error) throw error;
+
+            await registrarHistoricoVeiculo(v, "REATIVACAO", {
+                motivo: "Veículo reativado manualmente"
+            });
+
+            await carregarListaVeiculos();
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Veículo Reativado!',
+                text: `Placa ${v.placa} voltou para a frota ativa.`,
+                timer: 2000,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (e) {
+            console.error("Erro ao reativar veículo:", e);
+            Swal.fire({
+                icon: 'error',
+                title: 'Erro ao Reativar',
+                text: e.message || 'Não foi possível reativar o veículo.',
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
     };
 
     inicializarModulo();
