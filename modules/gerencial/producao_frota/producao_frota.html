@@ -135,6 +135,99 @@
             </div>
             
         </div>
+
+        <!-- PAINEL EXCLUSIVO FILIAL 6: FATURAMENTO SEPARADO POR OPERAÇÃO (BA / MG / CONSOLIDADO) -->
+        <div id="painelFaturamentoFilial6" class="hidden grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <!-- Card Operação BA -->
+            <div class="bg-slate-800/70 border border-sky-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-sky-500/15 text-sky-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-sky-500/30">OPERAÇÃO BA</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">Bahia</span>
+                    </div>
+                    <span id="f6_fat_ba_share" class="text-xs font-mono font-bold text-sky-300">0%</span>
+                </div>
+                <div class="mb-4">
+                    <p class="text-[10px] text-slate-400 uppercase font-bold tracking-widest">Faturamento Total BA</p>
+                    <h3 id="f6_fat_ba_total" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Transporte</span>
+                        <span id="f6_fat_ba_transp" class="text-sm font-extrabold text-sky-400 font-mono">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Carregamento</span>
+                        <span id="f6_fat_ba_carreg" class="text-sm font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center bg-slate-900/50 rounded-lg px-3 py-2 border border-slate-700/30 text-[11px]">
+                    <span class="text-slate-400 font-bold">Viagens: <b id="f6_fat_ba_viagens" class="text-white font-mono ml-1">0</b></span>
+                    <span class="text-slate-400 font-bold">Vol: <b id="f6_fat_ba_vol" class="text-sky-300 font-mono ml-1">0 m³</b></span>
+                </div>
+            </div>
+
+            <!-- Card Operação MG -->
+            <div class="bg-slate-800/70 border border-amber-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-amber-500/15 text-amber-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-amber-500/30">OPERAÇÃO MG</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">Minas Gerais</span>
+                    </div>
+                    <span id="f6_fat_mg_share" class="text-xs font-mono font-bold text-amber-300">0%</span>
+                </div>
+                <div class="mb-4">
+                    <p class="text-[10px] text-slate-400 uppercase font-bold tracking-widest">Faturamento Total MG</p>
+                    <h3 id="f6_fat_mg_total" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Transporte</span>
+                        <span id="f6_fat_mg_transp" class="text-sm font-extrabold text-amber-400 font-mono">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Carregamento</span>
+                        <span id="f6_fat_mg_carreg" class="text-sm font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center bg-slate-900/50 rounded-lg px-3 py-2 border border-slate-700/30 text-[11px]">
+                    <span class="text-slate-400 font-bold">Viagens: <b id="f6_fat_mg_viagens" class="text-white font-mono ml-1">0</b> <span id="f6_fat_mg_mix" class="text-[10px] text-slate-400 font-normal">(Tri: 0 | Bi: 0)</span></span>
+                    <span class="text-slate-400 font-bold">Vol: <b id="f6_fat_mg_vol" class="text-amber-300 font-mono ml-1">0 m³</b></span>
+                </div>
+            </div>
+
+            <!-- Card Consolidado Total -->
+            <div class="bg-slate-800/80 border border-emerald-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-emerald-500/15 text-emerald-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-emerald-500/30">CONSOLIDADO</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">BA + MG</span>
+                    </div>
+                    <span class="text-xs font-mono font-bold text-emerald-300">100%</span>
+                </div>
+                <div class="mb-4">
+                    <p class="text-[10px] text-slate-400 uppercase font-bold tracking-widest">Faturamento Geral Filial 6</p>
+                    <h3 id="f6_fat_tot_total" class="text-2xl font-black text-emerald-400 font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs mb-3">
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Transporte Total</span>
+                        <span id="f6_fat_tot_transp" class="text-sm font-extrabold text-sky-400 font-mono">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                        <span class="text-[10px] uppercase text-slate-400 font-bold block">Carregamento Total</span>
+                        <span id="f6_fat_tot_carreg" class="text-sm font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center bg-slate-900/50 rounded-lg px-3 py-2 border border-slate-700/30 text-[11px]">
+                    <span class="text-slate-400 font-bold">Viagens: <b id="f6_fat_tot_viagens" class="text-white font-mono ml-1">0</b></span>
+                    <span class="text-slate-400 font-bold">Vol: <b id="f6_fat_tot_vol" class="text-emerald-300 font-mono ml-1">0 m³</b></span>
+                </div>
+            </div>
+        </div>
         
         <!-- INDICADORES RESUMIDOS EM LINHA -->
         <div class="bg-slate-800/60 rounded-xl border border-slate-700/50 p-4 shadow-md flex justify-around flex-wrap gap-4 text-center">

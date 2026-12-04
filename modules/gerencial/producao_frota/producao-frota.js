@@ -71,6 +71,15 @@ function toNumber(val) {
     return isNaN(num) ? 0 : num;
 }
 
+function identificarOperacaoFilial6(registro) {
+    if (registro && registro.operacao && String(registro.operacao).trim() !== '') {
+        return String(registro.operacao).trim().toUpperCase();
+    }
+    const forn = String((registro && (registro.fornecedor || registro.transportadora)) || '').trim().toUpperCase();
+    if (forn === 'SERRANALOG TRANSPORTES LTDA.' || forn.endsWith('LTDA.')) return 'MG';
+    return 'BA';
+}
+
 function getInfoGruaSerrana(gruaString) {
     let g = String(gruaString || '').trim().toUpperCase().replace(/[-\s]/g, '');
     if (!g || g === 'NULL' || g === '-') return null;
@@ -405,7 +414,7 @@ window.initProducaoFrota = async function() {
         if (!client) return;
                  
         try {
-            // Carrega TODAS as tabelas ativas da filial (ex: BITREM e TRITREM) para selecionar corretamente
+            // Carrega TODAS as tabelas ativas da filial (ex: BA TRITREM, MG BITREM e MG TRITREM na Filial 6)
             let query = client.from('tarifadores').select('*').eq('ativo', true);
             if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
                          
@@ -441,11 +450,12 @@ window.initProducaoFrota = async function() {
         }
     }
 
-    function selecionarTabelaTarifador(tipoConjunto = '') {
+    function selecionarTabelaTarifador(tipoConjunto = '', operacao = '') {
         if (!tarifadoresAtivosLista || tarifadoresAtivosLista.length === 0) return tarifadorAtivoGlobal;
         if (tarifadoresAtivosLista.length === 1) return tarifadoresAtivosLista[0];
 
         const tipoStr = String(tipoConjunto || '').toUpperCase();
+        const opStr = String(operacao || '').trim().toUpperCase();
         const filialAtual = (cacheFilialId !== undefined && cacheFilialId !== null)
             ? String(cacheFilialId)
             : (window.currentUser && window.currentUser.filial_id ? String(window.currentUser.filial_id) : null);
@@ -453,6 +463,40 @@ window.initProducaoFrota = async function() {
         let termoBusca = '';
         if (tipoStr.includes('BI') || tipoStr.includes('BTSD')) termoBusca = 'BITREM';
         else if (tipoStr.includes('TRI') || tipoStr.includes('TTSD')) termoBusca = 'TRITREM';
+
+        // REGRA EXCLUSIVA FILIAL 6 (EUNÁPOLIS): 3 tarifas ativas (BA TRITREM, MG BITREM, MG TRITREM)
+        if (filialAtual === '6') {
+            const opAlvo = opStr === 'MG' ? 'MG' : 'BA';
+            const termoF6 = opAlvo === 'BA' ? 'TRITREM' : (termoBusca || 'TRITREM');
+
+            const matchOperacao = (t) => {
+                const tOp = t.operacao ? String(t.operacao).trim().toUpperCase() : '';
+                if (tOp) return tOp === opAlvo;
+                const nomeUp = String(t.nome || '').toUpperCase();
+                if (opAlvo === 'MG') return nomeUp.includes('[OP MG]') || nomeUp.includes(' MG');
+                return nomeUp.includes('[OP BA]') || nomeUp.includes(' BA') || !nomeUp.includes('MG');
+            };
+
+            const matchVeiculo = (t) => {
+                const nomeUp = String(t.nome || '').toUpperCase();
+                if (termoF6 === 'BITREM') return nomeUp.includes('BITREM') || nomeUp.includes('BI-TREM');
+                return nomeUp.includes('TRITREM') || nomeUp.includes('TRI-TREM');
+            };
+
+            // 1. Filial 6 + Operação exata + Categoria exata
+            let alvo = tarifadoresAtivosLista.find(t =>
+                String(t.filial_id) === '6' && matchOperacao(t) && matchVeiculo(t)
+            );
+            // 2. Qualquer tabela com Operação exata + Categoria exata
+            if (!alvo) {
+                alvo = tarifadoresAtivosLista.find(t => matchOperacao(t) && matchVeiculo(t));
+            }
+            // 3. Fallback: Filial 6 + Operação exata
+            if (!alvo) {
+                alvo = tarifadoresAtivosLista.find(t => String(t.filial_id) === '6' && matchOperacao(t));
+            }
+            if (alvo) return alvo;
+        }
 
         if (termoBusca) {
             let alvo = tarifadoresAtivosLista.find(t =>
@@ -563,8 +607,8 @@ window.initProducaoFrota = async function() {
     }
 
     // Cálculo de tarifa EXATO (mesma lógica do tarifador.js: Faixa Raio ou Matriz Asfalto x Terra "Até")
-    function calcularTarifaTransporte(asfalto, terra, distanciaTotalDb = 0, tipoConjunto = '') {
-        const tabelaAlvo = selecionarTabelaTarifador(tipoConjunto);
+    function calcularTarifaTransporte(asfalto, terra, distanciaTotalDb = 0, tipoConjunto = '', operacao = '') {
+        const tabelaAlvo = selecionarTabelaTarifador(tipoConjunto, operacao);
         if (!tabelaAlvo || !Array.isArray(tabelaAlvo.dados) || tabelaAlvo.dados.length === 0) return 0;
 
         let asfaltoVal = typeof asfalto === 'number' ? asfalto : (parseFloat(String(asfalto).replace(',','.')) || 0);
@@ -630,6 +674,14 @@ window.initProducaoFrota = async function() {
         return resultado;
     }
 
+    function obterPrecoCarregamentoViagem(tipoConjunto = '', operacao = '') {
+        const tabelaAlvo = selecionarTabelaTarifador(tipoConjunto, operacao);
+        if (tabelaAlvo && tabelaAlvo.preco_carregamento !== undefined && tabelaAlvo.preco_carregamento !== null) {
+            return parseFloat(tabelaAlvo.preco_carregamento) || 0;
+        }
+        return parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
+    }
+
     async function carregarDadosDoServidor(minTime, maxTime) {
         const client = getSupabaseClient();
         const filialQuery = (window.currentUser && window.currentUser.filial_id !== undefined && window.currentUser.filial_id !== null) 
@@ -671,7 +723,7 @@ window.initProducaoFrota = async function() {
             const promises = [];
             for (let from = 0; from < count; from += step) {
                 let q = client.from('historico_viagens')
-                    .select('id, movimento, nota_fiscal, transportadora, placa, tipo_conjunto, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, distancia_total, grua, created_at, dtFimDescarFabrica, dataDaBaseExcel, up, valor_cte')
+                    .select('id, movimento, nota_fiscal, transportadora, fornecedor, operacao, placa, tipo_conjunto, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, distancia_total, grua, created_at, dtFimDescarFabrica, dataDaBaseExcel, up, valor_cte')
                     .gte('created_at', strMinISO)
                     .lte('created_at', strMaxISO)
                     .range(from, from + step - 1);
@@ -685,6 +737,8 @@ window.initProducaoFrota = async function() {
             });
         }
 
+        const isFilial6 = filialQuery === 6;
+
         dadosHistoricoGlobal = dadosBrutos.map(r => {
             const dtFim = r.dtFimDescarFabrica && String(r.dtFimDescarFabrica).trim() !== '' && String(r.dtFimDescarFabrica).trim() !== '-' ? r.dtFimDescarFabrica : null;
             const dtBase = r.dataDaBaseExcel && String(r.dataDaBaseExcel).trim() !== '' && String(r.dataDaBaseExcel).trim() !== '-' ? r.dataDaBaseExcel : null;
@@ -694,6 +748,8 @@ window.initProducaoFrota = async function() {
             const isSerrana = tr.includes('SERRANALOG') || tr.includes('SERRANA LOG') || tr.includes('SERRANA');
             const gruaStr = (r.grua || '').trim().toUpperCase();
             const infoGrua = getInfoGruaSerrana(gruaStr);
+            const operacaoViagem = isFilial6 ? identificarOperacaoFilial6(r) : (r.operacao || '');
+
             return {
                 id: r.id,
                 movimento: r.movimento || '',
@@ -703,6 +759,7 @@ window.initProducaoFrota = async function() {
                 _keyData: dInfo.key,
                 placa: (r.placa || 'N/A').trim().toUpperCase(),
                 tipoConjunto: (r.tipo_conjunto || '').trim().toUpperCase(),
+                operacao: operacaoViagem,
                 transportadora: tr,
                 _isSerrana: isSerrana,
                 grua: gruaStr,
@@ -769,7 +826,12 @@ window.initProducaoFrota = async function() {
                              
             let tTranspViagens = 0, tTranspVol = 0, tTranspRec = 0;
             let tCarregViagens = 0, tCarregVol = 0, tCarregRec = 0;
-            let precoCarregamento = parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
+
+            // Acumuladores separados para Filial 6 (BA vs MG)
+            const resumoF6 = {
+                BA: { recTransp: 0, recCarreg: 0, viagens: 0, vol: 0 },
+                MG: { recTransp: 0, recCarreg: 0, viagens: 0, vol: 0, qtdTri: 0, qtdBi: 0 }
+            };
             
             // Passo Único Ultra-Rápido: Processa cada viagem individualmente
             for (let i = 0, len = dadosHistoricoGlobal.length; i < len; i++) {
@@ -805,23 +867,37 @@ window.initProducaoFrota = async function() {
                 const terra = registro.distanciaTerra;
                 const distTotalDb = registro.distanciaTotal;
                 const tipoConj = registro.tipoConjunto;
+                const opViagem = registro.operacao;
                 const codUp = registro.up;
 
                 let tarifaTransporte = 0;
                 let recTransporte = 0;
                 
                 if (isSerrana && tarifadorAtivoGlobal) {
-                    tarifaTransporte = calcularTarifaTransporte(asfalto, terra, distTotalDb, tipoConj);
+                    tarifaTransporte = calcularTarifaTransporte(asfalto, terra, distTotalDb, tipoConj, opViagem);
                     recTransporte = tarifaTransporte * v;
                 } else if (isSerrana) {
                     recTransporte = registro.valor_cte;
                     if (v > 0) tarifaTransporte = recTransporte / v;
                 }
-                let recCarregamento = isNossaGrua ? (v * precoCarregamento) : 0;
+                const precoCarregamentoViagem = obterPrecoCarregamentoViagem(tipoConj, opViagem);
+                let recCarregamento = isNossaGrua ? (v * precoCarregamentoViagem) : 0;
                 let totalReceitaItem = recTransporte + recCarregamento;
                                      
                 if (isSerrana) { tTranspViagens += qtdViagens; tTranspVol += v; tTranspRec += recTransporte; }
                 if (isNossaGrua) { tCarregViagens += qtdViagens; tCarregVol += v; tCarregRec += recCarregamento; }
+
+                if (cacheFilialId === 6) {
+                    const bucket = opViagem === 'MG' ? resumoF6.MG : resumoF6.BA;
+                    bucket.recTransp += recTransporte;
+                    bucket.recCarreg += recCarregamento;
+                    bucket.viagens += qtdViagens;
+                    bucket.vol += v;
+                    if (opViagem === 'MG') {
+                        if (tipoConj.includes('BI') || tipoConj.includes('BTSD')) bucket.qtdBi += qtdViagens;
+                        else bucket.qtdTri += qtdViagens;
+                    }
+                }
                                      
                 let nomeFazendaReal = dicionarioUpFazenda[codUp] ? dicionarioUpFazenda[codUp].toUpperCase() : "";
                 
@@ -840,8 +916,11 @@ window.initProducaoFrota = async function() {
                         nomeCategoria = `OUTRAS FRENTES: NOSSOS CAMINHÕES`;
                     }
                 }
+                if (cacheFilialId === 6 && opViagem) {
+                    nomeCategoria = `[OP ${opViagem}] ${nomeCategoria}`;
+                }
                                      
-                const chaveFrente = `${nomeCategoria}_${asfalto}_${terra}_${distTotalDb}_${tipoConj}`;
+                const chaveFrente = `${nomeCategoria}_${opViagem}_${asfalto}_${terra}_${distTotalDb}_${tipoConj}`;
                 let itemFrente = agrupamentoFrente[chaveFrente];
                 if (!itemFrente) {
                     itemFrente = { categoria: nomeCategoria, asfalto: asfalto, terra: terra, tarifa: tarifaTransporte, viagens: 0, volume: 0, receita: 0, ups: [codUp] };
@@ -857,6 +936,7 @@ window.initProducaoFrota = async function() {
                     dataViagem: registro.dataViagem,
                     _ts: trTime,
                     transp: tr,
+                    operacao: opViagem,
                     isSerrana: isSerrana,
                     isNossaGrua: isNossaGrua,
                     asfalto: asfalto,
@@ -887,6 +967,45 @@ window.initProducaoFrota = async function() {
             agrupamentoDiarioGlobal = agrupamentoDiario;
                              
             const formatMoney = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+            // Atualiza Painel Separado Filial 6 (BA / MG / Consolidado)
+            const painelF6 = document.getElementById('painelFaturamentoFilial6');
+            if (painelF6) {
+                if (cacheFilialId === 6) {
+                    painelF6.classList.remove('hidden');
+                    painelF6.classList.add('grid');
+
+                    const totBA = resumoF6.BA.recTransp + resumoF6.BA.recCarreg;
+                    const totMG = resumoF6.MG.recTransp + resumoF6.MG.recCarreg;
+                    const totGeralF6 = totBA + totMG;
+                    const shareBA = totGeralF6 > 0 ? (totBA / totGeralF6) * 100 : 0;
+                    const shareMG = totGeralF6 > 0 ? (totMG / totGeralF6) * 100 : 0;
+
+                    document.getElementById('f6_fat_ba_share').innerText = `${shareBA.toFixed(1)}% do total`;
+                    document.getElementById('f6_fat_ba_total').innerText = formatMoney(totBA);
+                    document.getElementById('f6_fat_ba_transp').innerText = formatMoney(resumoF6.BA.recTransp);
+                    document.getElementById('f6_fat_ba_carreg').innerText = formatMoney(resumoF6.BA.recCarreg);
+                    document.getElementById('f6_fat_ba_viagens').innerText = resumoF6.BA.viagens.toLocaleString('pt-BR');
+                    document.getElementById('f6_fat_ba_vol').innerText = resumoF6.BA.vol.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' m³';
+
+                    document.getElementById('f6_fat_mg_share').innerText = `${shareMG.toFixed(1)}% do total`;
+                    document.getElementById('f6_fat_mg_total').innerText = formatMoney(totMG);
+                    document.getElementById('f6_fat_mg_transp').innerText = formatMoney(resumoF6.MG.recTransp);
+                    document.getElementById('f6_fat_mg_carreg').innerText = formatMoney(resumoF6.MG.recCarreg);
+                    document.getElementById('f6_fat_mg_viagens').innerText = resumoF6.MG.viagens.toLocaleString('pt-BR');
+                    document.getElementById('f6_fat_mg_mix').innerText = `(Tri: ${resumoF6.MG.qtdTri} | Bi: ${resumoF6.MG.qtdBi})`;
+                    document.getElementById('f6_fat_mg_vol').innerText = resumoF6.MG.vol.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' m³';
+
+                    document.getElementById('f6_fat_tot_total').innerText = formatMoney(totGeralF6);
+                    document.getElementById('f6_fat_tot_transp').innerText = formatMoney(resumoF6.BA.recTransp + resumoF6.MG.recTransp);
+                    document.getElementById('f6_fat_tot_carreg').innerText = formatMoney(resumoF6.BA.recCarreg + resumoF6.MG.recCarreg);
+                    document.getElementById('f6_fat_tot_viagens').innerText = (resumoF6.BA.viagens + resumoF6.MG.viagens).toLocaleString('pt-BR');
+                    document.getElementById('f6_fat_tot_vol').innerText = (resumoF6.BA.vol + resumoF6.MG.vol).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' m³';
+                } else {
+                    painelF6.classList.add('hidden');
+                    painelF6.classList.remove('grid');
+                }
+            }
                              
             let hojeTransporte = 0;
             let hojeCarregamento = 0;
@@ -1210,7 +1329,6 @@ window.initProducaoFrota = async function() {
             }
             const elFiltroTransp = document.getElementById('filtroTransportadora');
             const filtroTransp = elFiltroTransp ? elFiltroTransp.value : '';
-            let precoCarregamento = parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
             let agg7 = {};
             dias7.forEach(k => agg7[k] = { recTransp: 0, recCarreg: 0 });
 
@@ -1231,11 +1349,12 @@ window.initProducaoFrota = async function() {
                 const v = registro.volumeReal;
                 let recTransporte = 0;
                 if (isSerrana && tarifadorAtivoGlobal) {
-                    recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra, registro.distanciaTotal, registro.tipoConjunto) * v;
+                    recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra, registro.distanciaTotal, registro.tipoConjunto, registro.operacao) * v;
                 } else if (isSerrana) {
                     recTransporte = registro.valor_cte;
                 }
-                let recCarregamento = isNossaGrua ? (v * precoCarregamento) : 0;
+                const precoCarregamentoViagem = obterPrecoCarregamentoViagem(registro.tipoConjunto, registro.operacao);
+                let recCarregamento = isNossaGrua ? (v * precoCarregamentoViagem) : 0;
                 agg7[keyData].recTransp += recTransporte;
                 agg7[keyData].recCarreg += recCarregamento;
             }
@@ -1383,7 +1502,13 @@ window.initProducaoFrota = async function() {
                          
             const rowsHtml = dados.map(l => {
                 const totalGerado = l.recTransp + l.recCarreg;
-                const isSerranaBadge = l.isSerrana ? `<span class="bg-sky-500/10 text-sky-400 font-bold px-2 py-0.5 rounded text-[10px]">${l.transp}</span>` : `<span class="text-slate-400 text-xs">${l.transp}</span>`;
+                const badgeOp = (cacheFilialId === 6 && l.operacao)
+                    ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-extrabold ${l.operacao === 'MG' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'}">OP ${l.operacao}</span>`
+                    : '';
+                const badgeConj = (cacheFilialId === 6 && l.tipoConjunto)
+                    ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${l.tipoConjunto}</div>`
+                    : '';
+                const isSerranaBadge = l.isSerrana ? `<span class="bg-sky-500/10 text-sky-400 font-bold px-2 py-0.5 rounded text-[10px]">${l.transp}</span>${badgeOp}${badgeConj}` : `<span class="text-slate-400 text-xs">${l.transp}</span>${badgeOp}${badgeConj}`;
                 const tarifaStr = l.isSerrana && l.tarifa > 0 ? l.tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-';
                 const dataLabel = l.dataViagem ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${String(l.dataViagem).split(' ')[0]}</div>` : '';
                                  
@@ -1427,8 +1552,6 @@ window.initProducaoFrota = async function() {
                  
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(excelFrentesArr), "Resumo por Frente");
                  
-        let precoCarregamento = parseFloat(tarifadorAtivoGlobal?.preco_carregamento) || 0;
-                 
         const excelArr = dadosFiltradosAtual
             .slice()
             .sort((a,b) => getFastTime(a.dataViagem) - getFastTime(b.dataViagem))
@@ -1442,17 +1565,19 @@ window.initProducaoFrota = async function() {
                 let recTransp = 0;
 
                 if (isSerrana && tarifadorAtivoGlobal) {
-                    tarifaTransp = calcularTarifaTransporte(asfalto, terra, r.distanciaTotal, r.tipoConjunto);
+                    tarifaTransp = calcularTarifaTransporte(asfalto, terra, r.distanciaTotal, r.tipoConjunto, r.operacao);
                     recTransp = tarifaTransp * v;
                 } else if (isSerrana) {
                     recTransp = r.valor_cte;
                     if (v > 0) tarifaTransp = recTransp / v;
                 }
-                let recCarreg = isNossaGrua ? (v * precoCarregamento) : 0;
+                const precoCarregamentoViagem = obterPrecoCarregamentoViagem(r.tipoConjunto, r.operacao);
+                let recCarreg = isNossaGrua ? (v * precoCarregamentoViagem) : 0;
 
                 return {
                     "Data": r.dataViagem,
                     "Placa": r.placa,
+                    "Operação": r.operacao || '-',
                     "Transportadora": r.transportadora || 'N/A',
                     "Tipo Conjunto": r.tipoConjunto || '-',
                     "Dist. Asfalto (km)": asfalto,
