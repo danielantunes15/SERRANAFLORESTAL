@@ -1140,6 +1140,9 @@ window.importarPlanilhaKm = function() {
                     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
                     const jsonData = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
 
+                    const filialId = window.obterFilialUsuarioLogadoRev();
+                    const isFilial6 = filialId === 6;
+
                     let headerRowIndex = -1;
                     let colPlaca = -1;
                     let colOdo = -1;
@@ -1147,10 +1150,17 @@ window.importarPlanilhaKm = function() {
                     for (let i = 0; i < jsonData.length; i++) {
                         const row = jsonData[i];
                         if (row && row.length > 0) {
-                            for(let j = 0; j < row.length; j++) {
+                            colPlaca = -1;
+                            colOdo = -1;
+                            for (let j = 0; j < row.length; j++) {
                                 const val = String(row[j] || '').trim().toUpperCase();
-                                if (val === 'PLACA') colPlaca = j;
-                                if (val === 'ODÔMETRO FINAL (CAN)' || val === 'ODOMETRO FINAL (CAN)') colOdo = j;
+                                if (isFilial6) {
+                                    if (val === 'VEÍCULO' || val === 'VEICULO') colPlaca = j;
+                                    if (val === 'HODÔMETRO' || val === 'HODOMETRO') colOdo = j;
+                                } else {
+                                    if (val === 'PLACA') colPlaca = j;
+                                    if (val === 'ODÔMETRO FINAL (CAN)' || val === 'ODOMETRO FINAL (CAN)') colOdo = j;
+                                }
                             }
                             if (colPlaca !== -1 && colOdo !== -1) {
                                 headerRowIndex = i;
@@ -1160,13 +1170,16 @@ window.importarPlanilhaKm = function() {
                     }
 
                     if (headerRowIndex === -1) {
-                        alert("Não foi possível encontrar as colunas 'Placa' e 'Odômetro Final (CAN)' na planilha importada.");
+                        if (isFilial6) {
+                            alert("Não foi possível encontrar as colunas 'Veículo' e 'Hodômetro' na planilha importada.");
+                        } else {
+                            alert("Não foi possível encontrar as colunas 'Placa' e 'Odômetro Final (CAN)' na planilha importada.");
+                        }
                         fileInput.value = ''; 
                         return;
                     }
 
                     let veiculosAtualizados = 0;
-                    const filialId = window.obterFilialUsuarioLogadoRev();
 
                     const tbodyCavalos = document.getElementById('tbControleRevisoesCavalos');
                     const tbodyCarretas = document.getElementById('tbControleRevisoesCarretas');
@@ -1177,9 +1190,27 @@ window.importarPlanilhaKm = function() {
                         const row = jsonData[i];
                         if (!row || !row[colPlaca]) continue;
 
-                        const placaSheet = String(row[colPlaca]).trim().toUpperCase();
-                        let odoSheetRaw = String(row[colOdo] || '0').replace(/,/g, '.').replace(/[^\d.-]/g, '');
-                        const odoFinal = Math.round(parseFloat(odoSheetRaw));
+                        let placaSheet = String(row[colPlaca]).trim().toUpperCase();
+                        if (isFilial6) {
+                            // Extrai a placa do formato "RBI2J86 - 001564" (suporta Mercosul e antiga)
+                            const matchPlaca = placaSheet.match(/\b([A-Z]{3})-?([0-9][A-Z0-9][0-9]{2})\b/);
+                            placaSheet = matchPlaca ? (matchPlaca[1] + matchPlaca[2]) : placaSheet.split('-')[0].trim();
+                        }
+                        if (!placaSheet) continue;
+
+                        let odoFinal = 0;
+                        const rawOdo = row[colOdo];
+                        if (typeof rawOdo === 'number') {
+                            odoFinal = Math.round(rawOdo);
+                        } else {
+                            let strOdo = String(rawOdo || '0').trim();
+                            if (strOdo.includes('.') && strOdo.includes(',')) {
+                                strOdo = strOdo.replace(/\./g, '').replace(',', '.');
+                            } else {
+                                strOdo = strOdo.replace(/,/g, '.');
+                            }
+                            odoFinal = Math.round(parseFloat(strOdo.replace(/[^\d.-]/g, '')));
+                        }
 
                         if (isNaN(odoFinal) || odoFinal <= 0) continue;
 
@@ -1191,7 +1222,15 @@ window.importarPlanilhaKm = function() {
                         
                         const { data: f } = await queryFrota.maybeSingle();
 
-                        if (f && String(f.categoria || '').toUpperCase().includes('TRITREM')) {
+                        const categoriaFrota = f ? String(f.categoria || '').toUpperCase() : '';
+                        const statusFrota = f ? String(f.status || '').toUpperCase() : '';
+                        const podeAtualizar = f && statusFrota !== 'INATIVO' && (
+                            isFilial6
+                                ? !categoriaFrota.includes('GRUA')
+                                : categoriaFrota.includes('TRITREM')
+                        );
+
+                        if (podeAtualizar) {
                             const placaReal = f.cavalo || f.go || placaSheet;
                             const numFrotaReal = f.numero_frota || f.go || placaSheet;
 
@@ -1203,10 +1242,12 @@ window.importarPlanilhaKm = function() {
                             
                             const { data: rev } = await queryRev.maybeSingle();
 
+                            const origemLog = isFilial6 ? 'Planilha AVL (Filial 6)' : 'Planilha (TRITREM)';
+
                             if (rev && rev.id) {
                                 if (odoFinal > (rev.km_atual || 0)) {
                                     await window.supabaseClient.from('manutencao_revisoes').update({ km_atual: odoFinal }).eq('id', rev.id);
-                                    window.registrarHistorico(placaReal, numFrotaReal, odoFinal, 'ATUALIZACAO_KM', 'KM Atualizado em lote via Planilha (TRITREM).');
+                                    window.registrarHistorico(placaReal, numFrotaReal, odoFinal, 'ATUALIZACAO_KM', `KM Atualizado em lote via ${origemLog}.`);
                                     veiculosAtualizados++;
                                 }
                             } else {
@@ -1220,13 +1261,14 @@ window.importarPlanilhaKm = function() {
                                     quantidade_revisoes: 0,
                                     filial_id: filialId
                                 }]);
-                                window.registrarHistorico(placaReal, numFrotaReal, odoFinal, 'ATUALIZACAO_KM', 'Criação e KM Atualizado via Planilha (TRITREM).');
+                                window.registrarHistorico(placaReal, numFrotaReal, odoFinal, 'ATUALIZACAO_KM', `Criação e KM Atualizado via ${origemLog}.`);
                                 veiculosAtualizados++;
                             }
                         }
                     }
 
-                    alert(`Planilha processada com sucesso! ${veiculosAtualizados} TRITREM(s) atualizado(s).`);
+                    const labelAtualizados = isFilial6 ? 'veículo(s)' : 'TRITREM(s)';
+                    alert(`Planilha processada com sucesso! ${veiculosAtualizados} ${labelAtualizados} atualizado(s).`);
                     fileInput.value = '';
                     await window.carregarVeiculosManutencao(false);
 
