@@ -67,7 +67,7 @@ function mecanicoFormatarFrotaPlaca(placa) {
     if (!placa) return '-';
     const frota = mOS_FrotasMap[placa];
     if (!frota) return placa;
-    const numFrota = frota.go || frota.numero_frota || frota.frota || '';
+    const numFrota = frota.numero_frota || frota.frota || frota.frota_cavalo || '';
     const placaReal = frota.cavalo || placa;
     if (numFrota && String(numFrota).trim() !== '' && String(numFrota) !== String(placaReal)) {
         return `${numFrota} - ${placaReal}`;
@@ -137,7 +137,7 @@ window.renderizarTelaServicos = async function(mostrarToast = false, silencioso 
                 mOS_FrotasMap = {};
                 mOS_FrotasCache.forEach(f => {
                     if (f.cavalo) mOS_FrotasMap[f.cavalo] = f;
-                    if (f.go) mOS_FrotasMap[f.go] = f;
+                    if (f.go && !mOS_FrotasMap[f.go]) mOS_FrotasMap[f.go] = f;
                 });
             })());
         }
