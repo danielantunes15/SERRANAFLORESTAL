@@ -15,6 +15,9 @@ let resultadosOSBaixaDireta = [];
 let osBaixaDiretaSelecionada = null;
 let pecaSelecionadaBaixaDireta = null;
 let itensBaixaDireta = [];
+let mecanicosBaixaDiretaCache = [];
+let frotasBaixaDiretaMap = {};
+let frotasBaixaDiretaCarregadas = false;
 
 // Abas, Paginação e Auto-Refresh
 let abaAtualEntregas = 'pendentes';
@@ -92,15 +95,94 @@ window.toggleAutoRefreshEntregas = function(ativo) {
 };
 
 // ==================== BAIXA DIRETA EM O.S. (ABERTA OU FECHADA) ====================
+async function carregarAuxiliaresBaixaDireta() {
+    const promessas = [];
+
+    if (pecasEstoqueEntregas.length === 0) {
+        promessas.push((async () => {
+            pecasEstoqueEntregas = await db.getPecas() || [];
+        })());
+    }
+
+    if (mecanicosBaixaDiretaCache.length === 0) {
+        promessas.push((async () => {
+            try {
+                const { data: setoresData } = await window.supabaseClient.from('setores').select('id').ilike('nome', '%Manuten%');
+                if (setoresData && setoresData.length > 0) {
+                    let qColabs = window.supabaseClient
+                        .from('rh_colaboradores')
+                        .select('nome')
+                        .in('setor_id', setoresData.map(s => s.id))
+                        .eq('status', 'Ativo')
+                        .order('nome');
+                    if (typeof window.aplicarFiltroFilial === 'function') qColabs = window.aplicarFiltroFilial(qColabs);
+                    const { data } = await qColabs;
+                    if (data) mecanicosBaixaDiretaCache = data.map(c => c.nome).filter(n => n && n.trim() !== '');
+                }
+            } catch (e) {
+                console.warn('Erro ao carregar mecânicos:', e);
+            }
+        })());
+    }
+
+    if (!frotasBaixaDiretaCarregadas) {
+        promessas.push((async () => {
+            try {
+                let qFrotas = window.supabaseClient.from('frotas_manutencao').select('*');
+                if (typeof window.aplicarFiltroFilial === 'function') qFrotas = window.aplicarFiltroFilial(qFrotas);
+                const { data } = await qFrotas;
+                frotasBaixaDiretaMap = {};
+                (data || []).forEach(f => {
+                    if (f.cavalo) frotasBaixaDiretaMap[f.cavalo] = f;
+                    if (f.go && !frotasBaixaDiretaMap[f.go]) frotasBaixaDiretaMap[f.go] = f;
+                });
+                frotasBaixaDiretaCarregadas = true;
+            } catch (e) {
+                console.warn('Erro ao carregar frotas:', e);
+            }
+        })());
+    }
+
+    await Promise.all(promessas);
+}
+
+function popularSelectsBaixaDireta(os) {
+    const selMec = document.getElementById('selMecanicoBaixaDireta');
+    const selComp = document.getElementById('selCompartimentoBaixaDireta');
+
+    if (selMec) {
+        const userAtual = window.currentUser ? (window.currentUser.nome_completo || window.currentUser.nome || window.currentUser.username) : 'Almoxarifado';
+        const mecOS = os && os.mecanico_responsavel ? os.mecanico_responsavel.trim() : '';
+        const listaMecs = [...mecanicosBaixaDiretaCache];
+        if (mecOS && !listaMecs.includes(mecOS)) listaMecs.push(mecOS);
+        if (userAtual && !listaMecs.includes(userAtual)) listaMecs.push(userAtual);
+        listaMecs.sort();
+
+        selMec.innerHTML = listaMecs.map(nome => `<option value="${nome}">${nome}</option>`).join('');
+        selMec.value = mecOS || userAtual;
+    }
+
+    if (selComp) {
+        const placaPrincipal = os && os.placa ? os.placa : 'OFICINA';
+        const frota = frotasBaixaDiretaMap[placaPrincipal];
+        let opts = `<option value="FROTA - ${placaPrincipal}">FROTA (${placaPrincipal})</option>`;
+        if (frota) {
+            if (frota.carreta1) opts += `<option value="1ª C - ${frota.carreta1}">1ª C (${frota.carreta1})</option>`;
+            if (frota.carreta2) opts += `<option value="2ª C - ${frota.carreta2}">2ª C (${frota.carreta2})</option>`;
+            if (frota.carreta3) opts += `<option value="3ª C - ${frota.carreta3}">3ª C (${frota.carreta3})</option>`;
+        }
+        opts += `<option value="GERAL">GERAL</option>`;
+        selComp.innerHTML = opts;
+    }
+}
+
 window.abrirBaixaDiretaOS = async function() {
     resultadosOSBaixaDireta = [];
     osBaixaDiretaSelecionada = null;
     pecaSelecionadaBaixaDireta = null;
     itensBaixaDireta = [];
 
-    if (pecasEstoqueEntregas.length === 0) {
-        pecasEstoqueEntregas = await db.getPecas() || [];
-    }
+    await carregarAuxiliaresBaixaDireta();
 
     const inpOS = document.getElementById('inputBuscaOSBaixaDireta');
     const listaRes = document.getElementById('listaResultadosOSBaixaDireta');
@@ -110,7 +192,6 @@ window.abrirBaixaDiretaOS = async function() {
     const inpPeca = document.getElementById('inputBuscaPecaBaixaDireta');
     const ddPecas = document.getElementById('dropdownPecasBaixaDireta');
     const inpQtd = document.getElementById('inputQtdBaixaDireta');
-    const inpComp = document.getElementById('inputCompBaixaDireta');
 
     if (inpOS) inpOS.value = '';
     if (listaRes) { listaRes.innerHTML = ''; listaRes.style.display = 'none'; }
@@ -120,7 +201,6 @@ window.abrirBaixaDiretaOS = async function() {
     if (inpPeca) inpPeca.value = '';
     if (ddPecas) ddPecas.style.display = 'none';
     if (inpQtd) inpQtd.value = '1';
-    if (inpComp) inpComp.value = 'GERAL';
 
     renderizarTabelaBaixaDireta();
     document.getElementById('modalBaixaDiretaOS').style.display = 'flex';
@@ -203,6 +283,8 @@ window.selecionarOSBaixaDireta = function(idx) {
     document.getElementById('bdOsStatusBadge').innerHTML = `<span class="badge" style="background:${corSt}; color:#fff; font-size:0.75rem;">${st}</span>`;
     document.getElementById('bdOsPlaca').innerText = os.placa || 'Oficina';
     document.getElementById('bdOsMecanico').innerText = `${os.mecanico_responsavel || 'Oficina'} ${dtRef ? '• ' + dtRef : ''}`;
+
+    popularSelectsBaixaDireta(os);
 
     document.getElementById('boxBuscaOSBaixaDireta').style.display = 'none';
     document.getElementById('resumoOSBaixaDireta').style.display = 'flex';
@@ -297,7 +379,8 @@ window.adicionarItemBaixaDireta = function() {
     }
 
     const qtd = parseFloat(document.getElementById('inputQtdBaixaDireta')?.value || '0');
-    const comp = (document.getElementById('inputCompBaixaDireta')?.value || 'GERAL').trim().toUpperCase() || 'GERAL';
+    const comp = document.getElementById('selCompartimentoBaixaDireta')?.value || 'GERAL';
+    const mecSolicitante = document.getElementById('selMecanicoBaixaDireta')?.value || 'Almoxarifado';
 
     if (isNaN(qtd) || qtd <= 0) {
         Swal.fire('Quantidade Inválida', 'Informe uma quantidade maior que zero.', 'warning');
@@ -314,12 +397,16 @@ window.adicionarItemBaixaDireta = function() {
         return;
     }
 
-    const existente = itensBaixaDireta.find(i => String(i.peca_id) === String(pecaSelecionadaBaixaDireta.id) && i.compartimento === comp);
+    const existente = itensBaixaDireta.find(i =>
+        String(i.peca_id) === String(pecaSelecionadaBaixaDireta.id) &&
+        i.compartimento === comp &&
+        i.mecanico === mecSolicitante
+    );
     if (existente) {
         existente.quantidade = Math.round((existente.quantidade + qtd) * 100) / 100;
     } else {
         itensBaixaDireta.push({
-            peca_id: pecaSelecionadaBaixaDireta.id,
+            peca_id: Number(pecaSelecionadaBaixaDireta.id),
             codigo: pecaSelecionadaBaixaDireta.codigo || 'S/N',
             nome: pecaSelecionadaBaixaDireta.nome,
             localizacao: pecaSelecionadaBaixaDireta.localizacao || 'S/N',
@@ -327,7 +414,8 @@ window.adicionarItemBaixaDireta = function() {
             preco_medio: pecaSelecionadaBaixaDireta.preco_medio || 0,
             estoque_atual: estoqueDisp,
             quantidade: qtd,
-            compartimento: comp
+            compartimento: comp,
+            mecanico: mecSolicitante
         });
     }
 
@@ -358,9 +446,9 @@ function renderizarTabelaBaixaDireta() {
                     <strong style="color:#f8fafc;">${item.nome}</strong><br>
                     <span class="badge-loc"><i class="fas fa-map-marker-alt"></i> ${item.localizacao}</span>
                 </td>
-                <td style="color:#cbd5e1; font-weight:600;">${item.compartimento}</td>
+                <td style="color:#38bdf8; font-weight:600;">${item.compartimento}</td>
+                <td style="color:#fbbf24; font-weight:600;">${item.mecanico}</td>
                 <td style="text-align:center; font-weight:900; color:#34d399; font-size:1.05rem;">${item.quantidade} ${item.unidade}</td>
-                <td style="text-align:center; color:#94a3b8;">${item.estoque_atual}</td>
                 <td style="text-align:center;">
                     <button type="button" class="btn-action-sm btn-danger" onclick="removerItemBaixaDireta(${idx})" title="Remover item">
                         <i class="fas fa-trash"></i>
@@ -405,29 +493,27 @@ window.confirmarBaixaDiretaOS = async function() {
         const itensParaTermo = [];
 
         for (const item of itensBaixaDireta) {
-            let payloadOS = {
+            let insertPeca = {
                 os_id: osBaixaDiretaSelecionada.id,
-                peca_id: item.peca_id,
+                peca_id: Number(item.peca_id),
                 quantidade: item.quantidade,
                 compartimento: item.compartimento,
                 status: 'Aprovado',
-                placa: osBaixaDiretaSelecionada.placa || null,
-                mecanico_responsavel: osBaixaDiretaSelecionada.mecanico_responsavel || username,
+                mecanico: item.mecanico,
                 usuario_entregador: username,
-                data_assinatura: dataBaixa,
-                created_at: dataBaixa
+                data_assinatura: dataBaixa
             };
             if (typeof window.injetarFilial === 'function') {
-                payloadOS = window.injetarFilial(payloadOS);
+                insertPeca = window.injetarFilial(insertPeca);
             }
 
             const { error: errIns } = await window.supabaseClient
                 .from('os_pecas_utilizadas')
-                .insert([payloadOS]);
+                .insert([insertPeca]);
             if (errIns) throw errIns;
 
             await db.addMovimentacao({
-                peca_id: item.peca_id,
+                peca_id: Number(item.peca_id),
                 tipo: 'saida',
                 quantidade: item.quantidade,
                 valor_unitario: item.preco_medio || 0,
@@ -439,7 +525,9 @@ window.confirmarBaixaDiretaOS = async function() {
             });
 
             itensParaTermo.push({
-                ...payloadOS,
+                ...insertPeca,
+                mecanico_responsavel: item.mecanico,
+                placa: osBaixaDiretaSelecionada.placa || 'Oficina',
                 source_table: 'os_pecas_utilizadas'
             });
         }
@@ -542,7 +630,7 @@ window.processarLeituraOS = async function(valorLido) {
 
         document.getElementById('expressResumoOsNum').innerText = `#${osData[0].numero_os || osExpressaLida}`;
         document.getElementById('expressResumoPlaca').innerText = pendentes[0].placa || osData[0].placa || 'Oficina';
-        document.getElementById('expressResumoMecanico').innerText = pendentes[0].mecanico_responsavel || 'Mecânico';
+        document.getElementById('expressResumoMecanico').innerText = pendentes[0].mecanico_responsavel || pendentes[0].mecanico || 'Mecânico';
         document.getElementById('expressOsResumo').style.display = 'flex';
 
         renderizarTabelaModoExpresso();
@@ -708,7 +796,7 @@ function agruparRequisicoes(lista) {
                 centro_custo: req.centro_custo,
                 os_id: req.os_id,
                 placa: req.placa,
-                mecanico_responsavel: req.mecanico_responsavel,
+                mecanico_responsavel: req.mecanico_responsavel || req.mecanico,
                 status: req.status || 'Pendente',
                 itens: [],
                 id_grupo: req.id
@@ -825,7 +913,7 @@ window.renderizarTabelaPorAba = function() {
                 const nomePeca = peca ? (peca.nome + ' ' + (peca.codigo || '')).toLowerCase() : '';
                 return (r.placa || '').toLowerCase().includes(termo) ||
                     String(r.os_id || '').includes(termo) ||
-                    (r.mecanico_responsavel || '').toLowerCase().includes(termo) ||
+                    (r.mecanico_responsavel || r.mecanico || '').toLowerCase().includes(termo) ||
                     (r.centro_custo || '').toLowerCase().includes(termo) ||
                     (r.colaborador_nome || '').toLowerCase().includes(termo) ||
                     nomePeca.includes(termo);
@@ -838,7 +926,7 @@ window.renderizarTabelaPorAba = function() {
         const fDtFim = document.getElementById('filtroDataFim')?.value || '';
         const fOrigem = document.getElementById('filtroOrigem')?.value || '';
         
-        if (fSol) dados = dados.filter(r => (r.usuario_solicitante || r.mecanico_responsavel || '').toLowerCase().includes(fSol));
+        if (fSol) dados = dados.filter(r => (r.usuario_solicitante || r.mecanico_responsavel || r.mecanico || '').toLowerCase().includes(fSol));
         if (fPed) dados = dados.filter(r => (r.colaborador_nome || r.os_id || r.centro_custo || r.placa || '').toString().toLowerCase().includes(fPed));
         if (fOrigem) dados = dados.filter(r => r.source_table === fOrigem);
         if (fDtIni || fDtFim) {
@@ -1272,7 +1360,7 @@ window.finalizarEntregaAssinadaEntregas = async function() {
             let colabBase64 = null, entregadorBase64 = null;
 
             const reqBase = itensPendentesParaAssinaturaEntregas[0];
-            const nomeOriginal = reqBase.colaborador_nome || reqBase.mecanico_responsavel || `OFICINA_OS_${reqBase.os_id}` || 'DESCONHECIDO';
+            const nomeOriginal = reqBase.colaborador_nome || reqBase.mecanico_responsavel || reqBase.mecanico || `OFICINA_OS_${reqBase.os_id}` || 'DESCONHECIDO';
             const pastaColab = nomeOriginal.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '_').toUpperCase();
 
             if (hasColabSig && canvasColab) {
@@ -1397,7 +1485,7 @@ window.imprimirTermoEntregaGrupoEntregas = function(itensGrupo, assinaturaColabU
     const reqBase = itensGrupo[0];
     const win = window.open('', '_blank', 'width=850,height=600');
     const dataAtual = new Date().toLocaleDateString('pt-BR');
-    const nomeRecebedor = reqBase.colaborador_nome || reqBase.mecanico_responsavel || reqBase.usuario_solicitante || 'Mecânico / Solicitante';
+    const nomeRecebedor = reqBase.colaborador_nome || reqBase.mecanico_responsavel || reqBase.mecanico || reqBase.usuario_solicitante || 'Mecânico / Solicitante';
 
     let linhasTabela = '';
     itensGrupo.forEach(item => {

@@ -242,7 +242,7 @@
             <i class="fas fa-dolly"></i> Baixa Direta de Peças em O.S. (Aberta ou Fechada)
         </h3>
         <p style="color: #94a3b8; margin-top: -6px; margin-bottom: 18px; font-size: 0.92rem;">
-            Busque qualquer Ordem de Serviço (mesmo já concluída/fechada), adicione as peças utilizadas e confirme a baixa imediata no estoque.
+            Busque qualquer Ordem de Serviço (mesmo já concluída/fechada), informe o mecânico solicitante, o compartimento e adicione as peças para baixa imediata.
         </p>
 
         <!-- PASSO 1: BUSCA DA O.S. -->
@@ -279,10 +279,22 @@
             </div>
         </div>
 
-        <!-- PASSO 2: SELEÇÃO DE PEÇAS -->
+        <!-- PASSO 2: SELEÇÃO DE MECÂNICO, COMPARTIMENTO E PEÇAS -->
         <div class="baixa-os-box" id="boxSelecaoPecasBaixaDireta" style="opacity: 0.5; pointer-events: none;">
-            <label class="baixa-os-label"><i class="fas fa-cubes"></i> 2. Adicionar Peças para Baixa</label>
-            <div style="display: grid; grid-template-columns: 2.2fr 0.8fr 1fr auto; gap: 10px; align-items: end;" class="express-grid">
+            <label class="baixa-os-label"><i class="fas fa-cubes"></i> 2. Selecionar Solicitante, Compartimento e Peças</label>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;" class="express-grid">
+                <div>
+                    <label style="font-size: 0.78rem; color: #34d399; font-weight: 700; display: block; margin-bottom: 4px;"><i class="fas fa-user-tag"></i> Mecânico Solicitante</label>
+                    <select id="selMecanicoBaixaDireta" class="baixa-os-input"></select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #60a5fa; font-weight: 700; display: block; margin-bottom: 4px;"><i class="fas fa-truck-moving"></i> Compartimento / Aplicação</label>
+                    <select id="selCompartimentoBaixaDireta" class="baixa-os-input"></select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 2.5fr 0.8fr auto; gap: 10px; align-items: end;" class="express-grid">
                 <div style="position: relative;">
                     <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Pesquisar Peça (Nome ou Código)</label>
                     <input type="text" id="inputBuscaPecaBaixaDireta" class="baixa-os-input" placeholder="Digite nome ou código da peça..." oninput="filtrarPecasBaixaDireta()" onclick="filtrarPecasBaixaDireta()" autocomplete="off">
@@ -291,10 +303,6 @@
                 <div>
                     <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Quantidade</label>
                     <input type="number" id="inputQtdBaixaDireta" class="baixa-os-input" value="1" min="0.01" step="0.01" style="text-align: center; font-weight: bold;">
-                </div>
-                <div>
-                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Aplicação / Local</label>
-                    <input type="text" id="inputCompBaixaDireta" class="baixa-os-input" value="GERAL" placeholder="Ex: FROTA, 1ª C...">
                 </div>
                 <div>
                     <button type="button" class="btn-modern btn-success" style="height: 44px; width: 100%;" onclick="adicionarItemBaixaDireta()">
@@ -306,14 +314,14 @@
 
         <!-- LISTA DE PEÇAS SELECIONADAS -->
         <div class="almo-table-container" style="background: #0f172a; min-height: 170px;">
-            <table class="almo-table" style="min-width: 620px;">
+            <table class="almo-table" style="min-width: 680px;">
                 <thead style="background: #1e293b;">
                     <tr>
                         <th>Código</th>
                         <th>Produto & Localização</th>
-                        <th>Aplicação</th>
+                        <th>Compartimento</th>
+                        <th>Solicitante</th>
                         <th style="text-align: center;">Qtd.</th>
-                        <th style="text-align: center;">Estoque</th>
                         <th style="text-align: center; width: 70px;">Ação</th>
                     </tr>
                 </thead>
