@@ -501,7 +501,8 @@ window.confirmarBaixaDiretaOS = async function() {
                 status: 'Aprovado',
                 mecanico: item.mecanico,
                 usuario_entregador: username,
-                data_assinatura: dataBaixa
+                data_assinatura: dataBaixa,
+                created_at: dataBaixa
             };
             if (typeof window.injetarFilial === 'function') {
                 insertPeca = window.injetarFilial(insertPeca);
@@ -763,7 +764,7 @@ window.confirmarEntregaExpressa = async function() {
                 valor_unitario: req.valor_unitario || (pecaObj ? pecaObj.preco_medio : 0),
                 usuario: username, data_movimentacao: dataBaixa,
                 cavalo: req.placa || 'Oficina', os_id: req.os_id,
-                nota_fiscal: `O.S #${req.os_id} (Expresso)`
+                nota_fiscal: `O.S #${req.numero_os || req.os_id} (Expresso)`
             });
         }
 
@@ -795,6 +796,7 @@ function agruparRequisicoes(lista) {
                 usuario_entregador: req.usuario_entregador,
                 centro_custo: req.centro_custo,
                 os_id: req.os_id,
+                numero_os: req.numero_os || req.os_id,
                 placa: req.placa,
                 mecanico_responsavel: req.mecanico_responsavel || req.mecanico,
                 status: req.status || 'Pendente',
@@ -912,6 +914,7 @@ window.renderizarTabelaPorAba = function() {
                 const peca = pecasEstoqueEntregas.find(p => String(p.id) === String(r.peca_id));
                 const nomePeca = peca ? (peca.nome + ' ' + (peca.codigo || '')).toLowerCase() : '';
                 return (r.placa || '').toLowerCase().includes(termo) ||
+                    String(r.numero_os || '').includes(termo) ||
                     String(r.os_id || '').includes(termo) ||
                     (r.mecanico_responsavel || r.mecanico || '').toLowerCase().includes(termo) ||
                     (r.centro_custo || '').toLowerCase().includes(termo) ||
@@ -927,7 +930,7 @@ window.renderizarTabelaPorAba = function() {
         const fOrigem = document.getElementById('filtroOrigem')?.value || '';
         
         if (fSol) dados = dados.filter(r => (r.usuario_solicitante || r.mecanico_responsavel || r.mecanico || '').toLowerCase().includes(fSol));
-        if (fPed) dados = dados.filter(r => (r.colaborador_nome || r.os_id || r.centro_custo || r.placa || '').toString().toLowerCase().includes(fPed));
+        if (fPed) dados = dados.filter(r => (r.colaborador_nome || r.numero_os || r.os_id || r.centro_custo || r.placa || '').toString().toLowerCase().includes(fPed) || (r.placa || '').toLowerCase().includes(fPed) || String(r.numero_os || '').includes(fPed));
         if (fOrigem) dados = dados.filter(r => r.source_table === fOrigem);
         if (fDtIni || fDtFim) {
             dados = dados.filter(r => {
@@ -985,7 +988,7 @@ window.renderizarTabelaPorAba = function() {
         } else {
             tituloOrigem = grupo.centro_custo
                 ? `<strong style="color:#a855f7; font-size:1rem;">RM-Int #${grupo.id_grupo}</strong><br><span style="color:#cbd5e1; font-size:0.83rem;"><i class="fas fa-building"></i> ${grupo.centro_custo}</span>`
-                : `<strong style="color:#60a5fa; font-size:1rem;">O.S #${grupo.os_id}</strong><br><span style="color:#cbd5e1; font-size:0.83rem;"><i class="fas fa-truck"></i> ${grupo.placa || 'Frota'}</span>`;
+                : `<strong style="color:#60a5fa; font-size:1rem;">O.S #${grupo.numero_os || grupo.os_id}</strong><br><span style="color:#cbd5e1; font-size:0.83rem;"><i class="fas fa-truck"></i> ${grupo.placa || 'Frota'}</span>`;
             usuarioReq = `<strong style="color:#e2e8f0;">${grupo.mecanico_responsavel || 'Mecânico'}</strong>`;
         }
 
@@ -1043,7 +1046,9 @@ window.exportarHistoricoEntregasCSV = function() {
     const linhas = [];
     gruposFiltradosUltimoRender.forEach(g => {
         const dt = g.data ? new Date(g.data).toLocaleString('pt-BR') : '-';
-        const origem = g.origem === 'almoxarifado_requisicoes' ? `Req. Mat (${g.colaborador_nome})` : (g.centro_custo ? `RM-Int (${g.centro_custo})` : `O.S #${g.os_id} (${g.placa || 'Frota'})`);
+        const origem = g.origem === 'almoxarifado_requisicoes'
+            ? `Req. Mat (${g.colaborador_nome})`
+            : (g.centro_custo ? `RM-Int (${g.centro_custo})` : `O.S #${g.numero_os || g.os_id} (${g.placa || 'Frota'})`);
         const solicitante = g.usuario_solicitante || g.mecanico_responsavel || '-';
         g.itens.forEach(item => {
             const peca = pecasEstoqueEntregas.find(p => String(p.id) === String(item.peca_id));
@@ -1072,12 +1077,35 @@ async function carregarDadosEntregas(mostrarToast = false, silencioso = false) {
             if (typeof window.aplicarFiltroFilial === 'function') queryReqsOS = window.aplicarFiltroFilial(queryReqsOS);
             const { data: reqsOS } = await queryReqsOS;
             
+            // Mapeia o numero_os real e a placa a partir da tabela ordens_servico
+            const mapaOS = {};
+            if (reqsOS && reqsOS.length > 0) {
+                const idsOS = [...new Set(reqsOS.map(r => r.os_id).filter(Boolean))];
+                if (idsOS.length > 0) {
+                    const { data: listaOS } = await window.supabaseClient
+                        .from('ordens_servico')
+                        .select('id, numero_os, placa')
+                        .in('id', idsOS);
+                    (listaOS || []).forEach(o => { mapaOS[String(o.id)] = o; });
+                }
+            }
+
             let queryReqsColab = window.supabaseClient.from('almoxarifado_requisicoes').select('*').order('id', { ascending: false });
             if (typeof window.aplicarFiltroFilial === 'function') queryReqsColab = window.aplicarFiltroFilial(queryReqsColab);
             const { data: reqsColab } = await queryReqsColab;
 
             const unificadas = [];
-            if (reqsOS) reqsOS.forEach(r => unificadas.push({ ...r, source_table: 'os_pecas_utilizadas' }));
+            if (reqsOS) {
+                reqsOS.forEach(r => {
+                    const osInfo = mapaOS[String(r.os_id)];
+                    unificadas.push({
+                        ...r,
+                        numero_os: osInfo ? (osInfo.numero_os || r.os_id) : r.os_id,
+                        placa: osInfo ? (osInfo.placa || r.placa || '') : (r.placa || ''),
+                        source_table: 'os_pecas_utilizadas'
+                    });
+                });
+            }
             if (reqsColab) reqsColab.forEach(r => unificadas.push({ ...r, source_table: 'almoxarifado_requisicoes' }));
             unificadas.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
             requisicoesEstoqueEntregas = unificadas;
@@ -1121,8 +1149,13 @@ window.abrirModalAprovacaoGrupoEntregas = function(dataReq, sourceTable, identif
         return;
     }
 
+    const reqRef = grupoAvaliacaoAtualEntregas[0];
+    const destinoExibicao = sourceTable === 'almoxarifado_requisicoes'
+        ? identificador
+        : (reqRef.centro_custo || `O.S #${reqRef.numero_os || reqRef.os_id} (${reqRef.placa || 'Frota'})`);
+
     document.getElementById('modalApOrigemEntregas').innerText = sourceTable === 'almoxarifado_requisicoes' ? '(Termo de Colaborador / EPI)' : '(Uso Interno / Oficina)';
-    document.getElementById('modalApDestinoEntregas').innerText = identificador;
+    document.getElementById('modalApDestinoEntregas').innerText = destinoExibicao;
 
     const tbody = document.getElementById('tbodyAprovacaoGrupoEntregas');
     tbody.innerHTML = '';
@@ -1206,7 +1239,7 @@ window.confirmarAvaliacaoGrupoEntregas = async function() {
                 } else {
                     novaMovimentacao.cavalo = req.placa || 'Oficina';
                     novaMovimentacao.os_id = req.os_id;
-                    novaMovimentacao.nota_fiscal = `O.S #${req.os_id}`;
+                    novaMovimentacao.nota_fiscal = `O.S #${req.numero_os || req.os_id}`;
                 }
 
                 await db.addMovimentacao(novaMovimentacao);
@@ -1360,7 +1393,7 @@ window.finalizarEntregaAssinadaEntregas = async function() {
             let colabBase64 = null, entregadorBase64 = null;
 
             const reqBase = itensPendentesParaAssinaturaEntregas[0];
-            const nomeOriginal = reqBase.colaborador_nome || reqBase.mecanico_responsavel || reqBase.mecanico || `OFICINA_OS_${reqBase.os_id}` || 'DESCONHECIDO';
+            const nomeOriginal = reqBase.colaborador_nome || reqBase.mecanico_responsavel || reqBase.mecanico || `OFICINA_OS_${reqBase.numero_os || reqBase.os_id}` || 'DESCONHECIDO';
             const pastaColab = nomeOriginal.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '_').toUpperCase();
 
             if (hasColabSig && canvasColab) {
