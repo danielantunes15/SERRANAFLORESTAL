@@ -10,6 +10,12 @@ let gruposFiltradosUltimoRender = [];
 let itensExpressosAtuais = [];
 let osExpressaLida = null;
 
+// Baixa Direta em O.S. (Aberta ou Fechada)
+let resultadosOSBaixaDireta = [];
+let osBaixaDiretaSelecionada = null;
+let pecaSelecionadaBaixaDireta = null;
+let itensBaixaDireta = [];
+
 // Abas, Paginação e Auto-Refresh
 let abaAtualEntregas = 'pendentes';
 let paginaAtualHistorico = 1;
@@ -82,6 +88,383 @@ window.toggleAutoRefreshEntregas = function(ativo) {
                 timerAutoRefreshEntregas = null;
             }
         }, 30000);
+    }
+};
+
+// ==================== BAIXA DIRETA EM O.S. (ABERTA OU FECHADA) ====================
+window.abrirBaixaDiretaOS = async function() {
+    resultadosOSBaixaDireta = [];
+    osBaixaDiretaSelecionada = null;
+    pecaSelecionadaBaixaDireta = null;
+    itensBaixaDireta = [];
+
+    if (pecasEstoqueEntregas.length === 0) {
+        pecasEstoqueEntregas = await db.getPecas() || [];
+    }
+
+    const inpOS = document.getElementById('inputBuscaOSBaixaDireta');
+    const listaRes = document.getElementById('listaResultadosOSBaixaDireta');
+    const resumo = document.getElementById('resumoOSBaixaDireta');
+    const boxBusca = document.getElementById('boxBuscaOSBaixaDireta');
+    const boxPecas = document.getElementById('boxSelecaoPecasBaixaDireta');
+    const inpPeca = document.getElementById('inputBuscaPecaBaixaDireta');
+    const ddPecas = document.getElementById('dropdownPecasBaixaDireta');
+    const inpQtd = document.getElementById('inputQtdBaixaDireta');
+    const inpComp = document.getElementById('inputCompBaixaDireta');
+
+    if (inpOS) inpOS.value = '';
+    if (listaRes) { listaRes.innerHTML = ''; listaRes.style.display = 'none'; }
+    if (resumo) resumo.style.display = 'none';
+    if (boxBusca) boxBusca.style.display = 'block';
+    if (boxPecas) { boxPecas.style.opacity = '0.5'; boxPecas.style.pointerEvents = 'none'; }
+    if (inpPeca) inpPeca.value = '';
+    if (ddPecas) ddPecas.style.display = 'none';
+    if (inpQtd) inpQtd.value = '1';
+    if (inpComp) inpComp.value = 'GERAL';
+
+    renderizarTabelaBaixaDireta();
+    document.getElementById('modalBaixaDiretaOS').style.display = 'flex';
+    setTimeout(() => { if (inpOS) inpOS.focus(); }, 200);
+};
+
+window.buscarOSBaixaDireta = async function() {
+    const termo = (document.getElementById('inputBuscaOSBaixaDireta')?.value || '').trim();
+    const listaRes = document.getElementById('listaResultadosOSBaixaDireta');
+    if (!listaRes) return;
+
+    listaRes.style.display = 'block';
+    listaRes.innerHTML = '<div style="padding:14px; text-align:center; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Buscando O.S. (abertas e fechadas)...</div>';
+
+    try {
+        let query = window.supabaseClient
+            .from('ordens_servico')
+            .select('id, numero_os, placa, status, mecanico_responsavel, data_abertura, data_conclusao, problema')
+            .order('id', { ascending: false })
+            .limit(30);
+
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        if (termo) {
+            const limpo = termo.toUpperCase().replace(/^OS-/, '').trim();
+            if (/^\d+$/.test(limpo)) {
+                const num = parseInt(limpo, 10);
+                query = query.or(`id.eq.${num},numero_os.eq.${num},placa.ilike.%${limpo}%`);
+            } else {
+                query = query.or(`placa.ilike.%${limpo}%,mecanico_responsavel.ilike.%${limpo}%`);
+            }
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        resultadosOSBaixaDireta = data || [];
+
+        if (resultadosOSBaixaDireta.length === 0) {
+            listaRes.innerHTML = '<div style="padding:14px; text-align:center; color:#f87171;">Nenhuma O.S. encontrada com esse critério.</div>';
+            return;
+        }
+
+        listaRes.innerHTML = resultadosOSBaixaDireta.map((os, idx) => {
+            const st = os.status || 'Aberta';
+            const corSt = st === 'Concluída' ? '#10b981' : (st === 'Cancelada' ? '#ef4444' : (st === 'Em Manutenção' ? '#3b82f6' : '#f59e0b'));
+            const dtAbert = os.data_abertura ? new Date(os.data_abertura).toLocaleDateString('pt-BR') : '-';
+            return `
+            <div class="baixa-os-item" onclick="selecionarOSBaixaDireta(${idx})">
+                <div>
+                    <strong style="color:#60a5fa; font-size:1rem;">O.S #${os.numero_os || os.id}</strong>
+                    <span style="color:#f8fafc; font-weight:700; margin-left:8px;"><i class="fas fa-truck" style="color:#94a3b8;"></i> ${os.placa || 'Sem Placa'}</span>
+                    <div style="font-size:0.8rem; color:#94a3b8; margin-top:2px;">
+                        Mecânico: ${os.mecanico_responsavel || '-'} • Abertura: ${dtAbert}
+                    </div>
+                </div>
+                <span class="badge" style="background:${corSt}; color:#fff;">${st}</span>
+            </div>`;
+        }).join('');
+    } catch (e) {
+        console.error('Erro ao buscar O.S. para baixa direta:', e);
+        listaRes.innerHTML = '<div style="padding:14px; text-align:center; color:#f87171;">Erro ao consultar ordens de serviço.</div>';
+    }
+};
+
+window.selecionarOSBaixaDireta = function(idx) {
+    const os = resultadosOSBaixaDireta[idx];
+    if (!os) return;
+
+    osBaixaDiretaSelecionada = os;
+    const st = os.status || 'Aberta';
+    const corSt = st === 'Concluída' ? '#10b981' : (st === 'Cancelada' ? '#ef4444' : (st === 'Em Manutenção' ? '#3b82f6' : '#f59e0b'));
+    const dtRef = os.data_conclusao
+        ? `Fechada em ${new Date(os.data_conclusao).toLocaleDateString('pt-BR')}`
+        : (os.data_abertura ? `Aberta em ${new Date(os.data_abertura).toLocaleDateString('pt-BR')}` : '');
+
+    document.getElementById('bdOsNumero').innerText = `#${os.numero_os || os.id}`;
+    document.getElementById('bdOsStatusBadge').innerHTML = `<span class="badge" style="background:${corSt}; color:#fff; font-size:0.75rem;">${st}</span>`;
+    document.getElementById('bdOsPlaca').innerText = os.placa || 'Oficina';
+    document.getElementById('bdOsMecanico').innerText = `${os.mecanico_responsavel || 'Oficina'} ${dtRef ? '• ' + dtRef : ''}`;
+
+    document.getElementById('boxBuscaOSBaixaDireta').style.display = 'none';
+    document.getElementById('resumoOSBaixaDireta').style.display = 'flex';
+
+    const boxPecas = document.getElementById('boxSelecaoPecasBaixaDireta');
+    boxPecas.style.opacity = '1';
+    boxPecas.style.pointerEvents = 'auto';
+
+    renderizarTabelaBaixaDireta();
+    const inpPeca = document.getElementById('inputBuscaPecaBaixaDireta');
+    if (inpPeca) inpPeca.focus();
+};
+
+window.trocarOSBaixaDireta = function() {
+    osBaixaDiretaSelecionada = null;
+    document.getElementById('resumoOSBaixaDireta').style.display = 'none';
+    document.getElementById('boxBuscaOSBaixaDireta').style.display = 'block';
+    const boxPecas = document.getElementById('boxSelecaoPecasBaixaDireta');
+    boxPecas.style.opacity = '0.5';
+    boxPecas.style.pointerEvents = 'none';
+    renderizarTabelaBaixaDireta();
+    const inpOS = document.getElementById('inputBuscaOSBaixaDireta');
+    if (inpOS) inpOS.focus();
+};
+
+window.filtrarPecasBaixaDireta = function() {
+    const inp = document.getElementById('inputBuscaPecaBaixaDireta');
+    const dd = document.getElementById('dropdownPecasBaixaDireta');
+    if (!inp || !dd) return;
+
+    const termo = inp.value.trim().toLowerCase();
+    pecaSelecionadaBaixaDireta = null;
+
+    let filtradas = pecasEstoqueEntregas.filter(p =>
+        !termo ||
+        (p.nome || '').toLowerCase().includes(termo) ||
+        (p.codigo || '').toLowerCase().includes(termo)
+    );
+
+    filtradas = filtradas.slice(0, 40);
+
+    if (filtradas.length === 0) {
+        dd.innerHTML = '<div style="padding:12px; text-align:center; color:#94a3b8;">Nenhuma peça encontrada.</div>';
+    } else {
+        dd.innerHTML = filtradas.map(p => {
+            const est = parseFloat(p.quantidade || 0);
+            const corEst = est > 0 ? '#34d399' : '#f87171';
+            return `
+            <div class="baixa-peca-opt" onclick="selecionarPecaBaixaDireta(${p.id})">
+                <div>
+                    <strong style="color:#f8fafc;">${p.nome}</strong><br>
+                    <small style="color:#60a5fa; font-family:monospace;">${p.codigo || 'S/N'}</small>
+                    ${p.localizacao ? `<span class="badge-loc" style="margin-left:6px;"><i class="fas fa-map-marker-alt"></i> ${p.localizacao}</span>` : ''}
+                </div>
+                <div style="font-weight:800; color:${corEst}; white-space:nowrap;">${est} ${p.unidade || 'UN'}</div>
+            </div>`;
+        }).join('');
+    }
+    dd.style.display = 'block';
+};
+
+window.selecionarPecaBaixaDireta = function(pecaId) {
+    const peca = pecasEstoqueEntregas.find(p => String(p.id) === String(pecaId));
+    if (!peca) return;
+
+    pecaSelecionadaBaixaDireta = peca;
+    const inp = document.getElementById('inputBuscaPecaBaixaDireta');
+    const dd = document.getElementById('dropdownPecasBaixaDireta');
+    const inpQtd = document.getElementById('inputQtdBaixaDireta');
+
+    if (inp) inp.value = peca.codigo ? `[${peca.codigo}] ${peca.nome}` : peca.nome;
+    if (dd) dd.style.display = 'none';
+    if (inpQtd) { inpQtd.focus(); inpQtd.select(); }
+};
+
+document.addEventListener('click', function(e) {
+    const inp = document.getElementById('inputBuscaPecaBaixaDireta');
+    const dd = document.getElementById('dropdownPecasBaixaDireta');
+    if (inp && dd && e.target !== inp && !dd.contains(e.target)) {
+        dd.style.display = 'none';
+    }
+});
+
+window.adicionarItemBaixaDireta = function() {
+    if (!osBaixaDiretaSelecionada) {
+        Swal.fire('Atenção', 'Selecione uma Ordem de Serviço primeiro.', 'warning');
+        return;
+    }
+    if (!pecaSelecionadaBaixaDireta) {
+        Swal.fire('Atenção', 'Pesquise e clique em uma peça na lista.', 'warning');
+        return;
+    }
+
+    const qtd = parseFloat(document.getElementById('inputQtdBaixaDireta')?.value || '0');
+    const comp = (document.getElementById('inputCompBaixaDireta')?.value || 'GERAL').trim().toUpperCase() || 'GERAL';
+
+    if (isNaN(qtd) || qtd <= 0) {
+        Swal.fire('Quantidade Inválida', 'Informe uma quantidade maior que zero.', 'warning');
+        return;
+    }
+
+    const estoqueDisp = parseFloat(pecaSelecionadaBaixaDireta.quantidade || 0);
+    const jaNaLista = itensBaixaDireta
+        .filter(i => String(i.peca_id) === String(pecaSelecionadaBaixaDireta.id))
+        .reduce((acc, i) => acc + parseFloat(i.quantidade || 0), 0);
+
+    if (jaNaLista + qtd > estoqueDisp) {
+        Swal.fire('Estoque Insuficiente', `Saldo disponível para ${pecaSelecionadaBaixaDireta.nome}: ${estoqueDisp} ${pecaSelecionadaBaixaDireta.unidade || 'UN'}.`, 'error');
+        return;
+    }
+
+    const existente = itensBaixaDireta.find(i => String(i.peca_id) === String(pecaSelecionadaBaixaDireta.id) && i.compartimento === comp);
+    if (existente) {
+        existente.quantidade = Math.round((existente.quantidade + qtd) * 100) / 100;
+    } else {
+        itensBaixaDireta.push({
+            peca_id: pecaSelecionadaBaixaDireta.id,
+            codigo: pecaSelecionadaBaixaDireta.codigo || 'S/N',
+            nome: pecaSelecionadaBaixaDireta.nome,
+            localizacao: pecaSelecionadaBaixaDireta.localizacao || 'S/N',
+            unidade: pecaSelecionadaBaixaDireta.unidade || 'UN',
+            preco_medio: pecaSelecionadaBaixaDireta.preco_medio || 0,
+            estoque_atual: estoqueDisp,
+            quantidade: qtd,
+            compartimento: comp
+        });
+    }
+
+    pecaSelecionadaBaixaDireta = null;
+    document.getElementById('inputBuscaPecaBaixaDireta').value = '';
+    document.getElementById('inputQtdBaixaDireta').value = '1';
+    renderizarTabelaBaixaDireta();
+    document.getElementById('inputBuscaPecaBaixaDireta').focus();
+};
+
+window.removerItemBaixaDireta = function(idx) {
+    itensBaixaDireta.splice(idx, 1);
+    renderizarTabelaBaixaDireta();
+};
+
+function renderizarTabelaBaixaDireta() {
+    const tbody = document.getElementById('tbodyItensBaixaDireta');
+    const btnConfirmar = document.getElementById('btnConfirmarBaixaDireta');
+    if (!tbody) return;
+
+    if (itensBaixaDireta.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 30px; font-style: italic;">Nenhuma peça adicionada para baixa.</td></tr>';
+    } else {
+        tbody.innerHTML = itensBaixaDireta.map((item, idx) => `
+            <tr style="border-bottom: 1px solid #334155;">
+                <td style="color:#60a5fa; font-family:monospace; font-weight:bold;">${item.codigo}</td>
+                <td>
+                    <strong style="color:#f8fafc;">${item.nome}</strong><br>
+                    <span class="badge-loc"><i class="fas fa-map-marker-alt"></i> ${item.localizacao}</span>
+                </td>
+                <td style="color:#cbd5e1; font-weight:600;">${item.compartimento}</td>
+                <td style="text-align:center; font-weight:900; color:#34d399; font-size:1.05rem;">${item.quantidade} ${item.unidade}</td>
+                <td style="text-align:center; color:#94a3b8;">${item.estoque_atual}</td>
+                <td style="text-align:center;">
+                    <button type="button" class="btn-action-sm btn-danger" onclick="removerItemBaixaDireta(${idx})" title="Remover item">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    if (btnConfirmar) {
+        btnConfirmar.disabled = !(osBaixaDiretaSelecionada && itensBaixaDireta.length > 0);
+    }
+}
+
+window.confirmarBaixaDiretaOS = async function() {
+    if (!osBaixaDiretaSelecionada || itensBaixaDireta.length === 0) return;
+
+    const numOS = osBaixaDiretaSelecionada.numero_os || osBaixaDiretaSelecionada.id;
+    const avisoStatus = osBaixaDiretaSelecionada.status === 'Concluída'
+        ? `<br><span style="color:#fbbf24; font-weight:bold;">Atenção: esta O.S. já está CONCLUÍDA (fechada).</span>`
+        : '';
+
+    const conf = await Swal.fire({
+        title: `Confirmar Baixa na O.S. #${numOS}?`,
+        html: `Serão baixados <b>${itensBaixaDireta.length} item(ns)</b> diretamente do estoque para a placa <b>${osBaixaDiretaSelecionada.placa || 'Oficina'}</b>.${avisoStatus}`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#10b981',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sim, Confirmar Baixa',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!conf.isConfirmed) return;
+
+    const btn = document.getElementById('btnConfirmarBaixaDireta');
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processando...';
+    btn.disabled = true;
+
+    try {
+        const username = window.currentUser ? window.currentUser.username : 'Almoxarifado';
+        const dataBaixa = new Date().toISOString();
+        const itensParaTermo = [];
+
+        for (const item of itensBaixaDireta) {
+            let payloadOS = {
+                os_id: osBaixaDiretaSelecionada.id,
+                peca_id: item.peca_id,
+                quantidade: item.quantidade,
+                compartimento: item.compartimento,
+                status: 'Aprovado',
+                placa: osBaixaDiretaSelecionada.placa || null,
+                mecanico_responsavel: osBaixaDiretaSelecionada.mecanico_responsavel || username,
+                usuario_entregador: username,
+                data_assinatura: dataBaixa,
+                created_at: dataBaixa
+            };
+            if (typeof window.injetarFilial === 'function') {
+                payloadOS = window.injetarFilial(payloadOS);
+            }
+
+            const { error: errIns } = await window.supabaseClient
+                .from('os_pecas_utilizadas')
+                .insert([payloadOS]);
+            if (errIns) throw errIns;
+
+            await db.addMovimentacao({
+                peca_id: item.peca_id,
+                tipo: 'saida',
+                quantidade: item.quantidade,
+                valor_unitario: item.preco_medio || 0,
+                usuario: username,
+                data_movimentacao: dataBaixa,
+                cavalo: osBaixaDiretaSelecionada.placa || 'Oficina',
+                os_id: osBaixaDiretaSelecionada.id,
+                nota_fiscal: `O.S #${numOS} (Baixa Direta)`
+            });
+
+            itensParaTermo.push({
+                ...payloadOS,
+                source_table: 'os_pecas_utilizadas'
+            });
+        }
+
+        fecharModalEntregas('modalBaixaDiretaOS');
+        await carregarDadosEntregas();
+
+        Swal.fire({
+            title: 'Baixa Concluída!',
+            text: `Peças vinculadas à O.S. #${numOS} e baixadas do estoque com sucesso. Deseja imprimir o Termo de Entrega?`,
+            icon: 'success',
+            showCancelButton: true,
+            confirmButtonText: '<i class="fas fa-print"></i> Sim, Imprimir',
+            cancelButtonText: 'Fechar'
+        }).then(res => {
+            if (res.isConfirmed) {
+                imprimirTermoEntregaGrupoEntregas(itensParaTermo, null, null);
+            }
+        });
+    } catch (e) {
+        console.error('Erro na baixa direta em O.S.:', e);
+        Swal.fire('Erro', 'Não foi possível concluir a baixa direta: ' + (e.message || e), 'error');
+    } finally {
+        btn.innerHTML = '<i class="fas fa-check-double"></i> Confirmar Baixa na O.S.';
+        btn.disabled = false;
     }
 };
 

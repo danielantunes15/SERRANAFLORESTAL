@@ -80,6 +80,19 @@
     .auto-refresh-pill { display: inline-flex; align-items: center; gap: 8px; background: #0f172a; border: 1px solid #334155; padding: 7px 12px; border-radius: 8px; font-size: 0.85rem; color: #cbd5e1; cursor: pointer; user-select: none; }
     .auto-refresh-pill input { accent-color: #10b981; width: 15px; height: 15px; cursor: pointer; }
 
+    /* Estilos Painel Baixa Direta em O.S. */
+    .baixa-os-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 16px; text-align: left; }
+    .baixa-os-label { display: block; font-size: 0.82rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px; }
+    .baixa-os-input { width: 100%; padding: 11px 14px; background: #1e293b; border: 1px solid #475569; color: #fff; border-radius: 8px; outline: none; font-size: 0.95rem; font-family: inherit; }
+    .baixa-os-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2); }
+    .baixa-os-lista-resultados { max-height: 210px; overflow-y: auto; margin-top: 10px; border: 1px solid #334155; border-radius: 8px; background: #1e293b; display: none; }
+    .baixa-os-item { padding: 10px 14px; border-bottom: 1px solid #334155; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; transition: background 0.15s; }
+    .baixa-os-item:last-child { border-bottom: none; }
+    .baixa-os-item:hover { background: rgba(59, 130, 246, 0.15); }
+    .baixa-peca-dropdown { position: absolute; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: #0f172a; border: 1px solid #3b82f6; border-radius: 8px; z-index: 50; display: none; box-shadow: 0 12px 24px rgba(0,0,0,0.45); margin-top: 4px; }
+    .baixa-peca-opt { padding: 10px 14px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .baixa-peca-opt:hover { background: rgba(59, 130, 246, 0.18); }
+
     @media (max-width: 768px) {
         .almo-header { flex-direction: column; align-items: stretch; text-align: center; }
         .almo-header h2 { font-size: 1.4rem; justify-content: center; }
@@ -107,6 +120,9 @@
             </label>
             <button class="btn-modern btn-dark" onclick="carregarDadosEntregas(true)" title="Atualizar fila agora">
                 <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+            <button class="btn-modern btn-primary" onclick="abrirBaixaDiretaOS()" style="box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3);" title="Lançar e dar baixa de peças em qualquer O.S. (aberta ou fechada)">
+                <i class="fas fa-dolly"></i> Baixa Direta em O.S.
             </button>
             <button class="btn-modern btn-warning" onclick="abrirEntregaExpressa()" style="box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3);">
                 <i class="fas fa-qrcode"></i> Entrega Expressa (Leitor)
@@ -215,6 +231,104 @@
         <button class="btn-modern btn-dark" id="btnPaginaAnt" onclick="mudarPaginaEntregas(-1)"><i class="fas fa-chevron-left"></i> Anterior</button>
         <span id="textoPaginacao">Página 1 de 1</span>
         <button class="btn-modern btn-dark" id="btnPaginaProx" onclick="mudarPaginaEntregas(1)">Próxima <i class="fas fa-chevron-right"></i></button>
+    </div>
+</div>
+
+<!-- MODAL BAIXA DIRETA EM O.S. (ABERTA OU FECHADA) -->
+<div id="modalBaixaDiretaOS" class="almo-modal">
+    <div class="almo-modal-content" style="max-width: 980px;">
+        <span class="almo-close" onclick="fecharModalEntregas('modalBaixaDiretaOS')">&times;</span>
+        <h3 style="color: #38bdf8; margin-top: 0; font-size: 1.55rem; display: flex; align-items: center; gap: 10px;">
+            <i class="fas fa-dolly"></i> Baixa Direta de Peças em O.S. (Aberta ou Fechada)
+        </h3>
+        <p style="color: #94a3b8; margin-top: -6px; margin-bottom: 18px; font-size: 0.92rem;">
+            Busque qualquer Ordem de Serviço (mesmo já concluída/fechada), adicione as peças utilizadas e confirme a baixa imediata no estoque.
+        </p>
+
+        <!-- PASSO 1: BUSCA DA O.S. -->
+        <div class="baixa-os-box" id="boxBuscaOSBaixaDireta">
+            <label class="baixa-os-label"><i class="fas fa-search"></i> 1. Buscar Ordem de Serviço (Nº O.S., ID ou Placa)</label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <input type="text" id="inputBuscaOSBaixaDireta" class="baixa-os-input" style="flex: 1; min-width: 220px;" placeholder="Digite o nº da O.S. ou placa e pressione Enter..." onkeyup="if(event.key==='Enter') buscarOSBaixaDireta()" autocomplete="off">
+                <button type="button" class="btn-modern btn-primary" style="width: auto;" onclick="buscarOSBaixaDireta()">
+                    <i class="fas fa-search"></i> Buscar O.S.
+                </button>
+            </div>
+            <div id="listaResultadosOSBaixaDireta" class="baixa-os-lista-resultados"></div>
+        </div>
+
+        <!-- RESUMO DA O.S. SELECIONADA -->
+        <div id="resumoOSBaixaDireta" class="express-os-resumo" style="display: none;">
+            <div>
+                <span style="color:#94a3b8; font-size:0.75rem;">ORDEM DE SERVIÇO</span><br>
+                <strong id="bdOsNumero" style="color:#60a5fa; font-size:1.15rem;">---</strong>
+                <span id="bdOsStatusBadge" style="margin-left: 8px;"></span>
+            </div>
+            <div>
+                <span style="color:#94a3b8; font-size:0.75rem;">PLACA / VEÍCULO</span><br>
+                <strong id="bdOsPlaca" style="color:#f8fafc; font-size:1.05rem;">---</strong>
+            </div>
+            <div>
+                <span style="color:#94a3b8; font-size:0.75rem;">MECÂNICO / DATA</span><br>
+                <strong id="bdOsMecanico" style="color:#fbbf24; font-size:0.95rem;">---</strong>
+            </div>
+            <div>
+                <button type="button" class="btn-action-sm btn-dark" onclick="trocarOSBaixaDireta()">
+                    <i class="fas fa-exchange-alt"></i> Trocar O.S.
+                </button>
+            </div>
+        </div>
+
+        <!-- PASSO 2: SELEÇÃO DE PEÇAS -->
+        <div class="baixa-os-box" id="boxSelecaoPecasBaixaDireta" style="opacity: 0.5; pointer-events: none;">
+            <label class="baixa-os-label"><i class="fas fa-cubes"></i> 2. Adicionar Peças para Baixa</label>
+            <div style="display: grid; grid-template-columns: 2.2fr 0.8fr 1fr auto; gap: 10px; align-items: end;" class="express-grid">
+                <div style="position: relative;">
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Pesquisar Peça (Nome ou Código)</label>
+                    <input type="text" id="inputBuscaPecaBaixaDireta" class="baixa-os-input" placeholder="Digite nome ou código da peça..." oninput="filtrarPecasBaixaDireta()" onclick="filtrarPecasBaixaDireta()" autocomplete="off">
+                    <div id="dropdownPecasBaixaDireta" class="baixa-peca-dropdown"></div>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Quantidade</label>
+                    <input type="number" id="inputQtdBaixaDireta" class="baixa-os-input" value="1" min="0.01" step="0.01" style="text-align: center; font-weight: bold;">
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 4px;">Aplicação / Local</label>
+                    <input type="text" id="inputCompBaixaDireta" class="baixa-os-input" value="GERAL" placeholder="Ex: FROTA, 1ª C...">
+                </div>
+                <div>
+                    <button type="button" class="btn-modern btn-success" style="height: 44px; width: 100%;" onclick="adicionarItemBaixaDireta()">
+                        <i class="fas fa-plus"></i> Adicionar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- LISTA DE PEÇAS SELECIONADAS -->
+        <div class="almo-table-container" style="background: #0f172a; min-height: 170px;">
+            <table class="almo-table" style="min-width: 620px;">
+                <thead style="background: #1e293b;">
+                    <tr>
+                        <th>Código</th>
+                        <th>Produto & Localização</th>
+                        <th>Aplicação</th>
+                        <th style="text-align: center;">Qtd.</th>
+                        <th style="text-align: center;">Estoque</th>
+                        <th style="text-align: center; width: 70px;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyItensBaixaDireta">
+                    <tr><td colspan="6" style="text-align: center; color: #64748b; padding: 30px; font-style: italic;">Nenhuma peça adicionada para baixa.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="assinatura-botoes" style="margin-top: 20px; display: flex; gap: 12px; justify-content: flex-end;">
+            <button type="button" class="btn-modern btn-dark" onclick="fecharModalEntregas('modalBaixaDiretaOS')">Cancelar</button>
+            <button type="button" class="btn-modern btn-success" id="btnConfirmarBaixaDireta" onclick="confirmarBaixaDiretaOS()" disabled>
+                <i class="fas fa-check-double"></i> Confirmar Baixa na O.S.
+            </button>
+        </div>
     </div>
 </div>
 
