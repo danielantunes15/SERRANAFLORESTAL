@@ -588,10 +588,16 @@ window.renderizarCardsTV = function() {
         }
 
         const isCategoriaDiferente = frotaVinculada.categoria && String(frotaVinculada.categoria).toUpperCase() !== 'TRITREM';
+        const numeroFrota = (frotaVinculada.numero_frota && String(frotaVinculada.numero_frota).trim() !== '')
+            ? String(frotaVinculada.numero_frota).trim().toUpperCase()
+            : '';
+        const tituloVeiculo = numeroFrota
+            ? `${numeroFrota} - ${os.placa || 'S/ PLACA'}`
+            : (os.placa || 'S/ PLACA');
 
         let conjuntosBadge = '';
-        if (frotaVinculada.numero_frota && String(frotaVinculada.numero_frota).trim() !== '') {
-            conjuntosBadge += `<span class="tv-badge tv-badge-fr">FR: ${String(frotaVinculada.numero_frota).toUpperCase()}</span>`;
+        if (numeroFrota) {
+            conjuntosBadge += `<span class="tv-badge tv-badge-fr">FR: ${numeroFrota}</span>`;
         }
         if (frotaVinculada.go && String(frotaVinculada.go).trim() !== '') {
             conjuntosBadge += `<span class="tv-badge tv-badge-go">GO: ${String(frotaVinculada.go).toUpperCase()}</span>`;
@@ -635,7 +641,7 @@ window.renderizarCardsTV = function() {
                 <div class="tv-card-top">
                     <div class="tv-card-id-block">
                         <div class="tv-card-meta">O.S. #${os.numero_os || os.id} • ${textoStatus}</div>
-                        <div class="tv-card-placa">${os.placa || 'S/ PLACA'}</div>
+                        <div class="tv-card-placa">${tituloVeiculo}</div>
                     </div>
                     <span class="tv-priority-pill" style="background: ${corPrioridade};">${os.prioridade || 'Normal'}</span>
                 </div>
