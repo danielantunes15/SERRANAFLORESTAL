@@ -955,6 +955,20 @@ window.processarImportacaoVeracel = async function(input) {
         return String(valor).trim();
     };
 
+    const identificarOperacaoVeracel = (fornecedorRaw) => {
+        if (!fornecedorRaw) return 'BA';
+        const fornUpper = String(fornecedorRaw).trim().toUpperCase();
+        // SERRANALOG TRANSPORTES LTDA. (com ponto no final) = MG
+        // SERRANALOG TRANSPORTES LTDA (sem ponto no final) = BA
+        if (fornUpper === 'SERRANALOG TRANSPORTES LTDA.' || fornUpper.endsWith('LTDA.')) {
+            return 'MG';
+        }
+        if (fornUpper === 'SERRANALOG TRANSPORTES LTDA' || fornUpper.endsWith('LTDA')) {
+            return 'BA';
+        }
+        return 'BA';
+    };
+
     const reader = new FileReader();
     reader.onload = async function(e) {
         try {
@@ -977,6 +991,10 @@ window.processarImportacaoVeracel = async function(input) {
                 const horaChegadaStr = row['Hora Chegada Balanca'] ? String(row['Hora Chegada Balanca']).trim() : '';
                 const dataBaseExcel = dataChegadaStr ? dataChegadaStr.split(' ')[0] : 'Desconhecida';
                 
+                const fornecedorLimpo = row['Dcr Fornecedor'] ? window.sanitizeString(row['Dcr Fornecedor']) : null;
+                const operacaoDetectada = identificarOperacaoVeracel(fornecedorLimpo);
+                const tipoConjuntoLimpo = row['Dcr Tipo Conjunto'] ? window.sanitizeString(row['Dcr Tipo Conjunto']) : null;
+
                 // HIGIENIZAÇÃO DA CHAVE: Evita Erro 400 da API removendo barras e espaços
                 const safeGuia = window.sanitizeString(guiaStr).replace(/[^a-zA-Z0-9]/g, '');
                 const safeCavalo = window.sanitizeString(cavaloStr).replace(/[^a-zA-Z0-9]/g, '');
@@ -990,8 +1008,9 @@ window.processarImportacaoVeracel = async function(input) {
                     dataDaBaseExcel: dataBaseExcel,
                     placa: window.sanitizeString(cavaloStr),
                     equipamento_cavalo: window.sanitizeString(cavaloStr),
-                    transportadora: row['Dcr Fornecedor'] ? window.sanitizeString(row['Dcr Fornecedor']) : 'VERACEL',
-                    fornecedor: row['Dcr Fornecedor'] ? window.sanitizeString(row['Dcr Fornecedor']) : null,
+                    transportadora: fornecedorLimpo || 'VERACEL',
+                    fornecedor: fornecedorLimpo,
+                    operacao: operacaoDetectada,
                     
                     pesoLiquido: window.parseNumero(row['Peso Liquido']),
                     peso_na_entrada: window.parseNumero(row['Peso Bruto']), 
@@ -1005,7 +1024,7 @@ window.processarImportacaoVeracel = async function(input) {
                     
                     nota_fiscal: window.sanitizeString(guiaStr),
                     data_chegada_balanca: dataChegadaStr ? `${dataChegadaStr} ${horaChegadaStr}`.trim() : null,
-                    tipo_conjunto: row['Dcr Tipo Conjunto'] ? window.sanitizeString(row['Dcr Tipo Conjunto']) : null,
+                    tipo_conjunto: tipoConjuntoLimpo,
                     projeto: row['Nom Projeto'] ? window.sanitizeString(row['Nom Projeto']) : null,
                     talhao: row['Cd Talhao'] ? window.sanitizeString(row['Cd Talhao']) : null,
                     grua: row['Dcr Equipamento'] ? window.sanitizeString(row['Dcr Equipamento']) : null,
@@ -1055,6 +1074,10 @@ window.processarImportacaoVeracel = async function(input) {
             const registrosNovos = dadosCompletosParaSalvar.filter(r => !chavesJaNoBanco.has(r.chave_unica));
             const qtdRepetidos = dadosCompletosParaSalvar.length - registrosNovos.length;
 
+            const qtdBA = registrosNovos.filter(r => r.operacao === 'BA').length;
+            const qtdMG = registrosNovos.filter(r => r.operacao === 'MG').length;
+            const operacoesTag = [qtdBA > 0 ? 'BA' : null, qtdMG > 0 ? 'MG' : null].filter(Boolean).join(' / ');
+
             if (registrosNovos.length > 0) {
                 const kmValidado = await window.validarEPreencherKmZeradoPorUP(registrosNovos);
                 if (!kmValidado) {
@@ -1084,7 +1107,7 @@ window.processarImportacaoVeracel = async function(input) {
                 
                 await window.supabaseClient.from('historico_importacoes').insert([{
                     dataLancamento: dataLocalExata,
-                    dataBase: 'Viagens Veracell',
+                    dataBase: operacoesTag ? `Viagens Veracel (${operacoesTag})` : 'Viagens Veracel',
                     qtdViagens: registrosNovos.length,
                     usuario: usuarioLogado,
                     filial_id: 6
@@ -1094,6 +1117,8 @@ window.processarImportacaoVeracel = async function(input) {
                     window.carregarHistoricoImportacoes();
                 }
             }
+
+            const resumoOperacoesHtml = `<br><span style="color:#38bdf8; font-size:13px;">Operação BA: <b>${qtdBA}</b> | Operação MG: <b>${qtdMG}</b></span>`;
 
             if (typeof Swal !== 'undefined') {
                 if (registrosNovos.length === 0) {
@@ -1107,19 +1132,19 @@ window.processarImportacaoVeracel = async function(input) {
                     Swal.fire({
                         icon: 'info',
                         title: 'Importação Parcial',
-                        html: `<span style="color:#10b981; font-weight:bold;">${registrosNovos.length} novas viagens cadastradas.</span><br><br><span style="color:#ef4444;">Atenção: ${qtdRepetidos} linhas ignoradas pois já existiam.</span>`,
+                        html: `<span style="color:#10b981; font-weight:bold;">${registrosNovos.length} novas viagens cadastradas.</span>${resumoOperacoesHtml}<br><br><span style="color:#ef4444;">Atenção: ${qtdRepetidos} linhas ignoradas pois já existiam.</span>`,
                         background: '#1e293b', color: '#f8fafc'
                     });
                 } else {
                     Swal.fire({
                         icon: 'success',
                         title: 'Sucesso!',
-                        text: `${registrosNovos.length} registros enviados com sucesso.`,
+                        html: `${registrosNovos.length} registros enviados com sucesso.${resumoOperacoesHtml}`,
                         background: '#1e293b', color: '#f8fafc'
                     });
                 }
             } else {
-                alert(`Sucesso! ${registrosNovos.length} viagens importadas.`);
+                alert(`Sucesso! ${registrosNovos.length} viagens importadas. (BA: ${qtdBA} | MG: ${qtdMG})`);
             }
 
         } catch (err) {

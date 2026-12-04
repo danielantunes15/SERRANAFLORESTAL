@@ -59,10 +59,13 @@ function limparCamposMetas() {
 window.initMetas = function() {
     const btnSalvar = document.getElementById('btnSalvarMetasGlobais');
     if (btnSalvar) {
-        btnSalvar.addEventListener('click', async () => {
+        const novoBtn = btnSalvar.cloneNode(true);
+        btnSalvar.parentNode.replaceChild(novoBtn, btnSalvar);
+
+        novoBtn.addEventListener('click', async () => {
             const filialId = window.currentUser?.filial_id;
             
-            if (filialId === null) {
+            if (filialId === null || filialId === undefined) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Atenção',
@@ -72,22 +75,23 @@ window.initMetas = function() {
                 return;
             }
 
-            const textOriginal = btnSalvar.innerHTML;
+            const getVal = (id) => document.getElementById(id)?.value || null;
+            const textOriginal = novoBtn.innerHTML;
             try {
-                btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+                novoBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
                 
                 const payload = {
                     id: filialId,
-                    tamanho_frota: document.getElementById('cfg_tamanho_frota').value || null,
-                    v_prog: document.getElementById('cfg_v_prog').value || null,
-                    vol_prog: document.getElementById('cfg_vol_prog').value || null,
-                    cx_prog: document.getElementById('cfg_cx_prog').value || null,
-                    pbtc: document.getElementById('cfg_pbtc').value || null,
-                    meta_ciclo: tempoParaDecimal(document.getElementById('cfg_meta_ciclo').value),
-                    meta_fila_campo: tempoParaDecimal(document.getElementById('cfg_meta_fila_campo').value),
-                    meta_carga: tempoParaDecimal(document.getElementById('cfg_meta_carga').value),
-                    meta_fila_fabrica: tempoParaDecimal(document.getElementById('cfg_meta_fila_fabrica').value),
-                    transp_propria: document.getElementById('cfg_transp_propria') ? document.getElementById('cfg_transp_propria').value.toUpperCase() : 'SERRANALOG'
+                    tamanho_frota: getVal('cfg_tamanho_frota'),
+                    v_prog: getVal('cfg_v_prog'),
+                    vol_prog: getVal('cfg_vol_prog'),
+                    cx_prog: getVal('cfg_cx_prog'),
+                    pbtc: getVal('cfg_pbtc'),
+                    meta_ciclo: tempoParaDecimal(getVal('cfg_meta_ciclo')),
+                    meta_fila_campo: tempoParaDecimal(getVal('cfg_meta_fila_campo')),
+                    meta_carga: tempoParaDecimal(getVal('cfg_meta_carga')),
+                    meta_fila_fabrica: tempoParaDecimal(getVal('cfg_meta_fila_fabrica')),
+                    transp_propria: (getVal('cfg_transp_propria') || 'SERRANALOG').toUpperCase()
                 };
 
                 const { error } = await window.supabaseClient.from('metas_globais').upsert(payload);
@@ -107,7 +111,7 @@ window.initMetas = function() {
                     background: '#1e293b', color: '#f8fafc'
                 });
             } finally {
-                btnSalvar.innerHTML = textOriginal;
+                novoBtn.innerHTML = textOriginal;
             }
         });
     }
