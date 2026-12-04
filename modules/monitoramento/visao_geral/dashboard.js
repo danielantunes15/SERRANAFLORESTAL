@@ -20,6 +20,26 @@ let frotasParaMeta = [];
 let filterTransportadora, filterData, filterMes, filterDataInicio, filterDataFim, btnQFs;
 let chkKeysCache = null; 
 
+function isFilial6Ativa() {
+    return !!(window.currentUser && parseInt(window.currentUser.filial_id) === 6);
+}
+
+function identificarOperacaoViagemF6(d) {
+    if (d.operacao && String(d.operacao).trim() !== '') {
+        return String(d.operacao).trim().toUpperCase();
+    }
+    const forn = String(d.fornecedor || d.transportadora || '').trim().toUpperCase();
+    if (forn === 'SERRANALOG TRANSPORTES LTDA.' || forn.endsWith('LTDA.')) return 'MG';
+    return 'BA';
+}
+
+function normalizarConjuntoF6(val) {
+    const str = String(val || '').trim().toUpperCase();
+    if (str.includes('BI-TREM') || str.includes('BITREM') || str.includes('BTSD')) return 'BI-TREM';
+    if (str.includes('TRI-TREM') || str.includes('TRITREM') || str.includes('TTSD')) return 'TRI-TREM';
+    return 'OUTROS';
+}
+
 function corrigirDataSupabaseLocal(dateStr) {
     if (!dateStr || dateStr === 'null' || dateStr === 'undefined') return null;
     let str = String(dateStr).trim();
@@ -69,6 +89,7 @@ window.carregarDadosDashboardAnalitico = async function() {
     filterDataFim = document.getElementById('filterDataFim');
     btnQFs = document.querySelectorAll('.btn-qf');
 
+    aplicarLayoutPorFilial();
     setupDashboardFilters();
     
     // Ativa botão D-1 visualmente logo ao carregar a página
@@ -95,6 +116,46 @@ window.carregarDadosDashboardAnalitico = async function() {
                 alert("Houve um erro ao tentar salvar a imagem. Tente novamente.");
             });
         });
+    }
+}
+
+function aplicarLayoutPorFilial() {
+    const blocoTempos = document.getElementById('blocoTemposPadrao');
+    const painelF6 = document.getElementById('painelPersonalizadoFilial6');
+    const tituloComp = document.getElementById('tituloComparativo');
+    const tituloG1 = document.getElementById('tituloGrafico1');
+    const tituloG2 = document.getElementById('tituloGrafico2');
+
+    if (isFilial6Ativa()) {
+        if (blocoTempos) blocoTempos.classList.add('hidden');
+        if (painelF6) {
+            painelF6.classList.remove('hidden');
+            painelF6.classList.add('grid');
+        }
+        if (tituloComp) {
+            tituloComp.innerHTML = `<i class="fas fa-balance-scale text-sky-400 mr-3 text-xl"></i> Comparativo de Desempenho — Operação BA vs Operação MG`;
+        }
+        if (tituloG1) {
+            tituloG1.innerHTML = `<i class="fas fa-chart-bar text-sky-500 mr-2"></i> Volume Total por Operação e Conjunto (m³)`;
+        }
+        if (tituloG2) {
+            tituloG2.innerHTML = `<i class="fas fa-chart-pie text-cyan-500 mr-2"></i> Distribuição de Viagens (BA vs MG)`;
+        }
+    } else {
+        if (blocoTempos) blocoTempos.classList.remove('hidden');
+        if (painelF6) {
+            painelF6.classList.add('hidden');
+            painelF6.classList.remove('grid');
+        }
+        if (tituloComp) {
+            tituloComp.innerHTML = `<i class="fas fa-balance-scale text-sky-400 mr-3 text-xl"></i> Comparativo de Desempenho Operacional por Frentes`;
+        }
+        if (tituloG1) {
+            tituloG1.innerHTML = `<i class="fas fa-chart-bar text-sky-500 mr-2"></i> Ciclo Médio por Transportadora (h)`;
+        }
+        if (tituloG2) {
+            tituloG2.innerHTML = `<i class="fas fa-chart-pie text-cyan-500 mr-2"></i> Distribuição de Viagens`;
+        }
     }
 }
 
@@ -462,6 +523,8 @@ async function loadDashboardDataInit() {
                     ...d,
                     dataDaBaseExcel: dataExcelFormatada,
                     transportadora: d.transportadora || d.fornecedor || 'DESCONHECIDA',
+                    operacao: identificarOperacaoViagemF6(d),
+                    tipo_conjunto_norm: normalizarConjuntoF6(d.tipo_conjunto),
                     placa: d.placa || d.equipamento_cavalo || '-',
                     peso_na_entrada: pBruto,
                     pesoLiquido: pLiq,
@@ -500,11 +563,33 @@ async function loadDashboardDataInit() {
 
 function calcStats(dataArr) {
     if(!dataArr || dataArr.length === 0) {
-        return { volTotal: 0, medVol: 0, medCiclo: 0, prod: 0, medFilaCpo: 0, medCarreg: 0, medFilaFab: 0, medAsfalto: 0, medTerra: 0 };
+        return {
+            viagens: 0, volTotal: 0, medVol: 0, medCiclo: 0, prod: 0,
+            medFilaCpo: 0, medCarreg: 0, medFilaFab: 0, medAsfalto: 0, medTerra: 0, medDistTotal: 0,
+            pesoLiqTotalTon: 0, medPesoLiqTon: 0, medPbtcTon: 0, medRpv: 0,
+            cavalosAtivos: 0, viagensPorCavalo: 0, qtdTritrem: 0, qtdBitrem: 0
+        };
     }
     const viagens = dataArr.length;
-    const vol = dataArr.reduce((s,d) => s + d.volumeReal, 0);
+    const vol = dataArr.reduce((s,d) => s + (d.volumeReal || 0), 0);
     const medVol = viagens > 0 ? vol / viagens : 0;
+
+    const pesoLiqKg = dataArr.reduce((s,d) => s + (d.pesoLiquido || 0), 0);
+    const pesoLiqTotalTon = pesoLiqKg / 1000;
+    const medPesoLiqTon = viagens > 0 ? pesoLiqTotalTon / viagens : 0;
+
+    const pesoBrutoKg = dataArr.reduce((s,d) => s + (d.peso_na_entrada || 0), 0);
+    const medPbtcTon = viagens > 0 ? (pesoBrutoKg / 1000) / viagens : 0;
+
+    const validRpv = dataArr.filter(d => d.rpv !== null && d.rpv > 0);
+    const medRpv = validRpv.length > 0 ? validRpv.reduce((s,d) => s + d.rpv, 0) / validRpv.length : 0;
+
+    const cavalosSet = new Set(dataArr.map(d => String(d.placa || '').trim().toUpperCase()).filter(p => p && p !== '-' && p !== 'DESCONHECIDA'));
+    const cavalosAtivos = cavalosSet.size;
+    const viagensPorCavalo = cavalosAtivos > 0 ? viagens / cavalosAtivos : 0;
+
+    const qtdTritrem = dataArr.filter(d => d.tipo_conjunto_norm === 'TRI-TREM').length;
+    const qtdBitrem = dataArr.filter(d => d.tipo_conjunto_norm === 'BI-TREM').length;
     
     const validCiclos = dataArr.filter(d => d.cicloHoras > 0);
     const somaCiclos = validCiclos.reduce((s,d) => s + d.cicloHoras, 0);
@@ -520,8 +605,73 @@ function calcStats(dataArr) {
     
     const medAsfalto = viagens > 0 ? dataArr.reduce((s, d) => s + (d.distanciaAsfalto || 0), 0) / viagens : 0;
     const medTerra = viagens > 0 ? dataArr.reduce((s, d) => s + (d.distanciaTerra || 0), 0) / viagens : 0;
+    const medDistTotal = medAsfalto + medTerra;
 
-    return { volTotal: vol, medVol, medCiclo, prod, medFilaCpo, medCarreg, medFilaFab, medAsfalto, medTerra };
+    return {
+        viagens, volTotal: vol, medVol, medCiclo, prod,
+        medFilaCpo, medCarreg, medFilaFab, medAsfalto, medTerra, medDistTotal,
+        pesoLiqTotalTon, medPesoLiqTon, medPbtcTon, medRpv,
+        cavalosAtivos, viagensPorCavalo, qtdTritrem, qtdBitrem
+    };
+}
+
+function renderizarPainelFilial6(dadosFiltrados) {
+    const baBody = document.getElementById('f6_ba_body');
+    const mgBody = document.getElementById('f6_mg_body');
+    const totBody = document.getElementById('f6_total_body');
+    const baShareEl = document.getElementById('f6_ba_share');
+    const mgShareEl = document.getElementById('f6_mg_share');
+    if (!baBody || !mgBody || !totBody) return;
+
+    const dadosBA = dadosFiltrados.filter(d => d.operacao === 'BA');
+    const dadosMG = dadosFiltrados.filter(d => d.operacao === 'MG');
+
+    const stBA = calcStats(dadosBA);
+    const stMG = calcStats(dadosMG);
+    const stTot = calcStats(dadosFiltrados);
+
+    const shareBA = stTot.viagens > 0 ? (stBA.viagens / stTot.viagens) * 100 : 0;
+    const shareMG = stTot.viagens > 0 ? (stMG.viagens / stTot.viagens) * 100 : 0;
+
+    if (baShareEl) baShareEl.textContent = `${shareBA.toFixed(1)}% das viagens`;
+    if (mgShareEl) mgShareEl.textContent = `${shareMG.toFixed(1)}% das viagens`;
+
+    const buildCardBody = (st, accentClass) => `
+        <div class="grid grid-cols-2 gap-3">
+            <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                <span class="text-[10px] uppercase text-slate-400 font-bold block">Viagens</span>
+                <span class="text-xl font-black ${accentClass} font-mono">${st.viagens.toLocaleString('pt-PT')}</span>
+                <span class="text-[10px] text-slate-400 block mt-0.5">Tri: <b class="text-slate-200">${st.qtdTritrem}</b> | Bi: <b class="text-slate-200">${st.qtdBitrem}</b></span>
+            </div>
+            <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700/40">
+                <span class="text-[10px] uppercase text-slate-400 font-bold block">Volume Total</span>
+                <span class="text-xl font-black text-white font-mono">${st.volTotal.toLocaleString('pt-PT', {maximumFractionDigits: 1})} <span class="text-xs font-bold text-slate-400">m³</span></span>
+                <span class="text-[10px] text-slate-400 block mt-0.5">Caixa Média: <b class="text-slate-200">${st.medVol.toLocaleString('pt-PT', {maximumFractionDigits: 2})} m³</b></span>
+            </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+            <div class="bg-slate-900/50 rounded-lg p-2.5 border border-slate-700/30">
+                <span class="text-[9px] uppercase text-slate-400 font-bold block">PBTC Médio</span>
+                <span class="text-sm font-extrabold text-cyan-300 font-mono">${st.medPbtcTon.toLocaleString('pt-PT', {maximumFractionDigits: 2})} t</span>
+            </div>
+            <div class="bg-slate-900/50 rounded-lg p-2.5 border border-slate-700/30">
+                <span class="text-[9px] uppercase text-slate-400 font-bold block">Peso Líq. Total</span>
+                <span class="text-sm font-extrabold text-white font-mono">${st.pesoLiqTotalTon.toLocaleString('pt-PT', {maximumFractionDigits: 1})} t</span>
+            </div>
+            <div class="bg-slate-900/50 rounded-lg p-2.5 border border-slate-700/30">
+                <span class="text-[9px] uppercase text-slate-400 font-bold block">RPV Médio</span>
+                <span class="text-sm font-extrabold text-purple-300 font-mono">${st.medRpv.toLocaleString('pt-PT', {maximumFractionDigits: 1})}</span>
+            </div>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2 border border-slate-700/30 text-[11px]">
+            <span class="text-slate-400 font-bold uppercase">Frota Ativa: <b class="text-white font-mono ml-1">${st.cavalosAtivos}</b> <span class="text-slate-500">(${st.viagensPorCavalo.toLocaleString('pt-PT', {maximumFractionDigits: 2})} vg/cav)</span></span>
+            <span class="text-slate-400 font-bold uppercase">Raio Médio: <b class="text-emerald-400 font-mono ml-1">${st.medDistTotal.toLocaleString('pt-PT', {maximumFractionDigits: 1})} km</b></span>
+        </div>
+    `;
+
+    baBody.innerHTML = buildCardBody(stBA, 'text-sky-400');
+    mgBody.innerHTML = buildCardBody(stMG, 'text-amber-400');
+    totBody.innerHTML = buildCardBody(stTot, 'text-emerald-400');
 }
 
 function checkLoaderDynamic(d, loaderArray) {
@@ -559,6 +709,52 @@ function renderizarTabelaComparativo(dadosFiltrados) {
     const tbodyComp = document.getElementById('comparativoBody');
     
     if (!theadComp || !tbodyComp) return;
+
+    // ==============================================================
+    // TABELA PERSONALIZADA EXCLUSIVA PARA FILIAL 6 (SEM LINHAS DE TEMPO)
+    // ==============================================================
+    if (isFilial6Ativa()) {
+        const dadosBA = dadosFiltrados.filter(d => d.operacao === 'BA');
+        const dadosMG = dadosFiltrados.filter(d => d.operacao === 'MG');
+
+        const cenariosF6 = [
+            { nome: 'OPERAÇÃO BA', style: { text: 'text-sky-400', bg: 'bg-sky-900/15' }, icon: 'fa-map-marked-alt', dados: dadosBA, stats: calcStats(dadosBA) },
+            { nome: 'OPERAÇÃO MG', style: { text: 'text-amber-400', bg: 'bg-amber-900/15' }, icon: 'fa-mountain', dados: dadosMG, stats: calcStats(dadosMG) }
+        ];
+        const stGlobal = calcStats(dadosFiltrados);
+
+        let thHtml = `<tr><th class="px-6 py-4 text-slate-300">Indicador de Performance (Veracel)</th>`;
+        cenariosF6.forEach(c => {
+            thHtml += `<th class="px-6 py-4 text-white ${c.style.bg} text-right whitespace-nowrap"><i class="fas ${c.icon} mr-1.5 ${c.style.text}"></i> ${c.nome}</th>`;
+        });
+        thHtml += `<th class="px-6 py-4 text-white bg-emerald-900/15 text-right"><i class="fas fa-globe mr-1.5 text-emerald-400"></i> Total (BA + MG)</th></tr>`;
+        theadComp.innerHTML = thHtml;
+
+        const rowHtml = (label, icon, renderCell, extraClass = '') => {
+            let tr = `<tr class="hover:bg-slate-800/30 transition-colors ${extraClass}"><td class="px-6 py-4 font-bold text-white text-sm">${icon} ${label}</td>`;
+            cenariosF6.forEach(c => { tr += `<td class="px-6 py-4 font-mono text-white text-[14px] font-bold text-right">${renderCell(c.stats, c.style.text)}</td>`; });
+            tr += `<td class="px-6 py-4 font-mono text-white text-[14px] font-bold text-right">${renderCell(stGlobal, 'text-emerald-400')}</td></tr>`;
+            return tr;
+        };
+
+        const trViagens = rowHtml('Viagens Realizadas', '<i class="fas fa-route text-slate-400 w-5"></i>', (s, cor) => `<span class="${cor}">${s.viagens.toLocaleString('pt-PT')}</span>`);
+        const trMix = rowHtml('Mix de Frota (Tri-trem / Bi-trem)', '<i class="fas fa-truck-moving text-sky-400 w-5"></i>', (s) => `<span class="text-sky-300">Tri: ${s.qtdTritrem}</span> <span class="text-slate-600 mx-1">|</span> <span class="text-amber-300">Bi: ${s.qtdBitrem}</span>`);
+        const trVol = rowHtml('Volume Total (m³)', '<i class="fas fa-cubes text-cyan-400 w-5"></i>', (s) => `${s.volTotal.toLocaleString('pt-PT', {maximumFractionDigits: 1})} m³`);
+        const trCaixa = rowHtml('Caixa de Carga Média (m³)', '<i class="fas fa-box-open text-indigo-400 w-5"></i>', (s) => `${s.medVol.toLocaleString('pt-PT', {maximumFractionDigits: 2})} m³`);
+        const trPbtc = rowHtml('PBTC Médio (t)', '<i class="fas fa-weight-hanging text-cyan-400 w-5"></i>', (s) => `${s.medPbtcTon.toLocaleString('pt-PT', {maximumFractionDigits: 2})} t`, 'border-t border-slate-700/50');
+        const trPesoLiq = rowHtml('Peso Líquido Total / Médio (t)', '<i class="fas fa-balance-scale text-emerald-400 w-5"></i>', (s) => `${s.pesoLiqTotalTon.toLocaleString('pt-PT', {maximumFractionDigits: 1})} t <span class="text-[11px] text-slate-400 font-normal">(${s.medPesoLiqTon.toLocaleString('pt-PT', {maximumFractionDigits: 2})} t/vg)</span>`);
+        const trRpv = rowHtml('RPV Médio (kg/m³)', '<i class="fas fa-balance-scale-right text-purple-400 w-5"></i>', (s) => `${s.medRpv.toLocaleString('pt-PT', {maximumFractionDigits: 1})} kg/m³`);
+        const trFrota = rowHtml('Cavalos Ativos / Produtividade', '<i class="fas fa-truck text-amber-400 w-5"></i>', (s) => `${s.cavalosAtivos} <span class="text-[11px] text-slate-400 font-normal">(${s.viagensPorCavalo.toLocaleString('pt-PT', {maximumFractionDigits: 2})} vg/cav)</span>`, 'border-t border-slate-700/50');
+        const trDist = rowHtml('Distância Média (Total / Asfalto / Terra)', '<i class="fas fa-road text-slate-400 w-5"></i>', (s) => `
+            <span class="text-emerald-400">${s.medDistTotal.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2})} km</span><br>
+            <span class="text-[11px] text-sky-300">Asf: ${s.medAsfalto.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+            <span class="text-slate-600 mx-1">|</span>
+            <span class="text-[11px] text-amber-400">Ter: ${s.medTerra.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+        `, 'border-t border-slate-700');
+
+        tbodyComp.innerHTML = trViagens + trMix + trVol + trCaixa + trPbtc + trPesoLiq + trRpv + trFrota + trDist;
+        return;
+    }
 
     const colorVariants = [
         { text: 'text-indigo-400', bg: 'bg-indigo-900/10' },
@@ -696,24 +892,6 @@ function renderizarTabelaComparativo(dadosFiltrados) {
             });
         });
 
-    } else if (filialId === 6) {
-        const fornecedoresUnicos = [...new Set(dadosFiltrados.map(d => String(d.transportadora || 'DESCONHECIDO').toUpperCase().trim()))].sort();
-
-        fornecedoresUnicos.forEach((forn, index) => {
-            const style = colorVariants[index % colorVariants.length];
-            let dadosCenario = dadosFiltrados.filter(d => String(d.transportadora || 'DESCONHECIDO').toUpperCase().trim() === forn);
-            
-            cenarios.push({
-                nome: forn,
-                tipo: 'FORNECEDOR',
-                style: style,
-                icon: 'fa-truck',
-                dados: dadosCenario,
-                stats: calcStats(dadosCenario),
-                ordemLabel: `OP ${index+1}`
-            });
-        });
-
     } else {
         function isASN(d) {
             let grua = String(d.grua || '').trim().toUpperCase();
@@ -817,9 +995,12 @@ function renderizarTabelaComparativo(dadosFiltrados) {
 }
 
 function loadDashboardData() {
+    aplicarLayoutPorFilial();
+
     const storedData = fullHistoricoData;
     if(!storedData.length) {
         if(document.getElementById('dbStatusLabel')) document.getElementById('dbStatusLabel').innerText = "Sem dados no banco";
+        if(isFilial6Ativa()) renderizarPainelFilial6([]);
         renderizarTabelaComparativo([]); 
         return;
     }
@@ -993,6 +1174,7 @@ function loadDashboardData() {
             }
         }
 
+        if(isFilial6Ativa()) renderizarPainelFilial6([]);
         renderizarTabelaComparativo([]);
           
         if(chartCiclo) chartCiclo.destroy();
@@ -1028,7 +1210,13 @@ function loadDashboardData() {
     if (activeT === 'ALL') {
         cardsData = filteredData.filter(d => isViagemPropriaDashboard(d));
         if(document.getElementById('dbStatusLabel')) {
-            document.getElementById('dbStatusLabel').innerHTML = `<i class="fas fa-database text-sky-500 mr-1"></i> Geral: ${filteredData.length} Vg | Próprias: ${cardsData.length} Vg`;
+            if (isFilial6Ativa()) {
+                const qBA = cardsData.filter(d => d.operacao === 'BA').length;
+                const qMG = cardsData.filter(d => d.operacao === 'MG').length;
+                document.getElementById('dbStatusLabel').innerHTML = `<i class="fas fa-database text-sky-500 mr-1"></i> Total: ${cardsData.length} Vg (BA: ${qBA} | MG: ${qMG})`;
+            } else {
+                document.getElementById('dbStatusLabel').innerHTML = `<i class="fas fa-database text-sky-500 mr-1"></i> Geral: ${filteredData.length} Vg | Próprias: ${cardsData.length} Vg`;
+            }
         }
     } else {
         if(document.getElementById('dbStatusLabel')) {
@@ -1502,10 +1690,14 @@ function loadDashboardData() {
     if(document.getElementById('mediaAsfalto')) document.getElementById('mediaAsfalto').innerText = mediaAsfalto.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     if(document.getElementById('mediaTerra')) document.getElementById('mediaTerra').innerText = mediaTerra.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     
-    atualizarElementoTempo('cicloMedio', mediaCiclo, metasGlobaisObj ? metasGlobaisObj.meta_ciclo : 0);
-    atualizarElementoTempo('filaCampo', mediaFilaCampo, metasGlobaisObj ? metasGlobaisObj.meta_fila_campo : 0);
-    atualizarElementoTempo('tempoCarregamento', mediaTempoCarregamento, metasGlobaisObj ? metasGlobaisObj.meta_carga : 0);
-    atualizarElementoTempo('filaFabrica', mediaFilaFabrica, metasGlobaisObj ? metasGlobaisObj.meta_fila_fabrica : 0);
+    if (isFilial6Ativa()) {
+        renderizarPainelFilial6(cardsData);
+    } else {
+        atualizarElementoTempo('cicloMedio', mediaCiclo, metasGlobaisObj ? metasGlobaisObj.meta_ciclo : 0);
+        atualizarElementoTempo('filaCampo', mediaFilaCampo, metasGlobaisObj ? metasGlobaisObj.meta_fila_campo : 0);
+        atualizarElementoTempo('tempoCarregamento', mediaTempoCarregamento, metasGlobaisObj ? metasGlobaisObj.meta_carga : 0);
+        atualizarElementoTempo('filaFabrica', mediaFilaFabrica, metasGlobaisObj ? metasGlobaisObj.meta_fila_fabrica : 0);
+    }
     
     if(document.getElementById('produtividadeGlobal')) document.getElementById('produtividadeGlobal').innerText = produtividadeGlobalM3.toLocaleString('pt-PT', {maximumFractionDigits: 2});
 
@@ -1538,6 +1730,88 @@ function loadDashboardData() {
 
     renderizarTabelaComparativo(filteredData);
 
+    if (chartCiclo) chartCiclo.destroy();
+    if (chartTransp) chartTransp.destroy();
+
+    const ctxCiclo = document.getElementById('cicloChart');
+    const ctxTransp = document.getElementById('transportadorasChart');
+
+    if (isFilial6Ativa()) {
+        // Gráfico 1 (Filial 6): Volume Total (m³) por Operação e Conjunto
+        const gruposF6 = [
+            { label: 'BA - Tri-trem', data: cardsData.filter(d => d.operacao === 'BA' && d.tipo_conjunto_norm === 'TRI-TREM') },
+            { label: 'MG - Tri-trem', data: cardsData.filter(d => d.operacao === 'MG' && d.tipo_conjunto_norm === 'TRI-TREM') },
+            { label: 'MG - Bi-trem', data: cardsData.filter(d => d.operacao === 'MG' && d.tipo_conjunto_norm === 'BI-TREM') }
+        ];
+        const labelsF6 = gruposF6.map(g => g.label);
+        const volumesF6 = gruposF6.map(g => Number(g.data.reduce((s, d) => s + (d.volumeReal || 0), 0).toFixed(1)));
+
+        if (ctxCiclo) {
+            const ctxC = ctxCiclo.getContext('2d');
+            chartCiclo = new Chart(ctxC, {
+                type: 'bar',
+                data: {
+                    labels: labelsF6,
+                    datasets: [{
+                        label: 'Volume (m³)',
+                        data: volumesF6,
+                        backgroundColor: ['#0ea5e9', '#f59e0b', '#10b981'],
+                        borderRadius: 6,
+                        barPercentage: 0.55
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    layout: { padding: { top: 30 } },
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: {
+                            color: '#f8fafc',
+                            anchor: 'end',
+                            align: 'top',
+                            font: { weight: 'bold', size: 11 },
+                            formatter: (v) => v > 0 ? v.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' m³' : '0'
+                        }
+                    },
+                    scales: { y: { beginAtZero: true }, x: { ticks: { font: { size: 11 } } } }
+                }
+            });
+        }
+
+        // Gráfico 2 (Filial 6): Distribuição de Viagens (BA vs MG)
+        const qtdBA = cardsData.filter(d => d.operacao === 'BA').length;
+        const qtdMG = cardsData.filter(d => d.operacao === 'MG').length;
+
+        if (ctxTransp) {
+            const ctxT = ctxTransp.getContext('2d');
+            chartTransp = new Chart(ctxT, {
+                type: 'doughnut',
+                data: {
+                    labels: ['OPERAÇÃO BA', 'OPERAÇÃO MG'],
+                    datasets: [{
+                        data: [qtdBA, qtdMG],
+                        backgroundColor: ['#0ea5e9', '#f59e0b'],
+                        borderWidth: 2,
+                        borderColor: '#1e293b'
+                    }]
+                },
+                plugins: [centerTextPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    cutout: '70%',
+                    layout: { padding: 20 },
+                    plugins: {
+                        legend: { position: 'right', labels: { font: { size: 12, family: "'Inter', sans-serif" } } },
+                        datalabels: { color: '#f8fafc', anchor: 'end', align: 'end', offset: 4, font: { weight: 'bold', size: 12 } }
+                    }
+                }
+            });
+        }
+        return;
+    }
+
     const transpCount = new Map();
     const transpCicloSum = new Map();
     const transpCicloCount = new Map();
@@ -1563,10 +1837,6 @@ function loadDashboardData() {
     const labelsDonut = topParaDonut.map(t => t[0].length > 18 ? t[0].substring(0, 16) + "..." : t[0]);
     const valoresDonut = topParaDonut.map(t => t[1]);
 
-    if (chartCiclo) chartCiclo.destroy();
-    if (chartTransp) chartTransp.destroy();
-
-    const ctxCiclo = document.getElementById('cicloChart');
     if(ctxCiclo) {
         const ctxC = ctxCiclo.getContext('2d');
         let gradientBar = ctxC.createLinearGradient(0, 0, 0, 400);
@@ -1583,7 +1853,6 @@ function loadDashboardData() {
         });
     }
 
-    const ctxTransp = document.getElementById('transportadorasChart');
     if(ctxTransp) {
         const ctxT = ctxTransp.getContext('2d');
         chartTransp = new Chart(ctxT, {

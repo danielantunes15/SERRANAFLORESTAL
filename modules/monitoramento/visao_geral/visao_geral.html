@@ -137,7 +137,50 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+        <!-- PAINEL PERSONALIZADO EXCLUSIVO FILIAL 6 (VERACEL - BA / MG / TOTAL) -->
+        <div id="painelPersonalizadoFilial6" class="hidden grid-cols-1 lg:grid-cols-3 gap-5 mb-8">
+            <!-- Card Operação BA -->
+            <div class="bg-slate-800/70 border border-sky-700/50 rounded-2xl p-5 shadow-lg flex flex-col relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-sky-500/15 text-sky-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-sky-500/30">OPERAÇÃO BA</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">Bahia</span>
+                    </div>
+                    <span id="f6_ba_share" class="text-xs font-mono font-bold text-sky-300">0%</span>
+                </div>
+                <div id="f6_ba_body" class="space-y-3 text-xs"></div>
+            </div>
+
+            <!-- Card Operação MG -->
+            <div class="bg-slate-800/70 border border-amber-700/50 rounded-2xl p-5 shadow-lg flex flex-col relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-amber-500/15 text-amber-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-amber-500/30">OPERAÇÃO MG</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">Minas Gerais</span>
+                    </div>
+                    <span id="f6_mg_share" class="text-xs font-mono font-bold text-amber-300">0%</span>
+                </div>
+                <div id="f6_mg_body" class="space-y-3 text-xs"></div>
+            </div>
+
+            <!-- Card Consolidado Total -->
+            <div class="bg-slate-800/80 border border-emerald-700/50 rounded-2xl p-5 shadow-lg flex flex-col relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
+                <div class="flex justify-between items-center border-b border-slate-700/60 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-emerald-500/15 text-emerald-400 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-emerald-500/30">CONSOLIDADO</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">BA + MG</span>
+                    </div>
+                    <span class="text-xs font-mono font-bold text-emerald-300">100%</span>
+                </div>
+                <div id="f6_total_body" class="space-y-3 text-xs"></div>
+            </div>
+        </div>
+
+        <!-- BLOCO DE TEMPOS PADRÃO (OCULTADO AUTOMATICAMENTE NA FILIAL 6) -->
+        <div id="blocoTemposPadrao" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
             
             <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 shadow-md flex flex-col relative overflow-hidden transition-all hover:bg-slate-800/80">
                 <div class="absolute top-0 left-0 w-full h-1 bg-blue-500"></div>
@@ -191,7 +234,7 @@
 
         <div id="comparativoContainer" class="glass-card rounded-xl border border-slate-700/50 shadow-xl overflow-hidden mb-6 bg-slate-900 relative mt-6">
             <div class="bg-slate-800/90 px-6 py-6 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-4">
-                <h3 class="font-extrabold text-white tracking-wide uppercase text-base flex items-center">
+                <h3 id="tituloComparativo" class="font-extrabold text-white tracking-wide uppercase text-base flex items-center">
                     <i class="fas fa-balance-scale text-sky-400 mr-3 text-xl"></i> Comparativo de Desempenho Operacional por Frentes
                 </h3>
                 
@@ -206,16 +249,22 @@
             <div class="overflow-x-auto">
                 <table class="min-w-full text-xs text-left">
                     <thead id="comparativoHead" class="bg-slate-900/95 text-white font-semibold uppercase text-xs tracking-wider border-b border-slate-700">
-                        </thead>
+                    </thead>
                     <tbody id="comparativoBody" class="divide-y divide-slate-800/80 text-slate-300">
-                        </tbody>
+                    </tbody>
                 </table>
             </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="glass-card rounded-xl p-5 border border-slate-700/50"><h3 class="font-bold text-slate-200 border-b border-slate-700 pb-3 mb-4 text-sm uppercase"><i class="fas fa-chart-bar text-sky-500 mr-2"></i> Ciclo Médio por Transportadora (h)</h3><canvas id="cicloChart" width="400" height="250" style="max-height: 280px;"></canvas></div>
-            <div class="glass-card rounded-xl p-5 border border-slate-700/50"><h3 class="font-bold text-slate-200 border-b border-slate-700 pb-3 mb-4 text-sm uppercase"><i class="fas fa-chart-pie text-cyan-500 mr-2"></i> Distribuição de Viagens</h3><canvas id="transportadorasChart" width="400" height="250" style="max-height: 280px;"></canvas></div>
+            <div class="glass-card rounded-xl p-5 border border-slate-700/50">
+                <h3 id="tituloGrafico1" class="font-bold text-slate-200 border-b border-slate-700 pb-3 mb-4 text-sm uppercase"><i class="fas fa-chart-bar text-sky-500 mr-2"></i> Ciclo Médio por Transportadora (h)</h3>
+                <canvas id="cicloChart" width="400" height="250" style="max-height: 280px;"></canvas>
+            </div>
+            <div class="glass-card rounded-xl p-5 border border-slate-700/50">
+                <h3 id="tituloGrafico2" class="font-bold text-slate-200 border-b border-slate-700 pb-3 mb-4 text-sm uppercase"><i class="fas fa-chart-pie text-cyan-500 mr-2"></i> Distribuição de Viagens</h3>
+                <canvas id="transportadorasChart" width="400" height="250" style="max-height: 280px;"></canvas>
+            </div>
         </div>
     </section>
 </div>
