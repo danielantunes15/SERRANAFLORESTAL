@@ -6,6 +6,7 @@ let kitsEstoque = [];
 
 let abaAtualAlmox = 'estoque';
 let itensLoteAtual = [];
+let nfTotalDocumentoLido = 0;
 let itensKitAtual = [];
 let carrinhoSaidaAtual = [];
 let modoAjusteAtual = 'individual';
@@ -44,6 +45,17 @@ async function almoConfirm(title, text) {
         return res.isConfirmed;
     }
     return confirm(`${title}\n${text}`);
+}
+
+function parseNumeroBR(str) {
+    if (str === null || str === undefined) return 0;
+    const limpo = String(str).trim().replace(/\./g, '').replace(',', '.');
+    const num = parseFloat(limpo);
+    return isNaN(num) ? 0 : num;
+}
+
+function formatarMoedaBR(valor) {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(parseFloat(valor) || 0);
 }
 
 function calcularStatusValidade(dataStr) {
@@ -276,7 +288,6 @@ function atualizarTabelaSugestaoCompras(termo = '') {
         const qtd = parseFloat(p.quantidade) || 0;
         const min = parseFloat(p.estoque_minimo) || 0;
         const preco = parseFloat(p.preco_medio) || 0;
-        // Sugere repor até o dobro do mínimo (ou pelo menos 1 unidade)
         const qtdSugerida = Math.max(1, (min * 2) - qtd);
         const custoEst = qtdSugerida * preco;
         investimentoTotal += custoEst;
@@ -297,7 +308,7 @@ function atualizarTabelaSugestaoCompras(termo = '') {
     });
 
     if (spanTotal) {
-        spanTotal.innerText = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(investimentoTotal);
+        spanTotal.innerText = formatarMoedaBR(investimentoTotal);
     }
 }
 
@@ -309,7 +320,7 @@ function atualizarTabelaNotas(listaMovimentacoes, pagina = 1) {
     
     const entradas = listaMovimentacoes.filter(m => m.tipo === 'entrada' && m.nota_fiscal && m.nota_fiscal !== '-');
     if (entradas.length === 0) { 
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 20px;">Nenhuma nota fiscal registrada.</td></tr>'; 
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 20px;">Nenhuma nota fiscal registrada.</td></tr>'; 
         renderizarPaginacao('paginacaoNotas', 1, 1, () => {});
         return; 
     }
@@ -329,6 +340,10 @@ function atualizarTabelaNotas(listaMovimentacoes, pagina = 1) {
                 data_formatada: mov.nota_fiscal === 'Entrada Manual Sist.' ? dataSegundos : dataMinuto,
                 nota_fiscal: mov.nota_fiscal,
                 fornecedor: mov.fornecedor || 'Desconhecido',
+                cnpj_fornecedor: mov.cnpj_fornecedor || '',
+                ordem_compra: mov.ordem_compra || '',
+                chave_acesso: mov.chave_acesso || '',
+                data_emissao_nf: mov.data_emissao_nf || '',
                 usuario: mov.usuario || 'Sistema',
                 qtd_itens: 0,
                 valor_total: 0,
@@ -352,6 +367,7 @@ function atualizarTabelaNotas(listaMovimentacoes, pagina = 1) {
             <td style="color: #94a3b8; font-size: 0.85rem;"><i class="fas fa-clock"></i> ${nota.data_formatada}</td>
             <td style="font-family: monospace; color: #38bdf8; font-weight: bold; font-size: 1.05rem;">${nota.nota_fiscal}</td>
             <td><strong style="color: #f8fafc;">${nota.fornecedor}</strong></td>
+            <td style="color: #fbbf24; font-family: monospace;">${nota.ordem_compra || '-'}</td>
             <td style="text-align: center; font-weight: bold; color: #cbd5e1;">${nota.qtd_itens}</td>
             <td style="font-weight: 500; color: #34d399;">R$ ${nota.valor_total.toFixed(2).replace('.', ',')}</td>
             <td style="color: #94a3b8; font-size: 0.85rem;"><i class="fas fa-user"></i> ${nota.usuario}</td>
@@ -370,8 +386,29 @@ function atualizarTabelaNotas(listaMovimentacoes, pagina = 1) {
 window.abrirDetalhesNota = function(nota) {
     document.getElementById('detalheNotaFornecedor').innerText = nota.fornecedor;
     document.getElementById('detalheNotaNF').innerText = nota.nota_fiscal;
-    if (document.getElementById('detalheNotaUsuario')) document.getElementById('detalheNotaUsuario').innerHTML = `<i class="fas fa-user"></i> ${nota.usuario}`;
-    if (document.getElementById('detalheNotaData')) document.getElementById('detalheNotaData').innerHTML = `<i class="fas fa-clock"></i> ${nota.data_formatada}`;
+    if (document.getElementById('detalheNotaCnpj')) {
+        document.getElementById('detalheNotaCnpj').innerText = nota.cnpj_fornecedor ? `CNPJ: ${nota.cnpj_fornecedor}` : '';
+    }
+    if (document.getElementById('detalheNotaOC')) {
+        document.getElementById('detalheNotaOC').innerText = nota.ordem_compra ? `OC: ${nota.ordem_compra}` : '';
+    }
+    if (document.getElementById('detalheNotaUsuario')) {
+        document.getElementById('detalheNotaUsuario').innerHTML = `<i class="fas fa-user"></i> ${nota.usuario}`;
+    }
+    if (document.getElementById('detalheNotaData')) {
+        const emissaoTxt = nota.data_emissao_nf ? ` | Emissão: ${nota.data_emissao_nf.split('-').reverse().join('/')}` : '';
+        document.getElementById('detalheNotaData').innerHTML = `<i class="fas fa-clock"></i> ${nota.data_formatada}${emissaoTxt}`;
+    }
+    const chaveWrap = document.getElementById('detalheNotaChaveWrap');
+    const chaveEl = document.getElementById('detalheNotaChave');
+    if (chaveWrap && chaveEl) {
+        if (nota.chave_acesso) {
+            chaveEl.innerText = nota.chave_acesso;
+            chaveWrap.style.display = 'block';
+        } else {
+            chaveWrap.style.display = 'none';
+        }
+    }
     
     const tbody = document.getElementById('tabelaDetalhesNotaBody');
     tbody.innerHTML = '';
@@ -462,7 +499,6 @@ window.abrirKardexPeca = function(pecaId) {
         .filter(m => String(m.peca_id) === String(pecaId))
         .sort((a, b) => new Date(b.data_movimentacao) - new Date(a.data_movimentacao));
 
-    // Calcular maior consumidor
     const consumoPorDestino = {};
     movsPeca.filter(m => m.tipo === 'saida').forEach(m => {
         const dest = m.cavalo || m.setor_destino || 'Não informado';
@@ -576,7 +612,7 @@ function atualizarKPIsAlmoxarifado() {
     document.getElementById('kpiEstoqueMinimo').innerText = itensBaixos;
     const elVal = document.getElementById('kpiValidadeCritica');
     if (elVal) elVal.innerText = validadeCritica;
-    document.getElementById('kpiValorTotal').innerText = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valorTotal);
+    document.getElementById('kpiValorTotal').innerText = formatarMoedaBR(valorTotal);
     document.getElementById('kpiPneusResumo').innerText = `${pneusEstoque.filter(p => p.status === 'Rodando').length} / ${pneusEstoque.filter(p => p.status === 'Estoque').length}`;
 }
 
@@ -640,7 +676,11 @@ window.filtrarAlmoxarifado = function() {
 
     } else if (abaAtualAlmox === 'notas') {
         const filtradas = movimentacoesEstoque.filter(m =>
-            !termo || (m.nota_fiscal || '').toLowerCase().includes(termo) || (m.fornecedor || '').toLowerCase().includes(termo) || (m.usuario || '').toLowerCase().includes(termo)
+            !termo ||
+            (m.nota_fiscal || '').toLowerCase().includes(termo) ||
+            (m.fornecedor || '').toLowerCase().includes(termo) ||
+            (m.ordem_compra || '').toLowerCase().includes(termo) ||
+            (m.usuario || '').toLowerCase().includes(termo)
         );
         atualizarTabelaNotas(filtradas, 1);
 
@@ -986,7 +1026,6 @@ window.executarTransferenciaFilial = async function(e) {
         const usuario = window.currentUser ? window.currentUser.username : 'Sistema';
         const agora = new Date().toISOString();
 
-        // 1. Baixa na filial de origem
         await db.addMovimentacao({
             peca_id: peca.id,
             tipo: 'saida',
@@ -999,7 +1038,6 @@ window.executarTransferenciaFilial = async function(e) {
             data_movimentacao: agora
         });
 
-        // 2. Entrada na filial de destino (verifica se código já existe lá)
         if (window.supabaseClient && filialDestinoId) {
             const { data: existeDest } = await window.supabaseClient
                 .from('almoxarifado_pecas')
@@ -1108,8 +1146,11 @@ window.prepararModalMovimentacao = function(tipo) {
         titulo.innerHTML = '<i class="fas fa-arrow-down" style="color: #60a5fa;"></i> Lançar Entrada de Peça (NF)';
         btnSubmit.className = 'btn-modern btn-primary';
         document.getElementById('divEntradaNF').style.display = 'block';
-        itensLoteAtual = []; renderizarItensLoteNF();
-        document.getElementById('movNF').required = true; document.getElementById('movFornecedor').required = true;
+        itensLoteAtual = [];
+        nfTotalDocumentoLido = 0;
+        renderizarItensLoteNF();
+        document.getElementById('movNF').required = true;
+        document.getElementById('movFornecedor').required = true;
     } else if (tipo === 'saida') {
         titulo.innerHTML = '<i class="fas fa-arrow-up" style="color: #fbbf24;"></i> Registrar Saída do Estoque (Lote)';
         btnSubmit.className = 'btn-modern btn-warning';
@@ -1178,9 +1219,46 @@ window.salvarMovimentacao = async function(e) {
 
         if (tipo === 'entrada') {
             if (itensLoteAtual.length === 0) { almoNotify('Atenção', 'Adicione produtos na nota.', 'warning'); throw new Error("Sem itens"); }
-            const nf = document.getElementById('movNF').value, fornecedor = document.getElementById('movFornecedor').value;
+            const nf = document.getElementById('movNF').value.trim();
+            const fornecedor = document.getElementById('movFornecedor').value.trim();
+            const cnpjFornecedor = (document.getElementById('movCnpjFornecedor')?.value || '').trim();
+            const dataEmissaoNF = document.getElementById('movDataEmissaoNF')?.value || null;
+            const ordemCompra = (document.getElementById('movOrdemCompra')?.value || '').trim();
+            const chaveAcesso = (document.getElementById('movChaveAcesso')?.value || '').replace(/\D/g, '');
+
+            // Verifica duplicidade pela Chave de Acesso (44 dígitos)
+            if (chaveAcesso.length === 44 && window.supabaseClient) {
+                let qDup = window.supabaseClient.from('almoxarifado_movimentacoes').select('id').eq('chave_acesso', chaveAcesso).limit(1);
+                if (typeof window.aplicarFiltroFilial === 'function') qDup = window.aplicarFiltroFilial(qDup);
+                const { data: dup } = await qDup;
+                if (dup && dup.length > 0) {
+                    const continuar = await almoConfirm('Nota já lançada!', `A NF ${nf} (Chave ${chaveAcesso.slice(0, 10)}...) já consta no sistema. Deseja lançar mesmo assim?`);
+                    if (!continuar) throw new Error("Cancelado por duplicidade");
+                }
+            }
+
+            const inicioLancamento = new Date(Date.now() - 5000).toISOString();
             const itensComAuditoria = itensLoteAtual.map(i => ({ ...i, usuario }));
             await db.processarEntradaLote(itensComAuditoria, nf, fornecedor);
+
+            // Salva metadados extras da NF nos registros recém-criados
+            if (window.supabaseClient && (chaveAcesso || dataEmissaoNF || cnpjFornecedor || ordemCompra)) {
+                const extras = {};
+                if (chaveAcesso) extras.chave_acesso = chaveAcesso;
+                if (dataEmissaoNF) extras.data_emissao_nf = dataEmissaoNF;
+                if (cnpjFornecedor) extras.cnpj_fornecedor = cnpjFornecedor;
+                if (ordemCompra) extras.ordem_compra = ordemCompra;
+
+                let qUpd = window.supabaseClient
+                    .from('almoxarifado_movimentacoes')
+                    .update(extras)
+                    .eq('tipo', 'entrada')
+                    .eq('nota_fiscal', nf)
+                    .gte('data_movimentacao', inicioLancamento);
+                if (typeof window.aplicarFiltroFilial === 'function') qUpd = window.aplicarFiltroFilial(qUpd);
+                await qUpd;
+            }
+
             almoNotify('Sucesso!', 'Entrada de NF registrada com sucesso.', 'success');
             
         } else if (tipo === 'saida') {
@@ -1268,22 +1346,73 @@ window.salvarMovimentacao = async function(e) {
     }
 };
 
-// ==================== LEITOR NF (XML / PDF) ====================
+// ==================== LEITOR NF INTELIGENTE (XML / PDF DANFE) ====================
+function atualizarResumoNF() {
+    const somaItens = itensLoteAtual.reduce((acc, item) => {
+        return acc + ((parseFloat(item.quantidade) || 0) * (parseFloat(item.valor_unitario) || 0));
+    }, 0);
+
+    const elDoc = document.getElementById('nfTotalDocumento');
+    const elSoma = document.getElementById('nfTotalItensCalc');
+    const elStatus = document.getElementById('nfStatusConferencia');
+
+    if (elDoc) elDoc.innerText = formatarMoedaBR(nfTotalDocumentoLido);
+    if (elSoma) elSoma.innerText = formatarMoedaBR(somaItens);
+
+    if (elStatus) {
+        if (nfTotalDocumentoLido <= 0) {
+            elStatus.innerHTML = '';
+        } else if (Math.abs(nfTotalDocumentoLido - somaItens) <= 0.05) {
+            elStatus.innerHTML = '<span style="color:#34d399;"><i class="fas fa-check-circle"></i> Valores conferem!</span>';
+        } else {
+            const dif = somaItens - nfTotalDocumentoLido;
+            elStatus.innerHTML = `<span style="color:#fbbf24;"><i class="fas fa-exclamation-triangle"></i> Diferença: ${formatarMoedaBR(dif)}</span>`;
+        }
+    }
+}
+
 window.processarArquivoNF = async function(event) {
     const file = event.target.files[0];
     if (!file) return;
 
     document.getElementById('movNF').value = "Lendo arquivo...";
+    document.getElementById('movFornecedor').value = "";
+    if (document.getElementById('movCnpjFornecedor')) document.getElementById('movCnpjFornecedor').value = "";
+    if (document.getElementById('movDataEmissaoNF')) document.getElementById('movDataEmissaoNF').value = "";
+    if (document.getElementById('movOrdemCompra')) document.getElementById('movOrdemCompra').value = "";
+    if (document.getElementById('movChaveAcesso')) document.getElementById('movChaveAcesso').value = "";
     itensLoteAtual = [];
+    nfTotalDocumentoLido = 0;
 
     if (file.name.toLowerCase().endsWith('.xml')) {
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
                 const xmlDoc = new DOMParser().parseFromString(e.target.result, "text/xml");
-                document.getElementById('movNF').value = xmlDoc.getElementsByTagName('nNF')[0]?.textContent || '';
-                document.getElementById('movFornecedor').value = xmlDoc.getElementsByTagName('emit')[0]?.getElementsByTagName('xNome')[0]?.textContent || '';
-                
+                const nNF = xmlDoc.getElementsByTagName('nNF')[0]?.textContent || '';
+                const emit = xmlDoc.getElementsByTagName('emit')[0];
+                const fornecedor = emit?.getElementsByTagName('xNome')[0]?.textContent || '';
+                const cnpjRaw = emit?.getElementsByTagName('CNPJ')[0]?.textContent || '';
+                const cnpjFmt = cnpjRaw.length === 14 ? cnpjRaw.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : cnpjRaw;
+
+                const dhEmi = xmlDoc.getElementsByTagName('dhEmi')[0]?.textContent || xmlDoc.getElementsByTagName('dEmi')[0]?.textContent || '';
+                const dataEmi = dhEmi ? dhEmi.substring(0, 10) : '';
+
+                const chNFe = xmlDoc.getElementsByTagName('chNFe')[0]?.textContent || '';
+                const infNFeId = xmlDoc.getElementsByTagName('infNFe')[0]?.getAttribute('Id') || '';
+                const chave = (chNFe || infNFeId).replace(/\D/g, '');
+
+                const xPed = xmlDoc.getElementsByTagName('xPed')[0]?.textContent || '';
+                const vNF = parseFloat(xmlDoc.getElementsByTagName('vNF')[0]?.textContent || '0');
+                nfTotalDocumentoLido = vNF;
+
+                document.getElementById('movNF').value = nNF.replace(/^0+/, '') || nNF;
+                document.getElementById('movFornecedor').value = fornecedor;
+                if (document.getElementById('movCnpjFornecedor')) document.getElementById('movCnpjFornecedor').value = cnpjFmt;
+                if (document.getElementById('movDataEmissaoNF')) document.getElementById('movDataEmissaoNF').value = dataEmi;
+                if (document.getElementById('movOrdemCompra')) document.getElementById('movOrdemCompra').value = xPed;
+                if (document.getElementById('movChaveAcesso')) document.getElementById('movChaveAcesso').value = chave;
+
                 const itensXML = xmlDoc.getElementsByTagName('det');
                 for (let i = 0; i < itensXML.length; i++) {
                     const prod = itensXML[i].getElementsByTagName('prod')[0];
@@ -1313,8 +1442,12 @@ window.processarArquivoNF = async function(event) {
                     });
                 }
                 renderizarItensLoteNF();
-                almoNotify('XML Lido!', 'Custo real calculado com sucesso.', 'success');
-            } catch (err) { almoNotify('Erro', 'Erro ao processar a estrutura do XML.', 'error'); document.getElementById('movNF').value = ""; }
+                almoNotify('XML Lido!', `${itensLoteAtual.length} item(ns) importado(s) com custo real calculado.`, 'success');
+            } catch (err) {
+                console.error(err);
+                almoNotify('Erro', 'Erro ao processar a estrutura do XML.', 'error');
+                document.getElementById('movNF').value = "";
+            }
         };
         reader.readAsText(file);
 
@@ -1322,42 +1455,140 @@ window.processarArquivoNF = async function(event) {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-            let fullText = "";
+
+            // Lê apenas páginas de DANFE (ignora boletos anexos no mesmo PDF)
+            let danfeText = "";
             for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
                 const page = await pdf.getPage(pageNum);
                 const textContent = await page.getTextContent();
-                fullText += textContent.items.map(item => item.str).join(" ") + " ";
+                const pageStr = textContent.items.map(item => item.str).join(" ");
+                const isBoleto = /Ficha de Compensa[cç][aã]o|Recibo do Sacado|Autentica[cç][aã]o Mec[aâ]nica/i.test(pageStr);
+                const isDanfe = /DANFE|DADOS DOS PRODUTOS|CHAVE DE ACESSO|Nota Fiscal Eletr[oô]nica/i.test(pageStr);
+
+                if (isDanfe || (!isBoleto && pageNum === 1)) {
+                    danfeText += " " + pageStr;
+                }
             }
-            const cleanText = fullText.replace(/\|/g, ' ').replace(/\s+/g, ' ');
-            let fornecedor = "Fornecedor Desconhecido";
+
+            const cleanText = danfeText.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+
+            // 1. Chave de Acesso (44 dígitos)
+            const chaveMatch = cleanText.match(/(?:\d{4}\s*){11}/);
+            if (chaveMatch) {
+                const chaveLimpa = chaveMatch[0].replace(/\D/g, '');
+                if (chaveLimpa.length === 44 && document.getElementById('movChaveAcesso')) {
+                    document.getElementById('movChaveAcesso').value = chaveLimpa;
+                }
+            }
+
+            // 2. Fornecedor
+            let fornecedor = "";
             const fMatch1 = cleanText.match(/Recebemos de\s+(.+?)\s+os produtos/i);
-            const fMatch2 = cleanText.match(/^(.+?)\s+DANFE/i);
+            const fMatch2 = cleanText.match(/^(.+?)\s+(?:RUA|AV\.?|AVENIDA|ROD\.?|RODOVIA|ESTRADA|DANFE)/i);
             if (fMatch1) fornecedor = fMatch1[1].trim();
             else if (fMatch2) fornecedor = fMatch2[1].trim();
-            document.getElementById('movFornecedor').value = fornecedor;
+            document.getElementById('movFornecedor').value = fornecedor || "Fornecedor Desconhecido";
 
-            const nfMatch = cleanText.match(/N[ºo]?\s*([\d\.\s]{4,20})/i);
-            if (nfMatch) {
-                let numeroNF = nfMatch[1].replace(/[\.\s]/g, '');
-                if (numeroNF.length > 9) numeroNF = numeroNF.substring(0, 9);
-                document.getElementById('movNF').value = numeroNF;
-            } else { document.getElementById('movNF').value = "PDF Importado"; }
-
-            const regexItens = /(\d{4,12})\s+(.{1,150}?)\s+(\d{8})\s+(\d{3,4})\s+(\d{4})\s+([A-Z]{2,3})\s+([\d,\.]+)\s+([\d,\.]+)/gi;
-            let match, index = 0;
-            while ((match = regexItens.exec(cleanText)) !== null) {
-                itensLoteAtual.push({
-                    id_local: Date.now() + index,
-                    codigo: match[1], nome: match[2].trim(), unidade: match[6],
-                    quantidade: parseFloat(match[7].replace(/\./g, '').replace(',', '.')).toFixed(2),
-                    valor_unitario: parseFloat(match[8].replace(/\./g, '').replace(',', '.')).toFixed(2),
-                    data_validade: '', estoque_minimo: 2
-                });
-                index++;
+            // 3. CNPJ do Fornecedor
+            const cnpjMatches = cleanText.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/g);
+            if (cnpjMatches && cnpjMatches.length > 0 && document.getElementById('movCnpjFornecedor')) {
+                document.getElementById('movCnpjFornecedor').value = cnpjMatches[0];
             }
-            if (itensLoteAtual.length > 0) { renderizarItensLoteNF(); almoNotify('PDF Lido!', 'Itens importados com sucesso.', 'success'); }
-            else { almoNotify('Atenção', 'Não foi possível identificar os produtos neste layout de PDF. Solicite o XML.', 'warning'); }
-        } catch (err) { console.error(err); almoNotify('Erro', 'Erro ao processar o PDF.', 'error'); }
+
+            // 4. Número da NF
+            const nfMatch = cleanText.match(/N[°ºo]\.?\s*([\d\.]{4,15})/i);
+            if (nfMatch) {
+                const numeroLimpo = nfMatch[1].replace(/\D/g, '').replace(/^0+/, '');
+                document.getElementById('movNF').value = numeroLimpo || nfMatch[1].replace(/\D/g, '');
+            } else {
+                document.getElementById('movNF').value = "";
+            }
+
+            // 5. Data de Emissão
+            const dataEmiMatch = cleanText.match(/DATA DA EMISS[ÃA]O\s*(?:[\d\.\/-]+\s*)?(\d{2}\/\d{2}\/\d{4})/i)
+                || cleanText.match(/Emiss[ãa]o:\s*(\d{2}\/\d{2}\/\d{4})/i);
+            if (dataEmiMatch && document.getElementById('movDataEmissaoNF')) {
+                const [d, m, a] = dataEmiMatch[1].split('/');
+                document.getElementById('movDataEmissaoNF').value = `${a}-${m}-${d}`;
+            }
+
+            // 6. Ordem de Compra / Pedido
+            const ocMatch = cleanText.match(/ORDEM\s*(?:DE\s*)?COMPRA\s*[:\-]?\s*([A-Z0-9\-\/]+)/i)
+                || cleanText.match(/PEDIDO\s*[:\-]?\s*([A-Z0-9\-\/]+)/i);
+            if (ocMatch && document.getElementById('movOrdemCompra')) {
+                document.getElementById('movOrdemCompra').value = ocMatch[1].trim();
+            }
+
+            // 7. Valor Total da Nota
+            const totalNotaMatch = cleanText.match(/VALOR TOTAL DA NOTA\s*(?:R\$\s*)?([\d\.]+,\d{2})/i)
+                || cleanText.match(/Valor\s*Total\s*[:\-]?\s*(?:R\$\s*)?([\d\.]+,\d{2})/i)
+                || cleanText.match(/Valor\s*L[ií]quido\s*[:\-]?\s*(?:R\$\s*)?([\d\.]+,\d{2})/i);
+            if (totalNotaMatch) {
+                nfTotalDocumentoLido = parseNumeroBR(totalNotaMatch[1]);
+            }
+
+            // 8. Extração precisa dos Itens ancorada em [NCM] [CST] [CFOP] [UN] [QTD] [V.UNIT]
+            let blocoProdutos = cleanText;
+            const idxInicio = cleanText.search(/DADOS DOS PRODUTOS\/SERVI[ÇC]OS/i);
+            if (idxInicio !== -1) {
+                blocoProdutos = cleanText.substring(idxInicio);
+                const idxFim = blocoProdutos.search(/DADOS ADICIONAIS|C[ÁA]LCULO DO ISSQN|INFORMA[ÇC][ÕO]ES COMPLEMENTARES|VALOR TOTAL DOS PRODUTOS/i);
+                if (idxFim !== -1) blocoProdutos = blocoProdutos.substring(0, idxFim);
+            }
+
+            const regexAncora = /(\d{8})\s+(\d{3,4})\s+(\d{4})\s+([A-Z]{2,4})\s+(\d{1,3}(?:\.\d{3})*,\d{2,4}|\d+,\d{2,4})\s+(\d{1,3}(?:\.\d{3})*,\d{2,10}|\d+,\d{2,10})/gi;
+
+            let match;
+            let ultimoFim = 0;
+            let index = 0;
+
+            while ((match = regexAncora.exec(blocoProdutos)) !== null) {
+                let trechoAnterior = blocoProdutos.substring(ultimoFim, match.index).trim();
+                ultimoFim = regexAncora.lastIndex;
+
+                // Se for o 1º item, remove todo o cabeçalho da tabela de produtos
+                if (index === 0) {
+                    trechoAnterior = trechoAnterior.replace(/^.*?(?:AL[IÍ]Q\.?%?\s*(?:IPI\s*ICMS|ICMS\s*IPI)|(?:VALOR\s*)?ICMS\s+(?:VALOR\s*)?IPI|IPI\s+ICMS)\s*/i, '').trim();
+                } else {
+                    // Nos itens seguintes, remove os números de impostos/descontos/totais que sobraram do item anterior
+                    trechoAnterior = trechoAnterior.replace(/^(?:0{2,}\s+|\d{1,3}(?:\.\d{3})*[,\.]\d{2,4}\s+|\d+[,\.]\d{2,4}\s+)+/, '').trim();
+                }
+
+                // Separa o primeiro bloco (Código) do restante (Descrição)
+                const partes = trechoAnterior.match(/^([A-Z0-9\-\.\/]{2,20})\s+(.+)$/i);
+                const codigo = partes ? partes[1].trim() : '';
+                const descricao = partes ? partes[2].trim() : trechoAnterior;
+
+                const unid = match[4].trim().toUpperCase();
+                const qtd = parseNumeroBR(match[5]);
+                const vUnit = parseNumeroBR(match[6]);
+
+                if (qtd > 0) {
+                    itensLoteAtual.push({
+                        id_local: Date.now() + index,
+                        codigo: codigo,
+                        nome: descricao || 'Item sem descrição',
+                        unidade: unid,
+                        quantidade: qtd.toFixed(2),
+                        valor_unitario: vUnit.toFixed(2),
+                        data_validade: '',
+                        estoque_minimo: 2
+                    });
+                    index++;
+                }
+            }
+
+            renderizarItensLoteNF();
+            if (itensLoteAtual.length > 0) {
+                almoNotify('PDF Lido com Sucesso!', `${itensLoteAtual.length} item(ns) extraído(s). Confira os valores antes de salvar.`, 'success');
+            } else {
+                almoNotify('Atenção', 'Cabeçalho lido, mas não foi possível extrair os itens automaticamente deste layout de PDF. Adicione manualmente ou importe o XML.', 'warning');
+            }
+        } catch (err) {
+            console.error(err);
+            almoNotify('Erro', 'Erro ao processar o PDF.', 'error');
+            document.getElementById('movNF').value = "";
+        }
     } else {
         almoNotify('Formato Inválido', 'Por favor, envie um arquivo .XML ou .PDF.', 'warning');
     }
@@ -1367,20 +1598,36 @@ window.renderizarItensLoteNF = function() {
     const tbody = document.getElementById('tabelaLoteNFBody');
     if (!tbody) return;
     tbody.innerHTML = '';
-    if (itensLoteAtual.length === 0) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 15px; color: #94a3b8;">Nenhum item na nota.</td></tr>'; return; }
+    if (itensLoteAtual.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 15px; color: #94a3b8;">Nenhum item na nota.</td></tr>';
+        atualizarResumoNF();
+        return;
+    }
     itensLoteAtual.forEach((item, index) => {
+        const sub = (parseFloat(item.quantidade) || 0) * (parseFloat(item.valor_unitario) || 0);
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><input type="text" class="input-table-sm" value="${item.codigo}" onchange="itensLoteAtual[${index}].codigo=this.value"></td>
-            <td><input type="text" class="input-table-sm" value="${item.nome}" onchange="itensLoteAtual[${index}].nome=this.value" required></td>
+            <td><input type="text" class="input-table-sm" value="${item.nome.replace(/"/g, '&quot;')}" onchange="itensLoteAtual[${index}].nome=this.value" required></td>
             <td><input type="text" class="input-table-sm" style="text-align: center;" value="${item.unidade || 'UN'}" onchange="itensLoteAtual[${index}].unidade=this.value"></td>
-            <td><input type="number" step="0.01" class="input-table-sm" value="${item.quantidade}" onchange="itensLoteAtual[${index}].quantidade=this.value" required></td>
-            <td><input type="number" step="0.01" class="input-table-sm" value="${item.valor_unitario}" onchange="itensLoteAtual[${index}].valor_unitario=this.value" required></td>
+            <td><input type="number" step="0.01" class="input-table-sm" value="${item.quantidade}" oninput="itensLoteAtual[${index}].quantidade=this.value; atualizarSubtotalLinhaNF(${index}, this)" required></td>
+            <td><input type="number" step="0.01" class="input-table-sm" value="${item.valor_unitario}" oninput="itensLoteAtual[${index}].valor_unitario=this.value; atualizarSubtotalLinhaNF(${index}, this)" required></td>
+            <td class="nf-sub-cell" style="color:#34d399; font-weight:700; white-space:nowrap;">${formatarMoedaBR(sub)}</td>
             <td><input type="date" class="input-table-sm" value="${item.data_validade || ''}" onchange="itensLoteAtual[${index}].data_validade=this.value"></td>
             <td style="text-align: center;"><button type="button" class="btn-action-sm btn-delete" onclick="itensLoteAtual.splice(${index},1); renderizarItensLoteNF()"><i class="fas fa-trash"></i></button></td>
         `;
         tbody.appendChild(tr);
     });
+    atualizarResumoNF();
+};
+
+window.atualizarSubtotalLinhaNF = function(index, input) {
+    const item = itensLoteAtual[index];
+    if (!item) return;
+    const sub = (parseFloat(item.quantidade) || 0) * (parseFloat(item.valor_unitario) || 0);
+    const cell = input.closest('tr')?.querySelector('.nf-sub-cell');
+    if (cell) cell.innerText = formatarMoedaBR(sub);
+    atualizarResumoNF();
 };
 
 window.adicionarLinhaLoteNF = function() {
@@ -1863,46 +2110,83 @@ window.abrirModalQrLote = function() {
 };
 
 window.executarGeracaoQr = function() {
-    const tamanho = document.getElementById('qrTamanho').value;
-    const win = window.open('', '_blank', 'width=800,height=600');
+    const tamanho = parseInt(document.getElementById('qrTamanho').value, 10) || 128;
+    const win = window.open('', '_blank', 'width=850,height=650');
     if (!win) { almoNotify('Pop-up Bloqueado', 'Permita os pop-ups no navegador para imprimir as etiquetas.', 'warning'); return; }
-    
-    let html = `<html><head><title>Etiquetas QR Code</title>
-    <style>
-        body { font-family: sans-serif; text-align: center; display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; padding: 20px; background: #fff; color: #000; } 
-        .etiqueta { border: 2px dashed #000; padding: 20px; display: inline-block; border-radius: 8px; page-break-inside: avoid; background: #fff; min-width: 250px; } 
-        .titulo { font-size: 16px; font-weight: bold; margin-bottom: 15px; max-width: 100%; word-wrap: break-word; margin-left: auto; margin-right: auto; } 
-        .codigo { font-size: 22px; margin: 10px 0; font-family: monospace; font-weight: bold; }
-        .local { font-size: 14px; }
-        @media print { body { padding: 0; } }
-    </style></head><body>`;
 
-    const gerarHtmlEtiqueta = (peca, size) => {
-        if (!peca.codigo) return '';
-        const qrUrl = `[https://api.qrserver.com/v1/create-qr-code/?size=$](https://api.qrserver.com/v1/create-qr-code/?size=$){size}x${size}&data=${encodeURIComponent(peca.codigo)}`;
-        return `<div class="etiqueta">
-            <div class="titulo">${peca.nome}</div>
-            <img src="${qrUrl}" alt="QR Code" width="${size}" height="${size}" style="border: 1px solid #ccc; padding: 5px; border-radius: 5px;">
-            <div class="codigo">${peca.codigo}</div>
-            <div class="local">📍 Local: ${peca.localizacao || 'S/N'}</div>
-        </div>`;
-    };
-
+    let listaEtiquetas = [];
     if (window.qrModoAtual === 'unico') {
-        html += gerarHtmlEtiqueta(window.qrPecaAtual, tamanho);
+        if (window.qrPecaAtual && window.qrPecaAtual.codigo) listaEtiquetas.push(window.qrPecaAtual);
     } else if (window.qrModoAtual === 'lote') {
         const catFiltro = document.getElementById('qrCategoriaFiltro') ? document.getElementById('qrCategoriaFiltro').value : '';
-        let pecasComCodigo = pecasEstoque.filter(p => p.codigo && p.codigo.trim() !== '');
-        if (catFiltro !== '') pecasComCodigo = pecasComCodigo.filter(p => p.categoria === catFiltro);
-        if (pecasComCodigo.length === 0) {
-            win.close();
-            almoNotify('Atenção', 'Nenhuma peça com código/SKU foi encontrada na categoria selecionada.', 'warning');
-            return;
-        }
-        pecasComCodigo.forEach(peca => { html += gerarHtmlEtiqueta(peca, tamanho); });
+        listaEtiquetas = pecasEstoque.filter(p => p.codigo && p.codigo.trim() !== '');
+        if (catFiltro !== '') listaEtiquetas = listaEtiquetas.filter(p => p.categoria === catFiltro);
     }
 
-    html += `<script>setTimeout(() => { window.print(); window.close(); }, 1500);<\/script></body></html>`;
+    if (listaEtiquetas.length === 0) {
+        win.close();
+        almoNotify('Atenção', 'Nenhuma peça com código/SKU foi encontrada.', 'warning');
+        return;
+    }
+
+    const etiquetasHtml = listaEtiquetas.map((peca, idx) => `
+        <div class="etiqueta">
+            <div class="titulo">${peca.nome}</div>
+            <div class="qr-box" id="qr_${idx}" data-codigo="${String(peca.codigo).replace(/"/g, '&quot;')}"></div>
+            <div class="codigo">${peca.codigo}</div>
+            <div class="local">📍 Local: ${peca.localizacao || 'S/N'}</div>
+        </div>
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+    <html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8">
+        <title>Etiquetas QR Code</title>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+        <style>
+            body { font-family: sans-serif; text-align: center; display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; padding: 20px; background: #fff; color: #000; }
+            .etiqueta { border: 2px dashed #000; padding: 18px; display: inline-flex; flex-direction: column; align-items: center; border-radius: 8px; page-break-inside: avoid; background: #fff; min-width: 230px; max-width: 280px; }
+            .titulo { font-size: 15px; font-weight: bold; margin-bottom: 12px; max-width: 100%; word-wrap: break-word; }
+            .qr-box { padding: 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; display: flex; align-items: center; justify-content: center; min-width: ${tamanho}px; min-height: ${tamanho}px; }
+            .qr-box img, .qr-box canvas { display: block; margin: 0 auto; }
+            .codigo { font-size: 22px; margin: 10px 0 6px; font-family: monospace; font-weight: bold; }
+            .local { font-size: 13px; }
+            @media print { body { padding: 0; } }
+        </style>
+    </head>
+    <body>
+        ${etiquetasHtml}
+        <script>
+            window.onload = function() {
+                const boxes = document.querySelectorAll('.qr-box');
+                const size = ${tamanho};
+                boxes.forEach(box => {
+                    const code = box.getAttribute('data-codigo');
+                    if (typeof QRCode !== 'undefined') {
+                        new QRCode(box, {
+                            text: code,
+                            width: size,
+                            height: size,
+                            colorDark: "#000000",
+                            colorLight: "#ffffff",
+                            correctLevel: QRCode.CorrectLevel.M
+                        });
+                    } else {
+                        const img = document.createElement('img');
+                        img.src = 'https://quickchart.io/qr?size=' + size + '&text=' + encodeURIComponent(code);
+                        img.width = size;
+                        img.height = size;
+                        box.appendChild(img);
+                    }
+                });
+                setTimeout(() => { window.print(); }, 500);
+            };
+        <\/script>
+    </body>
+    </html>`;
+
+    win.document.open();
     win.document.write(html);
     win.document.close();
     fecharModalAlmox('modalQr');
