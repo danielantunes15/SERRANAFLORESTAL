@@ -12,11 +12,18 @@
         <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl p-5 border border-slate-700/50 shadow-lg">
             <h3 class="font-bold text-white mb-4 border-b border-slate-700/50 pb-2"><i class="fas fa-search text-sky-400 mr-2"></i> Consultar Tarifa</h3>
             
-            <div class="grid grid-cols-2 gap-4 mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                 <div class="flex flex-col">
                     <label class="text-xs font-bold text-slate-400 uppercase mb-1">Filial</label>
-                    <select id="consultaFilial" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
+                    <select id="consultaFilial" onchange="window.atualizarCamposOperacao('consulta')" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
                         <option value="NULL">Aguarde, carregando...</option>
+                    </select>
+                </div>
+                <div id="containerConsultaOperacao" class="hidden flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Operação</label>
+                    <select id="consultaOperacao" onchange="window.atualizarVeiculosPorOperacao('consulta')" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
+                        <option value="BA">OPERAÇÃO BA</option>
+                        <option value="MG">OPERAÇÃO MG</option>
                     </select>
                 </div>
                 <div class="flex flex-col">
@@ -54,11 +61,18 @@
         <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl p-5 border border-slate-700/50 shadow-lg">
             <h3 class="font-bold text-white mb-4 border-b border-slate-700/50 pb-2"><i class="fas fa-upload text-emerald-400 mr-2"></i> Importar Nova Tabela Excel</h3>
             
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                 <div class="flex flex-col">
                     <label class="text-xs font-bold text-slate-400 uppercase mb-1 block">Vincular a qual Filial?</label>
-                    <select id="importaFilial" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-emerald-500">
+                    <select id="importaFilial" onchange="window.atualizarCamposOperacao('importa')" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-emerald-500">
                         <option value="NULL">Aguarde, carregando...</option>
+                    </select>
+                </div>
+                <div id="containerImportaOperacao" class="hidden flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1 block">Operação</label>
+                    <select id="importaOperacao" onchange="window.atualizarVeiculosPorOperacao('importa')" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-emerald-500">
+                        <option value="BA">OPERAÇÃO BA</option>
+                        <option value="MG">OPERAÇÃO MG</option>
                     </select>
                 </div>
                 <div class="flex flex-col">
@@ -86,7 +100,7 @@
             <div id="dropZone" class="border-2 border-dashed border-slate-600 rounded-xl p-6 text-center hover:border-emerald-500 hover:bg-emerald-500/5 transition-colors cursor-pointer mt-2" onclick="document.getElementById('tarifadorFile').click()">
                 <i class="fas fa-file-excel text-4xl text-slate-400 mb-3"></i>
                 <p class="text-slate-300 font-bold" id="tarifadorFileName">Clique ou arraste o arquivo Excel aqui</p>
-                <p class="text-xs text-slate-500 mt-1">O sistema detectará automaticamente as faixas ("Até")</p>
+                <p class="text-xs text-slate-500 mt-1">O sistema detectará automaticamente as faixas ("Até" / "Acima de" / "Raio")</p>
             </div>
             <input type="file" id="tarifadorFile" accept=".xlsx, .xls" class="hidden" onchange="window.previewTarifador(event)">
 
@@ -105,7 +119,7 @@
             <table class="w-full text-sm text-left">
                 <thead class="bg-slate-900/95 text-slate-400 font-semibold uppercase text-xs sticky top-0">
                     <tr>
-                        <th class="px-6 py-3">Filial</th>
+                        <th class="px-6 py-3">Filial / Operação</th>
                         <th class="px-6 py-3">Nome da Tabela</th>
                         <th class="px-6 py-3">Data Importação</th>
                         <th class="px-6 py-3 text-right">Preço Carreg.</th>

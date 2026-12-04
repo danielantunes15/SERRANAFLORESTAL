@@ -5,18 +5,21 @@ window.tarifadoresAtivosCache = [];
 
 window.initTarifador = async function() {
     await window.carregarFiliaisSelects();
+    window.atualizarCamposOperacao('consulta');
+    window.atualizarCamposOperacao('importa');
     window.carregarListaTarifadores();
     window.carregarTarifadorAtivoCache();
+
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('tarifadorFile');
     if (dropZone && fileInput) {
         dropZone.ondragover = (e) => {
-             e.preventDefault();
-             dropZone.classList.add('dragover');
-         };
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        };
         dropZone.ondragleave = (e) => {
-             dropZone.classList.remove('dragover');
-         };
+            dropZone.classList.remove('dragover');
+        };
         dropZone.ondrop = (e) => {
             e.preventDefault();
             dropZone.classList.remove('dragover');
@@ -25,6 +28,54 @@ window.initTarifador = async function() {
                 window.previewTarifador({ target: fileInput });
             }
         };
+    }
+};
+
+window.atualizarCamposOperacao = function(contexto) {
+    const filialSelect = document.getElementById(contexto === 'consulta' ? 'consultaFilial' : 'importaFilial');
+    const containerOp = document.getElementById(contexto === 'consulta' ? 'containerConsultaOperacao' : 'containerImportaOperacao');
+    if (!filialSelect || !containerOp) return;
+
+    const isFilial6 = String(filialSelect.value) === '6';
+    if (isFilial6) {
+        containerOp.classList.remove('hidden');
+        containerOp.classList.add('flex');
+    } else {
+        containerOp.classList.add('hidden');
+        containerOp.classList.remove('flex');
+    }
+
+    window.atualizarVeiculosPorOperacao(contexto);
+};
+
+window.atualizarVeiculosPorOperacao = function(contexto) {
+    const filialSelect = document.getElementById(contexto === 'consulta' ? 'consultaFilial' : 'importaFilial');
+    const operacaoSelect = document.getElementById(contexto === 'consulta' ? 'consultaOperacao' : 'importaOperacao');
+    const veiculoSelect = document.getElementById(contexto === 'consulta' ? 'consultaTipo' : 'importaVeiculo');
+    if (!filialSelect || !veiculoSelect) return;
+
+    const isFilial6 = String(filialSelect.value) === '6';
+    const operacao = operacaoSelect ? operacaoSelect.value : null;
+
+    if (contexto === 'consulta') {
+        if (isFilial6 && operacao === 'BA') {
+            veiculoSelect.innerHTML = `<option value="TTSD">TRITREM (TTSD)</option>`;
+        } else {
+            veiculoSelect.innerHTML = `
+                <option value="BTSD">BITREM (BTSD)</option>
+                <option value="TTSD">TRITREM (TTSD)</option>
+            `;
+        }
+    } else {
+        if (isFilial6 && operacao === 'BA') {
+            veiculoSelect.innerHTML = `<option value="TTSD">Forçar TRITREM (TTSD)</option>`;
+        } else {
+            veiculoSelect.innerHTML = `
+                <option value="AUTO">Detectar Automático (Múltiplas Abas)</option>
+                <option value="BTSD">Forçar BITREM (BTSD)</option>
+                <option value="TTSD">Forçar TRITREM (TTSD)</option>
+            `;
+        }
     }
 };
 
@@ -96,23 +147,32 @@ window.previewTarifador = function(event) {
             if (tempBTSD.length === 0 && tempTTSD.length === 0) {
                 workbook.SheetNames.forEach(sheetName => {
                     const json = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: null, blankrows: false });
+                    const upperSheetName = sheetName.toUpperCase();
                                          
                     let isTritrem = (veiculoSelecionado === 'TTSD');
                     let isBitrem = (veiculoSelecionado === 'BTSD');
                                          
                     if (veiculoSelecionado === 'AUTO') {
-                        let combinedStr = "";
-                        for(let i = 0; i < Math.min(15, json.length); i++) {
-                            combinedStr += (json[i] || []).join(' ').toUpperCase() + " ";
-                        }
-                        
-                        if (combinedStr.includes('TRI-TREM') || combinedStr.includes('TRITREM') || combinedStr.includes('TTSD')) isTritrem = true;
-                        if (combinedStr.includes('BI-TREM') || combinedStr.includes('BITREM') || combinedStr.includes('BTSD')) isBitrem = true;
-                        
-                        if (!isTritrem && !isBitrem) {
-                            if (combinedStr.includes('TERRA') || combinedStr.includes('RAIO') || combinedStr.includes('ASFALTO') || combinedStr.includes('INICIAL')) {
-                                isTritrem = true;
-                                isBitrem = true;
+                        // Prioridade 1: Nome da aba (evita conflito quando o cabeçalho interno repete "Tritrem" na aba de Bitrem)
+                        if (upperSheetName.includes('BI-TREM') || upperSheetName.includes('BITREM') || upperSheetName.includes('BTSD')) {
+                            isBitrem = true;
+                        } else if (upperSheetName.includes('TRI-TREM') || upperSheetName.includes('TRITREM') || upperSheetName.includes('TTSD')) {
+                            isTritrem = true;
+                        } else {
+                            // Prioridade 2: Conteúdo das primeiras 15 linhas
+                            let combinedStr = "";
+                            for(let i = 0; i < Math.min(15, json.length); i++) {
+                                combinedStr += (json[i] || []).join(' ').toUpperCase() + " ";
+                            }
+                            
+                            if (combinedStr.includes('TRI-TREM') || combinedStr.includes('TRITREM') || combinedStr.includes('TTSD')) isTritrem = true;
+                            if (combinedStr.includes('BI-TREM') || combinedStr.includes('BITREM') || combinedStr.includes('BTSD')) isBitrem = true;
+                            
+                            if (!isTritrem && !isBitrem) {
+                                if (combinedStr.includes('TERRA') || combinedStr.includes('RAIO') || combinedStr.includes('ASFALTO') || combinedStr.includes('INICIAL') || combinedStr.includes('ACIMA DE')) {
+                                    isTritrem = true;
+                                    isBitrem = true;
+                                }
                             }
                         }
                     }
@@ -162,11 +222,66 @@ window.processarDadosExcel = function(json, tipo) {
         return isNaN(parsed) ? null : parsed;
     };
 
+    const normalizeStr = (val) => String(val || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+
     const linhas = json.filter(row => row && row.length > 0 && row.some(cell => cell !== '' && cell !== undefined && cell !== null));
     if (linhas.length < 2) return [];
 
     // =========================================================
-    // 1. TENTAR DETECTAR FORMATO "RAIO" EM MÚLTIPLOS BLOCOS LATERAIS
+    // 1. DETECTAR FORMATO "ACIMA DE / ATÉ" (EX: TARIFA MG - EUNÁPOLIS)
+    // =========================================================
+    let headerAcimaIdx = -1;
+    let colIniAcima = -1;
+    let colFimAte = -1;
+    let colTarifaMG = -1;
+
+    for (let i = 0; i < Math.min(15, linhas.length); i++) {
+        const row = linhas[i];
+        let tmpIni = -1, tmpFim = -1, tmpTarifa = -1;
+
+        row.forEach((cell, idx) => {
+            const cStr = normalizeStr(cell);
+            if (cStr.includes('ACIMA DE')) tmpIni = idx;
+            else if (cStr === 'ATE') tmpFim = idx;
+            else if (cStr.includes('VALOR') || cStr.includes('FRETE') || cStr.includes('R$') || cStr.includes('TARIFA')) {
+                tmpTarifa = idx;
+            }
+        });
+
+        if (tmpIni !== -1 && tmpFim !== -1 && tmpTarifa !== -1) {
+            headerAcimaIdx = i;
+            colIniAcima = tmpIni;
+            colFimAte = tmpFim;
+            colTarifaMG = tmpTarifa;
+            break;
+        }
+    }
+
+    if (headerAcimaIdx !== -1) {
+        const dadosFaixa = [];
+        for (let i = headerAcimaIdx + 1; i < linhas.length; i++) {
+            const row = linhas[i];
+            if (!row || row.length === 0) continue;
+
+            const rIni = parseBrNumber(row[colIniAcima]);
+            const rFim = parseBrNumber(row[colFimAte]);
+            const tarifa = parseBrNumber(row[colTarifaMG]);
+
+            if (rIni !== null && rFim !== null && tarifa !== null && tarifa > 0) {
+                dadosFaixa.push({
+                    raio_inicial: rIni,
+                    raio_final: rFim,
+                    tarifa: tarifa,
+                    is_raio: true
+                });
+            }
+        }
+        dadosFaixa.sort((a, b) => a.raio_inicial - b.raio_inicial);
+        return dadosFaixa;
+    }
+
+    // =========================================================
+    // 2. DETECTAR FORMATO "RAIO" EM MÚLTIPLOS BLOCOS LATERAIS
     // =========================================================
     let isRaioFormat = false;
     let headerRowIndex = -1;
@@ -238,7 +353,7 @@ window.processarDadosExcel = function(json, tipo) {
     }
 
     // =========================================================
-    // 2. LÓGICA PADRÃO EXISTENTE (Matriz Asfalto x Terra)
+    // 3. LÓGICA PADRÃO EXISTENTE (Matriz Asfalto x Terra)
     // =========================================================
     let asfaltoColIndex = -1;
     let firstTerraCol = -1;
@@ -248,7 +363,7 @@ window.processarDadosExcel = function(json, tipo) {
         let hasAte = false;
         for (let c = 0; c < row.length; c++) {
             if (typeof row[c] === 'string') {
-                const text = row[c].trim().toUpperCase().replace(' ', 'E');
+                const text = normalizeStr(row[c]);
                 if (text === 'ATE') {
                     hasAte = true;
                     break;
@@ -317,7 +432,7 @@ window.processarDadosExcel = function(json, tipo) {
         }
     }
     
-    if (asfaltoColIndex === -1) asfaltoColIndex = isAteFormat ? 1 : 1; 
+    if (asfaltoColIndex === -1) asfaltoColIndex = 1; 
     
     const dados = [];
     for (let i = headerRowIndex + 1; i < linhas.length; i++) {
@@ -349,6 +464,9 @@ window.importarTarifador = async function(event) {
          
     const filialValue = document.getElementById('importaFilial').value;
     const finalFilialId = (filialValue === 'NULL') ? null : filialValue;
+    const isFilial6 = String(finalFilialId) === '6';
+    const operacaoFinal = isFilial6 ? document.getElementById('importaOperacao').value : null;
+
     const nome = document.getElementById('tarifadorNome').value.trim();
     if (!nome) {
         alert('Por favor, informe um nome base para a tabela.');
@@ -365,37 +483,59 @@ window.importarTarifador = async function(event) {
     btnSalvar.disabled = true;
     
     try {
-        let queryDesativar = window.supabaseClient.from('tarifadores').update({ ativo: false });
-        if (finalFilialId === null) {
-            queryDesativar = queryDesativar.is('filial_id', null);
-        } else {
-            queryDesativar = queryDesativar.eq('filial_id', finalFilialId);
-        }
-        await queryDesativar;
-        
+        // Desativa apenas as tabelas da mesma filial + operação (e mesma categoria se for importação parcial)
+        const desativarPorCategoria = async (termoVeiculo) => {
+            let queryDesativar = window.supabaseClient.from('tarifadores').update({ ativo: false });
+            if (finalFilialId === null) {
+                queryDesativar = queryDesativar.is('filial_id', null);
+            } else {
+                queryDesativar = queryDesativar.eq('filial_id', finalFilialId);
+            }
+            if (operacaoFinal) {
+                queryDesativar = queryDesativar.eq('operacao', operacaoFinal);
+            } else {
+                queryDesativar = queryDesativar.is('operacao', null);
+            }
+            if (termoVeiculo) {
+                queryDesativar = queryDesativar.ilike('nome', `%${termoVeiculo}%`);
+            }
+            await queryDesativar;
+        };
+
         const inserts = [];
-        if (window.previewDataBTSD && window.previewDataBTSD.length > 0) {
+        const prefixoOp = operacaoFinal ? `[OP ${operacaoFinal}] ` : '';
+
+        if (window.previewDataBTSD && window.previewDataBTSD.length > 0 && !(isFilial6 && operacaoFinal === 'BA')) {
+            await desativarPorCategoria('BITREM');
             inserts.push({
-                nome: `${nome} - BITREM`,
+                nome: `${prefixoOp}${nome} - BITREM`,
                 preco_carregamento: precoFinal,
                 ativo: true,
                 dados: window.previewDataBTSD,
-                filial_id: finalFilialId
+                filial_id: finalFilialId,
+                operacao: operacaoFinal
             });
         }
         if (window.previewDataTTSD && window.previewDataTTSD.length > 0) {
+            await desativarPorCategoria('TRITREM');
             inserts.push({
-                nome: `${nome} - TRITREM`,
+                nome: `${prefixoOp}${nome} - TRITREM`,
                 preco_carregamento: precoFinal,
                 ativo: true,
                 dados: window.previewDataTTSD,
-                filial_id: finalFilialId
+                filial_id: finalFilialId,
+                operacao: operacaoFinal
             });
+        }
+
+        if (inserts.length === 0) {
+            alert('Nenhuma categoria válida para esta operação foi encontrada na planilha.');
+            return;
         }
         
         const { error } = await window.supabaseClient.from('tarifadores').insert(inserts);
         if (error) throw error;
-        alert(`  Tabela(s) importada(s) e ativada(s) com sucesso no Banco de Dados!`);
+        alert(`Tabela(s) importada(s) e ativada(s) com sucesso no Banco de Dados!`);
                  
         window.previewDataBTSD = null;
         window.previewDataTTSD = null;
@@ -403,7 +543,6 @@ window.importarTarifador = async function(event) {
         document.getElementById('tarifadorFileName').textContent = 'Clique ou arraste o arquivo Excel aqui';
         document.getElementById('tarifadorNome').value = '';
         document.getElementById('tarifadorPrecoCarregamento').value = '';
-        document.getElementById('importaVeiculo').value = 'AUTO';
                  
         window.initTarifador();      
     } catch (err) {
@@ -424,7 +563,7 @@ window.carregarListaTarifadores = async function() {
     try {
         let query = window.supabaseClient
             .from('tarifadores')
-            .select('id, nome, preco_carregamento, data_importacao, ativo, dados, filial_id, filiais(nome)')
+            .select('id, nome, preco_carregamento, data_importacao, ativo, dados, filial_id, operacao, filiais(nome)')
             .order('data_importacao', { ascending: false });
                      
         if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
@@ -442,6 +581,9 @@ window.carregarListaTarifadores = async function() {
             tr.className = "hover:bg-slate-700/30 transition-colors";
                          
             const filialNome = t.filiais && t.filiais.nome ? t.filiais.nome : 'MATRIZ / GLOBAL';
+            const badgeOperacao = t.operacao 
+                ? `<span class="ml-2 bg-indigo-500/20 text-indigo-300 text-[10px] px-2 py-0.5 rounded border border-indigo-500/30 font-bold">OP. ${t.operacao}</span>` 
+                : '';
             const dataFormatada = new Date(t.data_importacao).toLocaleDateString('pt-BR');
             const numRegistros = Array.isArray(t.dados) ? t.dados.length : 0;
             const precoFormatado = t.preco_carregamento ? parseFloat(t.preco_carregamento).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'R$ 0,00';
@@ -449,13 +591,16 @@ window.carregarListaTarifadores = async function() {
             const statusHtml = t.ativo 
                  ? `<span class="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-1 rounded-full border border-emerald-500/30 font-bold"><i class="fas fa-check-circle"></i> ATIVA</span>`
                 : `<span class="bg-slate-500/20 text-slate-400 text-[10px] px-2 py-1 rounded-full border border-slate-500/30 font-bold">INATIVA</span>`;
-                             
+            
+            const nomeEscapado = String(t.nome || '').replace(/'/g, "\\'");
+            const opParam = t.operacao ? `'${t.operacao}'` : 'null';
+
             const btnAtivar = !t.ativo 
-                 ? `<button onclick="window.ativarTarifador('${t.id}', '${t.filial_id}')" class="text-sky-400 hover:text-sky-300 text-xs font-bold mr-3"><i class="fas fa-check"></i> Ativar</button>` 
+                 ? `<button onclick="window.ativarTarifador('${t.id}', '${t.filial_id}', ${opParam}, '${nomeEscapado}')" class="text-sky-400 hover:text-sky-300 text-xs font-bold mr-3"><i class="fas fa-check"></i> Ativar</button>` 
                  : '';
                  
             tr.innerHTML = `
-                <td class="px-6 py-4 font-bold text-sky-400 text-xs uppercase">${filialNome}</td>
+                <td class="px-6 py-4 font-bold text-sky-400 text-xs uppercase">${filialNome}${badgeOperacao}</td>
                 <td class="px-6 py-4 font-bold text-white"><i class="fas fa-truck text-slate-400 mr-2"></i>${t.nome}</td>
                 <td class="px-6 py-4 text-slate-400 text-xs">${dataFormatada}</td>
                 <td class="px-6 py-4 text-right text-emerald-400 font-mono font-bold">${precoFormatado}</td>
@@ -474,9 +619,11 @@ window.carregarListaTarifadores = async function() {
     }
 };
 
-window.ativarTarifador = async function(id, filialId) {
+window.ativarTarifador = async function(id, filialId, operacao = null, nomeTabela = '') {
     try {
         let finalFilialId = (!filialId || filialId === 'null') ? null : filialId;
+        const nomeUpper = String(nomeTabela).toUpperCase();
+        const termoVeiculo = nomeUpper.includes('BITREM') ? 'BITREM' : (nomeUpper.includes('TRITREM') ? 'TRITREM' : null);
                  
         let queryDesativar = window.supabaseClient.from('tarifadores').update({ ativo: false });
         if (finalFilialId === null) {
@@ -484,6 +631,17 @@ window.ativarTarifador = async function(id, filialId) {
         } else {
             queryDesativar = queryDesativar.eq('filial_id', finalFilialId);
         }
+
+        if (operacao) {
+            queryDesativar = queryDesativar.eq('operacao', operacao);
+        } else {
+            queryDesativar = queryDesativar.is('operacao', null);
+        }
+
+        if (termoVeiculo) {
+            queryDesativar = queryDesativar.ilike('nome', `%${termoVeiculo}%`);
+        }
+
         await queryDesativar;
         await window.supabaseClient.from('tarifadores').update({ ativo: true }).eq('id', id);
                  
@@ -507,7 +665,10 @@ window.excluirTarifador = async function(id) {
 
 window.carregarTarifadorAtivoCache = async function() {
     try {
-        let query = window.supabaseClient.from('tarifadores').select('nome, preco_carregamento, dados, filial_id').eq('ativo', true);
+        let query = window.supabaseClient
+            .from('tarifadores')
+            .select('nome, preco_carregamento, dados, filial_id, operacao')
+            .eq('ativo', true);
         if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
                  
         const { data, error } = await query;
@@ -524,6 +685,8 @@ window.consultarTarifa = function() {
     const filialSelect = document.getElementById('consultaFilial');
     const filialValue = filialSelect.value;
     const finalFilialId = (filialValue === 'NULL') ? null : filialValue;
+    const isFilial6 = String(finalFilialId) === '6';
+    const operacaoSelecionada = isFilial6 ? document.getElementById('consultaOperacao').value : null;
     const nomeFilialSelecionada = filialSelect.options[filialSelect.selectedIndex].text.toUpperCase();
          
     const tipoVeiculo = document.getElementById('consultaTipo').value; 
@@ -549,10 +712,11 @@ window.consultarTarifa = function() {
          
     let tabelaAlvo = window.tarifadoresAtivosCache.find(t => 
          t.nome.toUpperCase().includes(termoBusca) && 
-         String(t.filial_id) === String(finalFilialId)
+         String(t.filial_id) === String(finalFilialId) &&
+         (isFilial6 ? t.operacao === operacaoSelecionada : true)
     );
          
-    if (!tabelaAlvo) {
+    if (!tabelaAlvo && !isFilial6) {
         tabelaAlvo = window.tarifadoresAtivosCache.find(t => 
              t.nome.toUpperCase().includes(termoBusca) && 
              t.filial_id === null
@@ -561,7 +725,9 @@ window.consultarTarifa = function() {
     
     if (!tabelaAlvo) {
         valorEl.textContent = "R$ 0,00";
-        msgEl.textContent = "Nenhuma tabela compatível encontrada para esta Filial e Veículo.";
+        msgEl.textContent = isFilial6 
+            ? `Nenhuma tabela ativa encontrada para Operação ${operacaoSelecionada} (${termoBusca}).`
+            : "Nenhuma tabela compatível encontrada para esta Filial e Veículo.";
         msgEl.className = "text-xs text-rose-400 mt-2";
         return;
     }
@@ -582,12 +748,12 @@ window.consultarTarifa = function() {
         if (!tarifaEncontrada) {
             let ordenados = [...dados].sort((a,b) => a.raio_final - b.raio_final);
             tarifaEncontrada = ordenados.find(t => t.raio_final >= distArredondada);
-            if(!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1]; // Pega a última faixa se ultrapassar o teto
+            if(!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1];
         }
         
         if (tarifaEncontrada) {
             valorEl.textContent = tarifaEncontrada.tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            msgEl.textContent = `Faixa aplicada (${nomeTabela}): Raio de ${tarifaEncontrada.raio_inicial} a ${tarifaEncontrada.raio_final}km (Percorrido: ${distanciaTotal}km)`;
+            msgEl.textContent = `Faixa aplicada (${nomeTabela}): Raio de ${tarifaEncontrada.raio_inicial} a ${tarifaEncontrada.raio_final}km (Soma Asfalto+Terra: ${distanciaTotal}km)`;
             msgEl.className = "text-xs text-emerald-400 mt-2";
         } else {
             valorEl.textContent = "R$ 0,00";
