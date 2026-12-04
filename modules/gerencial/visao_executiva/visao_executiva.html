@@ -1,84 +1,104 @@
 <div class="max-w-[96rem] mx-auto px-6 py-8 bg-[#0f172a] min-h-screen relative">
     
-    <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 bg-slate-800/40 p-5 rounded-2xl border border-slate-700/50 backdrop-blur-sm gap-4">
+    <!-- Cabeçalho Executivo -->
+    <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-8 bg-gradient-to-r from-slate-800/80 via-slate-800/60 to-purple-950/40 p-5 rounded-2xl border border-slate-700/60 backdrop-blur-md shadow-xl gap-4">
         <div class="flex items-center gap-4">
-            <div class="w-14 h-14 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400 border border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
+            <div class="w-14 h-14 rounded-2xl bg-purple-500/20 flex items-center justify-center text-purple-400 border border-purple-500/30 shadow-[0_0_20px_rgba(168,85,247,0.25)] shrink-0">
                 <i class="fas fa-globe-americas text-3xl" id="iconVisao"></i>
             </div>
             <div>
-                <h2 class="text-2xl md:text-3xl font-black text-white tracking-wide" id="tituloVisao">Visão Executiva</h2>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h2 class="text-2xl md:text-3xl font-black text-white tracking-wide" id="tituloVisao">Visão Executiva</h2>
+                    <span id="execBadgeCache" class="hidden text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        <i class="fas fa-bolt mr-1"></i> Instantâneo
+                    </span>
+                    <span id="execBadgeModoDia" class="hidden text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                        <i class="fas fa-calendar-day mr-1"></i> Dia Específico
+                    </span>
+                </div>
                 <p class="text-slate-400 text-sm mt-1 font-medium" id="subtituloVisao">Consolidação de Faturamento, Produção e Metas de todas as Filiais</p>
             </div>
         </div>
-        <div class="flex items-center gap-3 flex-wrap justify-end">
+        <div class="flex items-center gap-2.5 flex-wrap justify-end w-full xl:w-auto">
             <!-- Filtro de Filial -->
-            <div class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 flex items-center shadow-inner">
-                <i class="fas fa-building text-slate-400 ml-2"></i>
-                <select id="execFiltroFilial" class="bg-slate-900 border-none text-white font-bold px-3 py-1 outline-none cursor-pointer">
+            <div class="bg-slate-900/90 border border-slate-600/80 rounded-xl px-3 py-1.5 flex items-center shadow-inner">
+                <i class="fas fa-building text-purple-400 mr-2 text-xs"></i>
+                <select id="execFiltroFilial" class="bg-slate-900 border-none text-white text-xs sm:text-sm font-bold px-1 py-1 outline-none cursor-pointer">
                     <option value="T">Todas as Filiais</option>
                 </select>
             </div>
             <!-- Filtro de Período Quinzenal/Mensal -->
-            <div class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 flex items-center shadow-inner">
-                <i class="fas fa-calendar-alt text-slate-400 ml-2"></i>
-                <select id="execFiltroPeriodo" class="bg-slate-900 border-none text-white font-bold px-3 py-1 outline-none cursor-pointer w-48 sm:w-64">
+            <div class="bg-slate-900/90 border border-slate-600/80 rounded-xl px-3 py-1.5 flex items-center shadow-inner">
+                <i class="fas fa-calendar-alt text-sky-400 mr-2 text-xs"></i>
+                <select id="execFiltroPeriodo" class="bg-slate-900 border-none text-white text-xs sm:text-sm font-bold px-1 py-1 outline-none cursor-pointer w-44 sm:w-56">
                     <option value="">Carregando períodos...</option>
                 </select>
             </div>
-            <!-- Botão Atualizar -->
-            <button onclick="window.atualizarDadosExecutivos()" id="btnAtualizarExec" class="bg-purple-600 hover:bg-purple-500 px-6 py-2.5 rounded-lg text-white font-bold transition-all shadow-md flex items-center gap-2">
+            <!-- Filtro Opcional por Dia Específico -->
+            <div class="bg-slate-900/90 border border-slate-600/80 rounded-xl px-3 py-1.5 flex items-center shadow-inner" title="Opcional: selecione uma data para ver apenas 1 dia">
+                <i class="fas fa-calendar-day text-amber-400 mr-2 text-xs"></i>
+                <input type="date" id="execFiltroDia" class="bg-slate-900 border-none text-white text-xs sm:text-sm font-bold py-0.5 outline-none cursor-pointer">
+                <button id="btnLimparDiaExec" onclick="window.limparDiaExecutivo()" class="hidden ml-2 text-slate-400 hover:text-rose-400 transition-colors text-xs" title="Voltar para o período">
+                    <i class="fas fa-times-circle"></i>
+                </button>
+            </div>
+            <!-- Botão Copiar Resumo WhatsApp -->
+            <button onclick="window.copiarResumoExecutivoWhatsApp()" id="btnCopiarWppExec" class="bg-emerald-600/90 hover:bg-emerald-500 px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold transition-all shadow-lg flex items-center gap-2" title="Copiar resumo executivo para WhatsApp">
+                <i class="fab fa-whatsapp text-base"></i> Resumo
+            </button>
+            <!-- Botão Atualizar (Força recarga do banco) -->
+            <button onclick="window.atualizarDadosExecutivos(true)" id="btnAtualizarExec" class="bg-purple-600 hover:bg-purple-500 px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold transition-all shadow-lg shadow-purple-900/30 flex items-center gap-2">
                 <i class="fas fa-sync-alt"></i> Atualizar
             </button>
         </div>
     </div>
 
     <!-- KPIs Globais Resumidos -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        <div class="bg-slate-800/60 rounded-xl border border-emerald-500/30 p-5 shadow-[0_0_20px_rgba(16,185,129,0.1)] relative overflow-hidden group">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+        <div class="bg-slate-800/70 rounded-2xl border border-emerald-500/30 p-5 shadow-[0_0_25px_rgba(16,185,129,0.08)] relative overflow-hidden group hover:border-emerald-400/60 transition-all">
             <div class="absolute -right-4 -top-4 text-emerald-500/10 group-hover:text-emerald-500/20 transition-colors"><i class="fas fa-sack-dollar text-8xl"></i></div>
             <div class="kpi-title text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Faturamento Total</div>
             <div class="kpi-value text-3xl font-black text-emerald-400 font-mono mb-2" id="kpiFatGlobal">R$ 0,00</div>
-            <div class="kpi-trend text-xs font-semibold text-emerald-300 flex items-center gap-1"><i class="fas fa-info-circle"></i> Transporte + Carregamento</div>
+            <div class="kpi-trend text-xs font-semibold text-emerald-300/90 flex items-center gap-1.5" id="kpiSubFat"><i class="fas fa-chart-line"></i> Transporte + Carregamento</div>
         </div>
 
-        <div class="bg-slate-800/60 rounded-xl border border-sky-500/30 p-5 shadow-[0_0_20px_rgba(14,165,233,0.1)] relative overflow-hidden group">
+        <div class="bg-slate-800/70 rounded-2xl border border-sky-500/30 p-5 shadow-[0_0_25px_rgba(14,165,233,0.08)] relative overflow-hidden group hover:border-sky-400/60 transition-all">
             <div class="absolute -right-4 -top-4 text-sky-500/10 group-hover:text-sky-500/20 transition-colors"><i class="fas fa-cube text-8xl"></i></div>
             <div class="kpi-title text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Volume Global</div>
             <div class="kpi-value text-3xl font-black text-sky-400 font-mono mb-2" id="kpiProdGlobal">0 m³</div>
-            <div class="kpi-trend text-xs font-semibold text-sky-300 flex items-center gap-1" id="kpiSubProd"><i class="fas fa-truck-loading"></i> Todas as Operações</div>
+            <div class="kpi-trend text-xs font-semibold text-sky-300/90 flex items-center gap-1.5" id="kpiSubProd"><i class="fas fa-truck-loading"></i> Caixa Média: 0 m³/vg</div>
         </div>
 
-        <div class="bg-slate-800/60 rounded-xl border border-amber-500/30 p-5 shadow-[0_0_20px_rgba(245,158,11,0.1)] relative overflow-hidden group">
+        <div class="bg-slate-800/70 rounded-2xl border border-amber-500/30 p-5 shadow-[0_0_25px_rgba(245,158,11,0.08)] relative overflow-hidden group hover:border-amber-400/60 transition-all">
             <div class="absolute -right-4 -top-4 text-amber-500/10 group-hover:text-amber-500/20 transition-colors"><i class="fas fa-tools text-8xl"></i></div>
             <div class="kpi-title text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">DM Médio (Ativas)</div>
             <div class="kpi-value text-3xl font-black text-amber-400 font-mono mb-2" id="kpiDmGlobal">0%</div>
-            <div class="kpi-trend text-xs font-semibold text-amber-300 flex items-center gap-1"><i class="fas fa-cogs"></i> Média Geral da Oficina</div>
+            <div class="kpi-trend text-xs font-semibold text-amber-300/90 flex items-center gap-1.5"><i class="fas fa-cogs"></i> Média Geral da Oficina</div>
         </div>
 
-        <div class="bg-slate-800/60 rounded-xl border border-indigo-500/30 p-5 shadow-[0_0_20px_rgba(99,102,241,0.1)] relative overflow-hidden group">
-            <div class="absolute -right-4 -top-4 text-indigo-500/10 group-hover:text-indigo-500/20 transition-colors"><i class="fas fa-network-wired text-8xl"></i></div>
-            <div class="kpi-title text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Filiais Computadas</div>
-            <div class="kpi-value text-3xl font-black text-indigo-400 font-mono mb-2" id="kpiFiliaisAtivas">0</div>
-            <div class="kpi-trend text-xs font-semibold text-indigo-300 flex items-center gap-1"><i class="fas fa-check-circle"></i> Sincronização 100%</div>
+        <div class="bg-slate-800/70 rounded-2xl border border-indigo-500/30 p-5 shadow-[0_0_25px_rgba(99,102,241,0.08)] relative overflow-hidden group hover:border-indigo-400/60 transition-all">
+            <div class="absolute -right-4 -top-4 text-indigo-500/10 group-hover:text-indigo-500/20 transition-colors"><i class="fas fa-rocket text-8xl"></i></div>
+            <div class="kpi-title text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1" id="kpiTituloProjecao">Projeção do Ciclo</div>
+            <div class="kpi-value text-3xl font-black text-indigo-400 font-mono mb-2" id="kpiProjecaoGlobal">R$ 0,00</div>
+            <div class="kpi-trend text-xs font-semibold text-indigo-300/90 flex items-center gap-1.5" id="kpiSubProjecao"><i class="fas fa-network-wired"></i> <span id="kpiFiliaisAtivas">0</span> filiais ativas</div>
         </div>
     </div>
 
     <!-- CARDS DE KPIs (META VS REALIZADO) -->
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-6">                          
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">                          
         <!-- Transporte: D-1 -->
         <div class="bg-slate-800/60 border border-indigo-500/30 rounded-2xl p-5 shadow-lg relative overflow-hidden group">
             <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
             <div class="flex justify-between items-start mb-4">
                 <div>
                     <p class="text-slate-400 text-xs font-bold uppercase tracking-widest">Transporte (D-1)</p>
-                    <h3 id="kpi-transporte-hoje" class="text-2xl font-black text-white mt-1">R$ 0,00</h3>
+                    <h3 id="kpi-transporte-hoje" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 text-indigo-400"><i class="fas fa-calendar-day"></i></div>
             </div>
             <div class="flex items-center gap-2">
                 <span id="badge-transporte-hoje" class="px-2 py-1 text-[11px] font-bold rounded bg-slate-700 text-slate-300">0%</span>
-                <span class="text-xs font-mono text-slate-500" id="desc-transporte-hoje">Meta Diária Combinada: R$ 0,00</span>
+                <span class="text-xs font-mono text-slate-400" id="desc-transporte-hoje">Meta Diária Combinada: R$ 0,00</span>
             </div>
         </div>
         
@@ -88,13 +108,13 @@
             <div class="flex justify-between items-start mb-4">
                 <div>
                     <p class="text-slate-400 text-xs font-bold uppercase tracking-widest">Carregamento (D-1)</p>
-                    <h3 id="kpi-carregamento-hoje" class="text-2xl font-black text-white mt-1">R$ 0,00</h3>
+                    <h3 id="kpi-carregamento-hoje" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 text-purple-400"><i class="fas fa-calendar-day"></i></div>
             </div>
             <div class="flex items-center gap-2">
                 <span id="badge-carregamento-hoje" class="px-2 py-1 text-[11px] font-bold rounded bg-slate-700 text-slate-300">0%</span>
-                <span class="text-xs font-mono text-slate-500" id="desc-carregamento-hoje">Meta Diária Combinada: R$ 0,00</span>
+                <span class="text-xs font-mono text-slate-400" id="desc-carregamento-hoje">Meta Diária Combinada: R$ 0,00</span>
             </div>
         </div>
 
@@ -103,14 +123,14 @@
             <div class="absolute top-0 right-0 w-24 h-24 bg-sky-500/10 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
             <div class="flex justify-between items-start mb-4">
                 <div>
-                    <p class="text-slate-400 text-xs font-bold uppercase tracking-widest">Transporte (Período)</p>
-                    <h3 id="valTranspReceita" class="text-2xl font-black text-white mt-1">R$ 0,00</h3>
+                    <p class="text-slate-400 text-xs font-bold uppercase tracking-widest" id="labelTranspPeriodo">Transporte (Período)</p>
+                    <h3 id="valTranspReceita" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 text-sky-400"><i class="fas fa-truck-moving"></i></div>
             </div>
             <div class="flex items-center gap-2">
                 <span id="badge-transporte-periodo" class="px-2 py-1 text-[11px] font-bold rounded bg-slate-700 text-slate-300">0%</span>
-                <span class="text-xs font-mono text-slate-500" id="desc-transporte-periodo">Meta: R$ 0,00</span>
+                <span class="text-xs font-mono text-slate-400" id="desc-transporte-periodo">Meta: R$ 0,00</span>
             </div>
         </div>
         
@@ -119,28 +139,120 @@
             <div class="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
             <div class="flex justify-between items-start mb-4">
                 <div>
-                    <p class="text-slate-400 text-xs font-bold uppercase tracking-widest">Carregamento (Mês)</p>
-                    <h3 id="valCarregReceita" class="text-2xl font-black text-white mt-1">R$ 0,00</h3>
+                    <p class="text-slate-400 text-xs font-bold uppercase tracking-widest" id="labelCarregPeriodo">Carregamento (Mês)</p>
+                    <h3 id="valCarregReceita" class="text-2xl font-black text-white font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 text-emerald-400"><i class="fas fa-tractor"></i></div>
             </div>
             <div class="flex items-center gap-2">
                 <span id="badge-carregamento-periodo" class="px-2 py-1 text-[11px] font-bold rounded bg-slate-700 text-slate-300">0%</span>
-                <span class="text-xs font-mono text-slate-500" id="desc-carregamento-periodo">Meta: R$ 0,00</span>
+                <span class="text-xs font-mono text-slate-400" id="desc-carregamento-periodo">Meta: R$ 0,00</span>
             </div>
         </div>
     </div>
 
-    <!-- INDICADORES RESUMIDOS EM LINHA -->
-    <div class="bg-slate-800/60 rounded-xl border border-slate-700/50 p-4 shadow-md flex justify-around flex-wrap gap-4 text-center mb-8">
-        <div><p class="text-xs text-slate-400 uppercase font-bold">Total Volume Transp.</p><h4 class="text-lg font-black text-sky-400" id="valTranspVolume">0 m³</h4></div>
-        <div><p class="text-xs text-slate-400 uppercase font-bold">Total Volume Carreg.</p><h4 class="text-lg font-black text-emerald-400" id="valCarregVolume">0 m³</h4></div>
-        <div><p class="text-xs text-slate-400 uppercase font-bold">Viagens Transporte</p><h4 class="text-lg font-black text-sky-400" id="valTranspViagens">0</h4></div>
-        <div><p class="text-xs text-slate-400 uppercase font-bold">Viagens Carregamento</p><h4 class="text-lg font-black text-emerald-400" id="valCarregViagens">0</h4></div>
+    <!-- PAINEL DESTAQUE EXECUTIVO: FILIAL 6 (EUNÁPOLIS — BA vs MG + CONSOLIDADO) -->
+    <div id="execPainelFilial6" class="hidden mb-8 bg-slate-800/50 border border-slate-700/70 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-700/60 pb-3 mb-5 gap-2">
+            <div class="flex items-center gap-3">
+                <span class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400">
+                    <i class="fas fa-layer-group"></i>
+                </span>
+                <div>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Detalhamento Eunápolis (Veracel) — BA &amp; MG</h3>
+                    <p class="text-[11px] text-slate-400">Faturamento calculado com as 3 tarifas ativas (BA Tri-trem, MG Bi-trem e MG Tri-trem)</p>
+                </div>
+            </div>
+            <span id="execF6PeriodoRef" class="text-[11px] font-mono font-bold text-teal-300 bg-teal-950/60 border border-teal-500/30 px-3 py-1 rounded-lg">Ref: --</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Operação BA -->
+            <div class="bg-slate-900/70 border border-sky-500/35 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
+                <div class="flex justify-between items-center mb-3">
+                    <span class="bg-sky-500/15 text-sky-400 text-[11px] font-black px-2.5 py-1 rounded-lg border border-sky-500/30">OPERAÇÃO BA</span>
+                    <span id="exec_f6_ba_share" class="text-xs font-mono font-bold text-sky-300">0%</span>
+                </div>
+                <div class="text-2xl font-black text-white font-mono mb-3" id="exec_f6_ba_total">R$ 0,00</div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Transporte</span>
+                        <span id="exec_f6_ba_transp" class="text-sky-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Carregamento</span>
+                        <span id="exec_f6_ba_carreg" class="text-emerald-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 font-bold border-t border-slate-800 pt-2.5">
+                    <span>Viagens: <b id="exec_f6_ba_viagens" class="text-white font-mono">0</b></span>
+                    <span>Vol: <b id="exec_f6_ba_vol" class="text-sky-300 font-mono">0 m³</b></span>
+                </div>
+            </div>
+
+            <!-- Operação MG -->
+            <div class="bg-slate-900/70 border border-amber-500/35 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+                <div class="flex justify-between items-center mb-3">
+                    <span class="bg-amber-500/15 text-amber-400 text-[11px] font-black px-2.5 py-1 rounded-lg border border-amber-500/30">OPERAÇÃO MG</span>
+                    <span id="exec_f6_mg_share" class="text-xs font-mono font-bold text-amber-300">0%</span>
+                </div>
+                <div class="text-2xl font-black text-white font-mono mb-3" id="exec_f6_mg_total">R$ 0,00</div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Transporte</span>
+                        <span id="exec_f6_mg_transp" class="text-amber-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Carregamento</span>
+                        <span id="exec_f6_mg_carreg" class="text-emerald-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 font-bold border-t border-slate-800 pt-2.5">
+                    <span>Viagens: <b id="exec_f6_mg_viagens" class="text-white font-mono">0</b> <span id="exec_f6_mg_mix" class="text-[10px] font-normal text-slate-400">(Tri: 0 | Bi: 0)</span></span>
+                    <span>Vol: <b id="exec_f6_mg_vol" class="text-amber-300 font-mono">0 m³</b></span>
+                </div>
+            </div>
+
+            <!-- Consolidado Eunápolis -->
+            <div class="bg-slate-900/80 border border-emerald-500/40 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
+                <div class="flex justify-between items-center mb-3">
+                    <span class="bg-emerald-500/15 text-emerald-400 text-[11px] font-black px-2.5 py-1 rounded-lg border border-emerald-500/30">CONSOLIDADO (BA + MG)</span>
+                    <span class="text-xs font-mono font-bold text-emerald-300">100%</span>
+                </div>
+                <div class="text-2xl font-black text-emerald-400 font-mono mb-3" id="exec_f6_tot_total">R$ 0,00</div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Transporte Total</span>
+                        <span id="exec_f6_tot_transp" class="text-sky-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                    <div class="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Carregamento Total</span>
+                        <span id="exec_f6_tot_carreg" class="text-emerald-400 font-mono font-bold">R$ 0,00</span>
+                    </div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 font-bold border-t border-slate-800 pt-2.5">
+                    <span>Viagens: <b id="exec_f6_tot_viagens" class="text-white font-mono">0</b></span>
+                    <span>Vol: <b id="exec_f6_tot_vol" class="text-emerald-300 font-mono">0 m³</b></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- INDICADORES RESUMIDOS + EFICIÊNCIA FINANCEIRA EM LINHA -->
+    <div class="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4 shadow-md grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-center mb-8">
+        <div><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Vol. Transportado</p><h4 class="text-lg font-black text-sky-400 font-mono mt-0.5" id="valTranspVolume">0 m³</h4></div>
+        <div><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Vol. Carregado</p><h4 class="text-lg font-black text-emerald-400 font-mono mt-0.5" id="valCarregVolume">0 m³</h4></div>
+        <div><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Viagens Transp.</p><h4 class="text-lg font-black text-sky-400 font-mono mt-0.5" id="valTranspViagens">0</h4></div>
+        <div><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Viagens Carreg.</p><h4 class="text-lg font-black text-emerald-400 font-mono mt-0.5" id="valCarregViagens">0</h4></div>
+        <div class="border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0"><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Receita / m³ (Transp.)</p><h4 class="text-lg font-black text-amber-400 font-mono mt-0.5" id="valReceitaPorM3">R$ 0,00</h4></div>
+        <div class="border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0"><p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Ticket Médio / Viagem</p><h4 class="text-lg font-black text-purple-400 font-mono mt-0.5" id="valTicketMedio">R$ 0,00</h4></div>
     </div>
 
     <!-- Evolução Faturamento: Últimos 7 Dias (Fixo) -->
-    <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-2xl p-6 border border-slate-700/50 w-full mb-10">
+    <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl shadow-2xl p-6 border border-slate-700/50 w-full mb-10">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-slate-700/50 pb-3 gap-4">
             <h3 class="font-bold text-white tracking-wide flex items-center text-sm md:text-base uppercase">
                 <i class="fas fa-calendar-week text-amber-400 mr-3 text-xl"></i> Evolução Faturamento: Últimos 7 Dias (Fixo)
@@ -160,13 +272,13 @@
 
     <!-- Gráficos Comparativos Gerais -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl p-6 border border-slate-700/50 shadow-xl">
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 shadow-xl">
             <h3 class="text-sm font-bold uppercase tracking-widest mb-4 text-white flex items-center gap-2 border-b border-slate-700/50 pb-2">
                 <i class="fas fa-chart-bar text-sky-400"></i> Faturamento vs Produção
             </h3>
             <div id="graficoComparativoFiliais" class="w-full h-[350px]"></div>
         </div>
-        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl p-6 border border-slate-700/50 shadow-xl">
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 shadow-xl">
             <h3 class="text-sm font-bold uppercase tracking-widest mb-4 text-white flex items-center gap-2 border-b border-slate-700/50 pb-2" id="tituloGraficoEvolucao">
                 <i class="fas fa-chart-area text-purple-400"></i> Evolução Faturamento Global (Últimos 6 Meses)
             </h3>
@@ -191,7 +303,7 @@
         <h3 class="text-lg font-black mb-6 border-b border-slate-700 pb-3 flex items-center gap-3 text-white uppercase tracking-wider">
             <i class="fas fa-hand-holding-usd text-emerald-400"></i> Próximos Valores a Receber (Ciclos Abertos)
         </h3>
-        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-2xl overflow-hidden border border-slate-700/50 flex flex-col">
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border border-slate-700/50 flex flex-col">
             <div class="overflow-x-auto custom-scrollbar">
                 <table class="min-w-full text-sm text-left">
                     <thead class="bg-slate-900/95 text-slate-400 font-semibold uppercase text-[11px] tracking-wider border-b border-slate-700">
@@ -218,7 +330,7 @@
     <div id="loadingOverlay" class="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-sm hidden">
         <i class="fas fa-circle-notch fa-spin text-purple-500 text-6xl mb-4"></i>
         <h2 class="text-white text-2xl font-bold tracking-widest uppercase">Processando Dados Executivos</h2>
-        <p class="text-purple-400 mt-2 font-mono text-sm">Isso pode levar alguns segundos, aguarde...</p>
+        <p class="text-purple-400 mt-2 font-mono text-sm" id="execOverlaySubtext">Sincronizando em alta velocidade...</p>
     </div>
 
 </div>
