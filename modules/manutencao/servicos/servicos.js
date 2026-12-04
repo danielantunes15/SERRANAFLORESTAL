@@ -63,6 +63,18 @@ function tocarAlertaPecaAprovada() {
     } catch (e) {}
 }
 
+function mecanicoFormatarFrotaPlaca(placa) {
+    if (!placa) return '-';
+    const frota = mOS_FrotasMap[placa];
+    if (!frota) return placa;
+    const numFrota = frota.go || frota.numero_frota || frota.frota || '';
+    const placaReal = frota.cavalo || placa;
+    if (numFrota && String(numFrota).trim() !== '' && String(numFrota) !== String(placaReal)) {
+        return `${numFrota} - ${placaReal}`;
+    }
+    return placaReal;
+}
+
 // ==================== CARREGAMENTO PRINCIPAL ====================
 window.renderizarTelaServicos = async function(mostrarToast = false, silencioso = false) {
     try {
@@ -257,7 +269,8 @@ window.mecanicoInicializarMapaSOS = function() {
             const match = parts[0].trim().match(/(-?\d+\.\d+),(-?\d+\.\d+)/);
             if (match) {
                 const lat = parseFloat(match[1]); const lng = parseFloat(match[2]);
-                const popupMsg = `<div style="text-align:center;"><b>🚨 S.O.S O.S #${os.numero_os || os.id}</b><br><b>Placa:</b> ${os.placa}<br><a href="${parts[0].trim()}" target="_blank">Abrir GPS</a></div>`;
+                const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
+                const popupMsg = `<div style="text-align:center;"><b>🚨 S.O.S O.S #${os.numero_os || os.id}</b><br><b>Frota/Placa:</b> ${frotaPlaca}<br><a href="${parts[0].trim()}" target="_blank">Abrir GPS</a></div>`;
                 L.marker([lat, lng]).addTo(mapaSOSMecanicoInstance).bindPopup(popupMsg);
                 bounds.push([lat, lng]);
             }
@@ -299,7 +312,9 @@ window.mecanicoRenderizarTabelas = function() {
 
     const matchBuscaOS = (os) => {
         if (!termo) return true;
+        const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa).toLowerCase();
         return (os.placa || '').toLowerCase().includes(termo) ||
+            frotaPlaca.includes(termo) ||
             String(os.numero_os || os.id).toLowerCase().includes(termo) ||
             (os.motorista || '').toLowerCase().includes(termo) ||
             (os.mecanico_responsavel || '').toLowerCase().includes(termo) ||
@@ -322,13 +337,14 @@ window.mecanicoRenderizarTabelas = function() {
 
         container.innerHTML = osDisp.map(os => {
             const tempoEspera = calcularTempoDecorrido(os.data_abertura);
+            const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
             return `
             <div class="tablet-card" style="border-left: 5px solid #3b82f6;">
                 <div class="card-header-flex">
                     <span class="card-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa;">#${os.numero_os || os.id}</span>
                     <span class="sla-pill" title="Tempo aguardando atendimento"><i class="fas fa-stopwatch"></i> ${tempoEspera}</span>
                 </div>
-                <div class="card-placa">${os.placa} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal; vertical-align:middle;">(${os.status})</span></div>
+                <div class="card-placa">${frotaPlaca} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal; vertical-align:middle;">(${os.status})</span></div>
                 ${mecanicoObterInfoFrota(os.placa)}
                 <div class="card-info-text"><strong style="color:#fff;">Mot:</strong> ${os.motorista || '-'}</div>
                 <div class="card-info-text" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"><strong>Problema:</strong> ${os.problema || 'Sem descrição'}</div>
@@ -359,6 +375,7 @@ window.mecanicoRenderizarTabelas = function() {
             const meucard = os.mecanico_responsavel === usuarioAtual;
             const tempoParado = calcularTempoDecorrido(os.data_inicio_manutencao || os.data_abertura);
             const qtdPendOS = mOS_Requisicoes.filter(r => String(r.os_id) === String(os.id) && (r.status === 'Pendente' || !r.status)).length;
+            const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
 
             return `
             <div class="tablet-card ${atrasada ? 'card-atrasada' : ''}" style="border-left: 6px solid ${colorBorder}; ${meucard ? 'background: rgba(16, 185, 129, 0.06);' : ''}">
@@ -367,7 +384,7 @@ window.mecanicoRenderizarTabelas = function() {
                     <span class="sla-pill ${atrasada ? 'atraso' : ''}"><i class="fas fa-stopwatch"></i> ${tempoParado}</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                    <div class="card-placa" style="color: ${colorBorder};">${os.placa}</div>
+                    <div class="card-placa" style="color: ${colorBorder};">${frotaPlaca}</div>
                     ${qtdPendOS > 0 ? `<span class="card-badge" style="background:#f59e0b; font-size:0.75rem;"><i class="fas fa-box-open"></i> ${qtdPendOS} peça(s) pend.</span>` : ''}
                 </div>
                 <div style="color:#94a3b8; font-size:0.85rem; margin-bottom:6px;">Responsável: <strong style="color:#fff;">${os.mecanico_responsavel || '-'}</strong></div>
@@ -392,8 +409,10 @@ window.mecanicoRenderizarTabelas = function() {
             if (!termo) return true;
             const pecaObj = mOS_PecasMap[r.peca_id];
             const osRef = mOS_ListaGeral.find(o => String(o.id) === String(r.os_id));
+            const frotaPlacaRef = osRef ? mecanicoFormatarFrotaPlaca(osRef.placa).toLowerCase() : (r.placa ? mecanicoFormatarFrotaPlaca(r.placa).toLowerCase() : '');
             return (pecaObj && ((pecaObj.nome || '').toLowerCase().includes(termo) || (pecaObj.codigo || '').toLowerCase().includes(termo))) ||
                 String(r.os_id || '').includes(termo) ||
+                frotaPlacaRef.includes(termo) ||
                 (osRef && (osRef.placa || '').toLowerCase().includes(termo)) ||
                 (r.mecanico || '').toLowerCase().includes(termo);
         });
@@ -408,7 +427,8 @@ window.mecanicoRenderizarTabelas = function() {
             const pecaNome = pecaObj ? pecaObj.nome : 'Peça Indisponível';
             const pecaCod = (pecaObj && pecaObj.codigo) ? `[${pecaObj.codigo}] ` : '';
             const osRef = mOS_ListaGeral.find(o => String(o.id) === String(r.os_id));
-            const placaOS = osRef ? osRef.placa : (r.placa || 'Frota');
+            const placaBruta = osRef ? osRef.placa : (r.placa || '');
+            const placaOS = placaBruta ? mecanicoFormatarFrotaPlaca(placaBruta) : 'Frota';
             const st = r.status || 'Pendente';
             const bgCor = st === 'Aprovado' ? 'rgba(16, 185, 129, 0.1)' : (st === 'Recusado' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)');
             const borderCor = st === 'Aprovado' ? '#10b981' : (st === 'Recusado' ? '#ef4444' : '#f59e0b');
@@ -442,6 +462,7 @@ window.mecanicoRenderizarTabelas = function() {
 
         container.innerHTML = sosAbertas.map(os => {
             const local = os.localizacao_sos || '';
+            const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
             let linkMapa = ''; let ref = '';
             if (local.includes('http')) {
                 const partes = local.split(' | Ref: ');
@@ -462,7 +483,7 @@ window.mecanicoRenderizarTabelas = function() {
                     <span class="card-badge" style="background: #f97316;">S.O.S #${os.numero_os || os.id}</span>
                     <span class="sla-pill"><i class="fas fa-stopwatch"></i> ${calcularTempoDecorrido(os.data_abertura)}</span>
                 </div>
-                <div class="card-placa" style="color: #f97316;">${os.placa} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">(${os.status})</span></div>
+                <div class="card-placa" style="color: #f97316;">${frotaPlaca} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">(${os.status})</span></div>
                 ${mecanicoObterInfoFrota(os.placa)}
                 <div class="card-info-text"><strong>Problema:</strong> ${os.problema}</div>
                 ${ref ? `<div class="card-info-text"><strong>Ref:</strong> ${ref}</div>` : ''}
@@ -482,7 +503,7 @@ window.abrirModalAssumirOS = function(id, placa) {
     if (!inputId || !select || !modal) return;
 
     inputId.value = id;
-    if (spanPlaca) spanPlaca.innerText = placa;
+    if (spanPlaca) spanPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
     
     const userAtual = mecanicoPegarUsuario();
     const listaMecs = [...mMecanicosCache];
@@ -532,7 +553,7 @@ window.confirmarAssumirOS = async function(e) {
 
 window.abrirModalFinalizarOS = function(id, placa) {
     document.getElementById('finOsId').value = id;
-    document.getElementById('finOsPlaca').innerText = placa;
+    document.getElementById('finOsPlaca').innerText = mecanicoFormatarFrotaPlaca(placa);
     const now = new Date();
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     document.getElementById('finDataConclusao').value = now.toISOString().slice(0, 16);
@@ -594,9 +615,10 @@ window.mecanicoConfirmarFinalizacao = async function(e) {
 };
 
 window.mecanicoDevolverOS = async function(id, placa) {
+    const frotaPlaca = mecanicoFormatarFrotaPlaca(placa);
     const res = await Swal.fire({
         title: 'Devolver O.S.',
-        text: `Deseja DEVOLVER a O.S. da placa ${placa} para disponíveis?`,
+        text: `Deseja DEVOLVER a O.S. de ${frotaPlaca} para disponíveis?`,
         icon: 'warning', showCancelButton: true,
         background: '#1e293b', color: '#fff',
         confirmButtonColor: '#ef4444', cancelButtonColor: '#475569',
@@ -619,7 +641,7 @@ window.mecanicoDevolverOS = async function(id, placa) {
 window.mecanicoAbrirApontamento = async function(id, placa, previsao) {
     mOS_Atual = id;
     const elPlaca = document.getElementById('apontPlaca');
-    if (elPlaca) elPlaca.innerText = placa;
+    if (elPlaca) elPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
     
     const userAtual = mecanicoPegarUsuario();
     const listaMecs = [...mMecanicosCache];
