@@ -12,6 +12,7 @@ window.bancoHorasGlobais = [];
 window.paradasProgramadasGlobais = [];
 window.frotasDescobertasSemana = [];
 window.filtroStatusEscalaAtual = 'todos';
+window.filtroOperacaoEscalaAtual = 'todos';
 window.abaParadasLogisticaAtual = 'pendentes';
 window.fsmDiaSelecionado = '';
 window._ctxEscalaSelecionado = null;
@@ -111,6 +112,15 @@ window.aplicarFiltroStatusEscala = function(status) {
     if (window.filtroStatusEscalaAtual === 'ausencias') document.getElementById('kpiCardAusencias')?.classList.add('kpi-ativo');
     if (window.filtroStatusEscalaAtual === 'manuais') document.getElementById('kpiCardExtras')?.classList.add('kpi-ativo');
 
+    window.renderizarEscala(true);
+};
+
+window.aplicarFiltroOperacaoEscala = function(valor) {
+    window.filtroOperacaoEscalaAtual = valor || 'todos';
+    const sel = document.getElementById('filtroOperacaoEscala');
+    if (sel && sel.value !== window.filtroOperacaoEscalaAtual) {
+        sel.value = window.filtroOperacaoEscalaAtual;
+    }
     window.renderizarEscala(true);
 };
 
@@ -268,6 +278,7 @@ window.getStatusMotorista = function(m, dDate) {
     const utcAtual = Date.UTC(dDate.getFullYear(), dDate.getMonth(), dDate.getDate());
     const diffDays = Math.round((utcAtual - utcAncora) / (1000 * 60 * 60 * 24));
 
+    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
     const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
 
     if (isFilial7) {
@@ -276,6 +287,9 @@ window.getStatusMotorista = function(m, dDate) {
         if (ciclo12 >= 4 && ciclo12 < 6) return 'F';
         if (ciclo12 >= 6 && ciclo12 < 10) return 'TRAB_NOITE';
         return 'F';
+    } else if (isFilial6 && m.escala_trabalho === '4x4') {
+        const ciclo8 = ((diffDays % 8) + 8) % 8;
+        return ciclo8 < 4 ? 'TRAB' : 'F';
     } else {
         const cicloDia = ((diffDays % 6) + 6) % 6;
         return cicloDia < 4 ? 'TRAB' : 'F';
@@ -391,7 +405,32 @@ window.renderizarEscala = async function(skipFetch = false) {
     const scrollPos = window.scrollY;
     const container = document.getElementById('escalaContainer');
     const filtroSelectEl = document.getElementById('filtroConjuntoEscala');
+    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
     const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
+
+    // Injeta ou remove o filtro de Operação/Escala exclusivo da Filial 6
+    let filtroOpEl = document.getElementById('filtroOperacaoEscala');
+    const filtroStatusEl = document.getElementById('filtroStatusEscala');
+    if (isFilial6 && filtroStatusEl && !filtroOpEl) {
+        filtroOpEl = document.createElement('select');
+        filtroOpEl.id = 'filtroOperacaoEscala';
+        filtroOpEl.className = 'dark-select';
+        filtroOpEl.title = 'Filtrar por Operação (BA/MG) ou Escala (4x2/4x4)';
+        filtroOpEl.style.cssText = 'padding: 2px 8px; font-size: 0.82rem; border-radius: 6px; height: 30px;';
+        filtroOpEl.innerHTML = `
+            <option value="todos">Op/Escala: Todas</option>
+            <option value="BA">Operação: BA</option>
+            <option value="MG">Operação: MG</option>
+            <option value="4x4">Escala: 4x4 Embarcado</option>
+            <option value="4x2">Escala: 4x2 Padrão</option>
+        `;
+        filtroOpEl.value = window.filtroOperacaoEscalaAtual || 'todos';
+        filtroOpEl.addEventListener('change', (e) => window.aplicarFiltroOperacaoEscala(e.target.value));
+        filtroStatusEl.insertAdjacentElement('afterend', filtroOpEl);
+    } else if (!isFilial6 && filtroOpEl) {
+        filtroOpEl.remove();
+        window.filtroOperacaoEscalaAtual = 'todos';
+    }
 
     if (!skipFetch) {
         await window.carregarAusenciasGlobais();
@@ -564,6 +603,21 @@ window.renderizarEscala = async function(skipFetch = false) {
             ? motoristas.filter(m => window.isMotoristaSemFrota(m))
             : motoristas.filter(m => !window.isMotoristaSemFrota(m) && String(m.conjuntoId) === String(conj.id));
 
+        if (isFilial6 && window.filtroOperacaoEscalaAtual !== 'todos') {
+            motoristasDoConjunto = motoristasDoConjunto.filter(m => {
+                if (window.filtroOperacaoEscalaAtual === 'BA' || window.filtroOperacaoEscalaAtual === 'MG') {
+                    return m.operacao_uf === window.filtroOperacaoEscalaAtual;
+                }
+                if (window.filtroOperacaoEscalaAtual === '4x4') {
+                    return m.escala_trabalho === '4x4';
+                }
+                if (window.filtroOperacaoEscalaAtual === '4x2') {
+                    return !m.escala_trabalho || m.escala_trabalho === '4x2';
+                }
+                return true;
+            });
+        }
+
         if (motoristasDoConjunto.length === 0) return;
 
         let temAusenciaConj = false;
@@ -666,6 +720,15 @@ window.renderizarEscala = async function(skipFetch = false) {
                 else if (eq === 'C' || eq === 'F') posicaoStr = 'FOLGUISTA';
 
                 let flagStatusRH = '';
+                if (isFilial6 && m.escala_trabalho === '4x4') {
+                    flagStatusRH += ' <span title="Escala 4x4 Embarcado" style="font-size:0.6rem; background:rgba(168,85,247,0.25); color:#d8b4fe; border:1px solid rgba(168,85,247,0.5); padding:1px 5px; border-radius:3px; font-weight:800;">4x4</span>';
+                }
+                if (isFilial6 && m.operacao_uf) {
+                    const bgOp = m.operacao_uf === 'BA' ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.2)';
+                    const corOp = m.operacao_uf === 'BA' ? '#6ee7b7' : '#fcd34d';
+                    const bordaOp = m.operacao_uf === 'BA' ? 'rgba(16,185,129,0.5)' : 'rgba(245,158,11,0.5)';
+                    flagStatusRH += ` <span title="Operação ${m.operacao_uf}" style="font-size:0.6rem; background:${bgOp}; color:${corOp}; border:1px solid ${bordaOp}; padding:1px 5px; border-radius:3px; font-weight:800;">${m.operacao_uf}</span>`;
+                }
                 if (m.status === 'Férias') flagStatusRH += ' <span style="font-size:0.6rem; background:#f59e0b; color:#fff; padding:2px 4px; border-radius:3px;">FÉRIAS</span>';
                 if (m.status === 'Afastado') flagStatusRH += ' <span style="font-size:0.6rem; background:#ef4444; color:#fff; padding:2px 4px; border-radius:3px;">AFASTADO</span>';
                 if (temPendRH) flagStatusRH += ' <span title="Atestado acima de 7 dias aguardando liberação de retorno pelo RH" style="font-size:0.6rem; background:#dc2626; color:#fff; padding:2px 5px; border-radius:3px; font-weight:800;">🔒 PENDENTE RH</span>';

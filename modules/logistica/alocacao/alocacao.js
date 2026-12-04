@@ -176,9 +176,21 @@ window.renderizarAlocacao = function() {
     const tbody = document.getElementById('alocacaoList');
     if (!tbody) return;
 
+    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
+    const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
+    const totalColunas = isFilial6 ? 7 : 5;
+
     const trCabecalho = document.getElementById('trCabecalhoAlocacao');
     if (trCabecalho) {
-        trCabecalho.innerHTML = `
+        trCabecalho.innerHTML = isFilial6 ? `
+            <th>Motorista</th>
+            <th>Equipe</th>
+            <th>Escala</th>
+            <th>Operação</th>
+            <th>Turno Padrão</th>
+            <th>Conjunto</th>
+            <th>Escala Manual</th>
+        ` : `
             <th>Motorista</th>
             <th>Equipe</th>
             <th>Turno Padrão</th>
@@ -188,7 +200,7 @@ window.renderizarAlocacao = function() {
     }
     
     if (motoristas.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 20px;">Nenhum motorista registrado</td></tr>`; 
+        tbody.innerHTML = `<tr><td colspan="${totalColunas}" style="text-align: center; padding: 20px;">Nenhum motorista registrado</td></tr>`; 
         return;
     }
 
@@ -260,8 +272,6 @@ window.renderizarAlocacao = function() {
 
     let html = '';
     let lastGroup = null; 
-    
-    const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
 
     motoristasOrdenados.forEach(m => {
         const isBlocked = m.masterDrive === 'Não' || m.destra === 'Não' || m.status === 'Férias' || m.status === 'Afastado';
@@ -306,7 +316,7 @@ window.renderizarAlocacao = function() {
 
             html += `
                 <tr style="background-color: #0f172a; border-top: 2px solid #3b82f6;">
-                    <td colspan="5" style="text-align: left; padding: 12px 15px; font-weight: 800; color: #fff; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px;">
+                    <td colspan="${totalColunas}" style="text-align: left; padding: 12px 15px; font-weight: 800; color: #fff; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <div style="display: flex; align-items: center;">
                                 ${badgeHorario}
@@ -335,11 +345,13 @@ window.renderizarAlocacao = function() {
         if (['A', 'B', 'C'].includes(eq)) turnoDisplay = '<span style="color: #fbbf24; font-size: 0.75rem;">☀️ Turno Dia</span>';
         else if (['D', 'E', 'F'].includes(eq)) turnoDisplay = '<span style="color: #93c5fd; font-size: 0.75rem;">🌙 Turno Noite</span>';
 
-        let wMot = '22%';
-        let wEq  = '26%';
-        let wTur = '14%';
-        let wCon = '25%';
-        let wMan = '13%';
+        let wMot = isFilial6 ? '18%' : '22%';
+        let wEq  = isFilial6 ? '19%' : '26%';
+        let wEsc = '12%';
+        let wOpe = '9%';
+        let wTur = isFilial6 ? '12%' : '14%';
+        let wCon = isFilial6 ? '19%' : '25%';
+        let wMan = isFilial6 ? '11%' : '13%';
 
         let equipeSelectOptions = `<option value="-" ${eq === '-' ? 'selected' : ''}>Sem EQ</option>`;
         equipeSelectOptions += `
@@ -354,10 +366,38 @@ window.renderizarAlocacao = function() {
         let equipeSelect = `
             <div style="display: flex; align-items: center; justify-content: flex-start;">
                 ${posicaoTag}
-                <select class="select-aloc-equipe select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 140px; font-weight: bold; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
+                <select class="select-aloc-equipe select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: ${isFilial6 ? '115px' : '140px'}; font-weight: bold; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
                     ${equipeSelectOptions}
                 </select>
             </div>`;
+
+        let colunasFilial6 = '';
+        if (isFilial6) {
+            const escalaAtual = m.escala_trabalho || '4x2';
+            const operacaoAtual = m.operacao_uf || '';
+
+            const corBordaEscala = escalaAtual === '4x4' ? 'rgba(168, 85, 247, 0.7)' : 'rgba(255,255,255,0.1)';
+            const corTextoEscala = escalaAtual === '4x4' ? '#d8b4fe' : '#e2e8f0';
+
+            const corBordaOperacao = operacaoAtual === 'BA' ? 'rgba(16, 185, 129, 0.7)' : (operacaoAtual === 'MG' ? 'rgba(245, 158, 11, 0.7)' : 'rgba(255,255,255,0.1)');
+            const corTextoOperacao = operacaoAtual === 'BA' ? '#6ee7b7' : (operacaoAtual === 'MG' ? '#fcd34d' : '#e2e8f0');
+
+            colunasFilial6 = `
+                <td style="padding: 10px; vertical-align: middle; width: ${wEsc};">
+                    <select class="select-aloc-escala select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; font-weight: bold; color: ${corTextoEscala}; background: rgba(0,0,0,0.3); border: 1px solid ${corBordaEscala}; border-radius: 4px; padding: 6px;">
+                        <option value="4x2" ${escalaAtual === '4x2' ? 'selected' : ''}>4x2 (Padrão)</option>
+                        <option value="4x4" ${escalaAtual === '4x4' ? 'selected' : ''}>4x4 Embarcado</option>
+                    </select>
+                </td>
+                <td style="padding: 10px; vertical-align: middle; width: ${wOpe};">
+                    <select class="select-aloc-operacao select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; font-weight: bold; color: ${corTextoOperacao}; background: rgba(0,0,0,0.3); border: 1px solid ${corBordaOperacao}; border-radius: 4px; padding: 6px;">
+                        <option value="" ${!operacaoAtual ? 'selected' : ''}>-</option>
+                        <option value="BA" ${operacaoAtual === 'BA' ? 'selected' : ''}>BA</option>
+                        <option value="MG" ${operacaoAtual === 'MG' ? 'selected' : ''}>MG</option>
+                    </select>
+                </td>
+            `;
+        }
         
         let opcoesIndividual = '<option value="-">-</option>';
         window.getCiclos().forEach(c => {
@@ -403,6 +443,7 @@ window.renderizarAlocacao = function() {
                 ${turnoDisplay}
             </td>
             <td style="padding: 10px; vertical-align: middle; width: ${wEq};">${equipeSelect}</td>
+            ${colunasFilial6}
             <td style="padding: 10px; vertical-align: middle; width: ${wTur};">${turnoSelect}</td>
             <td style="padding: 10px; vertical-align: middle; width: ${wCon};">${conjuntoSelect}</td>
             <td style="padding: 10px; vertical-align: middle; width: ${wMan};">${botaoManual}</td>
@@ -411,7 +452,7 @@ window.renderizarAlocacao = function() {
 
     tbody.innerHTML = html;
 
-    document.querySelectorAll('.select-aloc-equipe, .select-aloc-turno, .select-aloc-conjunto').forEach(el => el.addEventListener('change', window.updateAlocacao));
+    document.querySelectorAll('.select-aloc-equipe, .select-aloc-turno, .select-aloc-conjunto, .select-aloc-escala, .select-aloc-operacao').forEach(el => el.addEventListener('change', window.updateAlocacao));
     
     document.querySelectorAll('.select-turno-global').forEach(el => el.addEventListener('change', async (e) => {
         const conjuntoId = e.target.dataset.conjunto;
@@ -442,7 +483,9 @@ window.renderizarAlocacao = function() {
                         equipe: m.equipe || '-',
                         turno: m.turno || '-',
                         conjuntoId: m.conjuntoId || null,
-                        data_ancora: dataAncoraMantida
+                        data_ancora: dataAncoraMantida,
+                        escala_trabalho: m.escala_trabalho || '4x2',
+                        operacao_uf: m.operacao_uf || null
                     });
                 }
                 
@@ -452,7 +495,9 @@ window.renderizarAlocacao = function() {
                     equipe: m.equipe,
                     turno: novoTurnoDbValue,
                     conjuntoId: m.conjuntoId,
-                    data_ancora: dataAncoraMantida
+                    data_ancora: dataAncoraMantida,
+                    escala_trabalho: m.escala_trabalho || '4x2',
+                    operacao_uf: m.operacao_uf || null
                 });
                 
                 m.turno = novoTurnoDbValue;
@@ -487,10 +532,15 @@ window.updateAlocacao = async function(e) {
     const m = motoristas.find(x => String(x.id) === String(motoristaId));
     if (!m) return;
 
+    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
     const tr = select.closest('tr');
     const novaEquipe = tr.querySelector('.select-aloc-equipe').value;
     const novoTurno = tr.querySelector('.select-aloc-turno').value;
     const novoConjuntoId = tr.querySelector('.select-aloc-conjunto').value || null;
+    const selectEscala = tr.querySelector('.select-aloc-escala');
+    const selectOperacao = tr.querySelector('.select-aloc-operacao');
+    const novaEscala = selectEscala ? selectEscala.value : (m.escala_trabalho || '4x2');
+    const novaOperacao = selectOperacao ? (selectOperacao.value || null) : (m.operacao_uf || null);
     
     const hojeStr = new Date().toISOString().split('T')[0];
     const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
@@ -499,41 +549,61 @@ window.updateAlocacao = async function(e) {
     const dataAncoraMantida = m.data_ancora || hojeStr;
 
     if (historico.length === 0) {
-        historico.push({
+        const regBase = {
             data_inicio: '2020-01-01',
             timestamp: '2020-01-01T00:00:00.000Z',
             equipe: m.equipe || '-',
             turno: m.turno || '-',
             conjuntoId: m.conjuntoId || null,
             data_ancora: dataAncoraMantida
-        });
+        };
+        if (isFilial6) {
+            regBase.escala_trabalho = m.escala_trabalho || '4x2';
+            regBase.operacao_uf = m.operacao_uf || null;
+        }
+        historico.push(regBase);
     }
 
-    historico.push({
+    const novoRegistro = {
         data_inicio: hojeStr,
         timestamp: timestampAtual,
         equipe: novaEquipe,
         turno: novoTurno,
         conjuntoId: novoConjuntoId,
         data_ancora: dataAncoraMantida
-    });
+    };
+    if (isFilial6) {
+        novoRegistro.escala_trabalho = novaEscala;
+        novoRegistro.operacao_uf = novaOperacao;
+    }
+    historico.push(novoRegistro);
 
     m.equipe = novaEquipe;
     m.turno = novoTurno;
     m.conjuntoId = novoConjuntoId;
     m.data_ancora = dataAncoraMantida;
+    if (isFilial6) {
+        m.escala_trabalho = novaEscala;
+        m.operacao_uf = novaOperacao;
+    }
     m.historico_alocacao = historico;
 
     select.disabled = true;
 
+    const payloadUpdate = {
+        equipe: novaEquipe,
+        turno: novoTurno,
+        conjuntoId: novoConjuntoId ? novoConjuntoId : null, 
+        data_ancora: dataAncoraMantida,
+        historico_alocacao: historico
+    };
+    if (isFilial6) {
+        payloadUpdate.escala_trabalho = novaEscala;
+        payloadUpdate.operacao_uf = novaOperacao;
+    }
+
     try {
-        const { error } = await window.supabaseClient.from('rh_colaboradores').update({
-            equipe: novaEquipe,
-            turno: novoTurno,
-            conjuntoId: novoConjuntoId ? novoConjuntoId : null, 
-            data_ancora: dataAncoraMantida,
-            historico_alocacao: historico
-        }).eq('id', motoristaId);
+        const { error } = await window.supabaseClient.from('rh_colaboradores').update(payloadUpdate).eq('id', motoristaId);
 
         if (error) {
             console.error("ERRO DO SUPABASE:", error);
@@ -543,7 +613,8 @@ window.updateAlocacao = async function(e) {
         }
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Eq:${novaEquipe} / Cj:${novoConjuntoId || 'S/F'})`, 'Info');
+            const extraLog = isFilial6 ? ` / Esc:${novaEscala} / Op:${novaOperacao || '-'}` : '';
+            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Eq:${novaEquipe} / Cj:${novoConjuntoId || 'S/F'}${extraLog})`, 'Info');
         }
 
         select.disabled = false;
@@ -677,10 +748,16 @@ window.atualizarPreviewManual = function() {
     const container = document.getElementById('previewManualContainer');
     if (!dataStr || !container) return;
 
+    const motId = document.getElementById('manualMotId')?.value;
+    const m = motoristas.find(x => String(x.id) === String(motId));
+    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
+    const is4x4 = isFilial6 && m && m.escala_trabalho === '4x4';
+    const totalDiasCiclo = is4x4 ? 8 : 6;
+
     const dDate = new Date(dataStr + 'T00:00:00');
     let html = '';
     
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < totalDiasCiclo; i++) {
         let current = new Date(dDate);
         current.setDate(current.getDate() + i);
         
@@ -813,6 +890,15 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
             }
         }
 
+        let badgesExtras = '';
+        if (reg.escala_trabalho) {
+            const labelEsc = reg.escala_trabalho === '4x4' ? '4x4 Embarcado' : '4x2';
+            badgesExtras += `<span class="timeline-badge" style="background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.4);">${labelEsc}</span>`;
+        }
+        if (reg.operacao_uf) {
+            badgesExtras += `<span class="timeline-badge" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4);">Op: ${reg.operacao_uf}</span>`;
+        }
+
         let corAviso = isBase ? '#64748b' : 'var(--ccol-blue-bright)';
 
         html += `
@@ -822,6 +908,7 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
                     <div style="margin-bottom: 5px;">
                         <span class="timeline-badge" style="background: rgba(168, 85, 247, 0.2); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4);">${cjStr}</span>
                         <span class="timeline-badge" style="background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4);">${eqStr}</span>
+                        ${badgesExtras}
                     </div>
                     <div><strong style="color: #94a3b8; font-size: 0.8rem;">Horário do Turno:</strong> <span style="color: #fff; font-weight: bold;">${turnoFormatado}</span></div>
                     ${reg.data_ancora ? `<div style="margin-top: 5px;"><strong style="color: #94a3b8; font-size: 0.8rem;">Âncora do Ciclo:</strong> <span style="color: #4ade80;">${reg.data_ancora.split('-').reverse().join('/')}</span></div>` : ''}
