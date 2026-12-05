@@ -1,0 +1,627 @@
+<!-- ==================== modules/rh/escala/rh_escala.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho Corporativo -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-calendar-check text-emerald-400"></i>
+                Gestão Corporativa de Escalas 24h (RH)
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Escalas automáticas contínuas (4x2, 4x4, 12x36, 5x2, 6x1, 6x2), trocas de dia/turno, cálculo de HHT, feriados e integração com Banco de Horas.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="abrirModalGerarEscalaLoteRH()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-magic"></i> Configurar Escala em Lote
+            </button>
+            <button onclick="exportarEscalaRHExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-file-excel"></i> Exportar Excel
+            </button>
+            <button onclick="carregarEscalaRH()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Recarregar dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs Corporativos 24h (Números em Branco Alto Contraste) -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Efetivo Ativo</p>
+                <p id="rhEscalaKpiTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
+                <i class="fas fa-users"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Turno Dia / Adm</p>
+                <p id="rhEscalaKpiDia" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                <i class="fas fa-sun"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Turno Noite</p>
+                <p id="rhEscalaKpiNoite" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                <i class="fas fa-moon"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Folga / DSR / Fer</p>
+                <p id="rhEscalaKpiFolga" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                <i class="fas fa-couch"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Extras no Mês</p>
+                <p id="rhEscalaKpiExtrasMes" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-fuchsia-400">
+                <i class="fas fa-business-time"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">HHT Total (Mês)</p>
+                <p id="rhEscalaKpiHHTMes" class="text-2xl font-extrabold text-white mt-1">0h</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i class="fas fa-clock"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Abas Principais -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
+        <button id="tabBtnGradeRH" onclick="mudarAbaEscalaRH('grade')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
+            <i class="fas fa-table"></i> Grade Mensal (Por Função)
+        </button>
+        <button id="tabBtnPainelRH" onclick="mudarAbaEscalaRH('painel')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-chart-pie"></i> Painel HHT & Cobertura 24h
+        </button>
+        <button id="tabBtnFeriadosRH" onclick="mudarAbaEscalaRH('feriados')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-calendar-day"></i> Feriados da Filial
+        </button>
+        <button id="tabBtnAuditoriaRH" onclick="mudarAbaEscalaRH('auditoria')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-history"></i> Auditoria & Histórico Geral
+        </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 1: GRADE MENSAL (AGRUPADA POR FUNÇÃO + PAGINAÇÃO)     -->
+    <!-- ========================================================= -->
+    <div id="abaEscalaGradeRH" class="space-y-4">
+        <!-- Filtros -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Mês / Ano</label>
+                <input type="month" id="rhEscalaMesAno" onchange="carregarEscalaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
+                <input type="text" id="rhEscalaBusca" oninput="resetarPaginaERenderizarEscalaRH()" placeholder="Nome ou matrícula..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Função / Cargo</label>
+                <select id="rhEscalaFiltroCargo" onchange="resetarPaginaERenderizarEscalaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="">Todas as Funções</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Setor</label>
+                <select id="rhEscalaFiltroSetor" onchange="resetarPaginaERenderizarEscalaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="">Todos os Setores</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Jornada</label>
+                <select id="rhEscalaFiltroJornada" onchange="resetarPaginaERenderizarEscalaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="">Todas (8h / 12h)</option>
+                    <option value="12h">12 Horas</option>
+                    <option value="8h">8 Horas</option>
+                    <option value="6h">6 Horas</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Pincel Rápido (Exceção)</label>
+                <select id="rhEscalaPincelRapido" class="w-full bg-slate-950 border border-emerald-600/60 rounded-lg px-3 py-2 text-sm text-emerald-300 font-semibold focus:outline-none focus:border-emerald-500">
+                    <option value="MODAL">Abrir Modal Completo</option>
+                    <option value="EX|8h|07:30-17:18">EX - Extra / Feriado Adm (Gera BH)</option>
+                    <option value="EX|12h|06:00-18:00">EX - Extra / Feriado 12h (Gera BH)</option>
+                    <option value="D|12h|06:00-18:00">D - Dia 12h (06h-18h)</option>
+                    <option value="N|12h|18:00-06:00">N - Noite 12h (18h-06h)</option>
+                    <option value="T|8h|07:30-17:18">T - Adm 8h (07:30-17:18)</option>
+                    <option value="F||">F - Folga</option>
+                    <option value="DSR||">DSR - Descanso Semanal</option>
+                    <option value="FER||">FER - Feriado</option>
+                    <option value="FE||">FE - Férias</option>
+                    <option value="AT||">AT - Atestado</option>
+                    <option value="FA||">FA - Falta</option>
+                    <option value="TR||">TR - Treinamento</option>
+                    <option value="LIMPAR||">Voltar ao Automático / Limpar</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Legenda -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-slate-400 font-semibold mr-1">Legenda:</span>
+                <span class="px-2 py-0.5 rounded bg-blue-600/30 border border-blue-500/50 text-blue-200 font-bold">D = Dia</span>
+                <span class="px-2 py-0.5 rounded bg-purple-600/30 border border-purple-500/50 text-purple-200 font-bold">N = Noite</span>
+                <span class="px-2 py-0.5 rounded bg-emerald-600/30 border border-emerald-500/50 text-emerald-200 font-bold">T = Adm 8h</span>
+                <span class="px-2 py-0.5 rounded bg-fuchsia-600/30 border border-fuchsia-500/50 text-fuchsia-200 font-bold">EX = Extra/Feriado</span>
+                <span class="px-2 py-0.5 rounded bg-slate-700/60 border border-slate-500/50 text-slate-200 font-bold">F = Folga</span>
+                <span class="px-2 py-0.5 rounded bg-cyan-600/30 border border-cyan-500/50 text-cyan-200 font-bold">DSR</span>
+                <span class="px-2 py-0.5 rounded bg-rose-600/30 border border-rose-500/50 text-rose-200 font-bold">FER = Feriado</span>
+                <span class="px-2 py-0.5 rounded bg-amber-600/30 border border-amber-500/50 text-amber-200 font-bold">FE = Férias</span>
+                <span class="px-2 py-0.5 rounded bg-orange-600/30 border border-orange-500/50 text-orange-200 font-bold">AT = Atest.</span>
+                <span class="px-2 py-0.5 rounded bg-red-600/30 border border-red-500/50 text-red-200 font-bold">FA = Falta</span>
+                <span class="px-2 py-0.5 rounded bg-teal-600/30 border border-teal-500/50 text-teal-200 font-bold">TR = Trein.</span>
+            </div>
+            <div class="text-slate-400">
+                <i class="fas fa-cog text-emerald-400 mr-1"></i> Configurar individual • <i class="fas fa-circle text-fuchsia-400 text-[8px] mx-1"></i> Extra no BH • <i class="fas fa-circle text-white text-[8px] mx-1"></i> Ajuste/Troca
+            </div>
+        </div>
+
+        <!-- Tabela Principal -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-xs">
+                    <thead id="rhEscalaThead" class="bg-slate-950 text-slate-300"></thead>
+                    <tbody id="rhEscalaTbody" class="divide-y divide-slate-800">
+                        <tr>
+                            <td class="p-8 text-center text-slate-400">Carregando escala de colaboradores...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Paginação -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-950/80 border-t border-slate-800 text-xs">
+                <div class="flex items-center gap-3">
+                    <span id="rhEscalaPaginacaoInfo" class="text-slate-400 font-medium">Mostrando 0 colaboradores</span>
+                    <select id="rhEscalaItensPorPagina" onchange="resetarPaginaERenderizarEscalaRH()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                        <option value="30">30 por página</option>
+                        <option value="50" selected>50 por página</option>
+                        <option value="100">100 por página</option>
+                        <option value="250">250 por página</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="rhEscalaBtnPrev" onclick="mudarPaginaEscalaRH(-1)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white rounded-lg font-semibold">
+                        <i class="fas fa-chevron-left mr-1"></i> Anterior
+                    </button>
+                    <span id="rhEscalaPaginaAtualDisplay" class="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-bold">1 / 1</span>
+                    <button id="rhEscalaBtnNext" onclick="mudarPaginaEscalaRH(1)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white rounded-lg font-semibold">
+                        Próxima <i class="fas fa-chevron-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 2: PAINEL DE ACOMPANHAMENTO (HHT, EXTRAS & 24H)       -->
+    <!-- ========================================================= -->
+    <div id="abaEscalaPainelRH" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-chart-pie text-emerald-400"></i> Painel de Acompanhamento: HHT, Extras e Cobertura 24h
+                </h3>
+                <p class="text-xs text-slate-400">Resumo consolidado do mês selecionado por função, com cobertura diária (Dia/Noite) e extras conectadas ao Banco de Horas.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-slate-400">Data de Cobertura Diária:</label>
+                <input type="date" id="rhCoberturaDataRef" onchange="renderizarPainelAcompanhamentoRH()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+        </div>
+
+        <!-- Tabela Consolidada de HHT e Extras por Função -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <h4 class="text-sm font-bold text-white"><i class="fas fa-briefcase text-blue-400 mr-2"></i>Consolidado Mensal de HHT e Extras por Função</h4>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Função / Cargo</th>
+                            <th class="px-4 py-3 text-center">Efetivo</th>
+                            <th class="px-4 py-3 text-center">Dia / Adm (Ref)</th>
+                            <th class="px-4 py-3 text-center">Noite (Ref)</th>
+                            <th class="px-4 py-3 text-center">Folga / Fer (Ref)</th>
+                            <th class="px-4 py-3 text-center">Ausentes (Ref)</th>
+                            <th class="px-4 py-3 text-center">Extras (Mês)</th>
+                            <th class="px-4 py-3 text-right">HHT Total (Mês)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rhPainelFuncaoTbody" class="divide-y divide-slate-800"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Cards Visuais por Função -->
+        <div id="rhCoberturaGridCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 3: CADASTRO DE FERIADOS DA FILIAL                     -->
+    <!-- ========================================================= -->
+    <div id="abaEscalaFeriadosRH" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+            <h3 class="text-base font-bold text-white flex items-center gap-2 mb-3">
+                <i class="fas fa-plus-circle text-rose-400"></i> Cadastrar Novo Feriado
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Data do Feriado *</label>
+                    <input type="date" id="rhFeriadoData" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Descrição / Nome do Feriado *</label>
+                    <input type="text" id="rhFeriadoNome" placeholder="Ex: Aniversário de Mucuri, Independência, Natal..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Abrangência / Tipo</label>
+                    <select id="rhFeriadoTipo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Municipal">Municipal (Apenas esta Filial)</option>
+                        <option value="Estadual">Estadual (Apenas esta Filial)</option>
+                        <option value="Nacional">Nacional (Todas as Filiais)</option>
+                        <option value="Ponto Facultativo">Ponto Facultativo (Filial)</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="rhFeriadoRecorrente" class="rounded bg-slate-950 border-slate-700 text-emerald-500">
+                        Anual
+                    </label>
+                    <button onclick="salvarFeriadoRH()" class="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition">
+                        <i class="fas fa-save mr-1"></i> Salvar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <h4 class="text-sm font-bold text-white">Feriados Cadastrados (Filial Atual + Nacionais)</h4>
+                <button onclick="carregarFeriadosRH()" class="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                    <i class="fas fa-sync-alt mr-1"></i> Atualizar
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Data</th>
+                            <th class="px-4 py-3">Nome do Feriado</th>
+                            <th class="px-4 py-3">Tipo</th>
+                            <th class="px-4 py-3">Recorrente (Anual)</th>
+                            <th class="px-4 py-3">Cadastrado Por</th>
+                            <th class="px-4 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rhFeriadosTbody" class="divide-y divide-slate-800">
+                        <tr><td colspan="6" class="p-6 text-center text-slate-400">Nenhum feriado cadastrado.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 4: AUDITORIA E HISTÓRICO GERAL                        -->
+    <!-- ========================================================= -->
+    <div id="abaEscalaAuditoriaRH" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-shield-alt text-blue-400"></i> Log de Auditoria de Escalas
+                </h3>
+                <p class="text-xs text-slate-400">Registro permanente de todas as criações, trocas, extras e configurações.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="rhAuditoriaBusca" oninput="renderizarTabelaAuditoriaRH()" placeholder="Filtrar por colaborador ou usuário..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white w-64">
+                <button onclick="carregarAuditoriaGeralRH()" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-sync-alt mr-1"></i> Atualizar Log
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Data/Hora da Alteração</th>
+                            <th class="px-4 py-3">Alterado Por</th>
+                            <th class="px-4 py-3">Colaborador / Função</th>
+                            <th class="px-4 py-3">Dia da Escala</th>
+                            <th class="px-4 py-3">Ação</th>
+                            <th class="px-4 py-3">De -> Para</th>
+                            <th class="px-4 py-3">Observação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rhAuditoriaTbody" class="divide-y divide-slate-800">
+                        <tr><td colspan="7" class="p-6 text-center text-slate-400">Clique em "Atualizar Log" para carregar o histórico.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: EDITAR DIA / EXTRA / TROCAR DIA OU COLEGA          -->
+<!-- ========================================================= -->
+<div id="modalEditarDiaEscalaRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-calendar-day text-emerald-400"></i> Gestão do Dia na Escala
+            </h3>
+            <button onclick="fecharModalDiaEscalaRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <input type="hidden" id="rhEscalaModalColabId">
+            <input type="hidden" id="rhEscalaModalData">
+
+            <!-- Info do Colaborador / Dia -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                <p class="text-xs text-slate-400">Colaborador</p>
+                <p id="rhEscalaModalColabNome" class="text-sm font-bold text-white"></p>
+                <p id="rhEscalaModalDataLabel" class="text-xs text-emerald-400 font-semibold mt-1"></p>
+                <p id="rhEscalaModalUltimaEdicao" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+
+            <!-- Sub-abas do Modal: Editar Dia vs. Trocar Dia/Colega -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                <button type="button" id="btnSubAbaDiaEditar" onclick="mudarSubAbaModalDiaRH('editar')" class="py-1.5 rounded-md text-xs font-bold bg-emerald-600 text-white transition">
+                    <i class="fas fa-edit mr-1"></i> Editar Dia / Extra
+                </button>
+                <button type="button" id="btnSubAbaDiaTrocar" onclick="mudarSubAbaModalDiaRH('trocar')" class="py-1.5 rounded-md text-xs font-bold text-slate-400 hover:text-white transition">
+                    <i class="fas fa-exchange-alt mr-1"></i> Trocar Dia / Colega (Sem Extra)
+                </button>
+            </div>
+
+            <!-- SUB-ABA 1: EDITAR DIA / EXTRA -->
+            <div id="subAbaDiaEditar" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+                        <select id="rhEscalaModalStatus" onchange="aoMudarStatusModalDiaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="EX">EX - Extra / Feriado Trabalhado</option>
+                            <option value="D">D - Turno Dia</option>
+                            <option value="N">N - Turno Noite</option>
+                            <option value="T">T - Adm / Normal</option>
+                            <option value="M">M - Manhã (8h)</option>
+                            <option value="TA">TA - Tarde (8h)</option>
+                            <option value="F">F - Folga</option>
+                            <option value="DSR">DSR - Descanso Semanal</option>
+                            <option value="FER">FER - Feriado (Folga)</option>
+                            <option value="FE">FE - Férias</option>
+                            <option value="AT">AT - Atestado Médico</option>
+                            <option value="FA">FA - Falta</option>
+                            <option value="TR">TR - Treinamento</option>
+                            <option value="LIMPAR">Remover Exceção (Voltar ao Automático)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Jornada</label>
+                        <select id="rhEscalaModalJornada" onchange="popularHorariosSelectRH('rhEscalaModalJornada', 'rhEscalaModalTurno')" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="8h">8 Horas (Adm / Turno)</option>
+                            <option value="12h">12 Horas</option>
+                            <option value="6h">6 Horas</option>
+                            <option value="-">Não se aplica</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Horário / Turno</label>
+                    <select id="rhEscalaModalTurno" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+
+                <!-- Bloco Banco de Horas (Claro e sem confusão) -->
+                <div id="rhBlocoExtraBHModal" class="bg-fuchsia-500/10 border border-fuchsia-500/30 rounded-lg p-3 space-y-2.5">
+                    <div id="rhAvisoExtraExistenteBH" class="hidden flex items-center justify-between gap-2 bg-fuchsia-600/20 border border-fuchsia-500/40 rounded px-2.5 py-1.5 text-xs text-fuchsia-200">
+                        <span><i class="fas fa-check-circle mr-1"></i> Extra já lançada no Banco de Horas</span>
+                        <button type="button" onclick="removerExtraDoDiaModalRH()" class="px-2 py-0.5 bg-red-600 hover:bg-red-500 text-white rounded text-[11px] font-bold">
+                            <i class="fas fa-trash mr-1"></i> Remover Extra
+                        </button>
+                    </div>
+                    <label class="flex items-start gap-2 text-xs text-fuchsia-200 cursor-pointer font-semibold">
+                        <input type="checkbox" id="rhEscalaModalGerarExtraBH" class="mt-0.5 rounded bg-slate-950 border-fuchsia-500 text-fuchsia-500">
+                        <span>Registrar / Manter como Extra no módulo <strong>Banco de Horas</strong></span>
+                    </label>
+                    <input type="text" id="rhEscalaModalAtividadeBH" placeholder="Descrição p/ Banco de Horas (Ex: Feriado Trabalhado Adm)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo / Observação (Fica no Histórico)</label>
+                    <textarea id="rhEscalaModalObs" rows="2" placeholder="Ex: Convocado no feriado em horário administrativo..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                    <button type="button" onclick="fecharModalDiaEscalaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                    <button type="button" onclick="salvarDiaEscalaRH()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">Salvar Alteração</button>
+                </div>
+            </div>
+
+            <!-- SUB-ABA 2: TROCAR DIA OU TROCAR COM COLEGA (SEM GERAR EXTRA) -->
+            <div id="subAbaDiaTrocar" class="hidden space-y-4">
+                <div class="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 text-xs text-blue-200">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    A troca inverte os dias/turnos diretamente na escala e registra na auditoria <strong>sem gerar hora extra</strong> no Banco de Horas.
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Tipo de Troca</label>
+                    <select id="rhTrocaTipo" onchange="aoMudarTipoTrocaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="PROPRIO">Trocar dia de folga/trabalho do mesmo colaborador (2 datas)</option>
+                        <option value="COLEGA">Trocar dia/turno com outro colaborador (mesma data)</option>
+                    </select>
+                </div>
+
+                <!-- Troca do próprio colaborador -->
+                <div id="rhTrocaBoxProprio" class="space-y-2">
+                    <label class="block text-xs font-semibold text-slate-400">Escolha a outra data para inverter com este dia *</label>
+                    <input type="date" id="rhTrocaDataDestino" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <p class="text-[11px] text-slate-400">Exemplo: se hoje é Folga e dia 15 é Trabalho, hoje passa a ser Trabalho e dia 15 passa a ser Folga.</p>
+                </div>
+
+                <!-- Troca com outro colaborador -->
+                <div id="rhTrocaBoxColega" class="hidden space-y-2">
+                    <label class="block text-xs font-semibold text-slate-400">Escolha o outro colaborador para trocar nesta data *</label>
+                    <select id="rhTrocaOutroColab" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                    <p class="text-[11px] text-slate-400">O status e o horário deste dia serão invertidos entre os dois colaboradores.</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo da Troca (Auditoria)</label>
+                    <input type="text" id="rhTrocaObs" placeholder="Ex: Troca solicitada pelo colaborador e aprovada pelo gestor" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                    <button type="button" onclick="fecharModalDiaEscalaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                    <button type="button" onclick="executarTrocaEscalaRH()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">
+                        <i class="fas fa-exchange-alt mr-1"></i> Confirmar Troca (Sem Extra)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: CONFIGURAR ESCALA EM LOTE OU INDIVIDUAL            -->
+<!-- ========================================================= -->
+<div id="modalGerarLoteEscalaRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="rhLoteModalTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-magic text-blue-400"></i> Configurar Escala Automática
+            </h3>
+            <button onclick="fecharModalGerarEscalaLoteRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Aplicar Para</label>
+                <select id="rhLoteEscopo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="FILTRADOS">Todos os colaboradores filtrados na tela</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">1. Modelo / Regime de Escala</label>
+                    <select id="rhLoteModelo" onchange="aoMudarModeloLoteRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="4x2">4x2 (4 Trabalhando / 2 Folgas)</option>
+                        <option value="4x4">4x4 (4 Trabalhando / 4 Folgas)</option>
+                        <option value="12x36">12x36 (1 Trabalhando / 1 Folga)</option>
+                        <option value="5x2">5x2 (Seg a Sex - Folga Sáb/Dom)</option>
+                        <option value="6x1">6x1 (Seg a Sáb - Folga Dom)</option>
+                        <option value="6x2">6x2 (6 Trabalhando / 2 Folgas)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">2. Jornada de Trabalho</label>
+                    <select id="rhLoteJornada" onchange="popularHorariosSelectRH('rhLoteJornada', 'rhLoteHorario')" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="12h">12 Horas</option>
+                        <option value="8h">8 Horas</option>
+                        <option value="6h">6 Horas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">3. Horário do Colaborador</label>
+                    <select id="rhLoteHorario" class="w-full bg-slate-950 border border-emerald-600/60 rounded-lg px-3 py-2 text-sm text-emerald-300 font-semibold"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">4. Data Âncora (Início do 1º Dia do Ciclo)</label>
+                    <input type="date" id="rhLoteDataInicio" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+                <input type="checkbox" id="rhLoteRespeitarFeriados" class="rounded bg-slate-900 border-slate-700 text-emerald-500">
+                <label for="rhLoteRespeitarFeriados" class="text-xs text-slate-300 cursor-pointer">
+                    Marcar automaticamente como <strong>FER (Feriado)</strong> nos feriados cadastrados da filial (ideal para escalas 5x2 e 6x1).
+                </label>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Observação (Auditoria)</label>
+                <input type="text" id="rhLoteObs" placeholder="Ex: Definição de escala fixa da turma A" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+
+            <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 text-xs text-emerald-200">
+                <i class="fas fa-sync-alt mr-1"></i>
+                <strong>Virada de Mês Automática:</strong> Esta regra ficará vinculada ao(s) colaborador(es) selecionado(s) e continuará automaticamente nos próximos meses.
+            </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 px-5 py-3 bg-slate-950/60 border-t border-slate-800">
+            <button onclick="fecharModalGerarEscalaLoteRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+            <button onclick="executarGeracaoLoteEscalaRH()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">Salvar Escala Contínua</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: HISTÓRICO INDIVIDUAL DO COLABORADOR                -->
+<!-- ========================================================= -->
+<div id="modalHistoricoColabEscalaRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-history text-blue-400"></i> Histórico de Escalas do Colaborador
+                </h3>
+                <p id="rhHistColabSubtitulo" class="text-xs text-slate-400 mt-0.5"></p>
+            </div>
+            <button onclick="fecharModalHistoricoColabRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-4 max-h-[65vh] overflow-y-auto">
+            <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                    <tr>
+                        <th class="px-3 py-2.5">Alterado Em</th>
+                        <th class="px-3 py-2.5">Usuário</th>
+                        <th class="px-3 py-2.5">Dia Escala</th>
+                        <th class="px-3 py-2.5">Ação</th>
+                        <th class="px-3 py-2.5">De -> Para</th>
+                        <th class="px-3 py-2.5">Obs</th>
+                    </tr>
+                </thead>
+                <tbody id="rhHistColabTbody" class="divide-y divide-slate-800">
+                    <tr><td colspan="6" class="p-6 text-center text-slate-400">Carregando histórico...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="flex items-center justify-end px-5 py-3 bg-slate-950/60 border-t border-slate-800">
+            <button onclick="fecharModalHistoricoColabRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Fechar</button>
+        </div>
+    </div>
+</div>
