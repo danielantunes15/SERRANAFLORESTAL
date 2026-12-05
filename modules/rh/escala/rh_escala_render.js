@@ -90,6 +90,43 @@ window.limparDiaEspecificoEscalaRH = function() {
     window.renderizarTabelaEscalaRH();
 };
 
+// ==================== VALIDAÇÃO DE COLABORADOR ATIVO ====================
+function isColaboradorAtivoParaEscalaRH(c) {
+    if (!c) return false;
+
+    // Bloqueia registros marcados como excluídos ou soft-deleted
+    if (c.excluido === true || c.excluido === 1 || String(c.excluido).toLowerCase() === 'true') return false;
+    if (c.deleted_at) return false;
+
+    // Bloqueia registros com flag ativo falsa
+    if (c.ativo === false || c.ativo === 0 || String(c.ativo).toLowerCase() === 'false') return false;
+
+    // Bloqueia registros que já possuem data de desligamento preenchida
+    if (c.data_desligamento && String(c.data_desligamento).trim() !== '') return false;
+
+    // Normaliza o status removendo espaços e acentos
+    const st = String(c.status || 'ATIVO')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toUpperCase();
+
+    const statusBloqueados = [
+        'INATIVO',
+        'DESLIGADO',
+        'EXCLUIDO',
+        'DEMITIDO',
+        'DESATIVADO',
+        'RESCINDIDO',
+        'EXONERADO',
+        'CANCELADO'
+    ];
+
+    if (statusBloqueados.some(bloqueado => st.includes(bloqueado))) return false;
+
+    return true;
+}
+
 // ==================== CARREGAMENTO PRINCIPAL ====================
 window.carregarEscalaRH = async function() {
     const client = getSupabaseClientRHEscala();
@@ -151,10 +188,7 @@ window.carregarEscalaRH = async function() {
         }
 
         const ativos = (colabs || [])
-            .filter(c => {
-                const st = String(c.status || 'Ativo').toUpperCase();
-                return st !== 'INATIVO' && st !== 'DESLIGADO';
-            })
+            .filter(isColaboradorAtivoParaEscalaRH)
             .sort((a, b) => {
                 const fA = (a.funcao || 'ZZZ').localeCompare(b.funcao || 'ZZZ');
                 if (fA !== 0) return fA;
@@ -374,7 +408,8 @@ function atualizarKPIsEscalaRH() {
         }
     });
 
-    const totalExtrasMes = Object.keys(extrasBHMap || {}).length;
+    const idsAtivos = new Set(colaboradores.map(c => String(c.id)));
+    const totalExtrasMes = Object.values(extrasBHMap || {}).filter(b => idsAtivos.has(String(b.motorista_id))).length;
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setTxt('rhEscalaKpiTotal', colaboradores.length);
