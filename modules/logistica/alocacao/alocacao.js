@@ -28,19 +28,60 @@ window.obterUsuarioLogadoAlocacao = function() {
     return 'CCOL';
 };
 
-// ==================== CONGELAR DIAS PASSADOS ANTES DE TROCAR A ESCALA ====================
-window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
+// ==================== PERGUNTAR DATA DE VIGÊNCIA (A PARTIR DE QUANDO) ====================
+window.perguntarDataVigenciaAlocacao = async function(titulo, subtitulo) {
+    const hoje = new Date();
+    const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: titulo || 'A partir de qual data?',
+            html: `
+                <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px;">${subtitulo || 'Os dias anteriores a esta data serão preservados com a escala/horário antigo.'}</p>
+                <input type="date" id="swalDataVigenciaAloc" value="${hojeIso}" style="width: 100%; background: #0f172a; color: #fff; border: 1px solid #3b82f6; border-radius: 6px; padding: 10px; font-size: 0.95rem; color-scheme: dark;">
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar Alteração',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#10b981',
+            background: '#1e293b',
+            color: '#fff',
+            preConfirm: () => {
+                const val = document.getElementById('swalDataVigenciaAloc')?.value;
+                if (!val) {
+                    Swal.showValidationMessage('Selecione a data de vigência.');
+                    return false;
+                }
+                return val;
+            },
+            didOpen: () => {
+                const c = document.querySelector('.swal2-container');
+                if (c) c.style.zIndex = '99999';
+            }
+        });
+        return res.isConfirmed ? res.value : null;
+    }
+
+    const resp = prompt(`${titulo}\n${subtitulo}\nInforme a data (AAAA-MM-DD):`, hojeIso);
+    if (!resp || !/^\d{4}-\d{2}-\d{2}$/.test(resp.trim())) return null;
+    return resp.trim();
+};
+
+// ==================== CONGELAR DIAS ANTERIORES À DATA DE VIGÊNCIA ====================
+window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario, dataVigenciaStr) {
     if (!window.supabaseClient || !cfgAnt || !cfgAnt.data_ancora || !m || !m.id) return;
 
     try {
-        const hoje = new Date();
-        hoje.setHours(0, 0, 0, 0);
+        const dtVigencia = dataVigenciaStr
+            ? new Date(String(dataVigenciaStr).split('T')[0] + 'T00:00:00')
+            : new Date();
+        dtVigencia.setHours(0, 0, 0, 0);
 
-        const ontem = new Date(hoje);
-        ontem.setDate(ontem.getDate() - 1);
+        const diaAnteriorVigencia = new Date(dtVigencia);
+        diaAnteriorVigencia.setDate(diaAnteriorVigencia.getDate() - 1);
 
-        // Congela desde o 1º dia do mês anterior até ontem (respeitando data_ancora e data_admissao)
-        const inicioMesAnterior = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+        // Congela desde o 1º dia do mês anterior até 1 dia antes da vigência
+        const inicioMesAnterior = new Date(dtVigencia.getFullYear(), dtVigencia.getMonth() - 1, 1);
         const dtAncora = new Date(String(cfgAnt.data_ancora).split('T')[0] + 'T00:00:00');
         let dtInicio = dtAncora > inicioMesAnterior ? new Date(dtAncora) : new Date(inicioMesAnterior);
 
@@ -49,7 +90,7 @@ window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
             if (dtAdm > dtInicio) dtInicio = new Date(dtAdm);
         }
 
-        if (dtInicio > ontem) return;
+        if (dtInicio > diaAnteriorVigencia) return;
 
         const filialId = cfgAnt.filial_id || m.filial_id || (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL' ? parseInt(window.currentUser.filial_id, 10) : null);
         const modelo = cfgAnt.modelo_escala || '4x2';
@@ -57,11 +98,12 @@ window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
         const jornada = cfgAnt.jornada_horas || '12h';
         const horario = cfgAnt.horario || '06:00-18:00';
         const agora = new Date().toISOString();
+        const vigFmt = dataVigenciaStr ? dataVigenciaStr.split('-').reverse().join('/') : '-';
 
         const registrosCongelar = [];
         let cursor = new Date(dtInicio);
 
-        while (cursor <= ontem) {
+        while (cursor <= diaAnteriorVigencia) {
             const yyyy = cursor.getFullYear();
             const mm = String(cursor.getMonth() + 1).padStart(2, '0');
             const dd = String(cursor.getDate()).padStart(2, '0');
@@ -98,7 +140,7 @@ window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
                 jornada_horas: isFolga ? '-' : jornada,
                 modelo_escala: modelo,
                 turno: isFolga ? null : horario,
-                observacao: `Histórico congelado antes da troca de escala (${modelo})`,
+                observacao: `Histórico preservado (vigência nova em ${vigFmt})`,
                 updated_by: usuario,
                 updated_at: agora
             });
@@ -107,7 +149,6 @@ window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
         }
 
         if (registrosCongelar.length > 0) {
-            // ignoreDuplicates: true preserva qualquer edição manual/extra/falta/atestado já lançada
             await window.supabaseClient
                 .from('rh_escalas')
                 .upsert(registrosCongelar, { onConflict: 'colaborador_id,data', ignoreDuplicates: true });
@@ -148,7 +189,7 @@ window.carregarLetrasRHEscalaAlocacao = async function() {
 };
 
 // ==================== SINCRONIZAÇÃO AUTOMÁTICA CCOL -> RH ESCALAS ====================
-window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCOL', obs = '') {
+window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCOL', obs = '', dataVigenciaStr = null) {
     if (!window.supabaseClient || !m || !m.id) return;
 
     try {
@@ -164,11 +205,12 @@ window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCO
         if (modelo === '5x2' || modelo === '6x1') turnoTipo = 'T';
 
         const hojeStr = new Date().toISOString().split('T')[0];
+        const vigencia = dataVigenciaStr || hojeStr;
+        const vigenciaFmt = vigencia.split('-').reverse().join('/');
         const dataAncora = (cfgLetra && cfgLetra.data_inicio)
             ? cfgLetra.data_inicio
-            : (m.data_ancora ? String(m.data_ancora).split('T')[0] : hojeStr);
+            : (m.data_ancora ? String(m.data_ancora).split('T')[0] : vigencia);
 
-        // Converte o turno do CCOL para o formato HH:00-HH:00 (invertendo para equipes da noite D, E, F)
         let horario = isNoite ? '18:00-06:00' : '06:00-18:00';
         if (m.turno && m.turno !== '-') {
             const cMatch = typeof window.getCiclos === 'function'
@@ -196,12 +238,12 @@ window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCO
             .eq('colaborador_id', String(m.id))
             .maybeSingle();
 
-        // 2. CONGELA os dias já trabalhados até ontem na escala antiga antes de aplicar a nova
+        // 2. CONGELA os dias anteriores à data de vigência com a escala/horário anterior
         if (cfgAnt) {
-            await window.congelarDiasPassadosRHEscala(cfgAnt, m, usuario);
+            await window.congelarDiasPassadosRHEscala(cfgAnt, m, usuario, vigencia);
         }
 
-        // 3. Salva nova configuração contínua (vale de hoje em diante)
+        // 3. Salva nova configuração contínua
         const payloadConfig = {
             filial_id: filialId,
             colaborador_id: String(m.id),
@@ -220,7 +262,7 @@ window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCO
             .from('rh_escalas_config')
             .upsert(payloadConfig, { onConflict: 'colaborador_id' });
 
-        // 4. Registra auditoria no histórico do RH com o usuário exato que fez a alteração
+        // 4. Registra auditoria no histórico do RH com a data de vigência e o usuário
         await window.supabaseClient
             .from('rh_escalas_historico')
             .insert([{
@@ -228,7 +270,7 @@ window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCO
                 colaborador_id: String(m.id),
                 colaborador_nome: m.nome || '',
                 funcao: m.funcao || 'Motorista',
-                data_escala: hojeStr,
+                data_escala: vigencia,
                 acao: acao,
                 status_anterior: cfgAnt ? `${cfgAnt.letra ? '[' + cfgAnt.letra + '] ' : ''}${cfgAnt.modelo_escala} (${cfgAnt.horario})` : null,
                 status_novo: `${letra ? '[' + letra + '] ' : ''}${modelo} (${horario})`,
@@ -237,7 +279,7 @@ window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCO
                 turno_anterior: cfgAnt?.horario || null,
                 turno_novo: horario,
                 modelo_escala: modelo,
-                observacao: obs || `Alterado na Alocação Geral • Conj: ${m.conjuntoId || 'S/F'} (Dias anteriores preservados)`,
+                observacao: `${obs || 'Alocação Geral CCOL'} • Vigente a partir de ${vigenciaFmt}`,
                 alterado_por: usuario,
                 alterado_em: agora
             }]);
@@ -699,14 +741,17 @@ window.renderizarAlocacao = function() {
         if (!novoTurnoDbValue) return;
 
         const cicloInfo = window.getCiclos().find(c => c.dbValue === novoTurnoDbValue);
-        if (!confirm(`Confirmar mudança do Conjunto ${conjuntoId} para "${cicloInfo.base}"?`)) {
+        const dataVigencia = await window.perguntarDataVigenciaAlocacao(
+            `Mudar Horário do Conjunto ${conjuntoId}`,
+            `Novo início: <strong>${cicloInfo ? cicloInfo.base : novoTurnoDbValue}</strong>. Escolha a partir de qual data o novo horário entra em vigor:`
+        );
+        if (!dataVigencia) {
             e.target.value = ""; 
             return;
         }
 
         try {
             e.target.disabled = true;
-            const hojeStr = new Date().toISOString().split('T')[0];
             const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
             const usuarioAtual = window.obterUsuarioLogadoAlocacao();
             const motsToUpdate = motoristas.filter(m => String(m.conjuntoId) === String(conjuntoId));
@@ -715,7 +760,7 @@ window.renderizarAlocacao = function() {
                 let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
                 const eqMot = window.getEq(m);
                 const cfgLetra = window.letrasRHEscalaAlocacaoMap[eqMot] || null;
-                const dataAncoraMantida = (cfgLetra && cfgLetra.data_inicio) ? cfgLetra.data_inicio : (m.data_ancora || hojeStr);
+                const dataAncoraMantida = (cfgLetra && cfgLetra.data_inicio) ? cfgLetra.data_inicio : (m.data_ancora || dataVigencia);
 
                 if (historico.length === 0) {
                     historico.push({
@@ -732,7 +777,7 @@ window.renderizarAlocacao = function() {
                 }
                 
                 historico.push({
-                    data_inicio: hojeStr,
+                    data_inicio: dataVigencia,
                     timestamp: timestampAtual,
                     equipe: m.equipe,
                     turno: novoTurnoDbValue,
@@ -755,13 +800,12 @@ window.renderizarAlocacao = function() {
 
                 if (error) {
                     console.error("Erro do Supabase na atualização global:", error);
-                    alert("Erro ao salvar no banco. Veja o F12.");
                 } else {
-                    await window.sincronizarMotoristaParaRHEscala(m, 'CCOL_TURNO_LOTE', `Mudança de turno do Conjunto ${conjuntoId} para ${cicloInfo.base}`);
+                    await window.sincronizarMotoristaParaRHEscala(m, 'ALTERACAO_HORARIO', `Mudança de turno do Conjunto ${conjuntoId} para ${cicloInfo ? cicloInfo.base : novoTurnoDbValue}`, dataVigencia);
                 }
             }
             
-            alert("Turno atualizado em lote com sucesso! Dias anteriores foram preservados.");
+            alert(`Horário atualizado em lote a partir de ${dataVigencia.split('-').reverse().join('/')}! Os dias anteriores foram preservados.`);
             window.renderizarAlocacao();
             if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
         } catch(err) {
@@ -786,6 +830,8 @@ window.updateAlocacao = async function(e) {
     const selectOperacao = tr.querySelector('.select-aloc-operacao');
 
     const mudouLetra = select.classList.contains('select-aloc-equipe');
+    const mudouTurno = select.classList.contains('select-aloc-turno');
+    const mudouEscala = select.classList.contains('select-aloc-escala');
     const cfgLetra = window.letrasRHEscalaAlocacaoMap[novaEquipe] || null;
 
     let novaEscala = selectEscala ? selectEscala.value : (m.escala_trabalho || '4x2');
@@ -795,15 +841,30 @@ window.updateAlocacao = async function(e) {
     }
 
     const novaOperacao = selectOperacao ? (selectOperacao.value || null) : (m.operacao_uf || null);
-    
     const hojeStr = new Date().toISOString().split('T')[0];
+
+    // Se alterou Horário, Letra ou Escala, pergunta a partir de qual data entra em vigor
+    let dataVigencia = hojeStr;
+    if (mudouTurno || mudouLetra || mudouEscala) {
+        const tipoMudanca = mudouTurno ? 'Horário / Turno' : (mudouLetra ? 'Letra / Equipe' : 'Tipo de Escala');
+        const escolhida = await window.perguntarDataVigenciaAlocacao(
+            `Alterar ${tipoMudanca} — ${m.nome}`,
+            `Informe a partir de qual data esta mudança entra em vigor. Todos os dias anteriores ficarão preservados na escala antiga.`
+        );
+        if (!escolhida) {
+            window.renderizarAlocacao(); // Reverte visualmente se cancelar
+            return;
+        }
+        dataVigencia = escolhida;
+    }
+
     const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
     const usuarioAtual = window.obterUsuarioLogadoAlocacao();
     let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
 
     const dataAncoraFinal = (cfgLetra && cfgLetra.data_inicio)
         ? cfgLetra.data_inicio
-        : (m.data_ancora || hojeStr);
+        : (m.data_ancora || dataVigencia);
 
     if (historico.length === 0) {
         const regBase = {
@@ -821,7 +882,7 @@ window.updateAlocacao = async function(e) {
     }
 
     const novoRegistro = {
-        data_inicio: hojeStr,
+        data_inicio: dataVigencia,
         timestamp: timestampAtual,
         equipe: novaEquipe,
         turno: novoTurno,
@@ -863,12 +924,12 @@ window.updateAlocacao = async function(e) {
             return;
         }
 
-        // Congela dias anteriores e sincroniza a nova escala + auditoria com o RH
+        const acaoHist = mudouTurno ? 'ALTERACAO_HORARIO' : 'CCOL_ALOCACAO';
         const extraLog = isFilial6 ? ` / Op:${novaOperacao || '-'}` : '';
-        await window.sincronizarMotoristaParaRHEscala(m, 'CCOL_ALOCACAO', `Alocação CCOL: Letra ${novaEquipe} / Escala ${novaEscala} / Conj ${novoConjuntoId || 'S/F'}${extraLog}`);
+        await window.sincronizarMotoristaParaRHEscala(m, acaoHist, `Alocação CCOL: Letra ${novaEquipe} / Escala ${novaEscala} / Conj ${novoConjuntoId || 'S/F'}${extraLog}`, dataVigencia);
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Letra:${novaEquipe} / Esc:${novaEscala} / Cj:${novoConjuntoId || 'S/F'}${extraLog})`, 'Info');
+            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Letra:${novaEquipe} / Esc:${novaEscala} / Vigência:${dataVigencia})`, 'Info');
         }
 
         select.disabled = false;
@@ -948,7 +1009,7 @@ window.montarTabelaHistorico = function(lista) {
                 <td style="font-weight: bold; color: #f8fafc; font-size: 1rem;">${h.nome}</td>
                 <td style="text-align: center; color: #f59e0b; font-weight: 800; font-size: 1.1rem;">${h.qtd}</td>
                 <td style="color: #94a3b8;">
-                    <div><i class="fas fa-calendar-alt"></i> ${dataFormatada}</div>
+                    <div><i class="fas fa-calendar-alt"></i> Vigência: ${dataFormatada}</div>
                     ${h.ultimoUsuario && h.ultimoUsuario !== '-' ? `<div style="font-size:0.75rem; color:#60a5fa;"><i class="fas fa-user"></i> ${h.ultimoUsuario}</div>` : ''}
                 </td>
                 <td>
@@ -985,7 +1046,7 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
     let html = '';
     historicoInvertido.forEach((reg) => {
         let isBase = (reg.data_inicio === '2020-01-01');
-        let dataExibicao = isBase ? 'Registro Inicial (Base)' : reg.data_inicio.split('-').reverse().join('/');
+        let dataExibicao = isBase ? 'Registro Inicial (Base)' : `Vigente a partir de ${reg.data_inicio.split('-').reverse().join('/')}`;
         let iconeTime = isBase ? '<i class="fas fa-flag-checkered"></i>' : '<i class="fas fa-random"></i>';
         
         let eqStr = reg.equipe && reg.equipe !== '-' ? `Letra ${reg.equipe}` : 'Sem Letra';
