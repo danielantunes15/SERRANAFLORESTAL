@@ -301,6 +301,238 @@ window.renderizarChecklistDossie = function() {
     }
 };
 
+// ==================== ESCALA & HISTÓRICO NO DOSSIÊ ====================
+window.gerarOpcoesHorariosDossieRH = function(jornada) {
+    const opcoes = [];
+    if (jornada === '12h') {
+        for (let h = 0; h < 24; h++) {
+            const ini = String(h).padStart(2, '0') + ':00';
+            const fim = String((h + 12) % 24).padStart(2, '0') + ':00';
+            const periodo = (h >= 5 && h < 17) ? 'Dia' : 'Noite';
+            opcoes.push({ value: `${ini}-${fim}`, label: `${ini} às ${fim} (12h - ${periodo})` });
+        }
+    } else if (jornada === '8h') {
+        opcoes.push({ value: '07:30-17:18', label: '07:30 às 17:18 (Adm Padrão 8h48)' });
+        opcoes.push({ value: '08:00-17:48', label: '08:00 às 17:48 (Adm 8h48)' });
+        opcoes.push({ value: '07:00-16:00', label: '07:00 às 16:00 (8h + 1h Int.)' });
+        opcoes.push({ value: '08:00-17:00', label: '08:00 às 17:00 (8h + 1h Int.)' });
+        for (let h = 0; h < 24; h++) {
+            const ini = String(h).padStart(2, '0') + ':00';
+            const fim = String((h + 8) % 24).padStart(2, '0') + ':00';
+            const periodo = (h >= 5 && h < 13) ? 'Manhã' : (h >= 13 && h < 20 ? 'Tarde' : 'Noite');
+            opcoes.push({ value: `${ini}-${fim}`, label: `${ini} às ${fim} (8h - ${periodo})` });
+        }
+    } else if (jornada === '6h') {
+        for (let h = 0; h < 24; h++) {
+            const ini = String(h).padStart(2, '0') + ':00';
+            const fim = String((h + 6) % 24).padStart(2, '0') + ':00';
+            opcoes.push({ value: `${ini}-${fim}`, label: `${ini} às ${fim} (6h)` });
+        }
+    }
+    return opcoes;
+};
+
+window.popularHorariosDossieRH = function(valorSelecionado = '') {
+    const selJornada = document.getElementById('dossieEscalaJornada');
+    const selHorario = document.getElementById('dossieEscalaHorario');
+    if (!selJornada || !selHorario) return;
+
+    const jornada = selJornada.value || '12h';
+    const opcoes = window.gerarOpcoesHorariosDossieRH(jornada);
+    selHorario.innerHTML = opcoes.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+
+    if (valorSelecionado && opcoes.some(o => o.value === valorSelecionado)) {
+        selHorario.value = valorSelecionado;
+    } else if (jornada === '12h') {
+        selHorario.value = '06:00-18:00';
+    } else if (jornada === '8h') {
+        selHorario.value = '07:30-17:18';
+    }
+};
+
+window.aoMudarModeloEscalaDossieRH = function() {
+    const modelo = document.getElementById('dossieEscalaModelo')?.value || '';
+    const selJornada = document.getElementById('dossieEscalaJornada');
+    if (!selJornada || !modelo) return;
+
+    if (['4x2', '4x4', '12x36'].includes(modelo)) {
+        selJornada.value = '12h';
+    } else {
+        selJornada.value = '8h';
+    }
+    window.popularHorariosDossieRH();
+};
+
+window.carregarEscalaDossieColaborador = async function(colabId) {
+    const badge = document.getElementById('dossieEscalaStatusBadge');
+    const tbody = document.getElementById('tbHistoricoEscalaDossie');
+    const btnSalvar = document.getElementById('btnSalvarEscalaDossie');
+    const hojeIso = new Date().toISOString().split('T')[0];
+
+    if (!colabId) {
+        if (badge) {
+            badge.innerText = 'Configure e clique em Salvar Dossiê';
+            badge.style.background = 'rgba(59,130,246,0.15)';
+            badge.style.color = '#60a5fa';
+        }
+        if (btnSalvar) btnSalvar.style.display = 'none';
+        document.getElementById('dossieEscalaModelo').value = '';
+        document.getElementById('dossieEscalaJornada').value = '12h';
+        window.popularHorariosDossieRH();
+        document.getElementById('dossieEscalaDataAncora').value = hojeIso;
+        document.getElementById('dossieEscalaRespeitarFeriados').checked = false;
+        document.getElementById('dossieEscalaObs').value = '';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px; color: #94a3b8;">Salve o novo colaborador para registrar e acompanhar o histórico de escalas.</td></tr>';
+        return;
+    }
+
+    if (btnSalvar) btnSalvar.style.display = 'inline-flex';
+    if (!window.supabaseClient) return;
+
+    try {
+        const { data: cfg } = await window.supabaseClient
+            .from('rh_escalas_config')
+            .select('*')
+            .eq('colaborador_id', String(colabId))
+            .maybeSingle();
+
+        if (cfg) {
+            document.getElementById('dossieEscalaModelo').value = cfg.modelo_escala || '';
+            document.getElementById('dossieEscalaJornada').value = cfg.jornada_horas || '12h';
+            window.popularHorariosDossieRH(cfg.horario || '');
+            document.getElementById('dossieEscalaDataAncora').value = cfg.data_ancora || hojeIso;
+            document.getElementById('dossieEscalaRespeitarFeriados').checked = Boolean(cfg.respeitar_feriados);
+            if (badge) {
+                badge.innerText = `Ativa: ${cfg.modelo_escala} (${cfg.jornada_horas} | ${cfg.horario})`;
+                badge.style.background = 'rgba(16,185,129,0.15)';
+                badge.style.color = '#34d399';
+            }
+        } else {
+            document.getElementById('dossieEscalaModelo').value = '';
+            document.getElementById('dossieEscalaJornada').value = '12h';
+            window.popularHorariosDossieRH();
+            document.getElementById('dossieEscalaDataAncora').value = hojeIso;
+            document.getElementById('dossieEscalaRespeitarFeriados').checked = false;
+            if (badge) {
+                badge.innerText = 'Sem escala configurada';
+                badge.style.background = 'rgba(148,163,184,0.15)';
+                badge.style.color = '#cbd5e1';
+            }
+        }
+        document.getElementById('dossieEscalaObs').value = '';
+
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 15px; color: #94a3b8;"><i class="fas fa-spinner fa-spin"></i> Carregando histórico...</td></tr>';
+            const { data: hist } = await window.supabaseClient
+                .from('rh_escalas_historico')
+                .select('*')
+                .eq('colaborador_id', String(colabId))
+                .order('alterado_em', { ascending: false })
+                .limit(80);
+
+            if (!hist || hist.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px; color: #94a3b8;">Nenhuma alteração de escala registrada ainda.</td></tr>';
+            } else {
+                tbody.innerHTML = hist.map(h => {
+                    const dtAlt = new Date(h.alterado_em).toLocaleString('pt-BR');
+                    const dtEsc = h.data_escala ? h.data_escala.split('-').reverse().join('/') : '-';
+                    return `<tr>
+                        <td style="white-space:nowrap;">${dtAlt}</td>
+                        <td style="font-weight:700; color:#fff;">${h.alterado_por || '-'}</td>
+                        <td style="color:#34d399; font-weight:700;">${dtEsc}</td>
+                        <td><span style="background:rgba(59,130,246,0.15); color:#60a5fa; padding:2px 8px; border-radius:4px; font-size:0.72rem; font-weight:700;">${h.acao}</span></td>
+                        <td>${h.status_anterior || '-'} &rarr; <strong style="color:#fff;">${h.status_novo || 'Removido'}</strong></td>
+                        <td style="color:#94a3b8;">${h.observacao || '-'}</td>
+                    </tr>`;
+                }).join('');
+            }
+        }
+    } catch (e) {
+        console.error('Erro ao carregar escala no dossiê:', e);
+    }
+};
+
+window.salvarEscalaDossieColaborador = async function(colabIdOpcional = null, silencioso = false) {
+    const colabId = colabIdOpcional || document.getElementById('colaboradorId').value;
+    const modelo = document.getElementById('dossieEscalaModelo')?.value || '';
+    const jornada = document.getElementById('dossieEscalaJornada')?.value || '12h';
+    const horario = document.getElementById('dossieEscalaHorario')?.value || '06:00-18:00';
+    const dataAncora = document.getElementById('dossieEscalaDataAncora')?.value || new Date().toISOString().split('T')[0];
+    const respeitarFeriados = document.getElementById('dossieEscalaRespeitarFeriados')?.checked || false;
+    const obs = (document.getElementById('dossieEscalaObs')?.value || '').trim() || `Escala definida pelo Dossiê: ${modelo} (${jornada} | ${horario})`;
+
+    if (!modelo) {
+        if (!silencioso) alert('Selecione um Modelo / Regime de Escala antes de salvar.');
+        return;
+    }
+    if (!colabId || !window.supabaseClient) return;
+
+    const horaIni = parseInt(String(horario).split(':')[0], 10);
+    let turnoTipo = 'D';
+    if (modelo === '5x2' || modelo === '6x1') turnoTipo = 'T';
+    else if (jornada === '8h') turnoTipo = (horaIni >= 5 && horaIni < 13) ? 'M' : (horaIni >= 13 && horaIni < 20 ? 'TA' : 'N');
+    else turnoTipo = (horaIni >= 5 && horaIni < 17) ? 'D' : 'N';
+
+    const usuario = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) ? (window.currentUser.nome || window.currentUser.username) : 'Sistema';
+    const agora = new Date().toISOString();
+    const colabNome = (document.getElementById('colNome')?.value || '').trim();
+    const colabFuncao = document.getElementById('colFuncao')?.value || '';
+    const filialId = window.obterFilialUsuarioLogadoRH();
+
+    try {
+        const { data: cfgAnt } = await window.supabaseClient
+            .from('rh_escalas_config')
+            .select('*')
+            .eq('colaborador_id', String(colabId))
+            .maybeSingle();
+
+        const payload = {
+            filial_id: filialId,
+            colaborador_id: String(colabId),
+            modelo_escala: modelo,
+            jornada_horas: jornada,
+            horario: horario,
+            turno_tipo: turnoTipo,
+            data_ancora: dataAncora,
+            respeitar_feriados: respeitarFeriados,
+            updated_by: usuario,
+            updated_at: agora
+        };
+
+        const { error } = await window.supabaseClient
+            .from('rh_escalas_config')
+            .upsert(payload, { onConflict: 'colaborador_id' });
+        if (error) throw error;
+
+        await window.supabaseClient.from('rh_escalas_historico').insert([{
+            filial_id: filialId,
+            colaborador_id: String(colabId),
+            colaborador_nome: colabNome,
+            funcao: colabFuncao,
+            data_escala: dataAncora,
+            acao: 'CONFIG_DOSSIE_RH',
+            status_anterior: cfgAnt ? `${cfgAnt.modelo_escala} (${cfgAnt.horario})` : null,
+            status_novo: `${modelo} (${horario})`,
+            jornada_anterior: cfgAnt?.jornada_horas || null,
+            jornada_nova: jornada,
+            turno_anterior: cfgAnt?.horario || null,
+            turno_novo: horario,
+            modelo_escala: modelo,
+            observacao: obs,
+            alterado_por: usuario,
+            alterado_em: agora
+        }]);
+
+        if (!silencioso) {
+            alert('Escala do colaborador salva com sucesso!');
+            await window.carregarEscalaDossieColaborador(colabId);
+        }
+    } catch (e) {
+        console.error('Erro ao salvar escala no dossiê:', e);
+        if (!silencioso) alert('Erro ao salvar escala: ' + e.message);
+    }
+};
+
 // ==================== UTILITÁRIOS DE NORMALIZAÇÃO E DUPLICIDADE ====================
 window.normalizarTextoRH = function(texto) {
     if (!texto) return '';
@@ -965,6 +1197,9 @@ window.mudarAbaFichaRH = function(abaId) {
         window.sincronizarFardamentoDossie('operacional');
         window.renderizarChecklistDossie();
     }
+    if (abaId === 'tabEscala') {
+        window.carregarEscalaDossieColaborador(document.getElementById('colaboradorId').value);
+    }
 };
 
 window.atualizarBadgeStatusHeader = function() {
@@ -1076,7 +1311,7 @@ window.buscarCep = async function(cep) {
     let cepLimpo = cep.replace(/\D/g, '');
     if(cepLimpo.length === 8) {
         try {
-            let res = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
+            let res = await fetch(`[https://viacep.com.br/ws/$](https://viacep.com.br/ws/$){cepLimpo}/json/`);
             let data = await res.json();
             if(!data.erro) {
                 let enderecoCompleto = `${data.logradouro}, , ${data.bairro}, ${data.localidade} - ${data.uf}`;
@@ -1382,7 +1617,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('tituloFicha').innerText = c.nome;
         document.getElementById('displayCargoHeader').innerText = c.funcao || 'Cargo não informado';
         document.getElementById('colCodFuncionarioDisplay').innerText = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : 'N/A';
-        document.getElementById('avatarPreviewRH').src = c.foto_url ? c.foto_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(c.nome)}&background=1e293b&color=60a5fa&size=150`;
+        document.getElementById('avatarPreviewRH').src = c.foto_url ? c.foto_url : `[https://ui-avatars.com/api/?name=$](https://ui-avatars.com/api/?name=$){encodeURIComponent(c.nome)}&background=1e293b&color=60a5fa&size=150`;
         
         document.getElementById('btnExcluirFicha').style.display = 'flex';
         const btnTransf = document.getElementById('btnTransferirFicha');
@@ -1471,6 +1706,7 @@ window.abrirFichaCompleta = async function(id = null) {
             window.dossieArquivosSalvos = [...c.documentos_urls];
         }
         window.renderizarChecklistDossie();
+        await window.carregarEscalaDossieColaborador(c.id);
         
         const pendencias = window.verificarPendenciasCadastro(c);
         if (pendencias.length > 0) {
@@ -1492,7 +1728,7 @@ window.abrirFichaCompleta = async function(id = null) {
     } else {
         document.getElementById('tituloFicha').innerText = 'Novo Colaborador';
         document.getElementById('displayCargoHeader').innerText = 'Função a definir';
-        document.getElementById('avatarPreviewRH').src = 'https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150';
+        document.getElementById('avatarPreviewRH').src = '[https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150](https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150)';
         
         document.getElementById('btnExcluirFicha').style.display = 'none';
         const btnTransf = document.getElementById('btnTransferirFicha');
@@ -1529,6 +1765,7 @@ window.abrirFichaCompleta = async function(id = null) {
         window.atualizarLabelsTempo();
         window.montarCamposCursosDinamicosFull({});
         window.renderizarChecklistDossie();
+        await window.carregarEscalaDossieColaborador(null);
     }
 };
 
@@ -1719,12 +1956,29 @@ window.salvarColaboradorFicha = async function() {
             dados.filial_id = window.obterFilialUsuarioLogadoRH();
         }
         
+        const modeloEscalaEscolhido = document.getElementById('dossieEscalaModelo')?.value || '';
+
         if (id) {
             await db.updateColaborador(id, dados);
+            if (modeloEscalaEscolhido) {
+                await window.salvarEscalaDossieColaborador(id, true);
+            }
             if (typeof window.registrarLogAuditoria === 'function') window.registrarLogAuditoria('RH', 'Edição', `Ficha atualizada: ${dados.nome}`, 'Info');
             alert('Ficha atualizada com sucesso!');
         } else {
             await db.addColaborador(dados);
+            if (modeloEscalaEscolhido && window.supabaseClient) {
+                const { data: recemCriado } = await window.supabaseClient
+                    .from('colaboradores')
+                    .select('id')
+                    .eq('nome', dados.nome)
+                    .order('id', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (recemCriado && recemCriado.id) {
+                    await window.salvarEscalaDossieColaborador(recemCriado.id, true);
+                }
+            }
             if (typeof window.registrarLogAuditoria === 'function') window.registrarLogAuditoria('RH', 'Criação', `Novo colaborador: ${dados.nome}`, 'Info');
             alert('Novo colaborador cadastrado com sucesso!');
         }
@@ -1738,26 +1992,79 @@ window.salvarColaboradorFicha = async function() {
     }
 };
 
-window.excluirColaboradorAtual = async function() {
+// ==================== INATIVAÇÃO / DESLIGAMENTO (BLOQUEIO DE EXCLUSÃO) ====================
+window.abrirModalInativarColaborador = function() {
     const id = document.getElementById('colaboradorId').value;
     if (!id) return;
-    
-    if (confirm('AÇÃO IRREVERSÍVEL!\nTem certeza que deseja EXCLUIR PERMANENTEMENTE o cadastro deste colaborador?')) {
-        try {
-            const nome = document.getElementById('colNome').value;
-            await db.deleteColaborador(id);
-            if (typeof window.registrarLogAuditoria === 'function') window.registrarLogAuditoria('RH', 'Exclusão', `Colaborador removido: ${nome}`, 'Crítico');
-            
-            alert('Cadastro excluído com sucesso.');
-            await window.carregarColaboradoresLista();
-            window.filtrarColaboradoresLista();
-            window.voltarParaListagem();
-        } catch (e) {
-            console.error(e);
-            alert('Erro ao processar a exclusão.');
+    const nome = document.getElementById('colNome').value || '-';
+
+    document.getElementById('inativarColabId').value = id;
+    document.getElementById('inativarColabNome').innerText = nome;
+    document.getElementById('inativarDataDesligamento').value = document.getElementById('colDataDesligamento').value || new Date().toISOString().split('T')[0];
+    document.getElementById('inativarMotivo').value = '';
+
+    document.getElementById('modalInativarColaborador').classList.add('show');
+};
+
+window.fecharModalInativarColaborador = function() {
+    document.getElementById('modalInativarColaborador').classList.remove('show');
+};
+
+window.confirmarInativacaoColaborador = async function() {
+    const id = document.getElementById('inativarColabId').value;
+    const dataDesligamento = document.getElementById('inativarDataDesligamento').value;
+    const motivo = document.getElementById('inativarMotivo').value.trim();
+
+    if (!id) return;
+    if (!dataDesligamento) {
+        alert('Informe a Data de Inativação / Desligamento.');
+        return;
+    }
+
+    const colab = window.listaColaboradoresDb.find(c => String(c.id) === String(id));
+    const nome = colab ? colab.nome : (document.getElementById('colNome').value || '');
+
+    const btn = document.getElementById('btnConfirmarInativacao');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Inativando...';
+    }
+
+    try {
+        const dtFmt = dataDesligamento.split('-').reverse().join('/');
+        const responsavel = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) ? (window.currentUser.nome || window.currentUser.username) : 'Sistema';
+        const registroHist = `[INATIVAÇÃO ${new Date().toLocaleString('pt-BR')}] Data Desligamento: ${dtFmt} (Por: ${responsavel})${motivo ? ' | Motivo: ' + motivo : ''}`;
+        const obsAtual = (colab && colab.observacoes) ? colab.observacoes : (document.getElementById('colObservacoes').value || '');
+        const novaObs = obsAtual ? `${obsAtual}\n${registroHist}` : registroHist;
+
+        await db.updateColaborador(id, {
+            status: 'Inativo',
+            data_desligamento: dataDesligamento,
+            observacoes: novaObs
+        });
+
+        if (typeof window.registrarLogAuditoria === 'function') {
+            window.registrarLogAuditoria('RH', 'Inativação', `Colaborador inativado: ${nome} (Data: ${dtFmt})`, 'Crítico');
+        }
+
+        alert(`Colaborador ${nome} inativado com sucesso! O histórico foi preservado.`);
+        window.fecharModalInativarColaborador();
+        await window.carregarColaboradoresLista();
+        window.filtrarColaboradoresLista();
+        window.voltarParaListagem();
+    } catch (e) {
+        console.error(e);
+        alert('Erro ao inativar colaborador.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-user-slash"></i> Confirmar Inativação';
         }
     }
 };
+
+// Mantém compatibilidade caso algum botão antigo chame excluirColaboradorAtual
+window.excluirColaboradorAtual = window.abrirModalInativarColaborador;
 
 // ==================== GESTÃO DOS CURSOS GLOBAIS DINÂMICOS ====================
 window.montarCamposCursosDinamicosFull = function(vencimentosSalvos = {}) {
