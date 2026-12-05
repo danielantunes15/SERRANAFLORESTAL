@@ -4,7 +4,7 @@
 .escala-viz-container {
     overflow-x: visible;
     border-radius: 10px;
-    padding-bottom: 20px;
+    padding-bottom: 12px;
 }
 
 /* Barra de KPIs no Topo */
@@ -81,6 +81,39 @@
 .kpi-orange .escala-kpi-icon { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
 .kpi-green .escala-kpi-icon { background: rgba(16, 185, 129, 0.15); color: #34d399; }
 .kpi-purple .escala-kpi-icon { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
+
+/* Card de Dica / Legenda no Rodapé da Grade */
+.system-note {
+    margin: 0 15px 16px 15px;
+    padding: 12px 16px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(59, 130, 246, 0.28);
+    border-left: 4px solid #3b82f6;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.82rem;
+    color: #cbd5e1;
+    line-height: 1.45;
+}
+
+.system-note .note-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(250, 204, 21, 0.15);
+    color: #facc15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.system-note p {
+    margin: 0;
+}
 
 /* Botões de Navegação de Semana */
 .escala-nav-semana {
@@ -342,7 +375,7 @@
 }
 
 @media print {
-    .escala-kpi-bar, .escala-context-menu, .conjunto-alertas-wrap { display: none !important; }
+    .escala-kpi-bar, .escala-context-menu, .conjunto-alertas-wrap, .system-note { display: none !important; }
     .escala-conjunto-box { page-break-inside: avoid; margin-bottom: 20px; }
     .select-escala-excel { appearance: none; -webkit-appearance: none; color: #000; font-weight: bold; }
     .tabela-excel th, .tabela-excel th.th-dia, .escala-conjunto-numero, .celula-trabalho, .celula-folga {

@@ -125,8 +125,19 @@
         <div id="menu-container"></div>         
         <main id="conteudo-principal" class="main-content"></main>                  
         
-        <footer class="main-footer">             
-            <p>&copy; 2026 Serranalog Florestal - Divisão SGC. Terminal v3.0 | <span id="statCaminhoes">0</span> Caminhões</p>         
+        <footer class="main-footer" style="margin-top: 20px; padding: 12px 24px; background: rgba(15, 23, 42, 0.92); border-top: 1px solid rgba(51, 65, 85, 0.7); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.78rem; color: #94a3b8;">             
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; display: inline-block;"></span>
+                <span>&copy; 2026 <strong style="color: #e2e8f0;">Serranalog Florestal</strong> — Divisão SGC</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(71, 85, 105, 0.6); color: #cbd5e1; padding: 3px 10px; border-radius: 999px; font-weight: 600;">
+                    Terminal v3.0
+                </span>
+                <span style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7; padding: 3px 10px; border-radius: 999px; font-weight: 700;">
+                    <i class="fas fa-truck" style="margin-right: 4px;"></i><span id="statCaminhoes">0</span> Caminhões
+                </span>
+            </div>
         </footer>     
     </div>            
     
@@ -347,7 +358,9 @@
     <script src="modules/logistica/frota_conjuntos/conjuntos.js" defer></script>     
     <script src="modules/logistica/frota_conjuntos/cadastro_frota.js" defer></script>     
     <script src="modules/logistica/documentos_frota/documentos_frota.js" defer></script>     
-    <script src="modules/logistica/escala/escala.js" defer></script>     
+    <script src="modules/logistica/escala/escala_core.js" defer></script>     
+    <script src="modules/logistica/escala/escala_render.js" defer></script>     
+    <script src="modules/logistica/escala/escala_modais.js" defer></script>     
     <script src="modules/logistica/alocacao/alocacao.js" defer></script>     
     <script src="modules/logistica/alocacao_frota/alocacao_frota.js" defer></script>     
     <script src="modules/logistica/troca_turno/troca_turno.js" defer></script>     
