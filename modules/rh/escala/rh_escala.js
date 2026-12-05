@@ -7,9 +7,12 @@ window.__rhEscalaState = {
     configMap: {},       // Regra contínua (virada automática): `${colaborador_id}` -> config
     letrasMap: {},       // Letras base da filial: `A` -> { letra, modelo_escala, jornada_horas, horario, data_inicio, ... }
     extrasBHMap: {},     // Registros do rh_banco_horas no mês: `${colaborador_id}_${YYYY-MM-DD}` -> registro BH
+    absenteismoMap: {},  // Registros do rh_absenteismo (ATESTADO/FALTA): `${colaborador_id}_${YYYY-MM-DD}` -> registro Abs
+    feriasMap: {},       // Registros do rh_ferias (Aprovada/Em Gozo/Concluída): `${colaborador_id}_${YYYY-MM-DD}` -> registro Férias
     feriadosList: [],
     feriadosMapMes: {},  // `YYYY-MM-DD` -> { nome, tipo }
     auditoriaLogs: [],
+    diaDestacado: '',    // Data específica destacada na grade (YYYY-MM-DD)
     ano: new Date().getFullYear(),
     mes: new Date().getMonth() + 1,
     diasNoMes: 30,
@@ -18,19 +21,19 @@ window.__rhEscalaState = {
 };
 
 const RH_ESCALA_STATUS_CONFIG = {
-    'EX':  { label: 'EX',  bg: 'bg-fuchsia-600/35 hover:bg-fuchsia-600/55', border: 'border-fuchsia-500/50', text: 'text-fuchsia-200', desc: 'Extra / Feriado Trabalhado' },
-    'D':   { label: 'D',   bg: 'bg-blue-600/30 hover:bg-blue-600/50',       border: 'border-blue-500/40',    text: 'text-blue-200',    desc: 'Turno Dia' },
-    'N':   { label: 'N',   bg: 'bg-purple-600/30 hover:bg-purple-600/50',   border: 'border-purple-500/40',  text: 'text-purple-200',  desc: 'Turno Noite' },
-    'T':   { label: 'T',   bg: 'bg-emerald-600/30 hover:bg-emerald-600/50', border: 'border-emerald-500/40', text: 'text-emerald-200', desc: 'Trabalho Adm' },
-    'M':   { label: 'M',   bg: 'bg-sky-600/30 hover:bg-sky-600/50',         border: 'border-sky-500/40',     text: 'text-sky-200',     desc: 'Turno Manhã 8h' },
-    'TA':  { label: 'TA',  bg: 'bg-indigo-600/30 hover:bg-indigo-600/50',   border: 'border-indigo-500/40',  text: 'text-indigo-200',  desc: 'Turno Tarde 8h' },
-    'F':   { label: 'F',   bg: 'bg-slate-700/60 hover:bg-slate-600/70',     border: 'border-slate-500/40',   text: 'text-slate-200',   desc: 'Folga' },
-    'DSR': { label: 'DSR', bg: 'bg-cyan-600/30 hover:bg-cyan-600/50',       border: 'border-cyan-500/40',    text: 'text-cyan-200',    desc: 'Descanso Semanal' },
-    'FER': { label: 'FER', bg: 'bg-rose-600/30 hover:bg-rose-600/50',       border: 'border-rose-500/40',    text: 'text-rose-200',    desc: 'Feriado' },
-    'FE':  { label: 'FE',  bg: 'bg-amber-600/30 hover:bg-amber-600/50',     border: 'border-amber-500/40',   text: 'text-amber-200',   desc: 'Férias' },
-    'AT':  { label: 'AT',  bg: 'bg-orange-600/30 hover:bg-orange-600/50',   border: 'border-orange-500/40',  text: 'text-orange-200',  desc: 'Atestado' },
-    'FA':  { label: 'FA',  bg: 'bg-red-600/30 hover:bg-red-600/50',         border: 'border-red-500/40',     text: 'text-red-200',     desc: 'Falta' },
-    'TR':  { label: 'TR',  bg: 'bg-teal-600/30 hover:bg-teal-600/50',       border: 'border-teal-500/40',    text: 'text-teal-200',    desc: 'Treinamento' }
+    'EX':  { label: 'EX',  bg: 'bg-fuchsia-600/35 hover:bg-fuchsia-600/55', border: 'border-fuchsia-500/50', text: 'text-fuchsia-200', desc: 'Extra / Feriado Trabalhado', xlsBg: '#f5d0fe', xlsColor: '#701a75' },
+    'D':   { label: 'D',   bg: 'bg-blue-600/30 hover:bg-blue-600/50',       border: 'border-blue-500/40',    text: 'text-blue-200',    desc: 'Turno Dia',                 xlsBg: '#dbeafe', xlsColor: '#1e3a8a' },
+    'N':   { label: 'N',   bg: 'bg-purple-600/30 hover:bg-purple-600/50',   border: 'border-purple-500/40',  text: 'text-purple-200',  desc: 'Turno Noite',               xlsBg: '#f3e8ff', xlsColor: '#581c87' },
+    'T':   { label: 'T',   bg: 'bg-emerald-600/30 hover:bg-emerald-600/50', border: 'border-emerald-500/40', text: 'text-emerald-200', desc: 'Trabalho Adm',              xlsBg: '#d1fae5', xlsColor: '#065f46' },
+    'M':   { label: 'M',   bg: 'bg-sky-600/30 hover:bg-sky-600/50',         border: 'border-sky-500/40',     text: 'text-sky-200',     desc: 'Turno Manhã 8h',            xlsBg: '#e0f2fe', xlsColor: '#075985' },
+    'TA':  { label: 'TA',  bg: 'bg-indigo-600/30 hover:bg-indigo-600/50',   border: 'border-indigo-500/40',  text: 'text-indigo-200',  desc: 'Turno Tarde 8h',            xlsBg: '#e0e7ff', xlsColor: '#3730a3' },
+    'F':   { label: 'F',   bg: 'bg-slate-700/60 hover:bg-slate-600/70',     border: 'border-slate-500/40',   text: 'text-slate-200',   desc: 'Folga',                     xlsBg: '#e2e8f0', xlsColor: '#334155' },
+    'DSR': { label: 'DSR', bg: 'bg-cyan-600/30 hover:bg-cyan-600/50',       border: 'border-cyan-500/40',    text: 'text-cyan-200',    desc: 'Descanso Semanal',          xlsBg: '#cffafe', xlsColor: '#155e75' },
+    'FER': { label: 'FER', bg: 'bg-rose-600/30 hover:bg-rose-600/50',       border: 'border-rose-500/40',    text: 'text-rose-200',    desc: 'Feriado',                   xlsBg: '#ffe4e6', xlsColor: '#9f1239' },
+    'FE':  { label: 'FE',  bg: 'bg-amber-600/30 hover:bg-amber-600/50',     border: 'border-amber-500/40',   text: 'text-amber-200',   desc: 'Férias',                    xlsBg: '#fef3c7', xlsColor: '#92400e' },
+    'AT':  { label: 'AT',  bg: 'bg-orange-600/30 hover:bg-orange-600/50',   border: 'border-orange-500/40',  text: 'text-orange-200',  desc: 'Atestado Médico',           xlsBg: '#ffedd5', xlsColor: '#9a3412' },
+    'FA':  { label: 'FA',  bg: 'bg-red-600/30 hover:bg-red-600/50',         border: 'border-red-500/40',     text: 'text-red-200',     desc: 'Falta',                     xlsBg: '#fee2e2', xlsColor: '#991b1b' },
+    'TR':  { label: 'TR',  bg: 'bg-teal-600/30 hover:bg-teal-600/50',       border: 'border-teal-500/40',    text: 'text-teal-200',    desc: 'Treinamento',               xlsBg: '#ccfbf1', xlsColor: '#115e59' }
 };
 
 const HORARIO_ADM_PADRAO = '07:00-17:00 (Sex 07:00-16:00)';
@@ -77,6 +80,53 @@ function parseHorasJornadaRH(jornadaStr) {
     const m = String(jornadaStr).match(/(\d+)/);
     return m ? parseInt(m[1], 10) : 0;
 }
+
+function adicionarDiasISORH(dataStr, dias) {
+    const dt = new Date(dataStr + 'T00:00:00');
+    dt.setDate(dt.getDate() + dias);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+// ==================== FILTRO / DESTAQUE DE DATA ESPECÍFICA ====================
+window.aoSelecionarDiaEspecificoEscalaRH = async function() {
+    const inp = document.getElementById('rhEscalaDataEspecifica');
+    const dataVal = inp ? inp.value : '';
+    window.__rhEscalaState.diaDestacado = dataVal;
+
+    if (!dataVal) {
+        window.renderizarTabelaEscalaRH();
+        return;
+    }
+
+    const [yStr, mStr] = dataVal.split('-');
+    const y = parseInt(yStr, 10);
+    const m = parseInt(mStr, 10);
+
+    const inpCobertura = document.getElementById('rhCoberturaDataRef');
+    if (inpCobertura) inpCobertura.value = dataVal;
+
+    if (y !== window.__rhEscalaState.ano || m !== window.__rhEscalaState.mes) {
+        const inpMes = document.getElementById('rhEscalaMesAno');
+        if (inpMes) inpMes.value = `${yStr}-${mStr}`;
+        await window.carregarEscalaRH();
+    } else {
+        window.renderizarTabelaEscalaRH();
+    }
+
+    setTimeout(() => {
+        const thDestaque = document.getElementById(`rhEscalaTh_${dataVal}`);
+        if (thDestaque) {
+            thDestaque.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+    }, 100);
+};
+
+window.limparDiaEspecificoEscalaRH = function() {
+    const inp = document.getElementById('rhEscalaDataEspecifica');
+    if (inp) inp.value = '';
+    window.__rhEscalaState.diaDestacado = '';
+    window.renderizarTabelaEscalaRH();
+};
 
 // ==================== GERADOR DE HORÁRIOS COMPLETOS (24H) ====================
 function gerarOpcoesHorariosRH(jornada) {
@@ -169,21 +219,15 @@ function analisarPosicaoCicloRH(modelo, dataAncoraStr, dataAlvoStr) {
     const dow = dtAlvo.getDay();
     const diffDias = Math.floor((dtAlvo - dtAncora) / (1000 * 60 * 60 * 24));
 
-    const addDias = (baseDt, n) => {
-        const d = new Date(baseDt);
-        d.setDate(d.getDate() + n);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    };
-
     if (modelo === '5x2') {
         const isFds = (dow === 0 || dow === 6);
         const diasAteSeg = dow === 6 ? 2 : (dow === 0 ? 1 : 0);
         return {
             trabalhando: !isFds,
             resumoDia: isFds ? 'Final de Semana (Folga ADM)' : (dow === 5 ? 'Sexta ADM (07h-16h)' : 'Dia Útil ADM (07h-17h)'),
-            proximoInicioCiclo: addDias(dtAlvo, diasAteSeg),
+            proximoInicioCiclo: adicionarDiasISORH(dataAlvoStr, diasAteSeg),
             ajuste: isFds
-                ? `Inicia na segunda-feira (${formatarDataBRRHEscala(addDias(dtAlvo, diasAteSeg))}) das 07:00 às 17:00.`
+                ? `Inicia na segunda-feira (${formatarDataBRRHEscala(adicionarDiasISORH(dataAlvoStr, diasAteSeg))}) das 07:00 às 17:00.`
                 : `Encaixe imediato! Já inicia trabalhando em ${formatarDataBRRHEscala(dataAlvoStr)} e folga no sábado/domingo.`
         };
     }
@@ -194,9 +238,9 @@ function analisarPosicaoCicloRH(modelo, dataAncoraStr, dataAlvoStr) {
         return {
             trabalhando: !isDom,
             resumoDia: isDom ? 'Domingo (DSR)' : 'Dia Útil / Sábado (Trabalho)',
-            proximoInicioCiclo: addDias(dtAlvo, diasAteSeg),
+            proximoInicioCiclo: adicionarDiasISORH(dataAlvoStr, diasAteSeg),
             ajuste: isDom
-                ? `Domingo é DSR. Inicia trabalhando na segunda-feira (${formatarDataBRRHEscala(addDias(dtAlvo, 1))}).`
+                ? `Domingo é DSR. Inicia trabalhando na segunda-feira (${formatarDataBRRHEscala(adicionarDiasISORH(dataAlvoStr, 1))}).`
                 : `Encaixe imediato! Inicia trabalhando em ${formatarDataBRRHEscala(dataAlvoStr)} e folga no domingo.`
         };
     }
@@ -212,8 +256,8 @@ function analisarPosicaoCicloRH(modelo, dataAncoraStr, dataAlvoStr) {
 
     if (trabalhando) {
         const diasRestantesTrab = diasTrab - pos;
-        const dataProxFolga = addDias(dtAlvo, diasRestantesTrab);
-        const dataProxCiclo = addDias(dtAlvo, cicloTotal - pos);
+        const dataProxFolga = adicionarDiasISORH(dataAlvoStr, diasRestantesTrab);
+        const dataProxCiclo = adicionarDiasISORH(dataAlvoStr, cicloTotal - pos);
         if (pos === 0) {
             return {
                 trabalhando: true,
@@ -231,7 +275,7 @@ function analisarPosicaoCicloRH(modelo, dataAncoraStr, dataAlvoStr) {
     } else {
         const diaFolgaAtual = pos - diasTrab + 1;
         const diasRestantesFolga = cicloTotal - pos;
-        const dataProxCiclo = addDias(dtAlvo, diasRestantesFolga);
+        const dataProxCiclo = adicionarDiasISORH(dataAlvoStr, diasRestantesFolga);
         return {
             trabalhando: false,
             resumoDia: `Dia ${diaFolgaAtual} de ${diasFolga} de Folga`,
@@ -290,13 +334,50 @@ window.atualizarSimuladorEncaixeLetraRH = function() {
 
 // ==================== MOTOR DE CÁLCULO AUTOMÁTICO CONTÍNUO ====================
 function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
-    // 1. Prioridade absoluta para lançamentos/exceções manuais no banco
-    const manual = window.__rhEscalaState.escalasMap[`${String(colabId)}_${dataStr}`];
+    const key = `${String(colabId)}_${dataStr}`;
+
+    // 1. Integração direta com Férias (rh_ferias)
+    const feriasReg = window.__rhEscalaState.feriasMap[key];
+    if (feriasReg) {
+        return {
+            colaborador_id: String(colabId),
+            data: dataStr,
+            status: 'FE',
+            jornada_horas: '-',
+            turno: null,
+            observacao: `Férias (${feriasReg.status}) • ${formatarDataBRRHEscala(feriasReg.data_inicio)} a ${formatarDataBRRHEscala(feriasReg.data_fim)}`,
+            origem: 'FERIAS',
+            ferias_id: feriasReg.id
+        };
+    }
+
+    // 2. Integração direta com Absenteísmo (Atestados e Faltas)
+    const absReg = window.__rhEscalaState.absenteismoMap[key];
+    if (absReg) {
+        const isAtestado = absReg.tipo_registro === 'ATESTADO';
+        const descAbs = isAtestado
+            ? `Atestado (${absReg.dias_afastamento || 1}d)${absReg.cid ? ' • CID: ' + absReg.cid : ''}${absReg.motivo ? ' • ' + absReg.motivo : ''}`
+            : `Falta${absReg.motivo ? ' • ' + absReg.motivo : ''}`;
+        return {
+            colaborador_id: String(colabId),
+            data: dataStr,
+            status: isAtestado ? 'AT' : 'FA',
+            jornada_horas: '-',
+            turno: null,
+            observacao: descAbs,
+            origem: 'ABSENTEISMO',
+            abs_id: absReg.id,
+            abs_dias: absReg.dias_afastamento || 1
+        };
+    }
+
+    // 3. Prioridade para lançamentos/exceções manuais no banco (rh_escalas)
+    const manual = window.__rhEscalaState.escalasMap[key];
     if (manual) {
         return { ...manual, origem: 'MANUAL' };
     }
 
-    // 2. Verifica data de admissão e data de desligamento do colaborador
+    // 4. Verifica data de admissão e data de desligamento do colaborador
     const colab = window.__rhEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
     if (colab && colab.data_admissao && dataStr < colab.data_admissao) {
         return {
@@ -321,11 +402,11 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
         };
     }
 
-    // 3. Verifica regra contínua cadastrada
+    // 5. Verifica regra contínua cadastrada
     const cfg = window.__rhEscalaState.configMap[String(colabId)];
     if (!cfg) return null;
 
-    // 4. Respeita rigorosamente a data inicial da escala (não projeta para trás antes da data âncora)
+    // 6. Respeita rigorosamente a data inicial da escala (não projeta para trás antes da data âncora)
     if (cfg.data_ancora && dataStr < cfg.data_ancora) {
         return null;
     }
@@ -361,7 +442,6 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
 
     const isFolga = ['F', 'DSR', 'FER'].includes(status);
 
-    // Horário e carga horária do Administrativo: Seg-Qui 07:00-17:00 (9h) e Sexta 07:00-16:00 (8h)
     let turnoDia = isFolga ? null : cfg.horario;
     let jornadaDia = isFolga ? '-' : cfg.jornada_horas;
 
@@ -467,7 +547,7 @@ window.carregarEscalaRH = async function() {
     window.__rhEscalaState.diasNoMes = diasNoMes;
 
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, letras, escalas e banco de horas...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, escalas, férias, atestados e faltas...</td></tr>`;
     }
 
     try {
@@ -564,6 +644,54 @@ window.carregarEscalaRH = async function() {
         });
         window.__rhEscalaState.extrasBHMap = extrasBHMap;
 
+        // 7. Integração com Absenteísmo (Atestados e Faltas)
+        const dataBuscaAbsInicio = adicionarDiasISORH(dataInicio, -60);
+        let qAbs = client
+            .from('rh_absenteismo')
+            .select('id, colaborador_id, tipo_registro, data_inicio, dias_afastamento, cid, motivo, filial_id')
+            .in('tipo_registro', ['ATESTADO', 'FALTA'])
+            .gte('data_inicio', dataBuscaAbsInicio)
+            .lte('data_inicio', dataFim);
+        if (filialId !== null) qAbs = qAbs.eq('filial_id', filialId);
+
+        const { data: absData } = await qAbs;
+        const absMap = {};
+        (absData || []).forEach(reg => {
+            if (!reg.data_inicio || !reg.colaborador_id) return;
+            const qtdDias = reg.tipo_registro === 'ATESTADO' ? Math.max(1, parseInt(reg.dias_afastamento || 1, 10)) : 1;
+            for (let i = 0; i < qtdDias; i++) {
+                const diaIso = adicionarDiasISORH(reg.data_inicio, i);
+                if (diaIso >= dataInicio && diaIso <= dataFim) {
+                    absMap[`${String(reg.colaborador_id)}_${diaIso}`] = reg;
+                }
+            }
+        });
+        window.__rhEscalaState.absenteismoMap = absMap;
+
+        // 8. Integração com Férias (rh_ferias: Aprovada, Em Gozo, Concluída)
+        let qFerias = client
+            .from('rh_ferias')
+            .select('id, colaborador_id, data_inicio, data_fim, status, filial_id')
+            .in('status', ['Aprovada', 'Em Gozo', 'Concluída'])
+            .lte('data_inicio', dataFim)
+            .gte('data_fim', dataInicio);
+        if (filialId !== null) qFerias = qFerias.eq('filial_id', filialId);
+
+        const { data: feriasData } = await qFerias;
+        const feriasMap = {};
+        (feriasData || []).forEach(f => {
+            if (!f.data_inicio || !f.data_fim || !f.colaborador_id) return;
+            let cursor = f.data_inicio < dataInicio ? dataInicio : f.data_inicio;
+            const fimLoop = f.data_fim > dataFim ? dataFim : f.data_fim;
+            let seg = 0;
+            while (cursor <= fimLoop && seg < 45) {
+                feriasMap[`${String(f.colaborador_id)}_${cursor}`] = f;
+                cursor = adicionarDiasISORH(cursor, 1);
+                seg++;
+            }
+        });
+        window.__rhEscalaState.feriasMap = feriasMap;
+
         atualizarKPIsEscalaRH();
         window.renderizarTabelaEscalaRH();
     } catch (err) {
@@ -573,6 +701,79 @@ window.carregarEscalaRH = async function() {
         }
     }
 };
+
+// ==================== INTEGRAÇÃO ESCALA -> ABSENTEÍSMO ====================
+async function sincronizarAbsenteismoPelaEscalaRH(colab, dataStr, status, obs) {
+    const client = getSupabaseClientRHEscala();
+    if (!client || !colab) return;
+
+    const key = `${String(colab.id)}_${dataStr}`;
+    const existente = window.__rhEscalaState.absenteismoMap[key];
+    const tipoNovo = status === 'AT' ? 'ATESTADO' : 'FALTA';
+    const motivoPadrao = obs || (tipoNovo === 'ATESTADO' ? 'Atestado lançado pela Escala RH' : 'Falta lançada pela Escala RH');
+
+    if (existente && existente.id) {
+        if (existente.tipo_registro === tipoNovo && existente.data_inicio === dataStr) {
+            await client.from('rh_absenteismo').update({ motivo: motivoPadrao }).eq('id', existente.id);
+            window.__rhEscalaState.absenteismoMap[key] = { ...existente, motivo: motivoPadrao };
+            return;
+        }
+        if ((existente.dias_afastamento || 1) <= 1 && existente.data_inicio === dataStr) {
+            const upd = {
+                tipo_registro: tipoNovo,
+                dias_afastamento: tipoNovo === 'ATESTADO' ? 1 : null,
+                data_retorno: tipoNovo === 'ATESTADO' ? adicionarDiasISORH(dataStr, 1) : null,
+                motivo: motivoPadrao,
+                status_rh: tipoNovo === 'FALTA' ? 'Pendente' : null
+            };
+            await client.from('rh_absenteismo').update(upd).eq('id', existente.id);
+            window.__rhEscalaState.absenteismoMap[key] = { ...existente, ...upd };
+            return;
+        }
+    }
+
+    const payload = {
+        colaborador_id: colab.id,
+        tipo_registro: tipoNovo,
+        data_inicio: dataStr,
+        dias_afastamento: tipoNovo === 'ATESTADO' ? 1 : null,
+        data_retorno: tipoNovo === 'ATESTADO' ? adicionarDiasISORH(dataStr, 1) : null,
+        quantidade_horas: 0,
+        motivo: motivoPadrao,
+        status_rh: tipoNovo === 'FALTA' ? 'Pendente' : null,
+        observacoes: 'Sincronizado automaticamente via Escala RH',
+        filial_id: colab.filial_id || getFilialAtualRHEscala()
+    };
+
+    const { data, error } = await client.from('rh_absenteismo').insert([payload]).select().single();
+    if (!error && data) {
+        window.__rhEscalaState.absenteismoMap[key] = data;
+    }
+}
+
+async function removerAbsenteismoPelaEscalaRH(colabId, dataStr) {
+    const client = getSupabaseClientRHEscala();
+    if (!client) return;
+
+    const key = `${String(colabId)}_${dataStr}`;
+    const existente = window.__rhEscalaState.absenteismoMap[key];
+    if (!existente || !existente.id) return;
+
+    if ((existente.dias_afastamento || 1) <= 1 && existente.data_inicio === dataStr) {
+        await client.from('rh_absenteismo').delete().eq('id', existente.id);
+        delete window.__rhEscalaState.absenteismoMap[key];
+    } else {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'info',
+                title: 'Atestado Multi-dias',
+                text: 'Este dia faz parte de um atestado de vários dias lançado no módulo Absenteísmo. Para alterá-lo ou excluí-lo, edite no menu RH > Absenteísmo.',
+                background: '#1e293b',
+                color: '#fff'
+            });
+        }
+    }
+}
 
 // ==================== CRUD DE LETRAS / TURMAS BASE ====================
 window.carregarLetrasRH = async function(silencioso = false) {
@@ -1065,7 +1266,7 @@ window.renderizarTabelaEscalaRH = function() {
     const tbody = document.getElementById('rhEscalaTbody');
     if (!thead || !tbody) return;
 
-    const { ano, mes, diasNoMes, configMap, feriadosMapMes, extrasBHMap, paginaAtual, itensPorPagina } = window.__rhEscalaState;
+    const { ano, mes, diasNoMes, configMap, feriadosMapMes, extrasBHMap, diaDestacado, paginaAtual, itensPorPagina } = window.__rhEscalaState;
     const filtrados = getColaboradoresFiltradosRHEscala();
     const totalItens = filtrados.length;
     const totalPaginas = Math.max(1, Math.ceil(totalItens / itensPorPagina));
@@ -1098,16 +1299,18 @@ window.renderizarTabelaEscalaRH = function() {
         const isFds = (dow === 0 || dow === 6);
         const dataStr = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
         const isHoje = dataStr === hojeStr;
+        const isDestacado = diaDestacado && dataStr === diaDestacado;
         const feriado = feriadosMapMes[dataStr];
 
         let clsDia = 'text-slate-300';
-        if (feriado) clsDia = 'bg-rose-900/60 text-rose-200';
+        if (isDestacado) clsDia = 'bg-yellow-500/35 text-yellow-200 ring-2 ring-inset ring-yellow-400';
+        else if (feriado) clsDia = 'bg-rose-900/60 text-rose-200';
         else if (isHoje) clsDia = 'bg-emerald-900/50 text-emerald-300';
         else if (isFds) clsDia = 'bg-slate-900/90 text-amber-300';
 
-        const tooltipDia = feriado ? `FERIADO (${feriado.tipo}): ${feriado.nome}` : '';
+        const tooltipDia = feriado ? `FERIADO (${feriado.tipo}): ${feriado.nome}` : (isDestacado ? 'Dia selecionado no filtro' : '');
 
-        thHtml += `<th title="${tooltipDia.replace(/"/g, '&quot;')}" class="border-b border-r border-slate-800 px-1 py-2 text-center min-w-[38px] ${clsDia}">
+        thHtml += `<th id="rhEscalaTh_${dataStr}" title="${tooltipDia.replace(/"/g, '&quot;')}" class="border-b border-r border-slate-800 px-1 py-2 text-center min-w-[38px] ${clsDia}">
             <div class="font-bold text-xs">${String(d).padStart(2, '0')}</div>
             <div class="text-[10px] opacity-80">${feriado ? 'FER' : diasSemana[dow]}</div>
         </th>`;
@@ -1181,13 +1384,14 @@ window.renderizarTabelaEscalaRH = function() {
             const dataStr = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const reg = calcularEscalaDiaAutomaticaRH(c.id, dataStr);
             const extraBH = extrasBHMap[`${String(c.id)}_${dataStr}`];
+            const isDestacado = diaDestacado && dataStr === diaDestacado;
+            const tdHighlight = isDestacado ? 'bg-yellow-500/20' : '';
             const st = reg ? reg.status : '';
 
-            // Bloqueio visual para Pré-Admissão ou Pós-Desligamento
             if (st === 'NAO_ADMITIDO' || st === 'DESLIGADO') {
                 const labelBloq = st === 'NAO_ADMITIDO' ? 'PRÉ' : 'DESL';
                 const titleBloq = reg.observacao || (st === 'NAO_ADMITIDO' ? 'Pré-admissão' : 'Desligado');
-                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center">
+                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center ${tdHighlight}">
                     <div title="${titleBloq.replace(/"/g, '&quot;')}"
                         class="w-full h-7 rounded border border-slate-800/70 bg-slate-950/80 text-slate-600 font-bold text-[9px] flex items-center justify-center select-none cursor-not-allowed">
                         ${labelBloq}
@@ -1212,19 +1416,25 @@ window.renderizarTabelaEscalaRH = function() {
             }
 
             const title = reg
-                ? `${cfg ? cfg.desc : st}${reg.jornada_horas && reg.jornada_horas !== '-' ? ' (' + reg.jornada_horas + ')' : ''}${reg.turno ? ' | ' + reg.turno : ''}${extraBH ? ' | ★ EXTRA NO BANCO DE HORAS' : ''}${reg.observacao ? ' | Obs: ' + reg.observacao : ''}`
+                ? `${cfg ? cfg.desc : st}${reg.jornada_horas && reg.jornada_horas !== '-' ? ' (' + reg.jornada_horas + ')' : ''}${reg.turno ? ' | ' + reg.turno : ''}${extraBH ? ' | ★ EXTRA NO BANCO DE HORAS' : ''}${reg.origem === 'FERIAS' ? ' | ★ INTEGRADO COM FÉRIAS' : ''}${reg.origem === 'ABSENTEISMO' ? ' | ★ INTEGRADO COM ABSENTEÍSMO' : ''}${reg.observacao ? ' | ' + reg.observacao : ''}`
                 : 'Sem escala neste dia (Clique para definir)';
 
             if (cfg) {
-                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center">
+                const dotHtml = extraBH
+                    ? '<span class="w-1.5 h-1.5 rounded-full bg-fuchsia-400 absolute top-0.5 right-0.5"></span>'
+                    : ((reg.origem === 'ABSENTEISMO' || reg.origem === 'FERIAS')
+                        ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-300 absolute top-0.5 right-0.5"></span>'
+                        : (reg.origem === 'MANUAL' ? '<span class="w-1.5 h-1.5 rounded-full bg-white absolute top-0.5 right-0.5"></span>' : ''));
+
+                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center ${tdHighlight}">
                     <button onclick="clicarCelulaEscalaRH('${colabIdStr}', '${dataStr}')" title="${title.replace(/"/g, '&quot;')}"
                         class="w-full h-7 rounded border ${cfg.bg} ${cfg.border} ${cfg.text} font-bold text-[11px] transition flex items-center justify-center relative">
                         ${cfg.label}
-                        ${extraBH ? '<span class="w-1.5 h-1.5 rounded-full bg-fuchsia-400 absolute top-0.5 right-0.5"></span>' : (reg.origem === 'MANUAL' ? '<span class="w-1.5 h-1.5 rounded-full bg-white absolute top-0.5 right-0.5"></span>' : '')}
+                        ${dotHtml}
                     </button>
                 </td>`;
             } else {
-                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center">
+                tbHtml += `<td class="border-r border-slate-800/80 p-0.5 text-center ${tdHighlight}">
                     <button onclick="clicarCelulaEscalaRH('${colabIdStr}', '${dataStr}')" title="${title}"
                         class="w-full h-7 rounded bg-slate-950/40 hover:bg-slate-800 text-slate-600 hover:text-slate-300 text-[11px] transition">
                         -
@@ -1415,9 +1625,15 @@ window.clicarCelulaEscalaRH = async function(colabId, dataStr) {
 
     const elUlt = document.getElementById('rhEscalaModalUltimaEdicao');
     if (elUlt) {
-        elUlt.textContent = reg && reg.updated_by
-            ? `${reg.origem === 'MANUAL' ? 'Ajuste manual' : 'Escala automática'} por ${reg.updated_by}`
-            : 'Sem escala definida.';
+        if (reg && reg.origem === 'FERIAS') {
+            elUlt.textContent = '★ Registro sincronizado com o módulo RH > Controle de Férias.';
+        } else if (reg && reg.origem === 'ABSENTEISMO') {
+            elUlt.textContent = '★ Registro sincronizado com o módulo RH > Absenteísmo.';
+        } else if (reg && reg.updated_by) {
+            elUlt.textContent = `${reg.origem === 'MANUAL' ? 'Ajuste manual' : 'Escala automática'} por ${reg.updated_by}`;
+        } else {
+            elUlt.textContent = 'Sem escala definida.';
+        }
     }
 
     const statusInicial = reg && reg.status !== 'NAO_ADMITIDO' && reg.status !== 'DESLIGADO' ? reg.status : (fer ? 'FER' : 'D');
@@ -1479,6 +1695,7 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
         const key = `${String(colabId)}_${dataStr}`;
         const regAnterior = calcularEscalaDiaAutomaticaRH(colabId, dataStr);
         const tinhaExtraBH = Boolean(window.__rhEscalaState.extrasBHMap[key]);
+        const tinhaAbs = Boolean(window.__rhEscalaState.absenteismoMap[key]);
         const colab = window.__rhEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
         const usuario = getUsuarioLogadoNomeRHEscala();
         const agora = new Date().toISOString();
@@ -1488,9 +1705,8 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
             if (error) throw error;
             delete window.__rhEscalaState.escalasMap[key];
 
-            if (tinhaExtraBH) {
-                await removerExtraBancoHorasRH(colabId, dataStr);
-            }
+            if (tinhaExtraBH) await removerExtraBancoHorasRH(colabId, dataStr);
+            if (tinhaAbs) await removerAbsenteismoPelaEscalaRH(colabId, dataStr);
 
             await client.from('rh_escalas_historico').insert([{
                 filial_id: colab?.filial_id || getFilialAtualRHEscala(),
@@ -1531,20 +1747,26 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
                 await removerExtraBancoHorasRH(colabId, dataStr);
             }
 
+            if (status === 'AT' || status === 'FA') {
+                await sincronizarAbsenteismoPelaEscalaRH(colab, dataStr, status, obs);
+            } else if (tinhaAbs) {
+                await removerAbsenteismoPelaEscalaRH(colabId, dataStr);
+            }
+
             await client.from('rh_escalas_historico').insert([{
                 filial_id: payload.filial_id,
                 colaborador_id: String(colabId),
                 colaborador_nome: colab?.nome || '',
                 funcao: colab?.funcao || '',
                 data_escala: dataStr,
-                acao: gerarExtraBH ? 'EXTRA_BANCO_HORAS' : 'AJUSTE_MANUAL',
+                acao: gerarExtraBH ? 'EXTRA_BANCO_HORAS' : ((status === 'AT' || status === 'FA') ? 'ABSENTEISMO_SYNC' : 'AJUSTE_MANUAL'),
                 status_anterior: regAnterior?.status || null,
                 status_novo: status,
                 jornada_anterior: regAnterior?.jornada_horas || null,
                 jornada_nova: payload.jornada_horas,
                 turno_anterior: regAnterior?.turno || null,
                 turno_novo: payload.turno,
-                observacao: obs || (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : null),
+                observacao: obs || (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : ((status === 'AT' || status === 'FA') ? 'Sincronizado com Absenteísmo' : null)),
                 alterado_por: usuario,
                 alterado_em: agora
             }]);
@@ -2001,64 +2223,192 @@ window.renderizarTabelaAuditoriaRH = function() {
     }).join('');
 };
 
-// ==================== EXPORTAÇÃO EXCEL (COM HHT ATÉ HOJE E PRÉ-ADMISSÃO) ====================
+// ==================== EXPORTAÇÃO EXCEL CORPORATIVA (FORMATADA, CENTRALIZADA E POR FUNÇÃO) ====================
 window.exportarEscalaRHExcel = function() {
-    if (typeof XLSX === 'undefined') {
-        alert('Biblioteca XLSX não carregada.');
+    const { ano, mes, diasNoMes, configMap, extrasBHMap, feriadosMapMes } = window.__rhEscalaState;
+    const filtrados = getColaboradoresFiltradosRHEscala();
+
+    if (filtrados.length === 0) {
+        alert('Nenhum colaborador encontrado para exportar.');
         return;
     }
 
-    const { ano, mes, diasNoMes, configMap, extrasBHMap } = window.__rhEscalaState;
-    const filtrados = getColaboradoresFiltradosRHEscala();
+    const mesStr = String(mes).padStart(2, '0');
     const hojeStr = getDataHojeISORHEscala();
+    const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const totalColunas = 6 + diasNoMes + 8;
 
-    const linhas = filtrados.map(c => {
-        let totalTrab = 0, totalFolg = 0, totalHorasMes = 0, totalHorasAteHoje = 0, totalExtras = 0;
-        const cfgColab = configMap[String(c.id)];
-        const obj = {
-            'Função': c.funcao || 'Sem Função',
-            'Colaborador': c.nome || '',
-            'Matrícula': c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : '',
-            'Admissão': c.data_admissao ? formatarDataBRRHEscala(c.data_admissao) : '-',
-            'Setor': getNomeSetorRHEscala(c.setor_id),
-            'Letra': cfgColab && cfgColab.letra ? cfgColab.letra : '-',
-            'Escala': cfgColab ? `${cfgColab.modelo_escala} (${cfgColab.jornada_horas})` : '-',
-            'Horário': cfgColab ? cfgColab.horario : '-'
-        };
-        for (let d = 1; d <= diasNoMes; d++) {
-            const dataStr = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            const reg = calcularEscalaDiaAutomaticaRH(c.id, dataStr);
-            const st = reg ? reg.status : '-';
+    // Agrupa por função
+    const grupos = {};
+    filtrados.forEach(c => {
+        const f = c.funcao || 'SEM FUNÇÃO DEFINIDA';
+        if (!grupos[f]) grupos[f] = [];
+        grupos[f].push(c);
+    });
+    const funcoesOrdenadas = Object.keys(grupos).sort();
 
-            if (st === 'NAO_ADMITIDO') {
-                obj[String(d).padStart(2, '0')] = 'PRÉ';
-            } else if (st === 'DESLIGADO') {
-                obj[String(d).padStart(2, '0')] = 'DESL';
-            } else {
-                obj[String(d).padStart(2, '0')] = st;
-                if (reg) {
-                    if (['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {
-                        totalTrab++;
-                        const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8);
-                        totalHorasMes += hrs;
-                        if (dataStr <= hojeStr) totalHorasAteHoje += hrs;
-                    } else if (['F', 'DSR', 'FER'].includes(st)) {
-                        totalFolg++;
+    let geralTrab = 0, geralFolg = 0, geralFerias = 0, geralAtest = 0, geralFaltas = 0, geralExtras = 0, geralHhtHoje = 0, geralHhtMes = 0;
+
+    let html = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            table { border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 10pt; }
+            th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: center; vertical-align: middle; }
+            .title { background-color: #0f172a; color: #ffffff; font-size: 14pt; font-weight: bold; text-align: center; padding: 10px; }
+            .subtitle { background-color: #1e293b; color: #e2e8f0; font-size: 9pt; text-align: center; padding: 6px; }
+            .funcao-header { background-color: #065f46; color: #ffffff; font-size: 11pt; font-weight: bold; text-align: left; padding: 7px 10px; }
+            .col-header { background-color: #334155; color: #ffffff; font-weight: bold; font-size: 9pt; }
+            .col-feriado { background-color: #9f1239; color: #ffffff; font-weight: bold; font-size: 9pt; }
+            .col-fds { background-color: #475569; color: #fde68a; font-weight: bold; font-size: 9pt; }
+            .text-left { text-align: left; }
+            .total-row { background-color: #0f172a; color: #ffffff; font-weight: bold; font-size: 10pt; }
+        </style>
+    </head>
+    <body>
+        <table>
+            <tr>
+                <td colspan="${totalColunas}" class="title">SERRANALOG FLORESTAL — ESCALA CORPORATIVA DE COLABORADORES (${mesStr}/${ano})</td>
+            </tr>
+            <tr>
+                <td colspan="${totalColunas}" class="subtitle">
+                    Gerado em ${new Date().toLocaleString('pt-BR')} | Total de Colaboradores: ${filtrados.length} | Legenda: D=Dia | N=Noite | T=Adm | EX=Extra | F=Folga | DSR=Descanso | FER=Feriado | FE=Férias | AT=Atestado | FA=Falta | PRÉ=Pré-Admissão
+                </td>
+            </tr>
+    `;
+
+    // Cabeçalho principal das colunas
+    let headerColsHtml = '<tr>';
+    headerColsHtml += '<th class="col-header">Matrícula</th>';
+    headerColsHtml += '<th class="col-header">Colaborador</th>';
+    headerColsHtml += '<th class="col-header">Setor</th>';
+    headerColsHtml += '<th class="col-header">Letra</th>';
+    headerColsHtml += '<th class="col-header">Escala</th>';
+    headerColsHtml += '<th class="col-header">Horário</th>';
+
+    for (let d = 1; d <= diasNoMes; d++) {
+        const dt = new Date(ano, mes - 1, d);
+        const dow = dt.getDay();
+        const dataStr = `${ano}-${mesStr}-${String(d).padStart(2, '0')}`;
+        const fer = feriadosMapMes[dataStr];
+        const cls = fer ? 'col-feriado' : ((dow === 0 || dow === 6) ? 'col-fds' : 'col-header');
+        headerColsHtml += `<th class="${cls}">${String(d).padStart(2, '0')}<br>${fer ? 'FER' : diasSemana[dow]}</th>`;
+    }
+
+    headerColsHtml += '<th class="col-header">Trab</th>';
+    headerColsHtml += '<th class="col-header">Folg</th>';
+    headerColsHtml += '<th class="col-header">Férias</th>';
+    headerColsHtml += '<th class="col-header">Atest.</th>';
+    headerColsHtml += '<th class="col-header">Faltas</th>';
+    headerColsHtml += '<th class="col-header">Extras</th>';
+    headerColsHtml += '<th class="col-header">HHT Hoje</th>';
+    headerColsHtml += '<th class="col-header">HHT Mês</th>';
+    headerColsHtml += '</tr>';
+
+    funcoesOrdenadas.forEach(funcao => {
+        const listaFuncao = grupos[funcao];
+        html += `<tr><td colspan="${totalColunas}" class="funcao-header">FUNÇÃO: ${funcao.toUpperCase()} (${listaFuncao.length} colaborador${listaFuncao.length > 1 ? 'es' : ''})</td></tr>`;
+        html += headerColsHtml;
+
+        listaFuncao.forEach(c => {
+            const cfgColab = configMap[String(c.id)];
+            const matFmt = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : '-';
+            const nomeSetor = getNomeSetorRHEscala(c.setor_id);
+            const letraTxt = cfgColab && cfgColab.letra ? cfgColab.letra : '-';
+            const escalaTxt = cfgColab ? `${cfgColab.modelo_escala} (${cfgColab.jornada_horas})` : '-';
+            const horarioTxt = cfgColab ? (cfgColab.horario === HORARIO_ADM_PADRAO ? '07:00-17:00 (Sex 16:00)' : cfgColab.horario) : '-';
+
+            let totalTrab = 0, totalFolg = 0, totalFerias = 0, totalAtest = 0, totalFaltas = 0, totalExtras = 0, totalHhtHoje = 0, totalHhtMes = 0;
+
+            html += '<tr>';
+            html += `<td>${matFmt}</td>`;
+            html += `<td class="text-left"><strong>${c.nome || ''}</strong></td>`;
+            html += `<td>${nomeSetor}</td>`;
+            html += `<td><strong>${letraTxt}</strong></td>`;
+            html += `<td>${escalaTxt}</td>`;
+            html += `<td>${horarioTxt}</td>`;
+
+            for (let d = 1; d <= diasNoMes; d++) {
+                const dataStr = `${ano}-${mesStr}-${String(d).padStart(2, '0')}`;
+                const reg = calcularEscalaDiaAutomaticaRH(c.id, dataStr);
+                const st = reg ? reg.status : '-';
+
+                if (st === 'NAO_ADMITIDO') {
+                    html += '<td style="background-color:#f1f5f9; color:#94a3b8; font-size:8pt;">PRÉ</td>';
+                } else if (st === 'DESLIGADO') {
+                    html += '<td style="background-color:#f1f5f9; color:#94a3b8; font-size:8pt;">DESL</td>';
+                } else {
+                    const stCfg = RH_ESCALA_STATUS_CONFIG[st];
+                    const bg = stCfg ? stCfg.xlsBg : '#ffffff';
+                    const color = stCfg ? stCfg.xlsColor : '#64748b';
+                    html += `<td style="background-color:${bg}; color:${color}; font-weight:bold;">${st}</td>`;
+
+                    if (reg) {
+                        if (['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {
+                            totalTrab++;
+                            const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8);
+                            totalHhtMes += hrs;
+                            if (dataStr <= hojeStr) totalHhtHoje += hrs;
+                        } else if (['F', 'DSR', 'FER'].includes(st)) {
+                            totalFolg++;
+                        } else if (st === 'FE') {
+                            totalFerias++;
+                        } else if (st === 'AT') {
+                            totalAtest++;
+                        } else if (st === 'FA') {
+                            totalFaltas++;
+                        }
                     }
                 }
+                if (extrasBHMap[`${String(c.id)}_${dataStr}`]) totalExtras++;
             }
-            if (extrasBHMap[`${String(c.id)}_${dataStr}`]) totalExtras++;
-        }
-        obj['Dias Trab.'] = totalTrab;
-        obj['Folgas/Fer'] = totalFolg;
-        obj['Extras (BH)'] = totalExtras;
-        obj['HHT Até Hoje'] = `${totalHorasAteHoje}h`;
-        obj['HHT Mês Total'] = `${totalHorasMes}h`;
-        return obj;
+
+            geralTrab += totalTrab;
+            geralFolg += totalFolg;
+            geralFerias += totalFerias;
+            geralAtest += totalAtest;
+            geralFaltas += totalFaltas;
+            geralExtras += totalExtras;
+            geralHhtHoje += totalHhtHoje;
+            geralHhtMes += totalHhtMes;
+
+            html += `<td style="background-color:#ecfdf5; color:#065f46; font-weight:bold;">${totalTrab}</td>`;
+            html += `<td style="background-color:#f0f9ff; color:#075985;">${totalFolg}</td>`;
+            html += `<td style="background-color:#fffbeb; color:#92400e;">${totalFerias}</td>`;
+            html += `<td style="background-color:#fff7ed; color:#9a3412;">${totalAtest}</td>`;
+            html += `<td style="background-color:#fef2f2; color:#991b1b;">${totalFaltas}</td>`;
+            html += `<td style="background-color:#fdf4ff; color:#86198f; font-weight:bold;">${totalExtras}</td>`;
+            html += `<td style="background-color:#fefce8; color:#854d0e; font-weight:bold;">${totalHhtHoje}h</td>`;
+            html += `<td style="background-color:#f8fafc; color:#0f172a; font-weight:bold;">${totalHhtMes}h</td>`;
+            html += '</tr>';
+        });
     });
 
-    const ws = XLSX.utils.json_to_sheet(linhas);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `Escala_${String(mes).padStart(2, '0')}_${ano}`);
-    XLSX.writeFile(wb, `Escala_Corporativa_RH_${String(mes).padStart(2, '0')}_${ano}.xlsx`);
+    // Linha de Total Geral
+    html += `
+        <tr>
+            <td colspan="${6 + diasNoMes}" class="total-row" style="text-align:right; padding-right:12px;">TOTAL GERAL (${filtrados.length} COLABORADORES):</td>
+            <td class="total-row">${geralTrab}</td>
+            <td class="total-row">${geralFolg}</td>
+            <td class="total-row">${geralFerias}</td>
+            <td class="total-row">${geralAtest}</td>
+            <td class="total-row">${geralFaltas}</td>
+            <td class="total-row">${geralExtras}</td>
+            <td class="total-row">${geralHhtHoje}h</td>
+            <td class="total-row">${geralHhtMes}h</td>
+        </tr>
+        </table>
+    </body>
+    </html>`;
+
+    const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Escala_Corporativa_RH_${mesStr}_${ano}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 };
