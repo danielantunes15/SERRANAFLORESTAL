@@ -3,6 +3,248 @@
 window.dadosHistoricoMemoria = []; 
 window.mapaFrotasAlocacao = {};
 window.mapaFrotasAlocacaoCarregado = false;
+window.letrasRHEscalaAlocacao = [];
+window.letrasRHEscalaAlocacaoMap = {};
+window.letrasRHEscalaCarregadas = false;
+
+// ==================== IDENTIFICAÇÃO SEGURA DO USUÁRIO LOGADO ====================
+window.obterUsuarioLogadoAlocacao = function() {
+    if (window.currentUser) {
+        const n = window.currentUser.nome_completo || window.currentUser.nome || window.currentUser.username || window.currentUser.email;
+        if (n && String(n).trim() !== '') return String(n).trim();
+    }
+    try {
+        const sessaoStr = localStorage.getItem('ccol_user_session');
+        if (sessaoStr) {
+            const u = JSON.parse(sessaoStr);
+            const n = u.nome_completo || u.nome || u.username || u.email;
+            if (n && String(n).trim() !== '') return String(n).trim();
+        }
+    } catch (e) {}
+    const elNome = document.getElementById('loggedUserName');
+    if (elNome && elNome.innerText && elNome.innerText.trim() !== '' && elNome.innerText.trim() !== 'USUARIO') {
+        return elNome.innerText.trim();
+    }
+    return 'CCOL';
+};
+
+// ==================== CONGELAR DIAS PASSADOS ANTES DE TROCAR A ESCALA ====================
+window.congelarDiasPassadosRHEscala = async function(cfgAnt, m, usuario) {
+    if (!window.supabaseClient || !cfgAnt || !cfgAnt.data_ancora || !m || !m.id) return;
+
+    try {
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+
+        const ontem = new Date(hoje);
+        ontem.setDate(ontem.getDate() - 1);
+
+        // Congela desde o 1º dia do mês anterior até ontem (respeitando data_ancora e data_admissao)
+        const inicioMesAnterior = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+        const dtAncora = new Date(String(cfgAnt.data_ancora).split('T')[0] + 'T00:00:00');
+        let dtInicio = dtAncora > inicioMesAnterior ? new Date(dtAncora) : new Date(inicioMesAnterior);
+
+        if (m.data_admissao) {
+            const dtAdm = new Date(String(m.data_admissao).split('T')[0] + 'T00:00:00');
+            if (dtAdm > dtInicio) dtInicio = new Date(dtAdm);
+        }
+
+        if (dtInicio > ontem) return;
+
+        const filialId = cfgAnt.filial_id || m.filial_id || (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL' ? parseInt(window.currentUser.filial_id, 10) : null);
+        const modelo = cfgAnt.modelo_escala || '4x2';
+        const turnoTipo = cfgAnt.turno_tipo || 'D';
+        const jornada = cfgAnt.jornada_horas || '12h';
+        const horario = cfgAnt.horario || '06:00-18:00';
+        const agora = new Date().toISOString();
+
+        const registrosCongelar = [];
+        let cursor = new Date(dtInicio);
+
+        while (cursor <= ontem) {
+            const yyyy = cursor.getFullYear();
+            const mm = String(cursor.getMonth() + 1).padStart(2, '0');
+            const dd = String(cursor.getDate()).padStart(2, '0');
+            const dataStr = `${yyyy}-${mm}-${dd}`;
+            const dow = cursor.getDay();
+            const diffDias = Math.floor((cursor - dtAncora) / (1000 * 60 * 60 * 24));
+
+            let status = turnoTipo;
+            if (modelo === '5x2') {
+                status = (dow === 0 || dow === 6) ? 'F' : (turnoTipo || 'T');
+            } else if (modelo === '6x1') {
+                status = (dow === 0) ? 'DSR' : (turnoTipo || 'T');
+            } else if (modelo === '4x2') {
+                const pos = ((diffDias % 6) + 6) % 6;
+                status = pos < 4 ? turnoTipo : 'F';
+            } else if (modelo === '4x4') {
+                const pos = ((diffDias % 8) + 8) % 8;
+                status = pos < 4 ? turnoTipo : 'F';
+            } else if (modelo === '12x36') {
+                const pos = ((diffDias % 2) + 2) % 2;
+                status = pos === 0 ? turnoTipo : 'F';
+            } else if (modelo === '6x2') {
+                const pos = ((diffDias % 8) + 8) % 8;
+                status = pos < 6 ? (turnoTipo || 'M') : 'F';
+            }
+
+            const isFolga = ['F', 'DSR', 'FER'].includes(status);
+
+            registrosCongelar.push({
+                filial_id: filialId,
+                colaborador_id: String(m.id),
+                data: dataStr,
+                status: status,
+                jornada_horas: isFolga ? '-' : jornada,
+                modelo_escala: modelo,
+                turno: isFolga ? null : horario,
+                observacao: `Histórico congelado antes da troca de escala (${modelo})`,
+                updated_by: usuario,
+                updated_at: agora
+            });
+
+            cursor.setDate(cursor.getDate() + 1);
+        }
+
+        if (registrosCongelar.length > 0) {
+            // ignoreDuplicates: true preserva qualquer edição manual/extra/falta/atestado já lançada
+            await window.supabaseClient
+                .from('rh_escalas')
+                .upsert(registrosCongelar, { onConflict: 'colaborador_id,data', ignoreDuplicates: true });
+        }
+    } catch (errCong) {
+        console.warn('[Alocação] Aviso ao congelar dias passados:', errCong);
+    }
+};
+
+// ==================== CARREGAR LETRAS DISPONÍVEIS DO MENU ESCALA RH ====================
+window.carregarLetrasRHEscalaAlocacao = async function() {
+    if (!window.supabaseClient) return;
+    try {
+        const filialId = (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL')
+            ? parseInt(window.currentUser.filial_id, 10)
+            : null;
+
+        let q = window.supabaseClient.from('rh_escalas_letras').select('*').order('letra', { ascending: true });
+        if (filialId !== null) q = q.eq('filial_id', filialId);
+
+        const { data, error } = await q;
+        if (!error && data) {
+            window.letrasRHEscalaAlocacao = data;
+            const mapa = {};
+            data.forEach(l => {
+                if (l.letra) mapa[String(l.letra).trim().toUpperCase()] = l;
+            });
+            window.letrasRHEscalaAlocacaoMap = mapa;
+            window.letrasRHEscalaCarregadas = true;
+
+            if (document.getElementById('alocacaoList')) {
+                window.renderizarAlocacao();
+            }
+        }
+    } catch (e) {
+        console.warn('Não foi possível carregar letras de rh_escalas_letras:', e);
+    }
+};
+
+// ==================== SINCRONIZAÇÃO AUTOMÁTICA CCOL -> RH ESCALAS ====================
+window.sincronizarMotoristaParaRHEscala = async function(m, acao = 'ALOCACAO_CCOL', obs = '') {
+    if (!window.supabaseClient || !m || !m.id) return;
+
+    try {
+        const eq = window.getEq ? window.getEq(m) : (m.equipe || '-').trim().toUpperCase();
+        const cfgLetra = window.letrasRHEscalaAlocacaoMap[eq] || null;
+        const isNoite = ['D', 'E', 'F'].includes(eq);
+        const letra = (eq && eq !== '-') ? eq : null;
+
+        const modelo = m.escala_trabalho || (cfgLetra ? cfgLetra.modelo_escala : '4x2');
+        const jornada = ['4x2', '4x4', '12x36'].includes(modelo) ? '12h' : '8h';
+
+        let turnoTipo = isNoite ? 'N' : 'D';
+        if (modelo === '5x2' || modelo === '6x1') turnoTipo = 'T';
+
+        const hojeStr = new Date().toISOString().split('T')[0];
+        const dataAncora = (cfgLetra && cfgLetra.data_inicio)
+            ? cfgLetra.data_inicio
+            : (m.data_ancora ? String(m.data_ancora).split('T')[0] : hojeStr);
+
+        // Converte o turno do CCOL para o formato HH:00-HH:00 (invertendo para equipes da noite D, E, F)
+        let horario = isNoite ? '18:00-06:00' : '06:00-18:00';
+        if (m.turno && m.turno !== '-') {
+            const cMatch = typeof window.getCiclos === 'function'
+                ? window.getCiclos().find(c => c.dbValue === m.turno)
+                : null;
+            if (cMatch) {
+                const lbl = isNoite ? cMatch.labelNoite : cMatch.labelDia;
+                horario = lbl.replace(/\s*às\s*/i, '-');
+            } else if (m.turno.includes('-')) {
+                const partes = m.turno.split('-').map(p => p.trim());
+                horario = isNoite ? `${partes[1]}-${partes[0]}` : `${partes[0]}-${partes[1]}`;
+            }
+        } else if (cfgLetra && cfgLetra.horario) {
+            horario = cfgLetra.horario;
+        }
+
+        const filialId = m.filial_id || (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL' ? parseInt(window.currentUser.filial_id, 10) : null);
+        const usuario = window.obterUsuarioLogadoAlocacao();
+        const agora = new Date().toISOString();
+
+        // 1. Busca configuração anterior
+        const { data: cfgAnt } = await window.supabaseClient
+            .from('rh_escalas_config')
+            .select('*')
+            .eq('colaborador_id', String(m.id))
+            .maybeSingle();
+
+        // 2. CONGELA os dias já trabalhados até ontem na escala antiga antes de aplicar a nova
+        if (cfgAnt) {
+            await window.congelarDiasPassadosRHEscala(cfgAnt, m, usuario);
+        }
+
+        // 3. Salva nova configuração contínua (vale de hoje em diante)
+        const payloadConfig = {
+            filial_id: filialId,
+            colaborador_id: String(m.id),
+            letra: letra,
+            modelo_escala: modelo,
+            jornada_horas: jornada,
+            horario: horario,
+            turno_tipo: turnoTipo,
+            data_ancora: dataAncora,
+            respeitar_feriados: cfgLetra ? Boolean(cfgLetra.respeitar_feriados) : false,
+            updated_by: usuario,
+            updated_at: agora
+        };
+
+        await window.supabaseClient
+            .from('rh_escalas_config')
+            .upsert(payloadConfig, { onConflict: 'colaborador_id' });
+
+        // 4. Registra auditoria no histórico do RH com o usuário exato que fez a alteração
+        await window.supabaseClient
+            .from('rh_escalas_historico')
+            .insert([{
+                filial_id: filialId,
+                colaborador_id: String(m.id),
+                colaborador_nome: m.nome || '',
+                funcao: m.funcao || 'Motorista',
+                data_escala: hojeStr,
+                acao: acao,
+                status_anterior: cfgAnt ? `${cfgAnt.letra ? '[' + cfgAnt.letra + '] ' : ''}${cfgAnt.modelo_escala} (${cfgAnt.horario})` : null,
+                status_novo: `${letra ? '[' + letra + '] ' : ''}${modelo} (${horario})`,
+                jornada_anterior: cfgAnt?.jornada_horas || null,
+                jornada_nova: jornada,
+                turno_anterior: cfgAnt?.horario || null,
+                turno_novo: horario,
+                modelo_escala: modelo,
+                observacao: obs || `Alterado na Alocação Geral • Conj: ${m.conjuntoId || 'S/F'} (Dias anteriores preservados)`,
+                alterado_por: usuario,
+                alterado_em: agora
+            }]);
+    } catch (errSync) {
+        console.warn('[Alocação -> RH Escala] Aviso na sincronização:', errSync);
+    }
+};
 
 window.carregarMapaFrotasAlocacao = async function() {
     if (window.mapaFrotasAlocacaoCarregado || !window.supabaseClient) return;
@@ -170,6 +412,9 @@ window.renderizarAlocacao = function() {
     if (!window.mapaFrotasAlocacaoCarregado) {
         window.carregarMapaFrotasAlocacao();
     }
+    if (!window.letrasRHEscalaCarregadas) {
+        window.carregarLetrasRHEscalaAlocacao();
+    }
 
     if(typeof window.renderizarIndicadorTrocaTurno === 'function') window.renderizarIndicadorTrocaTurno();
     
@@ -178,24 +423,23 @@ window.renderizarAlocacao = function() {
 
     const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
     const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
-    const totalColunas = isFilial6 ? 7 : 5;
+    const totalColunas = isFilial6 ? 6 : 5;
 
     const trCabecalho = document.getElementById('trCabecalhoAlocacao');
     if (trCabecalho) {
         trCabecalho.innerHTML = isFilial6 ? `
             <th>Motorista</th>
-            <th>Equipe</th>
-            <th>Escala</th>
+            <th>Letra / Equipe (RH)</th>
+            <th>Tipo de Escala</th>
             <th>Operação</th>
-            <th>Turno Padrão</th>
-            <th>Conjunto</th>
-            <th>Escala Manual</th>
+            <th>Horário / Turno</th>
+            <th>Conjunto / Frota</th>
         ` : `
             <th>Motorista</th>
-            <th>Equipe</th>
-            <th>Turno Padrão</th>
-            <th>Conjunto</th>
-            <th>Escala Manual</th>
+            <th>Letra / Equipe (RH)</th>
+            <th>Tipo de Escala</th>
+            <th>Horário / Turno</th>
+            <th>Conjunto / Frota</th>
         `;
     }
     
@@ -270,6 +514,17 @@ window.renderizarAlocacao = function() {
         return a.nome.localeCompare(b.nome);
     });
 
+    const letrasBaseDisponiveis = (window.letrasRHEscalaAlocacao && window.letrasRHEscalaAlocacao.length > 0)
+        ? window.letrasRHEscalaAlocacao
+        : [
+            { letra: 'A', modelo_escala: '4x2', data_inicio: '' },
+            { letra: 'B', modelo_escala: '4x2', data_inicio: '' },
+            { letra: 'C', modelo_escala: '4x2', data_inicio: '' },
+            { letra: 'D', modelo_escala: '4x2', data_inicio: '' },
+            { letra: 'E', modelo_escala: '4x2', data_inicio: '' },
+            { letra: 'F', modelo_escala: '4x2', data_inicio: '' }
+        ];
+
     let html = '';
     let lastGroup = null; 
 
@@ -292,8 +547,6 @@ window.renderizarAlocacao = function() {
                 const conj = conjuntos.find(c => String(c.id) === String(m.conjuntoId));
                 if (conj) tituloConjunto = getNomeConjuntoDisplay(conj);
             }
-
-            const btnReset = m.conjuntoId ? `<button onclick="window.resetarCicloConjunto(${m.conjuntoId})" style="background: rgba(239, 68, 68, 0.1); border: 1px solid #ef4444; color: #ef4444; padding: 4px 12px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; font-weight: bold; transition: 0.2s;">ZERAR CICLO</button>` : '';
             
             let selectTurnoGlobal = '';
             if (m.conjuntoId) {
@@ -318,12 +571,11 @@ window.renderizarAlocacao = function() {
                 <tr style="background-color: #0f172a; border-top: 2px solid #3b82f6;">
                     <td colspan="${totalColunas}" style="text-align: left; padding: 12px 15px; font-weight: 800; color: #fff; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 1px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <div style="display: flex; align-items: center;">
+                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                                 ${badgeHorario}
                                 ${tituloConjunto}
                                 ${selectTurnoGlobal}
                             </div>
-                            <div>${btnReset}</div>
                         </div>
                     </td>
                 </tr>
@@ -338,58 +590,55 @@ window.renderizarAlocacao = function() {
         else if (eq === 'C' || eq === 'F') posicaoTag = '<span style="display:inline-block; width: 75px; font-size: 0.65rem; background: #ea580c; color: #fff; padding: 3px; border-radius: 4px; text-align: center; font-weight: bold; margin-right: 8px;">FOLGUISTA</span>';
         else posicaoTag = '<span style="display:inline-block; width: 75px; font-size: 0.65rem; background: #475569; color: #fff; padding: 3px; border-radius: 4px; text-align: center; font-weight: bold; margin-right: 8px;">RESERVA</span>';
         
-        let isNoite = false;
+        let isNoite = ['D', 'E', 'F'].includes(eq);
         let turnoDisplay = '';
-
-        if (['D', 'E', 'F'].includes(eq)) isNoite = true;
         if (['A', 'B', 'C'].includes(eq)) turnoDisplay = '<span style="color: #fbbf24; font-size: 0.75rem;">☀️ Turno Dia</span>';
         else if (['D', 'E', 'F'].includes(eq)) turnoDisplay = '<span style="color: #93c5fd; font-size: 0.75rem;">🌙 Turno Noite</span>';
 
-        let wMot = isFilial6 ? '18%' : '22%';
-        let wEq  = isFilial6 ? '19%' : '26%';
-        let wEsc = '12%';
-        let wOpe = '9%';
-        let wTur = isFilial6 ? '12%' : '14%';
-        let wCon = isFilial6 ? '19%' : '25%';
-        let wMan = isFilial6 ? '11%' : '13%';
-
-        let equipeSelectOptions = `<option value="-" ${eq === '-' ? 'selected' : ''}>Sem EQ</option>`;
-        equipeSelectOptions += `
-            <option value="A" ${eq === 'A' ? 'selected' : ''}>A (Dia)</option>
-            <option value="B" ${eq === 'B' ? 'selected' : ''}>B (Dia)</option>
-            <option value="C" ${eq === 'C' ? 'selected' : ''}>C (Dia)</option>
-            <option value="D" ${eq === 'D' ? 'selected' : ''}>D (Noite)</option>
-            <option value="E" ${eq === 'E' ? 'selected' : ''}>E (Noite)</option>
-            <option value="F" ${eq === 'F' ? 'selected' : ''}>F (Noite)</option>
-        `;
+        let equipeSelectOptions = `<option value="-" ${eq === '-' ? 'selected' : ''}>Sem Letra</option>`;
+        let letraEncontrada = false;
+        letrasBaseDisponiveis.forEach(l => {
+            const cod = String(l.letra).trim().toUpperCase();
+            if (cod === eq) letraEncontrada = true;
+            const periodoTxt = ['D', 'E', 'F'].includes(cod) ? 'Noite' : (cod === 'ADM' ? 'Adm' : 'Dia');
+            const dtBaseTxt = l.data_inicio ? ` • Base ${l.data_inicio.split('-').reverse().slice(0, 2).join('/')}` : '';
+            equipeSelectOptions += `<option value="${cod}" ${eq === cod ? 'selected' : ''}>Letra ${cod} (${periodoTxt}${dtBaseTxt})</option>`;
+        });
+        if (eq !== '-' && !letraEncontrada) {
+            equipeSelectOptions += `<option value="${eq}" selected>Letra ${eq}</option>`;
+        }
 
         let equipeSelect = `
             <div style="display: flex; align-items: center; justify-content: flex-start;">
                 ${posicaoTag}
-                <select class="select-aloc-equipe select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: ${isFilial6 ? '115px' : '140px'}; font-weight: bold; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
+                <select class="select-aloc-equipe select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="flex: 1; min-width: 145px; font-weight: bold; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
                     ${equipeSelectOptions}
                 </select>
             </div>`;
 
-        let colunasFilial6 = '';
+        const escalaAtual = m.escala_trabalho || (window.letrasRHEscalaAlocacaoMap[eq]?.modelo_escala) || '4x2';
+        const corBordaEscala = escalaAtual === '4x4' ? 'rgba(168, 85, 247, 0.7)' : 'rgba(255,255,255,0.1)';
+        const corTextoEscala = escalaAtual === '4x4' ? '#d8b4fe' : '#e2e8f0';
+
+        let selectEscalaHtml = `
+            <select class="select-aloc-escala select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; font-weight: bold; color: ${corTextoEscala}; background: rgba(0,0,0,0.3); border: 1px solid ${corBordaEscala}; border-radius: 4px; padding: 6px;">
+                <option value="4x2" ${escalaAtual === '4x2' ? 'selected' : ''}>4x2 (4 Trab / 2 Folgas)</option>
+                <option value="4x4" ${escalaAtual === '4x4' ? 'selected' : ''}>4x4 (4 Trab / 4 Folgas)</option>
+                <option value="12x36" ${escalaAtual === '12x36' ? 'selected' : ''}>12x36 (1 Trab / 1 Folga)</option>
+                <option value="5x2" ${escalaAtual === '5x2' ? 'selected' : ''}>5x2 (Seg a Sex)</option>
+                <option value="6x1" ${escalaAtual === '6x1' ? 'selected' : ''}>6x1 (Folga Dom)</option>
+                <option value="6x2" ${escalaAtual === '6x2' ? 'selected' : ''}>6x2 (6 Trab / 2 Folgas)</option>
+            </select>
+        `;
+
+        let colunaOperacaoFilial6 = '';
         if (isFilial6) {
-            const escalaAtual = m.escala_trabalho || '4x2';
             const operacaoAtual = m.operacao_uf || '';
-
-            const corBordaEscala = escalaAtual === '4x4' ? 'rgba(168, 85, 247, 0.7)' : 'rgba(255,255,255,0.1)';
-            const corTextoEscala = escalaAtual === '4x4' ? '#d8b4fe' : '#e2e8f0';
-
             const corBordaOperacao = operacaoAtual === 'BA' ? 'rgba(16, 185, 129, 0.7)' : (operacaoAtual === 'MG' ? 'rgba(245, 158, 11, 0.7)' : 'rgba(255,255,255,0.1)');
             const corTextoOperacao = operacaoAtual === 'BA' ? '#6ee7b7' : (operacaoAtual === 'MG' ? '#fcd34d' : '#e2e8f0');
 
-            colunasFilial6 = `
-                <td style="padding: 10px; vertical-align: middle; width: ${wEsc};">
-                    <select class="select-aloc-escala select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; font-weight: bold; color: ${corTextoEscala}; background: rgba(0,0,0,0.3); border: 1px solid ${corBordaEscala}; border-radius: 4px; padding: 6px;">
-                        <option value="4x2" ${escalaAtual === '4x2' ? 'selected' : ''}>4x2 (Padrão)</option>
-                        <option value="4x4" ${escalaAtual === '4x4' ? 'selected' : ''}>4x4 Embarcado</option>
-                    </select>
-                </td>
-                <td style="padding: 10px; vertical-align: middle; width: ${wOpe};">
+            colunaOperacaoFilial6 = `
+                <td style="padding: 10px; vertical-align: middle; width: 9%;">
                     <select class="select-aloc-operacao select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; font-weight: bold; color: ${corTextoOperacao}; background: rgba(0,0,0,0.3); border: 1px solid ${corBordaOperacao}; border-radius: 4px; padding: 6px;">
                         <option value="" ${!operacaoAtual ? 'selected' : ''}>-</option>
                         <option value="BA" ${operacaoAtual === 'BA' ? 'selected' : ''}>BA</option>
@@ -412,20 +661,10 @@ window.renderizarAlocacao = function() {
             ${isBlocked ? '<option value="-">-</option>' : opcoesIndividual}
         </select>`;
         
-        // Geração do dropdown com o número do conjunto, placa e número da frota
         let conjuntoSelect = `<select class="select-aloc-conjunto select-turno" data-id="${m.id}" ${isBlocked ? 'disabled' : ''} style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px;">
             <option value="">Não Alocado</option>
             ${isBlocked ? '' : conjuntos.map(c => `<option value="${c.id}" ${String(m.conjuntoId) === String(c.id) ? 'selected' : ''}>${getNomeConjuntoDisplay(c)}</option>`).join('')}
         </select>`;
-        
-        let botaoManual = '';
-        if (m.data_ancora) {
-            const partesData = m.data_ancora.split('-'); 
-            const dataFormatada = partesData.length === 3 ? `${partesData[2]}/${partesData[1]}` : 'Ajustado';
-            botaoManual = `<button class="btn-primary-green" style="width: 100%; padding: 7px; font-size: 0.75rem; font-weight: bold; border-radius: 4px;" onclick="window.abrirModalEscalaManual('${m.id}')" ${isBlocked ? 'disabled' : ''}>Ciclo (${dataFormatada})</button>`;
-        } else {
-            botaoManual = `<button class="btn-primary-blue" style="width: 100%; padding: 7px; font-size: 0.75rem; font-weight: bold; border-radius: 4px;" onclick="window.abrirModalEscalaManual('${m.id}')" ${isBlocked ? 'disabled' : ''}>Ajustar Ciclo</button>`;
-        }
         
         let bgRow = 'transparent';
         if (!isBlocked) {
@@ -438,15 +677,15 @@ window.renderizarAlocacao = function() {
         if (m.status === 'Afastado') flagStatusRH = ' <span style="font-size:0.6rem; background:#ef4444; color:#fff; padding:2px 4px; border-radius:3px;">AFASTADO</span>';
 
         html += `<tr style="${isBlocked ? 'background-color: rgba(239, 68, 68, 0.1);' : `background-color: ${bgRow};`} border-bottom: 1px solid rgba(255,255,255,0.05);">
-            <td style="padding: 12px 15px; vertical-align: middle; width: ${wMot};">
+            <td style="padding: 12px 15px; vertical-align: middle; width: 20%;">
                 <div style="${isBlocked ? 'color: #ef4444;' : 'color: #f8fafc;'} font-weight: 800; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${m.nome}${flagStatusRH}</div>
                 ${turnoDisplay}
             </td>
-            <td style="padding: 10px; vertical-align: middle; width: ${wEq};">${equipeSelect}</td>
-            ${colunasFilial6}
-            <td style="padding: 10px; vertical-align: middle; width: ${wTur};">${turnoSelect}</td>
-            <td style="padding: 10px; vertical-align: middle; width: ${wCon};">${conjuntoSelect}</td>
-            <td style="padding: 10px; vertical-align: middle; width: ${wMan};">${botaoManual}</td>
+            <td style="padding: 10px; vertical-align: middle; width: 24%;">${equipeSelect}</td>
+            <td style="padding: 10px; vertical-align: middle; width: 15%;">${selectEscalaHtml}</td>
+            ${colunaOperacaoFilial6}
+            <td style="padding: 10px; vertical-align: middle; width: 15%;">${turnoSelect}</td>
+            <td style="padding: 10px; vertical-align: middle; width: 20%;">${conjuntoSelect}</td>
         </tr>`;
     });
 
@@ -469,12 +708,14 @@ window.renderizarAlocacao = function() {
             e.target.disabled = true;
             const hojeStr = new Date().toISOString().split('T')[0];
             const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
+            const usuarioAtual = window.obterUsuarioLogadoAlocacao();
             const motsToUpdate = motoristas.filter(m => String(m.conjuntoId) === String(conjuntoId));
             
             for (let m of motsToUpdate) {
                 let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
-                
-                const dataAncoraMantida = m.data_ancora || hojeStr;
+                const eqMot = window.getEq(m);
+                const cfgLetra = window.letrasRHEscalaAlocacaoMap[eqMot] || null;
+                const dataAncoraMantida = (cfgLetra && cfgLetra.data_inicio) ? cfgLetra.data_inicio : (m.data_ancora || hojeStr);
 
                 if (historico.length === 0) {
                     historico.push({
@@ -485,7 +726,8 @@ window.renderizarAlocacao = function() {
                         conjuntoId: m.conjuntoId || null,
                         data_ancora: dataAncoraMantida,
                         escala_trabalho: m.escala_trabalho || '4x2',
-                        operacao_uf: m.operacao_uf || null
+                        operacao_uf: m.operacao_uf || null,
+                        alterado_por: 'Sistema'
                     });
                 }
                 
@@ -497,7 +739,8 @@ window.renderizarAlocacao = function() {
                     conjuntoId: m.conjuntoId,
                     data_ancora: dataAncoraMantida,
                     escala_trabalho: m.escala_trabalho || '4x2',
-                    operacao_uf: m.operacao_uf || null
+                    operacao_uf: m.operacao_uf || null,
+                    alterado_por: usuarioAtual
                 });
                 
                 m.turno = novoTurnoDbValue;
@@ -513,10 +756,12 @@ window.renderizarAlocacao = function() {
                 if (error) {
                     console.error("Erro do Supabase na atualização global:", error);
                     alert("Erro ao salvar no banco. Veja o F12.");
+                } else {
+                    await window.sincronizarMotoristaParaRHEscala(m, 'CCOL_TURNO_LOTE', `Mudança de turno do Conjunto ${conjuntoId} para ${cicloInfo.base}`);
                 }
             }
             
-            alert("Turno atualizado em lote com sucesso!");
+            alert("Turno atualizado em lote com sucesso! Dias anteriores foram preservados.");
             window.renderizarAlocacao();
             if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
         } catch(err) {
@@ -539,14 +784,26 @@ window.updateAlocacao = async function(e) {
     const novoConjuntoId = tr.querySelector('.select-aloc-conjunto').value || null;
     const selectEscala = tr.querySelector('.select-aloc-escala');
     const selectOperacao = tr.querySelector('.select-aloc-operacao');
-    const novaEscala = selectEscala ? selectEscala.value : (m.escala_trabalho || '4x2');
+
+    const mudouLetra = select.classList.contains('select-aloc-equipe');
+    const cfgLetra = window.letrasRHEscalaAlocacaoMap[novaEquipe] || null;
+
+    let novaEscala = selectEscala ? selectEscala.value : (m.escala_trabalho || '4x2');
+    if (mudouLetra && cfgLetra && cfgLetra.modelo_escala) {
+        novaEscala = cfgLetra.modelo_escala;
+        if (selectEscala) selectEscala.value = novaEscala;
+    }
+
     const novaOperacao = selectOperacao ? (selectOperacao.value || null) : (m.operacao_uf || null);
     
     const hojeStr = new Date().toISOString().split('T')[0];
     const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
+    const usuarioAtual = window.obterUsuarioLogadoAlocacao();
     let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
 
-    const dataAncoraMantida = m.data_ancora || hojeStr;
+    const dataAncoraFinal = (cfgLetra && cfgLetra.data_inicio)
+        ? cfgLetra.data_inicio
+        : (m.data_ancora || hojeStr);
 
     if (historico.length === 0) {
         const regBase = {
@@ -555,12 +812,11 @@ window.updateAlocacao = async function(e) {
             equipe: m.equipe || '-',
             turno: m.turno || '-',
             conjuntoId: m.conjuntoId || null,
-            data_ancora: dataAncoraMantida
+            data_ancora: dataAncoraFinal,
+            escala_trabalho: m.escala_trabalho || '4x2',
+            alterado_por: 'Sistema'
         };
-        if (isFilial6) {
-            regBase.escala_trabalho = m.escala_trabalho || '4x2';
-            regBase.operacao_uf = m.operacao_uf || null;
-        }
+        if (isFilial6) regBase.operacao_uf = m.operacao_uf || null;
         historico.push(regBase);
     }
 
@@ -570,22 +826,19 @@ window.updateAlocacao = async function(e) {
         equipe: novaEquipe,
         turno: novoTurno,
         conjuntoId: novoConjuntoId,
-        data_ancora: dataAncoraMantida
+        data_ancora: dataAncoraFinal,
+        escala_trabalho: novaEscala,
+        alterado_por: usuarioAtual
     };
-    if (isFilial6) {
-        novoRegistro.escala_trabalho = novaEscala;
-        novoRegistro.operacao_uf = novaOperacao;
-    }
+    if (isFilial6) novoRegistro.operacao_uf = novaOperacao;
     historico.push(novoRegistro);
 
     m.equipe = novaEquipe;
     m.turno = novoTurno;
     m.conjuntoId = novoConjuntoId;
-    m.data_ancora = dataAncoraMantida;
-    if (isFilial6) {
-        m.escala_trabalho = novaEscala;
-        m.operacao_uf = novaOperacao;
-    }
+    m.data_ancora = dataAncoraFinal;
+    m.escala_trabalho = novaEscala;
+    if (isFilial6) m.operacao_uf = novaOperacao;
     m.historico_alocacao = historico;
 
     select.disabled = true;
@@ -594,13 +847,11 @@ window.updateAlocacao = async function(e) {
         equipe: novaEquipe,
         turno: novoTurno,
         conjuntoId: novoConjuntoId ? novoConjuntoId : null, 
-        data_ancora: dataAncoraMantida,
+        data_ancora: dataAncoraFinal,
+        escala_trabalho: novaEscala,
         historico_alocacao: historico
     };
-    if (isFilial6) {
-        payloadUpdate.escala_trabalho = novaEscala;
-        payloadUpdate.operacao_uf = novaOperacao;
-    }
+    if (isFilial6) payloadUpdate.operacao_uf = novaOperacao;
 
     try {
         const { error } = await window.supabaseClient.from('rh_colaboradores').update(payloadUpdate).eq('id', motoristaId);
@@ -612,9 +863,12 @@ window.updateAlocacao = async function(e) {
             return;
         }
 
+        // Congela dias anteriores e sincroniza a nova escala + auditoria com o RH
+        const extraLog = isFilial6 ? ` / Op:${novaOperacao || '-'}` : '';
+        await window.sincronizarMotoristaParaRHEscala(m, 'CCOL_ALOCACAO', `Alocação CCOL: Letra ${novaEquipe} / Escala ${novaEscala} / Conj ${novoConjuntoId || 'S/F'}${extraLog}`);
+
         if (typeof window.registrarLogAuditoria === 'function') {
-            const extraLog = isFilial6 ? ` / Esc:${novaEscala} / Op:${novaOperacao || '-'}` : '';
-            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Eq:${novaEquipe} / Cj:${novoConjuntoId || 'S/F'}${extraLog})`, 'Info');
+            window.registrarLogAuditoria('Logística', 'Alocação', `Alocação atualizada: ${m.nome} (Letra:${novaEquipe} / Esc:${novaEscala} / Cj:${novoConjuntoId || 'S/F'}${extraLog})`, 'Info');
         }
 
         select.disabled = false;
@@ -627,157 +881,8 @@ window.updateAlocacao = async function(e) {
     }
 };
 
-window.resetarCicloConjunto = async function(conjuntoId) {
-    if(!confirm(`Deseja resetar o ciclo 4x2 do Conjunto ${conjuntoId} para a data de HOJE?`)) return;
-
-    const mots = motoristas.filter(m => String(m.conjuntoId) === String(conjuntoId));
-    const hojeStr = new Date().toISOString().split('T')[0];
-    const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
-
-    for (let m of mots) {
-        let eq = window.getEq(m);
-        let diasParaSubtrair = 0;
-        
-        if (eq === 'A' || eq === 'D') diasParaSubtrair = 0;
-        else if (eq === 'B' || eq === 'E') diasParaSubtrair = 2;
-        else if (eq === 'C' || eq === 'F') diasParaSubtrair = 4;
-
-        let dataAncoraObj = new Date(hojeStr + 'T00:00:00');
-        dataAncoraObj.setDate(dataAncoraObj.getDate() - diasParaSubtrair);
-        
-        const ano = dataAncoraObj.getFullYear();
-        const mes = String(dataAncoraObj.getMonth() + 1).padStart(2, '0');
-        const dia = String(dataAncoraObj.getDate()).padStart(2, '0');
-        const novaAncora = `${ano}-${mes}-${dia}`;
-
-        m.data_ancora = novaAncora;
-        
-        let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
-        if (historico.length === 0) {
-            historico.push({ data_inicio: '2020-01-01', timestamp: '2020-01-01T00:00:00.000Z', equipe: m.equipe || '-', turno: m.turno || '-', conjuntoId: m.conjuntoId || null, data_ancora: m.data_ancora || null });
-        }
-        
-        historico.push({
-            data_inicio: hojeStr,
-            timestamp: timestampAtual,
-            equipe: m.equipe,
-            turno: m.turno,
-            conjuntoId: m.conjuntoId,
-            data_ancora: novaAncora
-        });
-        m.historico_alocacao = historico;
-
-        await window.supabaseClient.from('rh_colaboradores').update({
-            data_ancora: novaAncora,
-            historico_alocacao: historico
-        }).eq('id', m.id);
-    }
-    
-    alert('Ciclos resetados com sucesso!');
-    window.renderizarAlocacao();
-    if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
-};
-
-window.salvarEscalaManual = async function() {
-    const motId = document.getElementById('manualMotId').value;
-    const dataAncora = document.getElementById('manualDataInicio').value;
-    if (!dataAncora) { alert("Informe a data."); return; }
-
-    const m = motoristas.find(x => String(x.id) === String(motId));
-    if (!m) return;
-
-    m.data_ancora = dataAncora;
-    
-    const hojeStr = new Date().toISOString().split('T')[0];
-    const timestampAtual = window.obterDataHoraLocalParaDB ? window.obterDataHoraLocalParaDB() : new Date().toISOString();
-    let historico = Array.isArray(m.historico_alocacao) ? [...m.historico_alocacao] : [];
-    
-    if (historico.length === 0) {
-        historico.push({ data_inicio: '2020-01-01', timestamp: '2020-01-01T00:00:00.000Z', equipe: m.equipe || '-', turno: m.turno || '-', conjuntoId: m.conjuntoId || null, data_ancora: m.data_ancora || null });
-    }
-    
-    historico.push({
-        data_inicio: hojeStr,
-        timestamp: timestampAtual,
-        equipe: m.equipe,
-        turno: m.turno,
-        conjuntoId: m.conjuntoId,
-        data_ancora: dataAncora
-    });
-    m.historico_alocacao = historico;
-
-    await window.supabaseClient.from('rh_colaboradores').update({
-        data_ancora: dataAncora,
-        historico_alocacao: historico
-    }).eq('id', motId);
-
-    alert("Ciclo salvo com sucesso!");
-    window.fecharModalManual();
-    window.renderizarAlocacao();
-    if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
-};
-
-window.abrirModalEscalaManual = function(id) {
-    const m = motoristas.find(x => String(x.id) === String(id));
-    if (!m) return;
-    
-    document.getElementById('manualMotId').value = m.id;
-    document.getElementById('manualMotNome').innerText = m.nome;
-    document.getElementById('manualMotEquipe').innerText = m.equipe || '-';
-    document.getElementById('manualDataInicio').value = m.data_ancora ? m.data_ancora.split('T')[0] : '';
-    
-    const modal = document.getElementById('modalEscalaManual');
-    if (modal) {
-        modal.style.display = 'flex';
-        modal.classList.add('show');
-    }
-    
-    if (typeof window.atualizarPreviewManual === 'function') window.atualizarPreviewManual();
-};
-
-window.fecharModalManual = function() {
-    const modal = document.getElementById('modalEscalaManual');
-    if (modal) {
-        modal.style.display = 'none';
-        modal.classList.remove('show');
-    }
-};
-
-window.atualizarPreviewManual = function() {
-    const dataStr = document.getElementById('manualDataInicio').value;
-    const container = document.getElementById('previewManualContainer');
-    if (!dataStr || !container) return;
-
-    const motId = document.getElementById('manualMotId')?.value;
-    const m = motoristas.find(x => String(x.id) === String(motId));
-    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
-    const is4x4 = isFilial6 && m && m.escala_trabalho === '4x4';
-    const totalDiasCiclo = is4x4 ? 8 : 6;
-
-    const dDate = new Date(dataStr + 'T00:00:00');
-    let html = '';
-    
-    for (let i = 0; i < totalDiasCiclo; i++) {
-        let current = new Date(dDate);
-        current.setDate(current.getDate() + i);
-        
-        let isTrabalho = i < 4;
-        let bg = isTrabalho ? 'rgba(59, 130, 246, 0.2)' : 'rgba(249, 115, 22, 0.2)';
-        let color = isTrabalho ? '#93c5fd' : '#fb923c';
-        let label = isTrabalho ? 'T' : 'F';
-        
-        html += `
-            <div style="background: ${bg}; color: ${color}; padding: 8px 12px; border-radius: 6px; border: 1px solid ${color}; text-align: center; min-width: 45px;">
-                <div style="font-size: 0.7rem; margin-bottom: 5px;">Dia ${i+1}</div>
-                <div style="font-size: 1.2rem; font-weight: bold;">${label}</div>
-            </div>
-        `;
-    }
-    container.innerHTML = html;
-};
-
 // ============================================================================
-// LÓGICA DO HISTÓRICO DE ESCALA (NOVA ABA)
+// LÓGICA DO HISTÓRICO DE ESCALA (ABA 2)
 // ============================================================================
 window.renderizarHistoricoEscala = function() {
     let totalAlteracoes = 0;
@@ -799,6 +904,7 @@ window.renderizarHistoricoEscala = function() {
                     nome: m.nome,
                     qtd: qtdAlteracoes,
                     ultimaData: ultimaAcao.data_inicio,
+                    ultimoUsuario: ultimaAcao.alterado_por || '-',
                     equipeAtual: m.equipe || '-',
                     conjuntoAtual: m.conjuntoId || 'Sem Conjunto'
                 });
@@ -834,14 +940,17 @@ window.montarTabelaHistorico = function(lista) {
     let html = '';
     lista.forEach(h => {
         const dataFormatada = h.ultimaData.split('-').reverse().join('/');
-        let eqStr = h.equipeAtual !== '-' ? `Eq: ${h.equipeAtual}` : 'Sem Eq';
+        let eqStr = h.equipeAtual !== '-' ? `Letra: ${h.equipeAtual}` : 'Sem Letra';
         let cjStr = h.conjuntoAtual !== 'Sem Conjunto' ? `Cj: ${String(h.conjuntoAtual).padStart(2, '0')}` : 'S/ Conjunto';
 
         html += `
             <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                 <td style="font-weight: bold; color: #f8fafc; font-size: 1rem;">${h.nome}</td>
                 <td style="text-align: center; color: #f59e0b; font-weight: 800; font-size: 1.1rem;">${h.qtd}</td>
-                <td style="color: #94a3b8;"><i class="fas fa-calendar-alt"></i> ${dataFormatada}</td>
+                <td style="color: #94a3b8;">
+                    <div><i class="fas fa-calendar-alt"></i> ${dataFormatada}</div>
+                    ${h.ultimoUsuario && h.ultimoUsuario !== '-' ? `<div style="font-size:0.75rem; color:#60a5fa;"><i class="fas fa-user"></i> ${h.ultimoUsuario}</div>` : ''}
+                </td>
                 <td>
                     <span style="background: rgba(59, 130, 246, 0.2); color: #93c5fd; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; margin-right: 5px;">${eqStr}</span>
                     <span style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold;">${cjStr}</span>
@@ -874,12 +983,12 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
     const historicoInvertido = [...m.historico_alocacao].sort((a, b) => new Date(b.timestamp || b.data_inicio) - new Date(a.timestamp || a.data_inicio));
 
     let html = '';
-    historicoInvertido.forEach((reg, index) => {
+    historicoInvertido.forEach((reg) => {
         let isBase = (reg.data_inicio === '2020-01-01');
         let dataExibicao = isBase ? 'Registro Inicial (Base)' : reg.data_inicio.split('-').reverse().join('/');
         let iconeTime = isBase ? '<i class="fas fa-flag-checkered"></i>' : '<i class="fas fa-random"></i>';
         
-        let eqStr = reg.equipe && reg.equipe !== '-' ? `Equipe ${reg.equipe}` : 'Sem Equipe';
+        let eqStr = reg.equipe && reg.equipe !== '-' ? `Letra ${reg.equipe}` : 'Sem Letra';
         let cjStr = reg.conjuntoId ? `Conjunto ${String(reg.conjuntoId).padStart(2, '0')}` : 'Sem Conjunto';
         
         let turnoFormatado = reg.turno || '-';
@@ -892,14 +1001,16 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
 
         let badgesExtras = '';
         if (reg.escala_trabalho) {
-            const labelEsc = reg.escala_trabalho === '4x4' ? '4x4 Embarcado' : '4x2';
-            badgesExtras += `<span class="timeline-badge" style="background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.4);">${labelEsc}</span>`;
+            badgesExtras += `<span class="timeline-badge" style="background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.4);">${reg.escala_trabalho}</span>`;
         }
         if (reg.operacao_uf) {
             badgesExtras += `<span class="timeline-badge" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4);">Op: ${reg.operacao_uf}</span>`;
         }
 
         let corAviso = isBase ? '#64748b' : 'var(--ccol-blue-bright)';
+        let autorHtml = reg.alterado_por
+            ? `<div style="margin-top: 5px;"><strong style="color: #94a3b8; font-size: 0.8rem;">Alterado por:</strong> <span style="color: #60a5fa; font-weight: bold;"><i class="fas fa-user"></i> ${reg.alterado_por}</span></div>`
+            : '';
 
         html += `
             <div class="timeline-item">
@@ -911,7 +1022,8 @@ window.verLinhaTempoAlocacao = function(idMotorista) {
                         ${badgesExtras}
                     </div>
                     <div><strong style="color: #94a3b8; font-size: 0.8rem;">Horário do Turno:</strong> <span style="color: #fff; font-weight: bold;">${turnoFormatado}</span></div>
-                    ${reg.data_ancora ? `<div style="margin-top: 5px;"><strong style="color: #94a3b8; font-size: 0.8rem;">Âncora do Ciclo:</strong> <span style="color: #4ade80;">${reg.data_ancora.split('-').reverse().join('/')}</span></div>` : ''}
+                    ${reg.data_ancora ? `<div style="margin-top: 5px;"><strong style="color: #94a3b8; font-size: 0.8rem;">Ciclo Base da Letra:</strong> <span style="color: #4ade80;">${reg.data_ancora.split('-').reverse().join('/')}</span></div>` : ''}
+                    ${autorHtml}
                 </div>
             </div>
         `;

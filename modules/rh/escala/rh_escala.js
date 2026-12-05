@@ -54,7 +54,20 @@ function getFilialAtualRHEscala() {
 
 function getUsuarioLogadoNomeRHEscala() {
     if (window.currentUser) {
-        return window.currentUser.nome || window.currentUser.username || window.currentUser.email || 'Usuário';
+        const n = window.currentUser.nome_completo || window.currentUser.nome || window.currentUser.username || window.currentUser.email;
+        if (n && String(n).trim() !== '') return String(n).trim();
+    }
+    try {
+        const sessaoStr = localStorage.getItem('ccol_user_session');
+        if (sessaoStr) {
+            const u = JSON.parse(sessaoStr);
+            const n = u.nome_completo || u.nome || u.username || u.email;
+            if (n && String(n).trim() !== '') return String(n).trim();
+        }
+    } catch (e) {}
+    const elNome = document.getElementById('loggedUserName');
+    if (elNome && elNome.innerText && elNome.innerText.trim() !== '' && elNome.innerText.trim() !== 'USUARIO') {
+        return elNome.innerText.trim();
     }
     return 'Sistema';
 }
@@ -1717,6 +1730,8 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
                 acao: 'EXCLUSAO_EXCECAO',
                 status_anterior: regAnterior?.status || null,
                 status_novo: 'AUTOMATICO',
+                turno_anterior: regAnterior?.turno || null,
+                turno_novo: null,
                 observacao: obs || 'Exceção removida',
                 alterado_por: usuario,
                 alterado_em: agora
@@ -1753,20 +1768,26 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
                 await removerAbsenteismoPelaEscalaRH(colabId, dataStr);
             }
 
+            const mudouHorario = (regAnterior?.turno || '') !== (payload.turno || '');
+            let acaoHist = 'AJUSTE_MANUAL';
+            if (gerarExtraBH) acaoHist = 'EXTRA_BANCO_HORAS';
+            else if (status === 'AT' || status === 'FA') acaoHist = 'ABSENTEISMO_SYNC';
+            else if (mudouHorario && regAnterior?.status === status) acaoHist = 'ALTERACAO_HORARIO';
+
             await client.from('rh_escalas_historico').insert([{
                 filial_id: payload.filial_id,
                 colaborador_id: String(colabId),
                 colaborador_nome: colab?.nome || '',
                 funcao: colab?.funcao || '',
                 data_escala: dataStr,
-                acao: gerarExtraBH ? 'EXTRA_BANCO_HORAS' : ((status === 'AT' || status === 'FA') ? 'ABSENTEISMO_SYNC' : 'AJUSTE_MANUAL'),
+                acao: acaoHist,
                 status_anterior: regAnterior?.status || null,
                 status_novo: status,
                 jornada_anterior: regAnterior?.jornada_horas || null,
                 jornada_nova: payload.jornada_horas,
                 turno_anterior: regAnterior?.turno || null,
                 turno_novo: payload.turno,
-                observacao: obs || (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : ((status === 'AT' || status === 'FA') ? 'Sincronizado com Absenteísmo' : null)),
+                observacao: obs || (acaoHist === 'ALTERACAO_HORARIO' ? `Horário alterado de ${regAnterior?.turno || '-'} para ${payload.turno || '-'}` : (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : ((status === 'AT' || status === 'FA') ? 'Sincronizado com Absenteísmo' : null))),
                 alterado_por: usuario,
                 alterado_em: agora
             }]);
@@ -1854,6 +1875,8 @@ window.executarTrocaEscalaRH = async function() {
                     acao: 'TROCA_DIA',
                     status_anterior: regA.status,
                     status_novo: regB.status,
+                    turno_anterior: regA.turno,
+                    turno_novo: regB.turno,
                     observacao: notaTroca,
                     alterado_por: usuario,
                     alterado_em: agora
@@ -1867,6 +1890,8 @@ window.executarTrocaEscalaRH = async function() {
                     acao: 'TROCA_DIA',
                     status_anterior: regB.status,
                     status_novo: regA.status,
+                    turno_anterior: regB.turno,
+                    turno_novo: regA.turno,
                     observacao: notaTroca,
                     alterado_por: usuario,
                     alterado_em: agora
@@ -1930,6 +1955,8 @@ window.executarTrocaEscalaRH = async function() {
                     acao: 'TROCA_COLEGA',
                     status_anterior: regA.status,
                     status_novo: regB.status,
+                    turno_anterior: regA.turno,
+                    turno_novo: regB.turno,
                     observacao: notaA,
                     alterado_por: usuario,
                     alterado_em: agora
@@ -1943,6 +1970,8 @@ window.executarTrocaEscalaRH = async function() {
                     acao: 'TROCA_COLEGA',
                     status_anterior: regB.status,
                     status_novo: regA.status,
+                    turno_anterior: regB.turno,
+                    turno_novo: regA.turno,
                     observacao: notaB,
                     alterado_por: usuario,
                     alterado_em: agora
@@ -2033,7 +2062,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
     const horario = document.getElementById('rhLoteHorario').value;
     const dataAncora = document.getElementById('rhLoteDataInicio').value;
     const respeitarFeriados = document.getElementById('rhLoteRespeitarFeriados')?.checked || false;
-    const obsLote = document.getElementById('rhLoteObs').value.trim() || `Escala contínua ${letra ? 'Letra ' + letra + ' - ' : ''}${modelo} (${jornada} | ${horario})`;
+    const obsLote = document.getElementById('rhLoteObs').value.trim();
 
     if (!dataAncora) {
         if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Informe a Data Âncora de início do ciclo.', 'warning');
@@ -2058,12 +2087,15 @@ window.executarGeracaoLoteEscalaRH = async function() {
     const turnoTipo = determinarTipoTurnoPorHorarioRH(modelo, jornada, horario);
     const usuario = getUsuarioLogadoNomeRHEscala();
     const agora = new Date().toISOString();
+    const hojeStr = getDataHojeISORHEscala();
 
     const configs = [];
     const logsLote = [];
 
     alvos.forEach(c => {
         const cfgAnt = window.__rhEscalaState.configMap[String(c.id)];
+        const soMudouHorario = cfgAnt && cfgAnt.modelo_escala === modelo && (cfgAnt.letra || null) === (letra || null) && cfgAnt.horario !== horario;
+
         configs.push({
             filial_id: c.filial_id || getFilialAtualRHEscala(),
             colaborador_id: String(c.id),
@@ -2078,13 +2110,16 @@ window.executarGeracaoLoteEscalaRH = async function() {
             updated_at: agora
         });
 
+        let acaoLog = alvos.length === 1 ? 'CONFIG_INDIVIDUAL' : 'CONFIG_ESCALA_CONTINUA';
+        if (soMudouHorario) acaoLog = 'ALTERACAO_HORARIO';
+
         logsLote.push({
             filial_id: c.filial_id || getFilialAtualRHEscala(),
             colaborador_id: String(c.id),
             colaborador_nome: c.nome || '',
             funcao: c.funcao || '',
-            data_escala: dataAncora,
-            acao: alvos.length === 1 ? 'CONFIG_INDIVIDUAL' : 'CONFIG_ESCALA_CONTINUA',
+            data_escala: hojeStr,
+            acao: acaoLog,
             status_anterior: cfgAnt ? `${cfgAnt.letra ? '[' + cfgAnt.letra + '] ' : ''}${cfgAnt.modelo_escala} (${cfgAnt.horario})` : null,
             status_novo: `${letra ? '[' + letra + '] ' : ''}${modelo} (${horario})`,
             jornada_anterior: cfgAnt?.jornada_horas || null,
@@ -2092,7 +2127,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
             turno_anterior: cfgAnt?.horario || null,
             turno_novo: horario,
             modelo_escala: modelo,
-            observacao: obsLote,
+            observacao: obsLote || (soMudouHorario ? `Mudança de horário: ${cfgAnt.horario} -> ${horario}` : `Escala contínua ${letra ? 'Letra ' + letra + ' - ' : ''}${modelo} (${jornada} | ${horario})`),
             alterado_por: usuario,
             alterado_em: agora
         });
@@ -2117,7 +2152,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
         await window.carregarEscalaRH();
 
         if (typeof Swal !== 'undefined') {
-            Swal.fire('Sucesso!', `Escala automática configurada para ${alvos.length} colaborador(es).`, 'success');
+            Swal.fire('Sucesso!', `Escala automática configurada e registrada no histórico para ${alvos.length} colaborador(es).`, 'success');
         }
     } catch (err) {
         console.error('[RH Escala] Erro ao configurar lote:', err);
@@ -2126,6 +2161,14 @@ window.executarGeracaoLoteEscalaRH = async function() {
 };
 
 // ==================== HISTÓRICO INDIVIDUAL E AUDITORIA ====================
+function formatarDetalheDeParaHistoricoRH(h) {
+    let html = `<div>${h.status_anterior || '-'} <i class="fas fa-arrow-right text-[10px] mx-1 text-slate-500"></i> <strong class="text-white">${h.status_novo || 'Removido'}</strong></div>`;
+    if (h.turno_anterior !== h.turno_novo && (h.turno_anterior || h.turno_novo)) {
+        html += `<div class="text-[11px] text-amber-300 mt-0.5"><i class="far fa-clock mr-1"></i>Horário: ${h.turno_anterior || '-'} &rarr; <strong>${h.turno_novo || '-'}</strong></div>`;
+    }
+    return html;
+}
+
 window.abrirModalHistoricoColabRH = async function(colabId) {
     const client = getSupabaseClientRHEscala();
     const colab = window.__rhEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
@@ -2158,7 +2201,7 @@ window.abrirModalHistoricoColabRH = async function(colabId) {
             <td class="px-3 py-2 text-white font-semibold">${h.alterado_por || '-'}</td>
             <td class="px-3 py-2 text-emerald-300 font-semibold">${dtEsc}</td>
             <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 text-[10px] font-bold">${h.acao}</span></td>
-            <td class="px-3 py-2 text-slate-200">${h.status_anterior || '-'} <i class="fas fa-arrow-right text-[10px] mx-1 text-slate-500"></i> <strong>${h.status_novo || 'Removido'}</strong></td>
+            <td class="px-3 py-2 text-slate-200">${formatarDetalheDeParaHistoricoRH(h)}</td>
             <td class="px-3 py-2 text-slate-400">${h.observacao || '-'}</td>
         </tr>`;
     }).join('');
@@ -2217,7 +2260,7 @@ window.renderizarTabelaAuditoriaRH = function() {
             <td class="px-4 py-2.5"><div class="text-white font-semibold">${h.colaborador_nome || '-'}</div><div class="text-[10px] text-slate-400">${h.funcao || '-'}</div></td>
             <td class="px-4 py-2.5 text-emerald-300 font-semibold">${dtEsc}</td>
             <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 text-[10px] font-bold">${h.acao}</span></td>
-            <td class="px-4 py-2.5 text-slate-200">${h.status_anterior || '-'} <i class="fas fa-arrow-right text-[10px] mx-1 text-slate-500"></i> <strong>${h.status_novo || 'Removido'}</strong></td>
+            <td class="px-4 py-2.5 text-slate-200">${formatarDetalheDeParaHistoricoRH(h)}</td>
             <td class="px-4 py-2.5 text-slate-400">${h.observacao || '-'}</td>
         </tr>`;
     }).join('');
@@ -2238,7 +2281,6 @@ window.exportarEscalaRHExcel = function() {
     const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     const totalColunas = 6 + diasNoMes + 8;
 
-    // Agrupa por função
     const grupos = {};
     filtrados.forEach(c => {
         const f = c.funcao || 'SEM FUNÇÃO DEFINIDA';
@@ -2278,7 +2320,6 @@ window.exportarEscalaRHExcel = function() {
             </tr>
     `;
 
-    // Cabeçalho principal das colunas
     let headerColsHtml = '<tr>';
     headerColsHtml += '<th class="col-header">Matrícula</th>';
     headerColsHtml += '<th class="col-header">Colaborador</th>';
@@ -2385,7 +2426,6 @@ window.exportarEscalaRHExcel = function() {
         });
     });
 
-    // Linha de Total Geral
     html += `
         <tr>
             <td colspan="${6 + diasNoMes}" class="total-row" style="text-align:right; padding-right:12px;">TOTAL GERAL (${filtrados.length} COLABORADORES):</td>
