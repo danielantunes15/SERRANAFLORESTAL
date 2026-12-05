@@ -9,18 +9,13 @@ window.MAPA_MENUS = [
     { id: 'alocacao_frota', label: 'Alocação de Frota', setor: 'Logística', icon: 'fas fa-truck' },
     { id: 'caminhoes', label: 'Conjuntos & Caminhões', setor: 'Logística', icon: 'fas fa-truck' },
     { id: 'documentos_frota', label: 'Documentos da Frota', setor: 'Logística', icon: 'fas fa-file-pdf' },
+    { id: 'abastecimento_gruas', label: 'Abastecimento Gruas', setor: 'Logística', icon: 'fas fa-gas-pump' },
     
     // --- MÓDULO: GESTÃO DE FROTAS ---
     { id: 'frota_cadastros', label: 'Cadastros e Documentos', setor: 'Gestão de Frotas', icon: 'fas fa-folder-open' },
     { id: 'frota_licencas', label: 'Licenças', setor: 'Gestão de Frotas', icon: 'fas fa-id-card' },
     { id: 'frota_compatibilidade', label: 'Compatibilidade', setor: 'Gestão de Frotas', icon: 'fas fa-check-double' },
     { id: 'frota_combinacoes_aet', label: 'Combinações AET', setor: 'Gestão de Frotas', icon: 'fas fa-link' },
-    
-    // --- MÓDULO: CAMPO ---
-    { id: 'campo_escala', label: 'Escala Semanal', setor: 'Campo', icon: 'fas fa-calendar-alt' },
-    { id: 'alocacao_campo', label: 'Alocação Geral', setor: 'Campo', icon: 'fas fa-users-cog' },
-    { id: 'campo_maquinas', label: 'Máquinas (Frentes)', setor: 'Campo', icon: 'fas fa-tractor' },
-    { id: 'abastecimento_gruas', label: 'Abastecimento Gruas', setor: 'Campo', icon: 'fas fa-gas-pump' },
     
     { id: 'os', label: 'Gestão de O.S.', setor: 'Manutenção', icon: 'fas fa-clipboard-list' },
     { id: 'historico_os', label: 'Histórico de O.S.', setor: 'Manutenção', icon: 'fas fa-history' },
@@ -107,11 +102,7 @@ const ROTAS = {
     'caminhoes': 'modules/manutencao/caminhoes/caminhoes.html',
     'cadastro_frota': 'modules/logistica/frota_conjuntos/cadastro_frota.html',
     'documentos_frota': 'modules/logistica/documentos_frota/documentos_frota.html',
-    
-    'campo_escala': 'modules/campo/escala/escala.html',
-    'alocacao_campo': 'modules/campo/alocacao/alocacao.html',
-    'campo_maquinas': 'modules/campo/maquinas/maquinas.html',
-    'abastecimento_gruas': 'modules/campo/abastecimento_gruas/abastecimento_gruas.html',
+    'abastecimento_gruas': 'modules/logistica/abastecimento_gruas/abastecimento_gruas.html',
     
     'os': 'modules/manutencao/ordem_servico/os.html',
     'historico_os': 'modules/manutencao/historico_os/historico_os.html',
@@ -190,7 +181,7 @@ const ROTAS = {
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html'
 };
 
-const VERSAO_SISTEMA = "1.0.33";
+const VERSAO_SISTEMA = "1.0.35";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -338,7 +329,7 @@ window.renderizarMenu = async function() {
         if (setoresTopo.includes(setor)) return;
 
         if (isSessaoCentral) {
-            if (setor !== 'Controladoria' && setor !== 'Logística' && setor !== 'Gestão de Frotas' && setor !== 'Campo' && setor !== 'Manutenção' && setor !== 'SSMA' && setor !== 'Almoxarifado' && setor !== 'RH' && setor !== 'Indicadores' && setor !== 'Monitoramento' && setor !== 'Gerencial') {
+            if (setor !== 'Controladoria' && setor !== 'Logística' && setor !== 'Gestão de Frotas' && setor !== 'Manutenção' && setor !== 'SSMA' && setor !== 'Almoxarifado' && setor !== 'RH' && setor !== 'Indicadores' && setor !== 'Monitoramento' && setor !== 'Gerencial') {
                // Apenas permite os setores desejados na visão central
             }
         }
@@ -404,7 +395,6 @@ window.getIconSetor = function(setor) {
     const icones = {
         'Logística': 'fas fa-truck',
         'Gestão de Frotas': 'fas fa-truck-moving',
-        'Campo': 'fas fa-tractor',
         'Manutenção': 'fas fa-tools',
         'Almoxarifado': 'fas fa-boxes', 
         'RH': 'fas fa-users', 
@@ -510,17 +500,13 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'alocacao' && typeof window.renderizarAlocacao === 'function') window.renderizarAlocacao();
         if (pagina === 'alocacao_frota' && typeof window.renderizarAlocacaoFrota === 'function') window.renderizarAlocacaoFrota();
         if (pagina === 'caminhoes' && typeof window.renderizarConjuntos === 'function') window.renderizarConjuntos();
+        if (pagina === 'abastecimento_gruas' && typeof window.initAbastecimentoGruas === 'function') window.initAbastecimentoGruas();
                  
         if (pagina === 'almoxarifado' && typeof window.renderizarAlmoxarifado === 'function') window.renderizarAlmoxarifado();
         if (pagina === 'almoxarifado_entregas' && typeof window.renderizarAlmoxarifadoEntregas === 'function') window.renderizarAlmoxarifadoEntregas();
         if (pagina === 'almoxarifado_cadastros' && typeof window.renderizarCadastrosAlmox === 'function') window.renderizarCadastrosAlmox();
         if (pagina === 'requisicao_materiais' && typeof window.renderizarRequisicaoMateriais === 'function') window.renderizarRequisicaoMateriais();
         if (pagina === 'almoxarifado_relatorios' && typeof window.renderizarAlmoxRelatorios === 'function') window.renderizarAlmoxRelatorios();
-        
-        if (pagina === 'campo_escala' && typeof window.renderizarEscalaCampo === 'function') window.renderizarEscalaCampo();
-        if (pagina === 'alocacao_campo' && typeof window.carregarAlocacaoCampo === 'function') window.carregarAlocacaoCampo();
-        if (pagina === 'campo_maquinas' && typeof window.renderizarMaquinasCampo === 'function') window.renderizarMaquinasCampo();
-        if (pagina === 'abastecimento_gruas' && typeof window.initAbastecimentoGruas === 'function') window.initAbastecimentoGruas();
         
         if (pagina === 'os' && typeof window.alternarTelaOS === 'function') window.alternarTelaOS('lista');
         if (pagina === 'historico_os' && typeof window.initHistoricoOS === 'function') window.initHistoricoOS();
