@@ -5,12 +5,13 @@
     let listaHistoricoEngates = [];
     let listaLogCompartimentos = [];
     let listaCarretasUnificadas = [];
+    let listaAetsMemoria = [];
     let sugestoesCarretas = [];
     let cavalosCadastrados = [];       // Somente Cavalo Mecânico de frotas_documentos
     let semirreboquesCadastrados = []; // Somente Semirreboque de frotas_documentos
     let abaAtual = 'ativos';
     let operacaoEmAndamento = false;
-    let dragOrigemSugestao = null;     // Controle de arrastar e soltar placas nos cards de unificação
+    let dragOrigemSugestao = null;
 
     function getSupabaseClient() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -52,6 +53,19 @@
         return (valor || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
     }
 
+    function safeParseArray(val) {
+        if (!val) return [];
+        if (typeof val === 'string') {
+            try {
+                const parsed = JSON.parse(val);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch {
+                return [];
+            }
+        }
+        return Array.isArray(val) ? val : [];
+    }
+
     function formatarDataHora(iso) {
         if (!iso) return '-';
         try {
@@ -78,7 +92,7 @@
         return msg;
     }
 
-    // ==================== 1. CARREGAMENTO DA FROTA (frotas_documentos) ====================
+    // ==================== 1. CARREGAMENTO DA FROTA E AETs ====================
     async function carregarFrotaDocumentos() {
         cavalosCadastrados = [];
         semirreboquesCadastrados = [];
@@ -135,6 +149,70 @@
         semirreboquesCadastrados.sort((a, b) => a.placa.localeCompare(b.placa));
     }
 
+    async function carregarAets() {
+        listaAetsMemoria = [];
+        try {
+            if (typeof db !== 'undefined' && typeof db.getAets === 'function') {
+                const todas = await db.getAets();
+                const filial = getFilialAtual();
+                listaAetsMemoria = (todas || []).filter(a => !filial || String(a.filial_id) === String(filial));
+            }
+        } catch (err) {
+            console.error('[Engate] Erro ao carregar AETs:', err);
+        }
+    }
+
+    // Valida se a placa do CAVALO está como PRINCIPAL e com PDF anexado na AET
+    function verificarAetCavalo(placaCavalo, tipoAet) {
+        const placa = normalizarPlaca(placaCavalo);
+        const encontrada = listaAetsMemoria.find(a =>
+            normalizarTexto(a.tipo) === tipoAet &&
+            !!a.pdf_url &&
+            normalizarPlaca(a.placa_cavalo) === placa
+        );
+        return encontrada || null;
+    }
+
+    // Valida se TODAS as placas da CARRETA UNIFICADA estão como PRINCIPAIS e com PDF anexado na AET
+    function verificarAetCarreta(carretaUnificada, tipoAet) {
+        const placasCarreta = [carretaUnificada.placa_1, carretaUnificada.placa_2, carretaUnificada.placa_3]
+            .map(normalizarPlaca)
+            .filter(Boolean);
+        if (placasCarreta.length === 0) return null;
+
+        const encontrada = listaAetsMemoria.find(a => {
+            if (normalizarTexto(a.tipo) !== tipoAet || !a.pdf_url) return false;
+
+            let placasPrincipaisAet = [];
+            if (tipoAet === 'FEDERAL') {
+                const uComps = safeParseArray(a.unidades_complementares).slice(0, 3);
+                placasPrincipaisAet = uComps.map(u => normalizarPlaca(u?.placa)).filter(Boolean);
+            } else {
+                placasPrincipaisAet = [a.placa_reb1, a.placa_reb2, a.placa_reb3]
+                    .map(normalizarPlaca)
+                    .filter(Boolean);
+            }
+
+            return placasCarreta.every(p => placasPrincipaisAet.includes(p));
+        });
+
+        return encontrada || null;
+    }
+
+    function renderizarSeloAet(aetEncontrada) {
+        if (aetEncontrada) {
+            const titulo = `AET nº ${aetEncontrada.numero_aet || '-'} | Validade: ${aetEncontrada.validade_fim || '-'}`;
+            return `
+                <span title="${titulo}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    <i class="fas fa-check-circle text-emerald-400"></i> Validada
+                </span>`;
+        }
+        return `
+            <span title="AET principal não anexada" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-500/15 text-red-300 border border-red-500/40">
+                <i class="fas fa-times-circle text-red-400"></i> Pendente
+            </span>`;
+    }
+
     // ==================== 2. CARREGAMENTO DE CARRETAS UNIFICADAS, ENGATES E HISTÓRICO ====================
     async function carregarDadosModulo() {
         const sb = getSupabaseClient();
@@ -146,21 +224,18 @@
         const filial = getFilialAtual();
 
         try {
-            // Carretas Unificadas
             let qUnif = sb.from('frota_carretas_unificadas').select('*').eq('ativo', true).order('numero_go', { ascending: true });
             if (filial) qUnif = qUnif.eq('filial_id', filial);
             const { data: unif, error: errUnif } = await qUnif;
             if (errUnif) throw errUnif;
             listaCarretasUnificadas = unif || [];
 
-            // Engates Ativos
             let qEng = sb.from('frota_engates').select('*').eq('status', 'ENGATADO').order('data_engate', { ascending: false });
             if (filial) qEng = qEng.eq('filial_id', filial);
             const { data: eng, error: errEng } = await qEng;
             if (errEng) throw errEng;
             listaEngatesAtivos = eng || [];
 
-            // Histórico Geral (últimos 300)
             let qHist = sb.from('frota_engates_historico').select('*').order('data_movimentacao', { ascending: false }).limit(300);
             if (filial) qHist = qHist.eq('filial_id', filial);
             const { data: hist, error: errHist } = await qHist;
@@ -170,11 +245,11 @@
             calcularSugestoesUnificacao();
             atualizarKPIs();
             renderizarConjuntosEngatados();
+            renderizarDisponiveisAet();
             renderizarSugestoesCarretas();
             renderizarTabelaCarretasUnificadas();
             renderizarHistoricoEngates();
 
-            // Carrega histórico por compartimento (últimos 200 ou com filtros ativos)
             await window.buscarHistoricoCompartimentos(true);
         } catch (err) {
             console.error('[Engate] Erro ao carregar dados:', err);
@@ -184,7 +259,7 @@
                     <div class="col-span-full bg-red-950/40 border border-red-700/60 rounded-xl p-6 text-center text-red-200">
                         <i class="fas fa-exclamation-triangle text-2xl mb-2 text-red-400"></i>
                         <p class="font-bold">Erro ao carregar dados do banco.</p>
-                        <p class="text-xs text-red-300 mt-1">Verifique se executou o script SQL completo (incluindo <code>frota_engates_compartimentos_log</code>).</p>
+                        <p class="text-xs text-red-300 mt-1">Verifique se executou o script SQL completo.</p>
                     </div>`;
             }
         }
@@ -263,7 +338,7 @@
         if (elSug) elSug.textContent = sugestoesCarretas.length;
     }
 
-    // ==================== 4. GRAVAÇÃO DE HISTÓRICO (GERAL E POR COMPARTIMENTO) ====================
+    // ==================== 4. GRAVAÇÃO DE HISTÓRICO ====================
     async function registrarHistoricoGeral(payload) {
         const sb = getSupabaseClient();
         if (!sb) return;
@@ -289,7 +364,7 @@
             engate_id: r.engate_id || null,
             placa_compartimento: normalizarPlaca(r.placa_compartimento),
             posicao_compartimento: r.posicao_compartimento,
-            acao: r.acao, // ENGATE | DESENGATE
+            acao: r.acao,
             cavalo_placa: normalizarPlaca(r.cavalo_placa),
             numero_go: r.numero_go || null,
             motivo: r.motivo || null,
@@ -370,7 +445,7 @@
                         <div>
                             <div class="flex items-center gap-2">
                                 <span class="text-xs uppercase font-bold text-sky-400">Cavalo Mecânico</span>
-                                ${item.numero_go ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold">GO: ${item.numero_go}</span>` : ''}
+                                ${item.numero_go ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold">GO/RMT: ${item.numero_go}</span>` : ''}
                             </div>
                             <div class="text-xl font-extrabold text-white tracking-wider">${item.cavalo_placa}</div>
                         </div>
@@ -398,6 +473,80 @@
                 ${item.observacao ? `<div class="text-xs text-slate-300 bg-slate-800/60 border border-slate-700/60 rounded-lg px-3 py-2"><i class="fas fa-comment-alt mr-1.5 text-slate-400"></i>${item.observacao}</div>` : ''}
             </div>
         `).join('');
+    }
+
+    // NOVA ABA: DISPONÍVEIS (CAVALOS E CARRETAS) COM VALIDAÇÃO DE AET PRINCIPAL
+    function renderizarDisponiveisAet() {
+        const tbodyCav = document.getElementById('tabelaCavalosDisponiveis');
+        const tbodyCar = document.getElementById('tabelaCarretasDisponiveis');
+        const contCav = document.getElementById('contadorCavalosDisp');
+        const contCar = document.getElementById('contadorCarretasDisp');
+        if (!tbodyCav || !tbodyCar) return;
+
+        const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
+        const { cavalosUsados, unificadasUsadas } = obterPlacasEmUso();
+
+        // 1. Cavalos Disponíveis
+        const cavalosLivres = cavalosCadastrados.filter(c => {
+            if (cavalosUsados.has(c.placa)) return false;
+            if (!termo) return true;
+            return (
+                normalizarTexto(c.placa).includes(termo) ||
+                normalizarTexto(c.apelido).includes(termo) ||
+                normalizarTexto(c.marca_modelo).includes(termo)
+            );
+        });
+
+        if (contCav) contCav.textContent = `${cavalosLivres.length} disponível(is)`;
+
+        if (cavalosLivres.length === 0) {
+            tbodyCav.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum cavalo mecânico disponível no momento.</td></tr>`;
+        } else {
+            tbodyCav.innerHTML = cavalosLivres.map(c => {
+                const aetFed = verificarAetCavalo(c.placa, 'FEDERAL');
+                const aetEst = verificarAetCavalo(c.placa, 'ESTADUAL');
+                return `
+                    <tr class="hover:bg-slate-800/60 transition">
+                        <td class="py-3 px-4 font-extrabold text-sky-300 tracking-wide">${c.placa}</td>
+                        <td class="py-3 px-4 font-semibold text-white">${c.apelido || '-'}</td>
+                        <td class="py-3 px-4 text-xs text-slate-300">${c.marca_modelo || '-'}</td>
+                        <td class="py-3 px-4 text-center">${renderizarSeloAet(aetFed)}</td>
+                        <td class="py-3 px-4 text-center">${renderizarSeloAet(aetEst)}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        // 2. Carretas Unificadas Disponíveis
+        const carretasLivres = listaCarretasUnificadas.filter(u => {
+            if (unificadasUsadas.has(String(u.id))) return false;
+            if (!termo) return true;
+            return (
+                normalizarTexto(u.numero_go).includes(termo) ||
+                normalizarTexto(u.placa_1).includes(termo) ||
+                normalizarTexto(u.placa_2).includes(termo) ||
+                normalizarTexto(u.placa_3).includes(termo)
+            );
+        });
+
+        if (contCar) contCar.textContent = `${carretasLivres.length} disponível(is)`;
+
+        if (carretasLivres.length === 0) {
+            tbodyCar.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Nenhuma carreta unificada disponível no momento.</td></tr>`;
+        } else {
+            tbodyCar.innerHTML = carretasLivres.map(u => {
+                const aetFed = verificarAetCarreta(u, 'FEDERAL');
+                const aetEst = verificarAetCarreta(u, 'ESTADUAL');
+                return `
+                    <tr class="hover:bg-slate-800/60 transition">
+                        <td class="py-3 px-4 font-extrabold text-amber-300">${u.numero_go}</td>
+                        <td class="py-3 px-4 font-bold text-white">${u.placa_1 || '-'}</td>
+                        <td class="py-3 px-4 font-bold text-white">${u.placa_2 || '-'}</td>
+                        <td class="py-3 px-4 font-bold text-white">${u.placa_3 || '-'}</td>
+                        <td class="py-3 px-4 text-center">${renderizarSeloAet(aetFed)}</td>
+                        <td class="py-3 px-4 text-center">${renderizarSeloAet(aetEst)}</td>
+                    </tr>`;
+            }).join('');
+        }
     }
 
     function renderizarSlotSugestaoArrastavel(cardIdx, slotNum, placa) {
@@ -597,8 +746,17 @@
     }
 
     // ==================== 6. PREENCHIMENTO DE SELECTS DOS MODAIS ====================
-    function popularSelectsEngate(ignorarEngateId = null, cavaloAtual = '') {
-        const { cavalosUsados, carretasUsadas, unificadasUsadas } = obterPlacasEmUso(ignorarEngateId);
+    function atualizarPreviewCompartimentosModal(p1, p2, p3) {
+        const el1 = document.getElementById('previewEngateComp1');
+        const el2 = document.getElementById('previewEngateComp2');
+        const el3 = document.getElementById('previewEngateComp3');
+        if (el1) el1.textContent = p1 || '—';
+        if (el2) el2.textContent = p2 || '—';
+        if (el3) el3.textContent = p3 || '—';
+    }
+
+    function popularSelectsEngate(ignorarEngateId = null, cavaloAtual = '', carretaUnifAtualId = '') {
+        const { cavalosUsados, unificadasUsadas } = obterPlacasEmUso(ignorarEngateId);
 
         const selCav = document.getElementById('selectCavaloEngate');
         if (selCav) {
@@ -609,24 +767,12 @@
 
         const selUnif = document.getElementById('selectCarretaUnificadaEngate');
         if (selUnif) {
-            const livresUnif = listaCarretasUnificadas.filter(u => !unificadasUsadas.has(String(u.id)));
-            selUnif.innerHTML = '<option value="">-- Selecione uma Carreta Unificada --</option>' +
-                livresUnif.map(u => {
-                    const placas = [u.placa_1, u.placa_2, u.placa_3].filter(Boolean).join(' / ');
-                    return `<option value="${u.id}">GO: ${u.numero_go} (${placas})</option>`;
-                }).join('');
+            const livresUnif = listaCarretasUnificadas.filter(u =>
+                !unificadasUsadas.has(String(u.id)) || String(u.id) === String(carretaUnifAtualId)
+            );
+            selUnif.innerHTML = '<option value="">Selecione o GO / RMT...</option>' +
+                livresUnif.map(u => `<option value="${u.id}">GO / RMT: ${u.numero_go}</option>`).join('');
         }
-
-        const opcoesSR = '<option value="">Vazio</option>' +
-            semirreboquesCadastrados
-                .filter(sr => !carretasUsadas.has(sr.placa))
-                .map(sr => `<option value="${sr.placa}">${sr.placa}${sr.numero_go ? ' (GO: ' + sr.numero_go + ')' : ''}</option>`)
-                .join('');
-
-        ['selectComp1', 'selectComp2', 'selectComp3'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.innerHTML = opcoesSR;
-        });
     }
 
     function popularSelectsUnificar() {
@@ -688,7 +834,7 @@
 
     // ==================== 8. FUNÇÕES GLOBAIS ====================
     window.initFrotaEngateDesengate = async function () {
-        await carregarFrotaDocumentos();
+        await Promise.all([carregarFrotaDocumentos(), carregarAets()]);
         await carregarDadosModulo();
     };
 
@@ -696,6 +842,7 @@
         abaAtual = aba;
         const abas = {
             ativos: { div: 'abaEngatesAtivos', btn: 'tabBtnEngatesAtivos' },
+            disponiveis: { div: 'abaDisponiveis', btn: 'tabBtnDisponiveis' },
             unificar: { div: 'abaUnificarCarretas', btn: 'tabBtnUnificarCarretas' },
             compartimento: { div: 'abaHistoricoCompartimento', btn: 'tabBtnHistoricoCompartimento' },
             historico: { div: 'abaEngatesHistorico', btn: 'tabBtnEngatesHistorico' }
@@ -722,11 +869,11 @@
 
     window.filtrarEngates = function () {
         renderizarConjuntosEngatados();
+        renderizarDisponiveisAet();
         renderizarTabelaCarretasUnificadas();
         renderizarHistoricoEngates();
     };
 
-    // --- Busca Direta no Banco de Histórico por Compartimento ---
     window.buscarHistoricoCompartimentos = async function (silencioso = false) {
         const sb = getSupabaseClient();
         if (!sb) return;
@@ -975,14 +1122,12 @@
     window.abrirModalNovoEngate = function () {
         document.getElementById('engateEditId').value = '';
         document.getElementById('tituloModalEngate').innerHTML = '<i class="fas fa-link text-emerald-400"></i> Novo Engate';
-        popularSelectsEngate(null, '');
+        popularSelectsEngate(null, '', '');
 
         const selCav = document.getElementById('selectCavaloEngate');
         if (selCav) { selCav.value = ''; selCav.disabled = false; }
         document.getElementById('selectCarretaUnificadaEngate').value = '';
-        document.getElementById('selectComp1').value = '';
-        document.getElementById('selectComp2').value = '';
-        document.getElementById('selectComp3').value = '';
+        atualizarPreviewCompartimentosModal('', '', '');
         document.getElementById('inputEngateObs').value = '';
 
         const modal = document.getElementById('modalEngateConjunto');
@@ -996,14 +1141,12 @@
 
         document.getElementById('engateEditId').value = item.id;
         document.getElementById('tituloModalEngate').innerHTML = `<i class="fas fa-edit text-amber-400"></i> Editar Engate — ${item.cavalo_placa}`;
-        popularSelectsEngate(item.id, item.cavalo_placa);
+        popularSelectsEngate(item.id, item.cavalo_placa, item.carreta_unificada_id || '');
 
         const selCav = document.getElementById('selectCavaloEngate');
         if (selCav) { selCav.value = item.cavalo_placa || ''; selCav.disabled = true; }
         document.getElementById('selectCarretaUnificadaEngate').value = item.carreta_unificada_id || '';
-        document.getElementById('selectComp1').value = item.compartimento_1 || '';
-        document.getElementById('selectComp2').value = item.compartimento_2 || '';
-        document.getElementById('selectComp3').value = item.compartimento_3 || '';
+        atualizarPreviewCompartimentosModal(item.compartimento_1, item.compartimento_2, item.compartimento_3);
         document.getElementById('inputEngateObs').value = item.observacao || '';
 
         const modal = document.getElementById('modalEngateConjunto');
@@ -1019,14 +1162,16 @@
 
     window.aoSelecionarCarretaUnificada = function () {
         const idUnif = document.getElementById('selectCarretaUnificadaEngate').value;
-        if (!idUnif) return;
-
+        if (!idUnif) {
+            atualizarPreviewCompartimentosModal('', '', '');
+            return;
+        }
         const unif = listaCarretasUnificadas.find(u => String(u.id) === String(idUnif));
-        if (!unif) return;
-
-        document.getElementById('selectComp1').value = unif.placa_1 || '';
-        document.getElementById('selectComp2').value = unif.placa_2 || '';
-        document.getElementById('selectComp3').value = unif.placa_3 || '';
+        if (!unif) {
+            atualizarPreviewCompartimentosModal('', '', '');
+            return;
+        }
+        atualizarPreviewCompartimentosModal(unif.placa_1, unif.placa_2, unif.placa_3);
     };
 
     window.salvarEngateConjunto = async function () {
@@ -1037,21 +1182,18 @@
         const editId = document.getElementById('engateEditId').value;
         const cavalo = normalizarPlaca(document.getElementById('selectCavaloEngate').value);
         const carretaUnifId = document.getElementById('selectCarretaUnificadaEngate').value || null;
-        const comp1 = normalizarPlaca(document.getElementById('selectComp1').value) || null;
-        const comp2 = normalizarPlaca(document.getElementById('selectComp2').value) || null;
-        const comp3 = normalizarPlaca(document.getElementById('selectComp3').value) || null;
         const obs = document.getElementById('inputEngateObs').value.trim();
 
         if (!cavalo) return Swal.fire('Atenção', 'Selecione o Cavalo Mecânico.', 'warning');
-        if (!comp1 && !comp2 && !comp3) return Swal.fire('Atenção', 'Selecione uma Carreta Unificada ou pelo menos 1 Semirreboque.', 'warning');
-
-        const placas = [comp1, comp2, comp3].filter(Boolean);
-        if (new Set(placas).size !== placas.length) {
-            return Swal.fire('Atenção', 'Não é possível repetir o mesmo Semirreboque em dois compartimentos.', 'warning');
-        }
+        if (!carretaUnifId) return Swal.fire('Atenção', 'Selecione o GO / RMT da Carreta Unificada.', 'warning');
 
         const unifObj = listaCarretasUnificadas.find(u => String(u.id) === String(carretaUnifId));
-        const numero_go = unifObj ? unifObj.numero_go : null;
+        if (!unifObj) return Swal.fire('Atenção', 'Carreta Unificada selecionada não encontrada.', 'warning');
+
+        const numero_go = unifObj.numero_go;
+        const comp1 = normalizarPlaca(unifObj.placa_1) || null;
+        const comp2 = normalizarPlaca(unifObj.placa_2) || null;
+        const comp3 = normalizarPlaca(unifObj.placa_3) || null;
 
         const btn = document.getElementById('btnSalvarEngateConjunto');
         operacaoEmAndamento = true;
@@ -1062,7 +1204,7 @@
                 const anterior = listaEngatesAtivos.find(e => String(e.id) === String(editId));
                 const { error } = await sb.from('frota_engates').update({
                     carreta_unificada_id: carretaUnifId,
-                    numero_go: numero_go || anterior?.numero_go || null,
+                    numero_go,
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
@@ -1088,7 +1230,7 @@
                                 acao: 'DESENGATE',
                                 cavalo_placa: cavalo,
                                 numero_go: anterior?.numero_go || numero_go,
-                                motivo: obs || 'Troca/Edição de compartimento'
+                                motivo: obs || 'Troca de carreta (GO/RMT)'
                             });
                         }
                         if (p.nov) {
@@ -1098,8 +1240,8 @@
                                 posicao_compartimento: p.pos,
                                 acao: 'ENGATE',
                                 cavalo_placa: cavalo,
-                                numero_go: numero_go || anterior?.numero_go,
-                                motivo: obs || 'Engate/Troca de compartimento'
+                                numero_go,
+                                motivo: obs || 'Engate de carreta (GO/RMT)'
                             });
                         }
                     }
@@ -1109,11 +1251,11 @@
                 await registrarHistoricoGeral({
                     acao: 'ENGATE_PARCIAL',
                     cavalo_placa: cavalo,
-                    numero_go: numero_go || anterior?.numero_go || null,
+                    numero_go,
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
-                    detalhe: obs || 'Atualização de compartimentos'
+                    detalhe: obs || 'Atualização de conjunto'
                 });
             } else {
                 const { data: inserido, error } = await sb.from('frota_engates').insert([{

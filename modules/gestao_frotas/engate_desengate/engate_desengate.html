@@ -9,7 +9,7 @@
                 Engate e Desengates (Cavalo + Semirreboques)
             </h2>
             <p class="text-sm text-slate-400 mt-1">
-                Integrado a Cadastros e Documentos: unifique 3 semirreboques pelo número do GO/RMT, gerencie engates com trava de integridade e rastreie cada compartimento.
+                Integrado a Cadastros e Documentos e Licenças (AET): unifique 3 semirreboques pelo GO/RMT, acompanhe a frota disponível e gerencie os engates.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -73,6 +73,9 @@
             <button id="tabBtnEngatesAtivos" onclick="window.alternarAbaEngate('ativos')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition">
                 <i class="fas fa-link mr-2"></i>Conjuntos Engatados
             </button>
+            <button id="tabBtnDisponiveis" onclick="window.alternarAbaEngate('disponiveis')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                <i class="fas fa-check-circle mr-2"></i>Disponíveis (AET)
+            </button>
             <button id="tabBtnUnificarCarretas" onclick="window.alternarAbaEngate('unificar')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
                 <i class="fas fa-layer-group mr-2"></i>Unificar Carretas (GO / 3 Placas)
             </button>
@@ -99,7 +102,69 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 2: UNIFICAR CARRETAS (3 SEMIRREBOQUES) ==================== -->
+    <!-- ==================== ABA 2: FROTA DISPONÍVEL (VALIDAÇÃO AET PRINCIPAL) ==================== -->
+    <div id="abaDisponiveis" class="hidden space-y-6">
+        <!-- Categoria 1: Cavalos Mecânicos Disponíveis -->
+        <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-truck text-sky-400"></i> Cavalos Mecânicos Disponíveis
+                </h3>
+                <span id="contadorCavalosDisp" class="text-xs font-bold px-3 py-1 rounded-full bg-sky-500/20 border border-sky-500/30 text-sky-300">
+                    0 disponível(is)
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">Placa</th>
+                            <th class="py-3 px-4">Frota / Identificação</th>
+                            <th class="py-3 px-4">Marca / Modelo</th>
+                            <th class="py-3 px-4 text-center">AET Federal (Principal)</th>
+                            <th class="py-3 px-4 text-center">AET Estadual (Principal)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaCavalosDisponiveis" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Categoria 2: Carretas Unificadas Disponíveis -->
+        <div class="bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-trailer text-amber-400"></i> Carretas Disponíveis (GO / RMT)
+                </h3>
+                <span id="contadorCarretasDisp" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300">
+                    0 disponível(is)
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">GO / RMT</th>
+                            <th class="py-3 px-4">1º Compartimento</th>
+                            <th class="py-3 px-4">2º Compartimento</th>
+                            <th class="py-3 px-4">3º Compartimento</th>
+                            <th class="py-3 px-4 text-center">AET Federal (Principal)</th>
+                            <th class="py-3 px-4 text-center">AET Estadual (Principal)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaCarretasDisponiveis" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 3: UNIFICAR CARRETAS (3 SEMIRREBOQUES) ==================== -->
     <div id="abaUnificarCarretas" class="hidden space-y-6">
         <!-- Seção A: Reconhecimento Automático -->
         <div class="bg-slate-900/90 border border-purple-500/40 rounded-xl p-5 shadow-lg space-y-4">
@@ -153,7 +218,7 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 3: HISTÓRICO POR COMPARTIMENTO (RASTREIO INDIVIDUAL) ==================== -->
+    <!-- ==================== ABA 4: HISTÓRICO POR COMPARTIMENTO (RASTREIO INDIVIDUAL) ==================== -->
     <div id="abaHistoricoCompartimento" class="hidden space-y-4">
         <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-5 shadow-lg space-y-4">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-slate-800 pb-3">
@@ -236,7 +301,7 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 4: HISTÓRICO GERAL ==================== -->
+    <!-- ==================== ABA 5: HISTÓRICO GERAL ==================== -->
     <div id="abaEngatesHistorico" class="hidden">
         <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl overflow-hidden shadow">
             <div class="overflow-x-auto">
@@ -279,50 +344,41 @@
             <!-- Cavalo Mecânico -->
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-sky-400 mb-1.5">
-                    <i class="fas fa-truck mr-1"></i> Cavalo Mecânico (Cadastros e Documentos) *
+                    <i class="fas fa-truck mr-1"></i> Cavalo Mecânico *
                 </label>
                 <select id="selectCavaloEngate" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-semibold focus:outline-none focus:border-emerald-500">
                     <option value="">Selecione o Cavalo Mecânico...</option>
                 </select>
             </div>
 
-            <!-- Carreta Unificada -->
+            <!-- Carreta Unificada (GO / RMT) -->
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                    <i class="fas fa-layer-group mr-1"></i> Carreta Unificada (GO / 3 Placas)
+                    <i class="fas fa-layer-group mr-1"></i> Carreta (GO / RMT) *
                 </label>
                 <select id="selectCarretaUnificadaEngate" onchange="window.aoSelecionarCarretaUnificada()" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-semibold focus:outline-none focus:border-amber-400">
-                    <option value="">-- Selecione uma Carreta Unificada (ou preencha os compartimentos abaixo) --</option>
+                    <option value="">Selecione o GO / RMT...</option>
                 </select>
             </div>
 
-            <!-- 3 Compartimentos -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                        1º Compartimento
-                    </label>
-                    <select id="selectComp1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
-                        <option value="">Vazio</option>
-                    </select>
-                </div>
-
-                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                        2º Compartimento
-                    </label>
-                    <select id="selectComp2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
-                        <option value="">Vazio</option>
-                    </select>
-                </div>
-
-                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                        3º Compartimento
-                    </label>
-                    <select id="selectComp3" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
-                        <option value="">Vazio</option>
-                    </select>
+            <!-- Visualização Somente Leitura das 3 Placas na Sequência -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Sequência de Compartimentos que serão conectados:
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div class="bg-slate-800/70 border border-amber-500/30 rounded-xl p-3.5 text-center">
+                        <span class="block text-[11px] font-bold uppercase tracking-wider text-amber-400">1º Compartimento</span>
+                        <div id="previewEngateComp1" class="text-lg font-extrabold text-white tracking-wider mt-1">—</div>
+                    </div>
+                    <div class="bg-slate-800/70 border border-amber-500/30 rounded-xl p-3.5 text-center">
+                        <span class="block text-[11px] font-bold uppercase tracking-wider text-amber-400">2º Compartimento</span>
+                        <div id="previewEngateComp2" class="text-lg font-extrabold text-white tracking-wider mt-1">—</div>
+                    </div>
+                    <div class="bg-slate-800/70 border border-amber-500/30 rounded-xl p-3.5 text-center">
+                        <span class="block text-[11px] font-bold uppercase tracking-wider text-amber-400">3º Compartimento</span>
+                        <div id="previewEngateComp3" class="text-lg font-extrabold text-white tracking-wider mt-1">—</div>
+                    </div>
                 </div>
             </div>
 
