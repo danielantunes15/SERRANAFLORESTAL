@@ -87,6 +87,20 @@ function admExtrairChaveDoc(url) {
     return m ? m[1] : null;
 }
 
+function admNotificar(icone, titulo, texto) {
+    if (typeof Swal !== 'undefined') {
+        return Swal.fire({
+            icon: icone,
+            title: titulo,
+            text: texto,
+            background: '#0f172a',
+            color: '#f8fafc',
+            confirmButtonColor: '#2563eb'
+        });
+    }
+    alert(`${titulo}\n${texto}`);
+}
+
 // ==================== MÁSCARAS E VALIDAÇÃO ====================
 window.admMascaraCPF = function(campo) {
     let v = campo.value.replace(/\D/g, '').substring(0, 11);
@@ -314,11 +328,15 @@ function renderizarTabelaAdmissoesRH() {
         const pct = Math.min(100, Math.round((chavesUnicas.size / totalItensCheck) * 100));
 
         const asoCor = item.aso_status === 'Apto' ? '#4ade80' : (item.aso_status === 'Inapto' ? '#f87171' : '#fbbf24');
-        const intCor = item.integracao_status === 'Concluída' ? '#4ade80' : '#94a3b8';
+        const intCor = item.integracao_status === 'Concluída' ? '#4ade80' : (item.integracao_status === 'Agendada' ? '#38bdf8' : '#94a3b8');
 
         const btnEfetivar = (!['EFETIVADO', 'CANCELADO'].includes(item.etapa))
             ? `<button class="btn-primary-green" style="padding: 5px 10px; font-size: 0.75rem;" onclick="window.abrirFichaAdmissaoRH(${item.id})" title="Abrir / Efetivar"><i class="fas fa-folder-open"></i> Gerenciar</button>`
             : `<button class="btn-secondary-dark" style="padding: 5px 10px; font-size: 0.75rem;" onclick="window.abrirFichaAdmissaoRH(${item.id})"><i class="fas fa-eye"></i> Ver</button>`;
+
+        const dataIntHtml = item.data_integracao_ssma
+            ? `<div style="font-size:0.74rem; color:#38bdf8; margin-top:2px;"><i class="fas fa-hard-hat"></i> SSMA: ${admFormatarDataBR(item.data_integracao_ssma)}</div>`
+            : '';
 
         return `
             <tr>
@@ -330,7 +348,10 @@ function renderizarTabelaAdmissoesRH() {
                     <div style="color:#e2e8f0; font-weight:600;">${item.funcao || '-'}</div>
                     <div style="font-size:0.75rem; color:#94a3b8;">${nomeSetor} • ${item.tipo_contrato || 'CLT'}</div>
                 </td>
-                <td>${admFormatarDataBR(item.data_prevista_inicio)}</td>
+                <td>
+                    <div>${admFormatarDataBR(item.data_prevista_inicio)}</div>
+                    ${dataIntHtml}
+                </td>
                 <td>${admBadgeEtapa(item.etapa)}</td>
                 <td style="text-align:left; font-size:0.78rem;">
                     <div>ASO: <strong style="color:${asoCor};">${item.aso_status || 'Pendente'}</strong></div>
@@ -433,6 +454,7 @@ window.abrirFichaAdmissaoRH = function(id = null) {
         setVal('admToxStatus', item.toxicologico_status || 'Não se aplica');
         setVal('admToxVencimento', item.toxicologico_vencimento);
         setVal('admIntegracaoStatus', item.integracao_status || 'Pendente');
+        setVal('admDataIntegracao', item.data_integracao_ssma || '');
         setVal('admCamisa', item.tamanho_camisa);
         setVal('admCalca', item.tamanho_calca);
         setVal('admCalcado', item.tamanho_calcado);
@@ -454,7 +476,7 @@ window.abrirFichaAdmissaoRH = function(id = null) {
         document.getElementById('btnSalvarAdmissao').style.display = bloqueado ? 'none' : 'inline-flex';
     } else {
         setVal('admId', '');
-        ['admNome', 'admCpf', 'admRg', 'admNascimento', 'admTelefone', 'admEmail', 'admCep', 'admEndereco', 'admSalario', 'admDataPrevista', 'admObservacoes', 'admAsoVencimento', 'admToxVencimento', 'admCamisa', 'admCalca', 'admCalcado'].forEach(k => setVal(k, ''));
+        ['admNome', 'admCpf', 'admRg', 'admNascimento', 'admTelefone', 'admEmail', 'admCep', 'admEndereco', 'admSalario', 'admDataPrevista', 'admDataIntegracao', 'admObservacoes', 'admAsoVencimento', 'admToxVencimento', 'admCamisa', 'admCalca', 'admCalcado'].forEach(k => setVal(k, ''));
         setVal('admSetorId', '');
         window.admFiltrarCargosPorSetor('');
         setVal('admFuncao', '');
@@ -488,8 +510,26 @@ window.admRemoverDocPendente = function(docKey, idx) {
     renderizarChecklistAdmissaoRH();
 };
 
-window.admRemoverDocSalvo = function(url) {
-    if (!confirm('Remover este documento do pré-cadastro?')) return;
+window.admRemoverDocSalvo = async function(url) {
+    let confirmado = true;
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            icon: 'warning',
+            title: 'Remover documento?',
+            text: 'O documento será removido deste pré-cadastro ao salvar.',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, remover',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#334155',
+            background: '#0f172a',
+            color: '#f8fafc'
+        });
+        confirmado = res.isConfirmed;
+    } else {
+        confirmado = confirm('Remover este documento do pré-cadastro?');
+    }
+    if (!confirmado) return;
     window.__rhAdmissaoState.docsSalvos = window.__rhAdmissaoState.docsSalvos.filter(u => u !== url);
     renderizarChecklistAdmissaoRH();
 };
@@ -571,11 +611,11 @@ window.salvarAdmissaoRH = async function() {
     const funcao = document.getElementById('admFuncao').value;
 
     if (!nome || !cpf || !telefone || !setorId || !funcao) {
-        alert('Preencha os campos obrigatórios: Nome, CPF, Telefone, Setor e Função.');
+        admNotificar('warning', 'Campos obrigatórios', 'Preencha Nome, CPF, Telefone, Setor e Função.');
         return;
     }
     if (!window.admValidarCPF(cpf)) {
-        alert('CPF inválido. Corrija antes de salvar.');
+        admNotificar('error', 'CPF inválido', 'Corrija o CPF informado antes de salvar.');
         return;
     }
 
@@ -618,6 +658,12 @@ window.salvarAdmissaoRH = async function() {
             }
         }
 
+        const dataIntegracao = document.getElementById('admDataIntegracao')?.value || null;
+        let integracaoStatus = document.getElementById('admIntegracaoStatus').value;
+        if (dataIntegracao && integracaoStatus === 'Pendente') {
+            integracaoStatus = 'Agendada';
+        }
+
         const payload = {
             filial_id: admGetFilialAtual(),
             nome,
@@ -638,7 +684,8 @@ window.salvarAdmissaoRH = async function() {
             aso_vencimento: document.getElementById('admAsoVencimento').value || null,
             toxicologico_status: document.getElementById('admToxStatus').value,
             toxicologico_vencimento: document.getElementById('admToxVencimento').value || null,
-            integracao_status: document.getElementById('admIntegracaoStatus').value,
+            integracao_status: integracaoStatus,
+            data_integracao_ssma: dataIntegracao,
             tamanho_camisa: document.getElementById('admCamisa').value || null,
             tamanho_calca: document.getElementById('admCalca').value || null,
             tamanho_calcado: document.getElementById('admCalcado').value || null,
@@ -659,18 +706,18 @@ window.salvarAdmissaoRH = async function() {
             if (error) throw error;
         }
 
-        alert('Pré-cadastro salvo com sucesso!');
+        await admNotificar('success', 'Salvo com sucesso!', 'Pré-cadastro atualizado e sincronizado.');
         await window.carregarListaAdmissoesRH();
         window.voltarParaListaAdmissaoRH();
     } catch (e) {
         console.error('[RH Admissão] Erro ao salvar:', e);
-        alert('Erro ao salvar pré-cadastro: ' + e.message);
+        admNotificar('error', 'Erro ao salvar', e.message);
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = txtOrig; }
     }
 };
 
-// ==================== EFETIVAR ADMISSÃO (1 CLIQUE -> COLABORADORES) ====================
+// ==================== EFETIVAR ADMISSÃO (1 CLIQUE -> COLABORADORES + SSMA) ====================
 window.efetivarAdmissaoColaboradorRH = async function() {
     const client = admGetSupabase();
     const id = document.getElementById('admId').value;
@@ -679,8 +726,39 @@ window.efetivarAdmissaoColaboradorRH = async function() {
     const item = (window.__rhAdmissaoState.lista || []).find(x => String(x.id) === String(id));
     if (!item) return;
 
-    if (!confirm(`Confirmar efetivação da admissão de "${item.nome}"?\n\nO sistema criará o cadastro oficial em Colaboradores, gerará a matrícula automaticamente e migrará todos os documentos anexados.`)) {
-        return;
+    const dataIntPadrao = document.getElementById('admDataIntegracao')?.value || item.data_integracao_ssma || item.data_prevista_inicio || new Date().toISOString().split('T')[0];
+
+    let dataIntegracaoEscolhida = dataIntPadrao;
+
+    if (typeof Swal !== 'undefined') {
+        const { isConfirmed, value } = await Swal.fire({
+            title: 'Efetivar Admissão',
+            icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
+            html: `
+                <p style="font-size:0.9rem; color:#cbd5e1; margin-bottom:14px;">
+                    Deseja efetivar <strong style="color:#fff;">${item.nome}</strong>?<br>
+                    O sistema criará o cadastro oficial em <strong>Colaboradores</strong>, gerará a matrícula e enviará a integração para o <strong>Painel SSMA</strong>.
+                </p>
+                <div style="text-align:left; background:rgba(30,41,59,0.8); padding:12px; border-radius:8px; border:1px solid #334155;">
+                    <label style="display:block; font-size:0.8rem; color:#38bdf8; font-weight:700; margin-bottom:6px;">
+                        <i class="fas fa-hard-hat"></i> Data prevista para Integração no SSMA:
+                    </label>
+                    <input id="swalDataIntSSMA" type="date" value="${dataIntPadrao}" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #475569; background:#020617; color:#fff; font-size:0.9rem;">
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: '<i class="fas fa-check-double"></i> Confirmar Efetivação',
+            cancelButtonText: 'Voltar',
+            confirmButtonColor: '#10b981',
+            cancelButtonColor: '#334155',
+            preConfirm: () => document.getElementById('swalDataIntSSMA')?.value || dataIntPadrao
+        });
+        if (!isConfirmed) return;
+        dataIntegracaoEscolhida = value || dataIntPadrao;
+    } else {
+        if (!confirm(`Confirmar efetivação da admissão de "${item.nome}"?`)) return;
     }
 
     const btn = document.getElementById('btnEfetivarAdmissao');
@@ -688,7 +766,6 @@ window.efetivarAdmissaoColaboradorRH = async function() {
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Efetivando...'; }
 
     try {
-        // Calcula próxima matrícula disponível
         const { data: existentes } = await client.from('colaboradores').select('cod_funcionario');
         const cods = (existentes || []).map(c => parseInt(c.cod_funcionario, 10)).filter(n => !isNaN(n) && n > 0).sort((a, b) => a - b);
         let proxMat = 1;
@@ -735,8 +812,12 @@ window.efetivarAdmissaoColaboradorRH = async function() {
         const { data: colabCriado, error: errIns } = await client.from('colaboradores').insert([novoColab]).select().single();
         if (errIns) throw errIns;
 
+        const statusIntAtual = item.integracao_status === 'Concluída' ? 'Concluída' : 'Agendada';
+
         await client.from('rh_admissoes').update({
             etapa: 'EFETIVADO',
+            data_integracao_ssma: dataIntegracaoEscolhida || null,
+            integracao_status: statusIntAtual,
             colaborador_id_gerado: colabCriado ? colabCriado.id : null,
             efetivado_por: admGetUsuarioNome(),
             efetivado_em: new Date().toISOString(),
@@ -744,27 +825,59 @@ window.efetivarAdmissaoColaboradorRH = async function() {
         }).eq('id', id);
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('RH', 'Admissão', `Candidato ${item.nome} efetivado como Colaborador (Matrícula ${String(proxMat).padStart(4, '0')})`, 'Info');
+            window.registrarLogAuditoria('RH', 'Admissão', `Candidato ${item.nome} efetivado (Matrícula ${String(proxMat).padStart(4, '0')}) e enviado para Integração SSMA`, 'Info');
         }
 
-        alert(`Admissão efetivada com sucesso!\nMatrícula gerada: ${String(proxMat).padStart(4, '0')}`);
+        await admNotificar(
+            'success',
+            'Admissão Efetivada!',
+            `Matrícula gerada: ${String(proxMat).padStart(4, '0')}. Integração SSMA agendada para ${admFormatarDataBR(dataIntegracaoEscolhida)}.`
+        );
         await window.carregarListaAdmissoesRH();
         window.voltarParaListaAdmissaoRH();
     } catch (e) {
         console.error('[RH Admissão] Erro ao efetivar:', e);
-        alert('Erro ao efetivar admissão: ' + e.message);
+        admNotificar('error', 'Erro ao efetivar', e.message);
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = txtOrig; }
     }
 };
 
+// ==================== CANCELAR PROCESSO (MODAL DARK MODERNO) ====================
 window.cancelarProcessoAdmissaoRH = async function() {
     const client = admGetSupabase();
     const id = document.getElementById('admId').value;
     if (!client || !id) return;
 
-    const motivo = prompt('Informe o motivo do cancelamento / desistência (opcional):');
-    if (motivo === null) return;
+    let motivo = '';
+
+    if (typeof Swal !== 'undefined') {
+        const { isConfirmed, value } = await Swal.fire({
+            title: 'Cancelar Processo de Admissão',
+            icon: 'warning',
+            background: '#0f172a',
+            color: '#f8fafc',
+            html: `
+                <p style="font-size:0.88rem; color:#94a3b8; margin-bottom:12px;">
+                    O candidato será marcado como <strong style="color:#f87171;">Cancelado / Desistiu</strong> e não será criado em Colaboradores.
+                </p>
+                <textarea id="swalMotivoCancelAdm" rows="3" placeholder="Informe o motivo do cancelamento ou desistência (opcional)..." style="width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; font-size:0.88rem; resize:vertical;"></textarea>
+            `,
+            showCancelButton: true,
+            confirmButtonText: '<i class="fas fa-ban"></i> Confirmar Cancelamento',
+            cancelButtonText: 'Voltar',
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#334155',
+            focusConfirm: false,
+            preConfirm: () => (document.getElementById('swalMotivoCancelAdm')?.value || '').trim()
+        });
+        if (!isConfirmed) return;
+        motivo = value || '';
+    } else {
+        const resp = prompt('Informe o motivo do cancelamento / desistência (opcional):');
+        if (resp === null) return;
+        motivo = resp.trim();
+    }
 
     try {
         const obsAtual = document.getElementById('admObservacoes').value || '';
@@ -776,11 +889,11 @@ window.cancelarProcessoAdmissaoRH = async function() {
             updated_at: new Date().toISOString()
         }).eq('id', id);
 
-        alert('Processo marcado como Cancelado.');
+        await admNotificar('info', 'Processo Cancelado', 'O pré-cadastro foi marcado como Cancelado.');
         await window.carregarListaAdmissoesRH();
         window.voltarParaListaAdmissaoRH();
     } catch (e) {
-        alert('Erro ao cancelar processo: ' + e.message);
+        admNotificar('error', 'Erro ao cancelar', e.message);
     }
 };
 

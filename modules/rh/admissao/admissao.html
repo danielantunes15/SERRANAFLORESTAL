@@ -98,7 +98,7 @@
                         <tr>
                             <th>Candidato</th>
                             <th>Função &amp; Setor</th>
-                            <th>Início Previsto</th>
+                            <th>Início / Integração SSMA</th>
                             <th>Etapa</th>
                             <th>Exames / Integração</th>
                             <th>Checklist Docs</th>
@@ -139,7 +139,7 @@
         <div class="content-panel" style="padding: 22px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
             <div>
                 <h2 id="admTituloFicha" style="margin: 0; color: #fff; font-size: 1.45rem;">Novo Pré-Cadastro</h2>
-                <p id="admSubtituloFicha" style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">Preencha os dados básicos, anexe o checklist e acompanhe os exames até a efetivação.</p>
+                <p id="admSubtituloFicha" style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">Preencha os dados básicos, anexe o checklist e acompanhe os exames e a integração SSMA até a efetivação.</p>
             </div>
             <div id="admBadgeEtapaHeader"></div>
         </div>
@@ -149,7 +149,7 @@
                 <i class="fas fa-user"></i> Dados &amp; Vaga
             </button>
             <button type="button" class="adm-tab-btn" onclick="window.mudarAbaAdmissaoRH('admTabExames', this)">
-                <i class="fas fa-stethoscope"></i> Exames, Integração &amp; Uniforme
+                <i class="fas fa-stethoscope"></i> Exames, Integração SSMA &amp; Uniforme
             </button>
             <button type="button" class="adm-tab-btn" onclick="window.mudarAbaAdmissaoRH('admTabChecklist', this)">
                 <i class="fas fa-folder-open"></i> Checklist de Documentos
@@ -247,7 +247,7 @@
 
         <!-- ABA 2: EXAMES, INTEGRAÇÃO E UNIFORME -->
         <div id="admTabExames" class="adm-tab-content content-panel" style="padding: 24px;">
-            <div class="adm-section-title"><i class="fas fa-stethoscope" style="color: #fbbf24;"></i> Exames Admissionais &amp; Integração</div>
+            <div class="adm-section-title"><i class="fas fa-stethoscope" style="color: #fbbf24;"></i> Exames Admissionais &amp; Integração SSMA</div>
             <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
                 <div class="form-group-dark">
                     <label>Status ASO Admissional</label>
@@ -288,6 +288,11 @@
                         <option value="Agendada">Agendada</option>
                         <option value="Concluída">Concluída</option>
                     </select>
+                </div>
+                <div class="form-group-dark">
+                    <label style="color: #38bdf8;"><i class="fas fa-hard-hat"></i> Data da Integração (Painel SSMA)</label>
+                    <input type="date" id="admDataIntegracao">
+                    <small style="color: #94a3b8; font-size: 0.72rem; display: block; margin-top: 4px;">Exibida automaticamente no Painel SSMA.</small>
                 </div>
             </div>
 

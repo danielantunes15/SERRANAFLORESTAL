@@ -14,6 +14,7 @@
     .btn-ps-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
     .btn-ps-whatsapp { background: #22c55e; box-shadow: 0 4px 12px rgba(34,197,94,0.25); }
     .btn-ps-purple { background: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.25); }
+    .btn-ps-cyan { background: #0284c7; box-shadow: 0 4px 12px rgba(2,132,199,0.25); }
 
     /* Banner Placar Zero Acidentes */
     .zero-accident-banner { background: linear-gradient(135deg, #064e3b 0%, #0f172a 60%, #1e293b 100%); border: 1px solid rgba(16,185,129,0.35); border-radius: 16px; padding: 22px 28px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 25px -5px rgba(0,0,0,0.35); }
@@ -29,14 +30,20 @@
     .za-stat-label { font-size: 0.72rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 4px; }
     .za-stat-val { font-size: 1.5rem; font-weight: 800; color: #ffffff; }
 
+    /* Banner de Alerta de Integrações */
+    .ssma-int-alert-banner { display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(56, 189, 248, 0.45); background: linear-gradient(135deg, rgba(2, 132, 199, 0.2), rgba(15, 23, 42, 0.92)); }
+    .ssma-int-alert-banner.urgente { border-color: rgba(245, 158, 11, 0.55); background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.94)); }
+    .ssma-int-alert-banner.critico { border-color: rgba(239, 68, 68, 0.55); background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(15, 23, 42, 0.94)); }
+
     /* KPIs Grid */
-    .ps-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 22px; }
+    .ps-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 16px; margin-bottom: 22px; }
     .ps-kpi-card { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); padding: 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); position: relative; overflow: hidden; box-shadow: 0 8px 15px -3px rgba(0,0,0,0.25); }
     .ps-kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
     .ps-kpi-card.green::before { background: #10b981; }
     .ps-kpi-card.red::before { background: #ef4444; }
     .ps-kpi-card.orange::before { background: #f59e0b; }
     .ps-kpi-card.blue::before { background: #3b82f6; }
+    .ps-kpi-card.cyan::before { background: #06b6d4; }
 
     .ps-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .ps-kpi-title { font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
@@ -45,6 +52,7 @@
     .ps-kpi-card.red .ps-kpi-icon { background: rgba(239,68,68,0.15); color: #ef4444; }
     .ps-kpi-card.orange .ps-kpi-icon { background: rgba(245,158,11,0.15); color: #f59e0b; }
     .ps-kpi-card.blue .ps-kpi-icon { background: rgba(59,130,246,0.15); color: #3b82f6; }
+    .ps-kpi-card.cyan .ps-kpi-icon { background: rgba(6,182,212,0.15); color: #22d3ee; }
     .ps-kpi-val { font-size: 2.1rem; font-weight: 800; color: #ffffff; line-height: 1.1; }
     .ps-kpi-sub { font-size: 0.78rem; color: #94a3b8; margin-top: 6px; }
 
@@ -52,22 +60,24 @@
     .ps-charts-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 20px; margin-bottom: 22px; }
     @media(max-width: 1100px) { .ps-charts-grid { grid-template-columns: 1fr; } }
 
-    .ps-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .ps-panel { background: #1e293b; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); margin-bottom: 22px; }
     .ps-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
     .ps-panel-title { font-size: 1.05rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; margin: 0; }
     .ps-chart-box { width: 100%; height: 290px; }
 
-    /* Tabela de Alertas Prioritários */
+    /* Tabela de Alertas Prioritários e Integrações */
     .ps-table-wrap { overflow-x: auto; }
     .ps-table { width: 100%; border-collapse: collapse; }
     .ps-table th { background: #0f172a; color: #94a3b8; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; padding: 12px 14px; text-align: left; border-bottom: 2px solid #334155; white-space: nowrap; }
-    .ps-table td { padding: 11px 14px; color: #e2e8f0; font-size: 0.88rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .ps-table td { padding: 11px 14px; color: #e2e8f0; font-size: 0.86rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
     .ps-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
 
-    .ps-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; display: inline-block; }
+    .ps-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; display: inline-block; white-space: nowrap; }
     .ps-badge.danger { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
     .ps-badge.warn { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
     .ps-badge.ok { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.35); }
+    .ps-badge.info { background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
+    .ps-badge.purple { background: rgba(168,85,247,0.18); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.4); }
 
     /* Modal Placar */
     .ps-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
@@ -89,9 +99,31 @@
         <h2><i class="fas fa-tachometer-alt"></i> Painel Executivo SSMA</h2>
         <div class="ssma-dash-actions">
             <button class="btn-ps btn-ps-dark" onclick="window.initSSMAPainel()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-ps btn-ps-cyan" onclick="window.imprimirListaPresencaIntegracaoSSMA()"><i class="fas fa-print"></i> Lista de Presença</button>
             <button class="btn-ps btn-ps-blue" onclick="window.abrirModalConfigPlacarSSMA()"><i class="fas fa-award"></i> Configurar Placar</button>
             <button class="btn-ps btn-ps-whatsapp" onclick="window.copiarResumoExecutivoWhatsAppSSMA()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
             <button class="btn-ps btn-ps-purple" onclick="window.exportarExcelPainelSSMA()"><i class="fas fa-file-excel"></i> Exportar XLSX</button>
+        </div>
+    </div>
+
+    <!-- Banner de Alerta de Próximas Integrações (RH -> SSMA) -->
+    <div id="bannerAlertaIntegracoesSSMA" class="ssma-int-alert-banner">
+        <div style="display:flex; align-items:center; gap:14px;">
+            <div style="width:42px; height:42px; border-radius:10px; background:rgba(56,189,248,0.18); display:flex; align-items:center; justify-content:center; color:#38bdf8; font-size:1.25rem;">
+                <i class="fas fa-bell"></i>
+            </div>
+            <div>
+                <div id="tituloAlertaIntSSMA" style="font-weight:800; color:#fff; font-size:0.98rem;">Integrações Programadas</div>
+                <div id="textoAlertaIntSSMA" style="color:#cbd5e1; font-size:0.83rem; margin-top:2px;"></div>
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-ps btn-ps-cyan" style="padding:7px 14px; font-size:0.8rem;" onclick="document.getElementById('painelIntegracoesSSMA').scrollIntoView({behavior:'smooth'})">
+                <i class="fas fa-arrow-down"></i> Ver Agenda
+            </button>
+            <button class="btn-ps btn-ps-green" style="padding:7px 14px; font-size:0.8rem;" onclick="window.imprimirListaPresencaIntegracaoSSMA()">
+                <i class="fas fa-print"></i> Imprimir Lista
+            </button>
         </div>
     </div>
 
@@ -138,6 +170,14 @@
             <div class="ps-kpi-val" id="psKpiVencidos">0</div>
             <div class="ps-kpi-sub" id="psKpiVencendoSub">0 vencendo no período de alerta</div>
         </div>
+        <div class="ps-kpi-card cyan" style="cursor:pointer;" onclick="document.getElementById('painelIntegracoesSSMA').scrollIntoView({behavior:'smooth'})">
+            <div class="ps-kpi-top">
+                <span class="ps-kpi-title">Integrações Pendentes</span>
+                <div class="ps-kpi-icon"><i class="fas fa-user-plus"></i></div>
+            </div>
+            <div class="ps-kpi-val" id="psKpiIntegracoesPendentes">0</div>
+            <div class="ps-kpi-sub" id="psKpiIntegracoesSub">0 para hoje / próximos 7d</div>
+        </div>
         <div class="ps-kpi-card orange">
             <div class="ps-kpi-top">
                 <span class="ps-kpi-title">EPIs em Estoque Crítico</span>
@@ -156,15 +196,64 @@
         </div>
     </div>
 
+    <!-- Painel Integrado: Agenda de Integrações (RH -> SSMA) -->
+    <div class="ps-panel" id="painelIntegracoesSSMA" style="border: 1px solid rgba(56, 189, 248, 0.35);">
+        <div class="ps-panel-head">
+            <div>
+                <h3 class="ps-panel-title">
+                    <i class="fas fa-hard-hat" style="color:#38bdf8;"></i>
+                    Agenda de Integrações de Segurança (RH &rarr; SSMA)
+                    <span id="badgeQtdIntSSMA" class="ps-badge info">0 pendente(s)</span>
+                </h3>
+                <p style="margin:4px 0 0 0; font-size:0.78rem; color:#94a3b8;">
+                    Novos colaboradores admitidos e candidatos em processo de admissão aguardando integração NR-01 e entrega inicial de EPIs.
+                </p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <button id="btnIntFiltroPendentes" class="btn-ps btn-ps-blue" style="padding:6px 12px; font-size:0.76rem;" onclick="window.mudarFiltroIntegracoesSSMA('PENDENTES')">
+                    <i class="fas fa-clock"></i> Pendentes / Agendadas
+                </button>
+                <button id="btnIntFiltroConcluidas" class="btn-ps btn-ps-dark" style="padding:6px 12px; font-size:0.76rem;" onclick="window.mudarFiltroIntegracoesSSMA('CONCLUIDAS')">
+                    <i class="fas fa-check-circle"></i> Concluídas
+                </button>
+                <button id="btnIntFiltroTodas" class="btn-ps btn-ps-dark" style="padding:6px 12px; font-size:0.76rem;" onclick="window.mudarFiltroIntegracoesSSMA('TODAS')">
+                    <i class="fas fa-list"></i> Todas
+                </button>
+                <button class="btn-ps btn-ps-green" style="padding:6px 12px; font-size:0.76rem;" onclick="window.imprimirListaPresencaIntegracaoSSMA()">
+                    <i class="fas fa-print"></i> Imprimir Lista de Presença
+                </button>
+            </div>
+        </div>
+
+        <div class="ps-table-wrap">
+            <table class="ps-table">
+                <thead>
+                    <tr>
+                        <th>Colaborador / Candidato</th>
+                        <th>Função / Setor</th>
+                        <th>Grade Uniforme / EPI</th>
+                        <th>Data Integração</th>
+                        <th>ASO / Etapa RH</th>
+                        <th>Status SSMA</th>
+                        <th style="text-align:right;">Ações SSMA</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyIntegracoesSSMA">
+                    <tr><td colspan="7" style="text-align:center; padding:22px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Carregando agenda de integrações...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Gráficos -->
     <div class="ps-charts-grid">
-        <div class="ps-panel">
+        <div class="ps-panel" style="margin-bottom:0;">
             <div class="ps-panel-head">
                 <h3 class="ps-panel-title"><i class="fas fa-chart-pie" style="color:#10b981;"></i> Semáforo Documental (ASOs &amp; NRs)</h3>
             </div>
             <div id="chartPainelSemaforoSSMA" class="ps-chart-box"></div>
         </div>
-        <div class="ps-panel">
+        <div class="ps-panel" style="margin-bottom:0;">
             <div class="ps-panel-head">
                 <h3 class="ps-panel-title"><i class="fas fa-chart-bar" style="color:#3b82f6;"></i> Situação por Categoria de Documento</h3>
             </div>

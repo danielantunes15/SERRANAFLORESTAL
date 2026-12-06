@@ -13,10 +13,17 @@ window.ssmaPainelState = {
         docsVencendo: 0,
         docsVencidos: 0,
         episCriticos: 0,
-        desviosAbertos: 0
+        desviosAbertos: 0,
+        integracoesPendentes: 0,
+        integracoesHoje: 0,
+        integracoesAtrasadas: 0,
+        integracoesProx7d: 0
     },
     alertasCriticos: [],
     categoriasResumo: {},
+    integracoesRH: [],
+    filtroIntegracoesSSMA: 'PENDENTES',
+    setoresMap: {},
     charts: {}
 };
 
@@ -39,6 +46,12 @@ window.getFilialAtualPainelSSMA = function() {
     return 1;
 };
 
+function ssmaFormatarDataBR(iso) {
+    if (!iso) return '-';
+    const [a, m, d] = String(iso).split('T')[0].split('-');
+    return a && m && d ? `${d}/${m}/${a}` : iso;
+}
+
 window.carregarDadosPainelSSMA = async function() {
     const filialId = window.getFilialAtualPainelSSMA();
 
@@ -55,6 +68,18 @@ window.carregarDadosPainelSSMA = async function() {
         console.warn('[SSMA Painel] Tabela ssma_config_painel indisponível:', e);
     }
     window.ssmaPainelState.configPlacar = config;
+
+    // 1.5 Setores para exibir nome do setor nas integrações
+    try {
+        let qSet = window.supabaseClient.from('setores').select('id, nome');
+        if (typeof window.aplicarFiltroFilial === 'function') qSet = window.aplicarFiltroFilial(qSet);
+        const { data: sets } = await qSet;
+        const sMap = {};
+        (sets || []).forEach(s => { sMap[String(s.id)] = s.nome; });
+        window.ssmaPainelState.setoresMap = sMap;
+    } catch (e) {
+        window.ssmaPainelState.setoresMap = {};
+    }
 
     // 2. Colaboradores ativos
     const colabsRaw = (window.db && typeof window.db.getColaboradores === 'function')
@@ -153,6 +178,42 @@ window.carregarDadosPainelSSMA = async function() {
         desviosAbertos = 0;
     }
 
+    // 6. Integrações Programadas (RH -> SSMA via rh_admissoes)
+    let integracoesRH = [];
+    let integracoesPendentes = 0;
+    let integracoesHoje = 0;
+    let integracoesAtrasadas = 0;
+    let integracoesProx7d = 0;
+
+    try {
+        let qInt = window.supabaseClient
+            .from('rh_admissoes')
+            .select('*')
+            .neq('etapa', 'CANCELADO')
+            .order('data_integracao_ssma', { ascending: true, nullsFirst: false });
+        if (typeof window.aplicarFiltroFilial === 'function') qInt = window.aplicarFiltroFilial(qInt);
+        const { data: intData, error: errInt } = await qInt;
+
+        if (!errInt && intData) {
+            integracoesRH = intData;
+            intData.forEach(item => {
+                if (item.integracao_status === 'Concluída') return;
+                integracoesPendentes++;
+                const dtRef = item.data_integracao_ssma || item.data_prevista_inicio;
+                if (dtRef) {
+                    const p = dtRef.split('-');
+                    const dtInt = new Date(parseInt(p[0]), parseInt(p[1]) - 1, parseInt(p[2]));
+                    const diff = Math.floor((dtInt - hoje) / 86400000);
+                    if (diff < 0) integracoesAtrasadas++;
+                    else if (diff === 0) integracoesHoje++;
+                    else if (diff <= 7) integracoesProx7d++;
+                }
+            });
+        }
+    } catch (e) {
+        console.warn('[SSMA Painel] Aviso ao ler rh_admissoes:', e);
+    }
+
     // Cálculo Placar
     let diasSemAcidente = 0;
     let recorde = 0;
@@ -181,10 +242,15 @@ window.carregarDadosPainelSSMA = async function() {
         docsVencendo,
         docsVencidos,
         episCriticos,
-        desviosAbertos
+        desviosAbertos,
+        integracoesPendentes,
+        integracoesHoje,
+        integracoesAtrasadas,
+        integracoesProx7d
     };
     window.ssmaPainelState.alertasCriticos = alertas;
     window.ssmaPainelState.categoriasResumo = catMap;
+    window.ssmaPainelState.integracoesRH = integracoesRH;
 };
 
 window.renderizarPainelSSMA = function() {
@@ -211,6 +277,20 @@ window.renderizarPainelSSMA = function() {
     document.getElementById('psKpiVencendoSub').innerText = `${r.docsVencendo} vencendo no período de alerta`;
     document.getElementById('psKpiEpiCritico').innerText = r.episCriticos;
     document.getElementById('psKpiDesviosAbertos').innerText = r.desviosAbertos;
+
+    const elIntKpi = document.getElementById('psKpiIntegracoesPendentes');
+    const elIntSub = document.getElementById('psKpiIntegracoesSub');
+    if (elIntKpi) elIntKpi.innerText = r.integracoesPendentes;
+    if (elIntSub) {
+        const partes = [];
+        if (r.integracoesAtrasadas > 0) partes.push(`${r.integracoesAtrasadas} atrasada(s)`);
+        if (r.integracoesHoje > 0) partes.push(`${r.integracoesHoje} hoje`);
+        if (r.integracoesProx7d > 0) partes.push(`${r.integracoesProx7d} próx. 7d`);
+        elIntSub.innerText = partes.length > 0 ? partes.join(' • ') : 'Nenhuma urgente nos próx. 7d';
+    }
+
+    // Banner e Tabela de Integrações (RH -> SSMA)
+    window.renderizarPainelIntegracoesSSMA();
 
     // Tabela Top 10 Alertas
     const tbody = document.getElementById('tbodyPainelAlertasSSMA');
@@ -244,6 +324,358 @@ window.renderizarPainelSSMA = function() {
     // Gráficos ECharts
     window.renderizarGraficosPainelSSMA();
 };
+
+// ==================== AGENDA DE INTEGRAÇÕES (RH -> SSMA) ====================
+
+window.mudarFiltroIntegracoesSSMA = function(filtro) {
+    window.ssmaPainelState.filtroIntegracoesSSMA = filtro;
+    const btnP = document.getElementById('btnIntFiltroPendentes');
+    const btnC = document.getElementById('btnIntFiltroConcluidas');
+    const btnT = document.getElementById('btnIntFiltroTodas');
+
+    if (btnP) btnP.className = `btn-ps ${filtro === 'PENDENTES' ? 'btn-ps-blue' : 'btn-ps-dark'}`;
+    if (btnC) btnC.className = `btn-ps ${filtro === 'CONCLUIDAS' ? 'btn-ps-blue' : 'btn-ps-dark'}`;
+    if (btnT) btnT.className = `btn-ps ${filtro === 'TODAS' ? 'btn-ps-blue' : 'btn-ps-dark'}`;
+
+    window.renderizarPainelIntegracoesSSMA();
+};
+
+window.renderizarPainelIntegracoesSSMA = function() {
+    const r = window.ssmaPainelState.resumo;
+    const listaBase = window.ssmaPainelState.integracoesRH || [];
+    const filtro = window.ssmaPainelState.filtroIntegracoesSSMA;
+    const setoresMap = window.ssmaPainelState.setoresMap || {};
+
+    // Banner de Alerta no topo
+    const banner = document.getElementById('bannerAlertaIntegracoesSSMA');
+    const titBanner = document.getElementById('tituloAlertaIntSSMA');
+    const txtBanner = document.getElementById('textoAlertaIntSSMA');
+    if (banner && titBanner && txtBanner) {
+        const urgentes = r.integracoesAtrasadas + r.integracoesHoje + r.integracoesProx7d;
+        if (urgentes > 0 || r.integracoesPendentes > 0) {
+            banner.style.display = 'flex';
+            banner.classList.remove('urgente', 'critico');
+            if (r.integracoesAtrasadas > 0) banner.classList.add('critico');
+            else if (r.integracoesHoje > 0) banner.classList.add('urgente');
+
+            titBanner.innerText = `Alerta SSMA: ${r.integracoesPendentes} integração(ões) pendente(s) recebida(s) do RH`;
+            const detalhes = [];
+            if (r.integracoesAtrasadas > 0) detalhes.push(`${r.integracoesAtrasadas} atrasada(s)`);
+            if (r.integracoesHoje > 0) detalhes.push(`${r.integracoesHoje} programada(s) para HOJE`);
+            if (r.integracoesProx7d > 0) detalhes.push(`${r.integracoesProx7d} nos próximos 7 dias`);
+            txtBanner.innerText = detalhes.length > 0
+                ? `Prioridades: ${detalhes.join(' • ')}. Prepare os EPIs e imprima a lista de presença.`
+                : 'Há novos colaboradores aguardando agendamento ou conclusão da integração NR-01.';
+        } else {
+            banner.style.display = 'none';
+        }
+    }
+
+    const badgeQtd = document.getElementById('badgeQtdIntSSMA');
+    if (badgeQtd) {
+        badgeQtd.innerText = `${r.integracoesPendentes} pendente(s)`;
+        badgeQtd.className = `ps-badge ${r.integracoesAtrasadas > 0 ? 'danger' : (r.integracoesPendentes > 0 ? 'info' : 'ok')}`;
+    }
+
+    const tbody = document.getElementById('tbodyIntegracoesSSMA');
+    if (!tbody) return;
+
+    let lista = listaBase;
+    if (filtro === 'PENDENTES') lista = listaBase.filter(x => x.integracao_status !== 'Concluída');
+    else if (filtro === 'CONCLUIDAS') lista = listaBase.filter(x => x.integracao_status === 'Concluída');
+
+    if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#94a3b8;">Nenhuma integração encontrada nesta visualização.</td></tr>';
+        return;
+    }
+
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    tbody.innerHTML = lista.map(item => {
+        const setorNome = setoresMap[String(item.setor_id)] || 'Sem Setor';
+        const dtRef = item.data_integracao_ssma || item.data_prevista_inicio;
+        const concluida = item.integracao_status === 'Concluída';
+
+        let prazoBadge = '<span style="color:#94a3b8; font-size:0.75rem;">Sem data definida</span>';
+        if (dtRef && !concluida) {
+            const p = dtRef.split('-');
+            const dt = new Date(parseInt(p[0]), parseInt(p[1]) - 1, parseInt(p[2]));
+            const diff = Math.floor((dt - hoje) / 86400000);
+            if (diff < 0) prazoBadge = `<span class="ps-badge danger">Atrasada (${Math.abs(diff)}d)</span>`;
+            else if (diff === 0) prazoBadge = `<span class="ps-badge warn">HOJE</span>`;
+            else if (diff <= 7) prazoBadge = `<span class="ps-badge info">Em ${diff} dia(s)</span>`;
+            else prazoBadge = `<span style="color:#cbd5e1; font-size:0.75rem;">Em ${diff} dias</span>`;
+        } else if (concluida && item.integracao_concluida_em) {
+            prazoBadge = `<div style="font-size:0.72rem; color:#4ade80;">Por ${item.integracao_concluida_por || 'SSMA'} em ${ssmaFormatarDataBR(item.integracao_concluida_em)}</div>`;
+        }
+
+        const uniformeTxt = [
+            item.tamanho_camisa ? `Cam: ${item.tamanho_camisa}` : '',
+            item.tamanho_calca ? `Cal: ${item.tamanho_calca}` : '',
+            item.tamanho_calcado ? `Bot: ${item.tamanho_calcado}` : ''
+        ].filter(Boolean).join(' | ') || '<span style="color:#64748b;">Não informado</span>';
+
+        const asoCls = item.aso_status === 'Apto' ? 'ok' : (item.aso_status === 'Inapto' ? 'danger' : 'warn');
+        const statusIntBadge = concluida
+            ? '<span class="ps-badge ok"><i class="fas fa-check"></i> Concluída</span>'
+            : (item.integracao_status === 'Agendada'
+                ? '<span class="ps-badge info"><i class="fas fa-calendar-check"></i> Agendada</span>'
+                : '<span class="ps-badge warn"><i class="fas fa-clock"></i> Pendente</span>');
+
+        const acoesHtml = concluida
+            ? `<button class="btn-ps btn-ps-dark" style="padding:5px 9px; font-size:0.75rem;" onclick="window.imprimirListaPresencaIntegracaoSSMA(${item.id})" title="Imprimir Lista Individual"><i class="fas fa-print"></i></button>`
+            : `
+                <button class="btn-ps btn-ps-dark" style="padding:5px 9px; font-size:0.75rem;" onclick="window.reagendarIntegracaoSSMA(${item.id})" title="Agendar / Reagendar Data"><i class="fas fa-calendar-alt"></i></button>
+                <button class="btn-ps btn-ps-cyan" style="padding:5px 9px; font-size:0.75rem;" onclick="window.imprimirListaPresencaIntegracaoSSMA(${item.id})" title="Imprimir Lista Individual"><i class="fas fa-print"></i></button>
+                <button class="btn-ps btn-ps-green" style="padding:5px 10px; font-size:0.75rem;" onclick="window.concluirIntegracaoSSMA(${item.id})" title="Marcar Integração Concluída"><i class="fas fa-check"></i> Concluir</button>
+            `;
+
+        return `
+            <tr>
+                <td>
+                    <strong style="color:#fff;">${item.nome}</strong>
+                    <div style="font-size:0.75rem; color:#94a3b8;">CPF: ${item.cpf || '-'} • ${item.telefone || '-'}</div>
+                </td>
+                <td>
+                    <div style="color:#e2e8f0; font-weight:600;">${item.funcao || '-'}</div>
+                    <div style="font-size:0.75rem; color:#94a3b8;">${setorNome}</div>
+                </td>
+                <td style="font-size:0.78rem; color:#cbd5e1;">${uniformeTxt}</td>
+                <td>
+                    <div style="font-weight:700; color:#fff;">${ssmaFormatarDataBR(dtRef)}</div>
+                    <div style="margin-top:3px;">${prazoBadge}</div>
+                </td>
+                <td>
+                    <span class="ps-badge ${asoCls}">ASO: ${item.aso_status || 'Pendente'}</span>
+                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:3px;">RH: ${item.etapa || '-'}</div>
+                </td>
+                <td>${statusIntBadge}</td>
+                <td style="text-align:right; white-space:nowrap;">
+                    <div style="display:inline-flex; gap:5px;">${acoesHtml}</div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+};
+
+window.reagendarIntegracaoSSMA = async function(id) {
+    const item = (window.ssmaPainelState.integracoesRH || []).find(x => String(x.id) === String(id));
+    if (!item) return;
+
+    const dtAtual = item.data_integracao_ssma || item.data_prevista_inicio || new Date().toISOString().split('T')[0];
+
+    const { isConfirmed, value } = await Swal.fire({
+        title: 'Agendar / Reagendar Integração',
+        background: '#0f172a',
+        color: '#f8fafc',
+        html: `
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-bottom:12px;">Colaborador: <strong>${item.nome}</strong></p>
+            <input id="swalNovaDataIntSSMA" type="date" value="${dtAtual}" style="width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#fff; font-size:0.95rem;">
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'Salvar Data',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#3b82f6',
+        cancelButtonColor: '#334155',
+        preConfirm: () => document.getElementById('swalNovaDataIntSSMA')?.value
+    });
+
+    if (!isConfirmed || !value) return;
+
+    try {
+        const { error } = await window.supabaseClient
+            .from('rh_admissoes')
+            .update({
+                data_integracao_ssma: value,
+                integracao_status: 'Agendada',
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', id);
+        if (error) throw error;
+
+        Swal.fire({ icon: 'success', title: 'Data Atualizada!', timer: 1400, showConfirmButton: false, background: '#1e293b', color: '#fff' });
+        await window.initSSMAPainel();
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Erro', text: e.message, background: '#1e293b', color: '#fff' });
+    }
+};
+
+window.concluirIntegracaoSSMA = async function(id) {
+    const item = (window.ssmaPainelState.integracoesRH || []).find(x => String(x.id) === String(id));
+    if (!item) return;
+
+    const { isConfirmed } = await Swal.fire({
+        icon: 'question',
+        title: 'Concluir Integração de Segurança?',
+        text: `Confirmar que ${item.nome} realizou a integração NR-01 e está liberado(a) pelo SSMA?`,
+        showCancelButton: true,
+        confirmButtonText: 'Sim, Concluir',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#10b981',
+        cancelButtonColor: '#334155',
+        background: '#0f172a',
+        color: '#f8fafc'
+    });
+
+    if (!isConfirmed) return;
+
+    const usuario = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) ? (window.currentUser.nome || window.currentUser.username) : 'SSMA';
+
+    try {
+        const { error } = await window.supabaseClient
+            .from('rh_admissoes')
+            .update({
+                integracao_status: 'Concluída',
+                integracao_concluida_por: usuario,
+                integracao_concluida_em: new Date().toISOString(),
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', id);
+        if (error) throw error;
+
+        if (typeof window.registrarLogAuditoria === 'function') {
+            window.registrarLogAuditoria('SSMA', 'Integração', `Integração de segurança concluída para ${item.nome}`, 'Info');
+        }
+
+        Swal.fire({ icon: 'success', title: 'Integração Concluída!', timer: 1600, showConfirmButton: false, background: '#1e293b', color: '#fff' });
+        await window.initSSMAPainel();
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Erro', text: e.message, background: '#1e293b', color: '#fff' });
+    }
+};
+
+// ==================== IMPRESSÃO DA LISTA DE PRESENÇA (NR-01 / SSMA) ====================
+
+window.imprimirListaPresencaIntegracaoSSMA = function(idIndividual = null) {
+    const setoresMap = window.ssmaPainelState.setoresMap || {};
+    let participantes = window.ssmaPainelState.integracoesRH || [];
+
+    if (idIndividual) {
+        participantes = participantes.filter(x => String(x.id) === String(idIndividual));
+    } else {
+        participantes = participantes.filter(x => x.integracao_status !== 'Concluída');
+    }
+
+    if (participantes.length === 0) {
+        Swal.fire({ icon: 'info', title: 'Sem participantes pendentes', text: 'Não há colaboradores pendentes de integração para gerar a lista de presença.', background: '#0f172a', color: '#fff' });
+        return;
+    }
+
+    const instrutor = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) ? (window.currentUser.nome || window.currentUser.username) : '___________________________';
+    const dataHoje = new Date().toLocaleDateString('pt-BR');
+
+    const linhasHtml = participantes.map((p, idx) => {
+        const setor = setoresMap[String(p.setor_id)] || '-';
+        const dtInt = ssmaFormatarDataBR(p.data_integracao_ssma || p.data_prevista_inicio);
+        return `
+            <tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td><strong>${p.nome}</strong></td>
+                <td style="text-align:center;">${p.cpf || '-'}</td>
+                <td>${p.funcao || '-'}</td>
+                <td>${setor}</td>
+                <td style="text-align:center;">${dtInt}</td>
+                <td style="width: 240px;"></td>
+            </tr>
+        `;
+    }).join('');
+
+    const html = `
+    <!DOCTYPE html>
+    <html lang="pt-br">
+    <head>
+        <meta charset="UTF-8">
+        <title>Lista de Presença - Integração de Segurança SSMA</title>
+        <style>
+            body { font-family: Arial, sans-serif; font-size: 11px; color: #111; margin: 20px; }
+            .header { display: flex; justify-content: space-between; align-items: center; border: 2px solid #0f172a; padding: 12px 16px; margin-bottom: 14px; }
+            .header h2 { margin: 0; font-size: 16px; color: #0f172a; }
+            .header p { margin: 3px 0 0 0; font-size: 11px; color: #475569; }
+            .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 1px solid #334155; padding: 10px; margin-bottom: 14px; background: #f8fafc; }
+            .pauta { border: 1px solid #334155; padding: 10px 14px; margin-bottom: 14px; }
+            .pauta h4 { margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase; color: #0f172a; }
+            .pauta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 10.5px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+            th, td { border: 1px solid #334155; padding: 8px 6px; text-align: left; }
+            th { background: #e2e8f0; text-transform: uppercase; font-size: 10px; }
+            .assinatura-instrutor { margin-top: 38px; display: flex; justify-content: space-between; gap: 40px; }
+            .sig-box { flex: 1; text-align: center; }
+            .sig-line { border-top: 1px solid #000; margin-bottom: 4px; }
+            @media print { body { margin: 10px; } }
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <div>
+                <h2>SERRANALOG FLORESTAL — SSMA</h2>
+                <p>LISTA DE PRESENÇA — INTEGRAÇÃO DE SEGURANÇA DO TRABALHO (NR-01)</p>
+            </div>
+            <div style="text-align:right; font-size:10.5px;">
+                <strong>Data Emissão:</strong> ${dataHoje}<br>
+                <strong>Total Participantes:</strong> ${participantes.length}
+            </div>
+        </div>
+
+        <div class="meta-grid">
+            <div><strong>Data da Realização:</strong> ____/____/______</div>
+            <div><strong>Horário:</strong> ____:____ às ____:____</div>
+            <div><strong>Instrutor / TST:</strong> ${instrutor}</div>
+        </div>
+
+        <div class="pauta">
+            <h4>Conteúdo Programático Abordado (Marcar itens ministrados)</h4>
+            <div class="pauta-grid">
+                <div>&#9744; Política de SSMA e Regras de Ouro da Empresa</div>
+                <div>&#9744; Uso Obrigatório, Guarda e Conservação de EPIs (NR-06)</div>
+                <div>&#9744; Riscos Operacionais da Função e Medidas Preventivas (PGR)</div>
+                <div>&#9744; Procedimento em Caso de Acidentes, Incidentes e Desvios</div>
+                <div>&#9744; Direção Defensiva e Segurança em Operações Florestais</div>
+                <div>&#9744; Meio Ambiente, Coleta Seletiva e Gestão de Resíduos</div>
+            </div>
+        </div>
+
+        <p style="font-size:10.5px; text-align:justify; margin-bottom:10px;">
+            Declaro que participei da Integração de Segurança, Saúde e Meio Ambiente (SSMA), recebendo todas as orientações sobre riscos da atividade, normas internas de segurança, uso correto de EPIs e procedimentos de emergência.
+        </p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:28px; text-align:center;">#</th>
+                    <th>Nome Completo</th>
+                    <th style="width:105px; text-align:center;">CPF</th>
+                    <th>Função / Cargo</th>
+                    <th>Setor</th>
+                    <th style="width:80px; text-align:center;">Data Prev.</th>
+                    <th style="width:240px; text-align:center;">Assinatura do Participante</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${linhasHtml}
+            </tbody>
+        </table>
+
+        <div class="assinatura-instrutor">
+            <div class="sig-box">
+                <div class="sig-line"></div>
+                <strong>Assinatura do Instrutor / Técnico de Segurança</strong>
+            </div>
+            <div class="sig-box">
+                <div class="sig-line"></div>
+                <strong>Visto Coordenação SSMA / RH</strong>
+            </div>
+        </div>
+    </body>
+    </html>`;
+
+    const win = window.open('', '_blank');
+    win.document.write(html);
+    win.document.close();
+    setTimeout(() => { win.print(); }, 400);
+};
+
+// ==================== GRÁFICOS ECHARTS ====================
 
 window.renderizarGraficosPainelSSMA = function() {
     if (typeof echarts === 'undefined') return;
@@ -359,6 +791,7 @@ window.copiarResumoExecutivoWhatsAppSSMA = function() {
     msg += `*Conformidade Equipe:* ${r.conformidadePct.toFixed(1)}% (${r.aptos}/${r.totalColabs} aptos)\n`;
     msg += `*ASOs / NRs Vencidos:* ${r.docsVencidos}\n`;
     msg += `*ASOs / NRs Vencendo:* ${r.docsVencendo}\n`;
+    msg += `*Integrações Pendentes (RH):* ${r.integracoesPendentes} (Hoje: ${r.integracoesHoje} | Atrasadas: ${r.integracoesAtrasadas})\n`;
     msg += `*EPIs em Estoque Crítico:* ${r.episCriticos}\n`;
     msg += `*Desvios em Aberto:* ${r.desviosAbertos}\n`;
 
@@ -370,6 +803,8 @@ window.copiarResumoExecutivoWhatsAppSSMA = function() {
 window.exportarExcelPainelSSMA = function() {
     const r = window.ssmaPainelState.resumo;
     const alertas = window.ssmaPainelState.alertasCriticos || [];
+    const integracoes = window.ssmaPainelState.integracoesRH || [];
+    const setoresMap = window.ssmaPainelState.setoresMap || {};
 
     const resumoSheet = [
         { Indicador: 'Dias Sem Acidentes', Valor: r.diasSemAcidente },
@@ -379,6 +814,7 @@ window.exportarExcelPainelSSMA = function() {
         { Indicador: 'Documentos Em Dia', Valor: r.docsEmDia },
         { Indicador: 'Documentos Vencendo', Valor: r.docsVencendo },
         { Indicador: 'Documentos Vencidos', Valor: r.docsVencidos },
+        { Indicador: 'Integrações Pendentes (RH)', Valor: r.integracoesPendentes },
         { Indicador: 'EPIs em Estoque Crítico', Valor: r.episCriticos },
         { Indicador: 'Desvios em Aberto', Valor: r.desviosAbertos }
     ];
@@ -393,8 +829,22 @@ window.exportarExcelPainelSSMA = function() {
         Status: a.status
     }));
 
+    const integracoesSheet = integracoes.map(i => ({
+        Nome: i.nome,
+        CPF: i.cpf || '-',
+        Funcao: i.funcao || '-',
+        Setor: setoresMap[String(i.setor_id)] || '-',
+        Data_Integracao: ssmaFormatarDataBR(i.data_integracao_ssma || i.data_prevista_inicio),
+        Status_ASO: i.aso_status || 'Pendente',
+        Status_Integracao: i.integracao_status || 'Pendente',
+        Camisa: i.tamanho_camisa || '-',
+        Calca: i.tamanho_calca || '-',
+        Botina: i.tamanho_calcado || '-'
+    }));
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumoSheet), 'Resumo_Executivo_SSMA');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(integracoesSheet), 'Agenda_Integracoes_SSMA');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(alertasSheet), 'Alertas_Prioritarios');
     XLSX.writeFile(wb, `Painel_Executivo_SSMA_${new Date().toISOString().split('T')[0]}.xlsx`);
 };
