@@ -9,7 +9,7 @@
                 Engate e Desengates (Cavalo + Semirreboques)
             </h2>
             <p class="text-sm text-slate-400 mt-1">
-                Integrado a Cadastros e Documentos e Licenças (AET): unifique 3 semirreboques pelo GO/RMT, acompanhe a frota disponível e gerencie os engates.
+                Integrado a Cadastros e Documentos e Licenças (AET): unifique semirreboques pelo GO/RMT, gerencie Tritrem/Bitrem e acompanhe as carretas reservas.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -90,15 +90,61 @@
         <div class="flex items-center gap-2 w-full md:w-auto">
             <div class="relative flex-1 md:w-72">
                 <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="filtroBuscaEngate" oninput="window.filtrarEngates()" placeholder="Filtrar placa, cavalo ou GO..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500">
+                <input type="text" id="filtroBuscaEngate" oninput="window.filtrarEngates()" placeholder="Filtrar frota, placa, cavalo ou GO..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500">
             </div>
         </div>
     </div>
 
-    <!-- ==================== ABA 1: CONJUNTOS ENGATADOS ==================== -->
-    <div id="abaEngatesAtivos" class="space-y-4">
+    <!-- ==================== ABA 1: CONJUNTOS ENGATADOS + CARRETAS RESERVAS ==================== -->
+    <div id="abaEngatesAtivos" class="space-y-6">
+        <!-- Cards dos Conjuntos Engatados -->
         <div id="listaConjuntosEngatados" class="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <!-- Cards renderizados via JS -->
+        </div>
+
+        <!-- Seção de Carretas Reservas / Disponíveis na Tela Principal -->
+        <div id="secaoCarretasReservasPrincipal" class="space-y-4 pt-2 border-t border-slate-800">
+            <!-- Bloco 1: Carretas Unificadas (GO / RMT) Reservas -->
+            <div class="bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 shadow-lg space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i class="fas fa-trailer text-amber-400"></i> Carretas Reservas Disponíveis (GO / RMT)
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Conjuntos de carretas unificadas livres no momento e prontos para engate imediato.
+                        </p>
+                    </div>
+                    <span id="contadorCarretasReservasUnif" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300">
+                        0 reserva(s)
+                    </span>
+                </div>
+
+                <div id="listaCarretasReservasUnificadas" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    <!-- Cards renderizados via JS -->
+                </div>
+            </div>
+
+            <!-- Bloco 2: Semirreboques Avulsos / Reservas Livres -->
+            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fas fa-cubes text-sky-400"></i> Semirreboques Avulsos / Reservas Livres
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Placas individuais não engatadas em nenhum cavalo (inclui compartimentos liberados em conversão para Bitrem).
+                        </p>
+                    </div>
+                    <span id="contadorSemirreboquesReservas" class="text-xs font-bold px-3 py-1 rounded-full bg-sky-500/20 border border-sky-500/30 text-sky-300">
+                        0 placa(s) livre(s)
+                    </span>
+                </div>
+
+                <div id="listaSemirreboquesReservasAvulsos" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                    <!-- Cards renderizados via JS -->
+                </div>
+            </div>
         </div>
     </div>
 
@@ -174,7 +220,7 @@
                         <i class="fas fa-magic text-purple-400"></i> Reconhecimento Automático de Semirreboques (por GO / RMT)
                     </h3>
                     <p class="text-xs text-slate-400 mt-0.5">
-                        O sistema identificou estes grupos de Semirreboques em <strong>Cadastros e Documentos</strong> com o mesmo número de GO/Frota. Clique em <strong>Salvar no Banco</strong> para unificar.
+                        O sistema identificou estes grupos de Semirreboques em <strong>Cadastros e Documentos</strong> com o mesmo número de GO/RMT/Frota. Clique em <strong>Salvar no Banco</strong> para unificar.
                     </p>
                 </div>
                 <button id="btnSalvarTodasSugestoes" onclick="window.salvarTodasCarretasSugeridas()" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center gap-2 transition hidden">

@@ -53,6 +53,10 @@
         return (valor || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
     }
 
+    function normalizarChaveGO(valor) {
+        return (valor || '').toString().trim().toUpperCase().replace(/\s+/g, ' ');
+    }
+
     function safeParseArray(val) {
         if (!val) return [];
         if (typeof val === 'string') {
@@ -92,6 +96,32 @@
         return msg;
     }
 
+    function obterInfoCavalo(placa) {
+        const p = normalizarPlaca(placa);
+        return cavalosCadastrados.find(c => c.placa === p) || null;
+    }
+
+    function obterFrotaCavalo(placa) {
+        const info = obterInfoCavalo(placa);
+        return info?.apelido ? normalizarTexto(info.apelido) : '';
+    }
+
+    function detectarModalidadeConjunto(item) {
+        const obs = normalizarTexto(item?.observacao);
+        const qtdAtivos = [item?.compartimento_1, item?.compartimento_2, item?.compartimento_3].filter(Boolean).length;
+        if (obs.includes('[BITREM]') || qtdAtivos === 2) {
+            return 'BITREM';
+        }
+        if (qtdAtivos >= 3) {
+            return 'TRITREM';
+        }
+        return qtdAtivos === 1 ? 'SIMPLES' : 'TRITREM';
+    }
+
+    function limparTagModalidadeObs(obs) {
+        return (obs || '').replace(/\[(BITREM|TRITREM)\]\s*/gi, '').trim();
+    }
+
     // ==================== 1. CARREGAMENTO DA FROTA E AETs ====================
     async function carregarFrotaDocumentos() {
         cavalosCadastrados = [];
@@ -127,15 +157,19 @@
             const placa = normalizarPlaca(v.placa);
             if (!placa) return;
 
-            if (tipo === 'CAVALO MECÂNICO' || tipo === 'CAVALO MECANICO' || tipo === 'CAVALO') {
+            if (tipo.includes('CAVALO')) {
                 cavalosCadastrados.push({
                     placa,
-                    apelido: v.apelido || '',
+                    apelido: v.apelido || v.numero_frota || v.frota || v.numero_go || '',
                     marca_modelo: v.marca_modelo || '',
                     filial_id: v.filial_id
                 });
-            } else if (tipo === 'SEMIRREBOQUE') {
-                const go = normalizarTexto(v.numero_go || v.apelido);
+            } else if (
+                tipo.includes('SEMI') ||
+                tipo.includes('REBOQUE') ||
+                tipo.includes('CARRETA')
+            ) {
+                const go = normalizarChaveGO(v.numero_go || v.rmt || v.apelido || v.frota || v.numero_frota);
                 semirreboquesCadastrados.push({
                     placa,
                     numero_go: go,
@@ -245,6 +279,7 @@
             calcularSugestoesUnificacao();
             atualizarKPIs();
             renderizarConjuntosEngatados();
+            renderizarCarretasReservasPrincipal();
             renderizarDisponiveisAet();
             renderizarSugestoesCarretas();
             renderizarTabelaCarretasUnificadas();
@@ -265,13 +300,11 @@
         }
     }
 
-    // ==================== 3. RECONHECIMENTO AUTOMÁTICO DE 3 SEMIRREBOQUES POR GO/RMT ====================
+    // ==================== 3. RECONHECIMENTO AUTOMÁTICO DE SEMIRREBOQUES POR GO/RMT ====================
     function calcularSugestoesUnificacao() {
         const placasJaUnificadas = new Set();
-        const gosJaSalvos = new Set();
 
         listaCarretasUnificadas.forEach(c => {
-            if (c.numero_go) gosJaSalvos.add(normalizarTexto(c.numero_go));
             if (c.placa_1) placasJaUnificadas.add(normalizarPlaca(c.placa_1));
             if (c.placa_2) placasJaUnificadas.add(normalizarPlaca(c.placa_2));
             if (c.placa_3) placasJaUnificadas.add(normalizarPlaca(c.placa_3));
@@ -281,20 +314,23 @@
         semirreboquesCadastrados.forEach(sr => {
             if (!sr.numero_go) return;
             if (placasJaUnificadas.has(sr.placa)) return;
-            if (!gruposPorGO[sr.numero_go]) gruposPorGO[sr.numero_go] = [];
-            gruposPorGO[sr.numero_go].push(sr);
+            const chaveGO = normalizarChaveGO(sr.numero_go);
+            if (!gruposPorGO[chaveGO]) gruposPorGO[chaveGO] = [];
+            gruposPorGO[chaveGO].push(sr);
         });
 
         sugestoesCarretas = [];
         Object.entries(gruposPorGO).forEach(([go, lista]) => {
-            if (gosJaSalvos.has(go)) return;
-            if (lista.length >= 2) {
+            if (lista.length >= 1) {
+                const existente = listaCarretasUnificadas.find(c => normalizarChaveGO(c.numero_go) === go);
                 sugestoesCarretas.push({
                     numero_go: go,
                     placa_1: lista[0]?.placa || null,
                     placa_2: lista[1]?.placa || null,
                     placa_3: lista[2]?.placa || null,
                     total_encontrado: lista.length,
+                    ja_existe_parcial: !!existente,
+                    carreta_existente_id: existente?.id || null,
                     filial_id: lista[0]?.filial_id || getFilialAtual()
                 });
             }
@@ -377,7 +413,7 @@
     }
 
     // ==================== 5. RENDERIZAÇÃO ====================
-    function renderizarSlotCompartimento(engateId, numeroSlot, placa) {
+    function renderizarSlotCompartimento(engateId, numeroSlot, placa, modalidade) {
         if (placa) {
             return `
                 <div class="bg-slate-800/90 border border-amber-500/40 rounded-lg p-3 flex flex-col justify-between gap-2">
@@ -396,13 +432,15 @@
                     </button>
                 </div>`;
         }
+
+        const labelVazio = modalidade === 'BITREM' ? 'Modo Bitrem (Livre)' : 'Vazio';
         return `
             <div class="bg-slate-900/60 border border-dashed border-slate-700 rounded-lg p-3 flex flex-col justify-between gap-2">
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-bold uppercase text-slate-500">Comp. ${numeroSlot}</span>
                     <span class="w-2 h-2 rounded-full bg-slate-600"></span>
                 </div>
-                <div class="text-sm font-semibold text-slate-500 italic">Vazio</div>
+                <div class="text-xs font-semibold text-slate-500 italic">${labelVazio}</div>
                 <button onclick="window.abrirModalEditarEngate('${engateId}')" class="w-full py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
                     <i class="fas fa-plus mr-1"></i> Engatar
                 </button>
@@ -416,8 +454,10 @@
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const filtrados = listaEngatesAtivos.filter(item => {
             if (!termo) return true;
+            const frotaCav = obterFrotaCavalo(item.cavalo_placa);
             return (
                 normalizarTexto(item.cavalo_placa).includes(termo) ||
+                frotaCav.includes(termo) ||
                 normalizarTexto(item.numero_go).includes(termo) ||
                 normalizarTexto(item.compartimento_1).includes(termo) ||
                 normalizarTexto(item.compartimento_2).includes(termo) ||
@@ -435,44 +475,177 @@
             return;
         }
 
-        container.innerHTML = filtrados.map(item => `
-            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 text-lg">
-                            <i class="fas fa-truck"></i>
-                        </div>
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs uppercase font-bold text-sky-400">Cavalo Mecânico</span>
-                                ${item.numero_go ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold">GO/RMT: ${item.numero_go}</span>` : ''}
+        container.innerHTML = filtrados.map(item => {
+            const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+            const modalidade = detectarModalidadeConjunto(item);
+            const obsLimpa = limparTagModalidadeObs(item.observacao);
+
+            const badgeModalidade = modalidade === 'BITREM'
+                ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[11px] font-extrabold tracking-wide">BITREM</span>`
+                : modalidade === 'TRITREM'
+                    ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-extrabold tracking-wide">TRITREM</span>`
+                    : `<span class="px-2 py-0.5 rounded bg-slate-700 border border-slate-600 text-slate-300 text-[11px] font-bold">PARCIAL</span>`;
+
+            const tituloCavalo = frotaCav
+                ? `<span class="text-sky-300">${frotaCav}</span> <span class="text-slate-500 mx-1">-</span> <span class="text-white">${item.cavalo_placa}</span>`
+                : `<span class="text-white">${item.cavalo_placa}</span>`;
+
+            return `
+                <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 text-lg shrink-0">
+                                <i class="fas fa-truck"></i>
                             </div>
-                            <div class="text-xl font-extrabold text-white tracking-wider">${item.cavalo_placa}</div>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xs uppercase font-bold text-sky-400">Cavalo Mecânico</span>
+                                    ${badgeModalidade}
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2.5 mt-0.5">
+                                    <div class="text-xl font-extrabold tracking-wider flex items-center">
+                                        ${tituloCavalo}
+                                    </div>
+                                    ${item.numero_go ? `<span class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-extrabold">GO/RMT: ${item.numero_go}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="window.abrirModalEditarEngate('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-semibold transition">
+                                <i class="fas fa-edit mr-1"></i> Editar
+                            </button>
+                            <button onclick="window.desengatarConjuntoTotal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold transition">
+                                <i class="fas fa-unlink mr-1"></i> Desengatar Tudo
+                            </button>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="window.abrirModalEditarEngate('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-semibold transition">
-                            <i class="fas fa-edit mr-1"></i> Editar
-                        </button>
-                        <button onclick="window.desengatarConjuntoTotal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold transition">
-                            <i class="fas fa-unlink mr-1"></i> Desengatar Tudo
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        ${renderizarSlotCompartimento(item.id, 1, item.compartimento_1, modalidade)}
+                        ${renderizarSlotCompartimento(item.id, 2, item.compartimento_2, modalidade)}
+                        ${renderizarSlotCompartimento(item.id, 3, item.compartimento_3, modalidade)}
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
+                        <span><i class="far fa-clock mr-1"></i> Engatado em: <strong class="text-slate-200">${formatarDataHora(item.data_engate)}</strong></span>
+                        <span><i class="far fa-user mr-1"></i> ${item.usuario_responsavel || 'Sistema'}</span>
+                    </div>
+                    ${obsLimpa ? `<div class="text-xs text-slate-300 bg-slate-800/60 border border-slate-700/60 rounded-lg px-3 py-2"><i class="fas fa-comment-alt mr-1.5 text-slate-400"></i>${obsLimpa}</div>` : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    // SEÇÃO DE CARRETAS RESERVAS NA TELA PRINCIPAL (ABAIXO DOS CONJUNTOS ENGATADOS)
+    function renderizarCarretasReservasPrincipal() {
+        const containerUnif = document.getElementById('listaCarretasReservasUnificadas');
+        const contUnif = document.getElementById('contadorCarretasReservasUnif');
+        const containerAvulsos = document.getElementById('listaSemirreboquesReservasAvulsos');
+        const contAvulsos = document.getElementById('contadorSemirreboquesReservas');
+
+        if (!containerUnif || !containerAvulsos) return;
+
+        const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
+        const { carretasUsadas, unificadasUsadas } = obterPlacasEmUso();
+
+        // 1. Carretas Unificadas (GO / RMT) Reservas (não engatadas)
+        const unificadasLivres = listaCarretasUnificadas.filter(u => {
+            if (unificadasUsadas.has(String(u.id))) return false;
+            const placasU = [u.placa_1, u.placa_2, u.placa_3].map(normalizarPlaca).filter(Boolean);
+            if (placasU.some(p => carretasUsadas.has(p))) return false;
+            if (!termo) return true;
+            return (
+                normalizarTexto(u.numero_go).includes(termo) ||
+                normalizarTexto(u.placa_1).includes(termo) ||
+                normalizarTexto(u.placa_2).includes(termo) ||
+                normalizarTexto(u.placa_3).includes(termo)
+            );
+        });
+
+        if (contUnif) contUnif.textContent = `${unificadasLivres.length} reserva(s)`;
+
+        if (unificadasLivres.length === 0) {
+            containerUnif.innerHTML = `
+                <div class="col-span-full text-center py-5 text-slate-400 text-sm">
+                    <i class="fas fa-info-circle text-slate-500 mr-1"></i> Nenhuma carreta unificada (GO/RMT) reserva disponível no momento.
+                </div>`;
+        } else {
+            containerUnif.innerHTML = unificadasLivres.map(u => {
+                const qtdPlacas = [u.placa_1, u.placa_2, u.placa_3].filter(Boolean).length;
+                const tipoBadge = qtdPlacas === 2
+                    ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold">BITREM</span>`
+                    : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">TRITREM</span>`;
+
+                return `
+                    <div class="bg-slate-800/80 border border-amber-500/30 hover:border-amber-400/60 rounded-xl p-3.5 flex flex-col justify-between gap-3 transition">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                                GO/RMT: ${u.numero_go}
+                            </span>
+                            ${tipoBadge}
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 text-center">
+                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
+                                <span class="block text-[9px] uppercase text-slate-400 font-bold">1º Comp</span>
+                                <span class="text-xs font-extrabold text-white">${u.placa_1 || '—'}</span>
+                            </div>
+                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
+                                <span class="block text-[9px] uppercase text-slate-400 font-bold">2º Comp</span>
+                                <span class="text-xs font-extrabold text-white">${u.placa_2 || '—'}</span>
+                            </div>
+                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
+                                <span class="block text-[9px] uppercase text-slate-400 font-bold">3º Comp</span>
+                                <span class="text-xs font-extrabold text-white">${u.placa_3 || '—'}</span>
+                            </div>
+                        </div>
+                        <button onclick="window.abrirModalNovoEngateComCarreta('${u.id}')" class="w-full py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                            <i class="fas fa-link"></i> Engatar Carreta
                         </button>
                     </div>
-                </div>
+                `;
+            }).join('');
+        }
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    ${renderizarSlotCompartimento(item.id, 1, item.compartimento_1)}
-                    ${renderizarSlotCompartimento(item.id, 2, item.compartimento_2)}
-                    ${renderizarSlotCompartimento(item.id, 3, item.compartimento_3)}
-                </div>
+        // 2. Semirreboques Avulsos / Reservas Livres (não engatados em nenhum cavalo)
+        const placasEmUnificadasLivres = new Set();
+        unificadasLivres.forEach(u => {
+            if (u.placa_1) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_1));
+            if (u.placa_2) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_2));
+            if (u.placa_3) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_3));
+        });
 
-                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
-                    <span><i class="far fa-clock mr-1"></i> Engatado em: <strong class="text-slate-200">${formatarDataHora(item.data_engate)}</strong></span>
-                    <span><i class="far fa-user mr-1"></i> ${item.usuario_responsavel || 'Sistema'}</span>
+        const avulsosLivres = semirreboquesCadastrados.filter(sr => {
+            if (carretasUsadas.has(sr.placa)) return false;
+            if (placasEmUnificadasLivres.has(sr.placa)) return false;
+            if (!termo) return true;
+            return (
+                normalizarTexto(sr.placa).includes(termo) ||
+                normalizarTexto(sr.numero_go).includes(termo) ||
+                normalizarTexto(sr.marca_modelo).includes(termo)
+            );
+        });
+
+        if (contAvulsos) contAvulsos.textContent = `${avulsosLivres.length} placa(s) livre(s)`;
+
+        if (avulsosLivres.length === 0) {
+            containerAvulsos.innerHTML = `
+                <div class="col-span-full text-center py-4 text-slate-400 text-xs">
+                    Nenhum semirreboque avulso livre fora das carretas unificadas.
+                </div>`;
+        } else {
+            containerAvulsos.innerHTML = avulsosLivres.map(sr => `
+                <div class="bg-slate-800/70 border border-slate-700 hover:border-sky-500/50 rounded-lg p-3 flex items-center justify-between gap-2 transition">
+                    <div>
+                        <div class="text-sm font-extrabold text-white tracking-wide">${sr.placa}</div>
+                        <div class="text-[11px] text-amber-300 font-semibold">${sr.numero_go ? 'GO/RMT: ' + sr.numero_go : 'Sem GO/RMT'}</div>
+                        ${sr.marca_modelo ? `<div class="text-[10px] text-slate-400 truncate max-w-[150px]">${sr.marca_modelo}</div>` : ''}
+                    </div>
+                    <button onclick="window.rastrearPlacaCompartimento('${sr.placa}')" class="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-sky-400 text-xs" title="Ver histórico desta placa">
+                        <i class="fas fa-history"></i>
+                    </button>
                 </div>
-                ${item.observacao ? `<div class="text-xs text-slate-300 bg-slate-800/60 border border-slate-700/60 rounded-lg px-3 py-2"><i class="fas fa-comment-alt mr-1.5 text-slate-400"></i>${item.observacao}</div>` : ''}
-            </div>
-        `).join('');
+            `).join('');
+        }
     }
 
     // NOVA ABA: DISPONÍVEIS (CAVALOS E CARRETAS) COM VALIDAÇÃO DE AET PRINCIPAL
@@ -587,7 +760,7 @@
 
         container.innerHTML = sugestoesCarretas.map((s, idx) => `
             <div class="bg-slate-800/80 border border-purple-500/40 rounded-xl p-4 flex flex-col justify-between gap-3">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2">
                     <span class="px-2.5 py-1 rounded-md bg-purple-500/20 text-purple-300 font-extrabold text-xs border border-purple-500/30">
                         GO / RMT: ${s.numero_go}
                     </span>
@@ -608,7 +781,7 @@
                 </div>
 
                 <button onclick="window.salvarCarretaSugerida(${idx})" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-2">
-                    <i class="fas fa-save"></i> Salvar Carreta Unificada
+                    <i class="fas fa-save"></i> ${s.ja_existe_parcial ? 'Atualizar / Unificar GO' : 'Salvar Carreta Unificada'}
                 </button>
             </div>
         `).join('');
@@ -762,7 +935,7 @@
         if (selCav) {
             const livres = cavalosCadastrados.filter(c => !cavalosUsados.has(c.placa) || c.placa === cavaloAtual);
             selCav.innerHTML = '<option value="">Selecione o Cavalo Mecânico...</option>' +
-                livres.map(c => `<option value="${c.placa}">${c.placa}${c.apelido ? ' — ' + c.apelido : ''}</option>`).join('');
+                livres.map(c => `<option value="${c.placa}">${c.apelido ? c.apelido + ' - ' : ''}${c.placa}</option>`).join('');
         }
 
         const selUnif = document.getElementById('selectCarretaUnificadaEngate');
@@ -778,7 +951,7 @@
     function popularSelectsUnificar() {
         const opcoesSR = '<option value="">Selecione o Semirreboque...</option>' +
             semirreboquesCadastrados
-                .map(sr => `<option value="${sr.placa}">${sr.placa}${sr.numero_go ? ' (GO: ' + sr.numero_go + ')' : ''}</option>`)
+                .map(sr => `<option value="${sr.placa}">${sr.placa}${sr.numero_go ? ' (GO/RMT: ' + sr.numero_go + ')' : ''}</option>`)
                 .join('');
 
         ['selectUnifPlaca1', 'selectUnifPlaca2', 'selectUnifPlaca3'].forEach(id => {
@@ -869,6 +1042,7 @@
 
     window.filtrarEngates = function () {
         renderizarConjuntosEngatados();
+        renderizarCarretasReservasPrincipal();
         renderizarDisponiveisAet();
         renderizarTabelaCarretasUnificadas();
         renderizarHistoricoEngates();
@@ -941,18 +1115,39 @@
         const sb = getSupabaseClient();
         operacaoEmAndamento = true;
         try {
-            const { error } = await sb.from('frota_carretas_unificadas').insert([{
-                filial_id: sug.filial_id || getFilialAtual(),
-                numero_go: sug.numero_go,
-                placa_1: sug.placa_1,
-                placa_2: sug.placa_2,
-                placa_3: sug.placa_3,
-                ativo: true,
-                usuario_responsavel: getUsuarioAtual()
-            }]);
-            if (error) throw error;
+            if (sug.ja_existe_parcial && sug.carreta_existente_id) {
+                const existente = listaCarretasUnificadas.find(c => String(c.id) === String(sug.carreta_existente_id));
+                const placasCombinadas = [
+                    existente?.placa_1,
+                    existente?.placa_2,
+                    existente?.placa_3,
+                    sug.placa_1,
+                    sug.placa_2,
+                    sug.placa_3
+                ].map(normalizarPlaca).filter(Boolean);
+                const unicas = [...new Set(placasCombinadas)];
 
-            Swal.fire({ icon: 'success', title: 'Carreta Unificada!', text: `GO ${sug.numero_go} salvo com sucesso.`, timer: 1600, showConfirmButton: false });
+                const { error } = await sb.from('frota_carretas_unificadas').update({
+                    placa_1: unicas[0] || null,
+                    placa_2: unicas[1] || null,
+                    placa_3: unicas[2] || null,
+                    atualizado_em: new Date().toISOString()
+                }).eq('id', sug.carreta_existente_id);
+                if (error) throw error;
+            } else {
+                const { error } = await sb.from('frota_carretas_unificadas').insert([{
+                    filial_id: sug.filial_id || getFilialAtual(),
+                    numero_go: sug.numero_go,
+                    placa_1: sug.placa_1,
+                    placa_2: sug.placa_2,
+                    placa_3: sug.placa_3,
+                    ativo: true,
+                    usuario_responsavel: getUsuarioAtual()
+                }]);
+                if (error) throw error;
+            }
+
+            Swal.fire({ icon: 'success', title: 'Carreta Unificada!', text: `GO/RMT ${sug.numero_go} salvo com sucesso.`, timer: 1600, showConfirmButton: false });
             await carregarDadosModulo();
         } catch (err) {
             Swal.fire('Erro', 'Não foi possível salvar: ' + tratarErroBanco(err), 'error');
@@ -977,20 +1172,45 @@
         const sb = getSupabaseClient();
         operacaoEmAndamento = true;
         try {
-            const registros = sugestoesCarretas.map(sug => ({
-                filial_id: sug.filial_id || getFilialAtual(),
-                numero_go: sug.numero_go,
-                placa_1: sug.placa_1,
-                placa_2: sug.placa_2,
-                placa_3: sug.placa_3,
-                ativo: true,
-                usuario_responsavel: getUsuarioAtual()
-            }));
+            const novas = sugestoesCarretas.filter(s => !s.ja_existe_parcial);
+            const parciais = sugestoesCarretas.filter(s => s.ja_existe_parcial && s.carreta_existente_id);
 
-            const { error } = await sb.from('frota_carretas_unificadas').insert(registros);
-            if (error) throw error;
+            if (novas.length > 0) {
+                const registros = novas.map(sug => ({
+                    filial_id: sug.filial_id || getFilialAtual(),
+                    numero_go: sug.numero_go,
+                    placa_1: sug.placa_1,
+                    placa_2: sug.placa_2,
+                    placa_3: sug.placa_3,
+                    ativo: true,
+                    usuario_responsavel: getUsuarioAtual()
+                }));
+                const { error } = await sb.from('frota_carretas_unificadas').insert(registros);
+                if (error) throw error;
+            }
 
-            Swal.fire('Sucesso!', `${registros.length} carretas unificadas salvas no banco.`, 'success');
+            for (const sug of parciais) {
+                const existente = listaCarretasUnificadas.find(c => String(c.id) === String(sug.carreta_existente_id));
+                const placasCombinadas = [
+                    existente?.placa_1,
+                    existente?.placa_2,
+                    existente?.placa_3,
+                    sug.placa_1,
+                    sug.placa_2,
+                    sug.placa_3
+                ].map(normalizarPlaca).filter(Boolean);
+                const unicas = [...new Set(placasCombinadas)];
+
+                const { error } = await sb.from('frota_carretas_unificadas').update({
+                    placa_1: unicas[0] || null,
+                    placa_2: unicas[1] || null,
+                    placa_3: unicas[2] || null,
+                    atualizado_em: new Date().toISOString()
+                }).eq('id', sug.carreta_existente_id);
+                if (error) throw error;
+            }
+
+            Swal.fire('Sucesso!', `${sugestoesCarretas.length} carreta(s) unificada(s) salva(s) no banco.`, 'success');
             await carregarDadosModulo();
         } catch (err) {
             Swal.fire('Erro', 'Erro ao salvar em lote: ' + tratarErroBanco(err), 'error');
@@ -1044,7 +1264,7 @@
         if (!sb) return;
 
         const editId = document.getElementById('unificarEditId').value;
-        const numero_go = normalizarTexto(document.getElementById('inputUnificarGO').value);
+        const numero_go = normalizarChaveGO(document.getElementById('inputUnificarGO').value);
         const placa_1 = normalizarPlaca(document.getElementById('selectUnifPlaca1').value) || null;
         const placa_2 = normalizarPlaca(document.getElementById('selectUnifPlaca2').value) || null;
         const placa_3 = normalizarPlaca(document.getElementById('selectUnifPlaca3').value) || null;
@@ -1080,7 +1300,7 @@
             }
 
             window.fecharModalCarretaUnificada();
-            Swal.fire('Salvo!', `Carreta GO ${numero_go} gravada no banco de dados.`, 'success');
+            Swal.fire('Salvo!', `Carreta GO/RMT ${numero_go} gravada no banco de dados.`, 'success');
             await carregarDadosModulo();
         } catch (err) {
             Swal.fire('Erro', 'Não foi possível salvar: ' + tratarErroBanco(err), 'error');
@@ -1135,6 +1355,15 @@
         modal.classList.add('flex');
     };
 
+    window.abrirModalNovoEngateComCarreta = function (carretaUnificadaId) {
+        window.abrirModalNovoEngate();
+        const selUnif = document.getElementById('selectCarretaUnificadaEngate');
+        if (selUnif) {
+            selUnif.value = carretaUnificadaId;
+            window.aoSelecionarCarretaUnificada();
+        }
+    };
+
     window.abrirModalEditarEngate = function (id) {
         const item = listaEngatesAtivos.find(e => String(e.id) === String(id));
         if (!item) return;
@@ -1147,7 +1376,7 @@
         if (selCav) { selCav.value = item.cavalo_placa || ''; selCav.disabled = true; }
         document.getElementById('selectCarretaUnificadaEngate').value = item.carreta_unificada_id || '';
         atualizarPreviewCompartimentosModal(item.compartimento_1, item.compartimento_2, item.compartimento_3);
-        document.getElementById('inputEngateObs').value = item.observacao || '';
+        document.getElementById('inputEngateObs').value = limparTagModalidadeObs(item.observacao || '');
 
         const modal = document.getElementById('modalEngateConjunto');
         modal.classList.remove('hidden');
@@ -1194,6 +1423,9 @@
         const comp1 = normalizarPlaca(unifObj.placa_1) || null;
         const comp2 = normalizarPlaca(unifObj.placa_2) || null;
         const comp3 = normalizarPlaca(unifObj.placa_3) || null;
+        const qtdComps = [comp1, comp2, comp3].filter(Boolean).length;
+        const tagModalidade = qtdComps === 2 ? '[BITREM]' : '[TRITREM]';
+        const obsFinal = obs ? `${tagModalidade} ${obs}` : tagModalidade;
 
         const btn = document.getElementById('btnSalvarEngateConjunto');
         operacaoEmAndamento = true;
@@ -1208,7 +1440,7 @@
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
-                    observacao: obs,
+                    observacao: obsFinal,
                     updated_at: new Date().toISOString()
                 }).eq('id', editId);
                 if (error) throw error;
@@ -1267,7 +1499,7 @@
                     compartimento_2: comp2,
                     compartimento_3: comp3,
                     status: 'ENGATADO',
-                    observacao: obs,
+                    observacao: obsFinal,
                     usuario_responsavel: getUsuarioAtual()
                 }]).select().single();
                 if (error) throw error;
@@ -1318,19 +1550,53 @@
 
         const campo = `compartimento_${numeroSlot}`;
         const placaCarreta = item[campo];
+        const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+        const labelCavalo = frotaCav ? `${frotaCav} - ${item.cavalo_placa}` : item.cavalo_placa;
+        const qtdAntes = [item.compartimento_1, item.compartimento_2, item.compartimento_3].filter(Boolean).length;
+        const podeVirarBitrem = qtdAntes === 3;
 
-        const { value: motivo, isConfirmed } = await Swal.fire({
+        const { value: formValues, isConfirmed } = await Swal.fire({
             title: `Desengatar Compartimento ${numeroSlot}?`,
-            html: `Cavalo: <strong>${item.cavalo_placa}</strong><br>Semirreboque: <strong>${placaCarreta}</strong>`,
-            input: 'text',
-            inputPlaceholder: 'Motivo do desengate (opcional)',
+            html: `
+                <div class="text-left space-y-3 text-sm">
+                    <div class="bg-slate-800/80 border border-slate-700 rounded-lg p-3 space-y-1">
+                        <div>Cavalo: <strong class="text-sky-300">${labelCavalo}</strong></div>
+                        <div>GO / RMT: <strong class="text-amber-300">${item.numero_go || '-'}</strong></div>
+                        <div>Semirreboque: <strong class="text-white">${placaCarreta}</strong></div>
+                    </div>
+
+                    ${podeVirarBitrem ? `
+                        <label class="flex items-start gap-3 p-3 rounded-lg bg-purple-500/15 border border-purple-500/40 cursor-pointer">
+                            <input type="checkbox" id="swalVirarBitrem" checked class="mt-1 w-4 h-4 accent-purple-500">
+                            <div>
+                                <span class="font-extrabold text-purple-300 block">Virar BITREM?</span>
+                                <span class="text-xs text-slate-300">O conjunto passará a operar na modalidade <strong>BITREM</strong> (2 compartimentos) e a placa <strong>${placaCarreta}</strong> ficará disponível nas Carretas Reservas.</span>
+                            </div>
+                        </label>
+                    ` : ''}
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Motivo do desengate (opcional)</label>
+                        <input id="swalMotivoDesengate" type="text" placeholder="Ex: Conversão para Bitrem, manutenção..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm">
+                    </div>
+                </div>
+            `,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonText: 'Sim, Desengatar',
+            confirmButtonText: 'Confirmar Desengate',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#dc2626'
+            confirmButtonColor: '#dc2626',
+            preConfirm: () => {
+                return {
+                    virarBitrem: podeVirarBitrem ? !!document.getElementById('swalVirarBitrem')?.checked : false,
+                    motivo: (document.getElementById('swalMotivoDesengate')?.value || '').trim()
+                };
+            }
         });
         if (!isConfirmed) return;
+
+        const virarBitrem = formValues?.virarBitrem || false;
+        const motivo = formValues?.motivo || '';
 
         const sb = getSupabaseClient();
         operacaoEmAndamento = true;
@@ -1340,12 +1606,23 @@
             const novoComp3 = numeroSlot === 3 ? null : item.compartimento_3;
             const ficouVazio = !novoComp1 && !novoComp2 && !novoComp3;
 
+            const obsAnteriorLimpa = limparTagModalidadeObs(item.observacao);
+            let novaObs = item.observacao || '';
+            if (virarBitrem) {
+                novaObs = obsAnteriorLimpa ? `[BITREM] ${obsAnteriorLimpa}` : '[BITREM]';
+            }
+
             const { error } = await sb.from('frota_engates').update({
                 [campo]: null,
                 status: ficouVazio ? 'DESENGATADO' : 'ENGATADO',
+                observacao: novaObs,
                 updated_at: new Date().toISOString()
             }).eq('id', id);
             if (error) throw error;
+
+            const motivoCompleto = virarBitrem
+                ? `Convertido para BITREM${motivo ? ' — ' + motivo : ''}`
+                : (motivo || `Desengate individual do ${numeroSlot}º compartimento`);
 
             await registrarLogsCompartimentos([{
                 engate_id: id,
@@ -1354,7 +1631,7 @@
                 acao: 'DESENGATE',
                 cavalo_placa: item.cavalo_placa,
                 numero_go: item.numero_go,
-                motivo: motivo || `Desengate individual do ${numeroSlot}º compartimento`
+                motivo: motivoCompleto
             }]);
 
             await registrarHistoricoGeral({
@@ -1364,10 +1641,14 @@
                 compartimento_1: novoComp1,
                 compartimento_2: novoComp2,
                 compartimento_3: novoComp3,
-                detalhe: `Desengatado Comp. ${numeroSlot} (${placaCarreta})${motivo ? ' — ' + motivo : ''}`
+                detalhe: `Desengatado Comp. ${numeroSlot} (${placaCarreta}) — ${motivoCompleto}`
             });
 
-            Swal.fire('Desengatado!', `Semirreboque ${placaCarreta} liberado.`, 'success');
+            Swal.fire(
+                virarBitrem ? 'Convertido para BITREM!' : 'Desengatado!',
+                `Semirreboque ${placaCarreta} liberado nas Carretas Reservas.`,
+                'success'
+            );
             await carregarDadosModulo();
         } catch (err) {
             Swal.fire('Erro', tratarErroBanco(err), 'error');
@@ -1442,14 +1723,16 @@
         if (typeof XLSX === 'undefined') return Swal.fire('Erro', 'Biblioteca XLSX não carregada.', 'error');
 
         const dadosAtivos = listaEngatesAtivos.map(i => ({
+            'Frota Cavalo': obterFrotaCavalo(i.cavalo_placa) || '',
             'Cavalo Mecânico': i.cavalo_placa || '',
+            'Modalidade': detectarModalidadeConjunto(i),
             'GO / RMT': i.numero_go || '',
             '1º Compartimento': i.compartimento_1 || '',
             '2º Compartimento': i.compartimento_2 || '',
             '3º Compartimento': i.compartimento_3 || '',
             'Data Engate': formatarDataHora(i.data_engate),
             'Responsável': i.usuario_responsavel || '',
-            'Observação': i.observacao || ''
+            'Observação': limparTagModalidadeObs(i.observacao) || ''
         }));
 
         const dadosUnif = listaCarretasUnificadas.map(c => ({
