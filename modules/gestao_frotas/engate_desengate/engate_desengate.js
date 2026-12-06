@@ -107,19 +107,57 @@
     }
 
     function detectarModalidadeConjunto(item) {
-        const obs = normalizarTexto(item?.observacao);
         const qtdAtivos = [item?.compartimento_1, item?.compartimento_2, item?.compartimento_3].filter(Boolean).length;
-        if (obs.includes('[BITREM]') || qtdAtivos === 2) {
-            return 'BITREM';
-        }
-        if (qtdAtivos >= 3) {
-            return 'TRITREM';
-        }
+        if (qtdAtivos >= 3) return 'TRITREM';
+        if (qtdAtivos === 2) return 'BITREM';
+        const modBanco = normalizarTexto(item?.modalidade);
+        if (modBanco === 'BITREM' || modBanco === 'TRITREM') return modBanco;
+        const obs = normalizarTexto(item?.observacao);
+        if (obs.includes('[BITREM]')) return 'BITREM';
         return qtdAtivos === 1 ? 'SIMPLES' : 'TRITREM';
     }
 
     function limparTagModalidadeObs(obs) {
         return (obs || '').replace(/\[(BITREM|TRITREM)\]\s*/gi, '').trim();
+    }
+
+    function obterCarretaUnificadaDoEngate(item) {
+        if (!item) return null;
+        if (item.carreta_unificada_id) {
+            const porId = listaCarretasUnificadas.find(u => String(u.id) === String(item.carreta_unificada_id));
+            if (porId) return porId;
+        }
+        if (item.numero_go) {
+            const chave = normalizarChaveGO(item.numero_go);
+            return listaCarretasUnificadas.find(u => normalizarChaveGO(u.numero_go) === chave) || null;
+        }
+        return null;
+    }
+
+    function obterPlacaOriginalCompartimento(item, numeroSlot) {
+        const unif = obterCarretaUnificadaDoEngate(item);
+        if (!unif) return null;
+        const placa = normalizarPlaca(unif[`placa_${numeroSlot}`]);
+        return placa || null;
+    }
+
+    function encontrarEngateOrigemDaPlacaReserva(placa) {
+        const p = normalizarPlaca(placa);
+        if (!p) return null;
+
+        for (const eng of listaEngatesAtivos) {
+            const unif = obterCarretaUnificadaDoEngate(eng);
+            if (!unif) continue;
+
+            for (const slot of [1, 2, 3]) {
+                const placaOrig = normalizarPlaca(unif[`placa_${slot}`]);
+                const placaAtual = normalizarPlaca(eng[`compartimento_${slot}`]);
+                if (placaOrig === p && !placaAtual) {
+                    return { engate: eng, slot, numero_go: eng.numero_go || unif.numero_go };
+                }
+            }
+        }
+        return null;
     }
 
     // ==================== 1. CARREGAMENTO DA FROTA E AETs ====================
@@ -251,7 +289,7 @@
     async function carregarDadosModulo() {
         const sb = getSupabaseClient();
         if (!sb) {
-            Swal.fire('Erro', 'Conexão com o Supabase não encontrada.', 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: 'Conexão com o Supabase não encontrada.', background: '#0f172a', color: '#f8fafc' });
             return;
         }
 
@@ -413,7 +451,7 @@
     }
 
     // ==================== 5. RENDERIZAÇÃO ====================
-    function renderizarSlotCompartimento(engateId, numeroSlot, placa, modalidade) {
+    function renderizarSlotCompartimento(item, numeroSlot, placa, modalidade) {
         if (placa) {
             return `
                 <div class="bg-slate-800/90 border border-amber-500/40 rounded-lg p-3 flex flex-col justify-between gap-2">
@@ -427,8 +465,26 @@
                         </div>
                     </div>
                     <div class="text-base font-extrabold text-white tracking-wide">${placa}</div>
-                    <button onclick="window.desengatarCompartimento('${engateId}', ${numeroSlot})" class="w-full py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs font-semibold transition">
+                    <button onclick="window.desengatarCompartimento('${item.id}', ${numeroSlot})" class="w-full py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs font-semibold transition">
                         <i class="fas fa-unlink mr-1"></i> Desengatar
+                    </button>
+                </div>`;
+        }
+
+        const placaOriginal = obterPlacaOriginalCompartimento(item, numeroSlot);
+        if (placaOriginal) {
+            return `
+                <div class="bg-slate-900/70 border border-dashed border-purple-500/50 rounded-lg p-3 flex flex-col justify-between gap-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase text-purple-300">Comp. ${numeroSlot}</span>
+                        <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">Livre</span>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Original do GO/RMT:</div>
+                        <div class="text-sm font-extrabold text-slate-200 tracking-wide">${placaOriginal}</div>
+                    </div>
+                    <button onclick="window.reengatarCompartimentoOriginal('${item.id}', ${numeroSlot}, '${placaOriginal}')" class="w-full py-1.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition">
+                        <i class="fas fa-undo-alt mr-1"></i> Voltar ao Conjunto
                     </button>
                 </div>`;
         }
@@ -441,7 +497,7 @@
                     <span class="w-2 h-2 rounded-full bg-slate-600"></span>
                 </div>
                 <div class="text-xs font-semibold text-slate-500 italic">${labelVazio}</div>
-                <button onclick="window.abrirModalEditarEngate('${engateId}')" class="w-full py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
+                <button onclick="window.abrirModalEditarEngate('${item.id}')" class="w-full py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
                     <i class="fas fa-plus mr-1"></i> Engatar
                 </button>
             </div>`;
@@ -521,9 +577,9 @@
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        ${renderizarSlotCompartimento(item.id, 1, item.compartimento_1, modalidade)}
-                        ${renderizarSlotCompartimento(item.id, 2, item.compartimento_2, modalidade)}
-                        ${renderizarSlotCompartimento(item.id, 3, item.compartimento_3, modalidade)}
+                        ${renderizarSlotCompartimento(item, 1, item.compartimento_1, modalidade)}
+                        ${renderizarSlotCompartimento(item, 2, item.compartimento_2, modalidade)}
+                        ${renderizarSlotCompartimento(item, 3, item.compartimento_3, modalidade)}
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
@@ -633,18 +689,28 @@
                     Nenhum semirreboque avulso livre fora das carretas unificadas.
                 </div>`;
         } else {
-            containerAvulsos.innerHTML = avulsosLivres.map(sr => `
-                <div class="bg-slate-800/70 border border-slate-700 hover:border-sky-500/50 rounded-lg p-3 flex items-center justify-between gap-2 transition">
-                    <div>
-                        <div class="text-sm font-extrabold text-white tracking-wide">${sr.placa}</div>
-                        <div class="text-[11px] text-amber-300 font-semibold">${sr.numero_go ? 'GO/RMT: ' + sr.numero_go : 'Sem GO/RMT'}</div>
-                        ${sr.marca_modelo ? `<div class="text-[10px] text-slate-400 truncate max-w-[150px]">${sr.marca_modelo}</div>` : ''}
+            containerAvulsos.innerHTML = avulsosLivres.map(sr => {
+                const origem = encontrarEngateOrigemDaPlacaReserva(sr.placa);
+                return `
+                    <div class="bg-slate-800/70 border ${origem ? 'border-purple-500/50' : 'border-slate-700'} hover:border-sky-500/50 rounded-lg p-3 flex flex-col justify-between gap-2.5 transition">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-extrabold text-white tracking-wide">${sr.placa}</div>
+                                <div class="text-[11px] text-amber-300 font-semibold">${sr.numero_go ? 'GO/RMT: ' + sr.numero_go : 'Sem GO/RMT'}</div>
+                                ${sr.marca_modelo ? `<div class="text-[10px] text-slate-400 truncate max-w-[150px]">${sr.marca_modelo}</div>` : ''}
+                            </div>
+                            <button onclick="window.rastrearPlacaCompartimento('${sr.placa}')" class="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-sky-400 text-xs" title="Ver histórico desta placa">
+                                <i class="fas fa-history"></i>
+                            </button>
+                        </div>
+                        ${origem ? `
+                            <button onclick="window.reengatarCompartimentoOriginal('${origem.engate.id}', ${origem.slot}, '${sr.placa}')" class="w-full py-1.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition flex items-center justify-center gap-1.5">
+                                <i class="fas fa-undo-alt"></i> Voltar ao GO ${origem.numero_go}
+                            </button>
+                        ` : ''}
                     </div>
-                    <button onclick="window.rastrearPlacaCompartimento('${sr.placa}')" class="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-sky-400 text-xs" title="Ver histórico desta placa">
-                        <i class="fas fa-history"></i>
-                    </button>
-                </div>
-            `).join('');
+                `;
+            }).join('');
         }
     }
 
@@ -1083,7 +1149,7 @@
         } catch (err) {
             console.error('[Engate] Erro ao buscar histórico por compartimento:', err);
             if (!silencioso) {
-                Swal.fire('Erro', 'Não foi possível consultar o histórico: ' + tratarErroBanco(err), 'error');
+                Swal.fire({ icon: 'error', title: 'Erro', text: 'Não foi possível consultar o histórico: ' + tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
             }
         }
     };
@@ -1147,10 +1213,10 @@
                 if (error) throw error;
             }
 
-            Swal.fire({ icon: 'success', title: 'Carreta Unificada!', text: `GO/RMT ${sug.numero_go} salvo com sucesso.`, timer: 1600, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: 'Carreta Unificada!', text: `GO/RMT ${sug.numero_go} salvo com sucesso.`, timer: 1600, showConfirmButton: false, background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', 'Não foi possível salvar: ' + tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: 'Não foi possível salvar: ' + tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
         }
@@ -1163,6 +1229,8 @@
             title: `Salvar ${sugestoesCarretas.length} carreta(s) unificada(s)?`,
             text: 'Todas as carretas reconhecidas por GO/RMT serão gravadas no banco de dados na ordem atual.',
             icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
             showCancelButton: true,
             confirmButtonText: 'Sim, Salvar Todas',
             cancelButtonText: 'Cancelar'
@@ -1210,10 +1278,10 @@
                 if (error) throw error;
             }
 
-            Swal.fire('Sucesso!', `${sugestoesCarretas.length} carreta(s) unificada(s) salva(s) no banco.`, 'success');
+            Swal.fire({ icon: 'success', title: 'Sucesso!', text: `${sugestoesCarretas.length} carreta(s) unificada(s) salva(s) no banco.`, background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', 'Erro ao salvar em lote: ' + tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: 'Erro ao salvar em lote: ' + tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
         }
@@ -1270,12 +1338,12 @@
         const placa_3 = normalizarPlaca(document.getElementById('selectUnifPlaca3').value) || null;
         const observacao = document.getElementById('inputUnificarObs').value.trim();
 
-        if (!numero_go) return Swal.fire('Atenção', 'Informe o número do GO / RMT.', 'warning');
-        if (!placa_1) return Swal.fire('Atenção', 'Selecione pelo menos a 1ª placa.', 'warning');
+        if (!numero_go) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Informe o número do GO / RMT.', background: '#0f172a', color: '#f8fafc' });
+        if (!placa_1) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione pelo menos a 1ª placa.', background: '#0f172a', color: '#f8fafc' });
 
         const placas = [placa_1, placa_2, placa_3].filter(Boolean);
         if (new Set(placas).size !== placas.length) {
-            return Swal.fire('Atenção', 'Não repita a mesma placa nos compartimentos.', 'warning');
+            return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Não repita a mesma placa nos compartimentos.', background: '#0f172a', color: '#f8fafc' });
         }
 
         const btn = document.getElementById('btnSalvarCarretaUnificada');
@@ -1300,10 +1368,10 @@
             }
 
             window.fecharModalCarretaUnificada();
-            Swal.fire('Salvo!', `Carreta GO/RMT ${numero_go} gravada no banco de dados.`, 'success');
+            Swal.fire({ icon: 'success', title: 'Salvo!', text: `Carreta GO/RMT ${numero_go} gravada no banco de dados.`, background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', 'Não foi possível salvar: ' + tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: 'Não foi possível salvar: ' + tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> Salvar Carreta no Banco'; }
@@ -1318,6 +1386,8 @@
         const { isConfirmed } = await Swal.fire({
             title: `Remover carreta GO ${c.numero_go}?`,
             icon: 'warning',
+            background: '#0f172a',
+            color: '#f8fafc',
             showCancelButton: true,
             confirmButtonText: 'Sim, Remover',
             cancelButtonText: 'Cancelar',
@@ -1332,7 +1402,7 @@
             if (error) throw error;
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
         }
@@ -1413,19 +1483,18 @@
         const carretaUnifId = document.getElementById('selectCarretaUnificadaEngate').value || null;
         const obs = document.getElementById('inputEngateObs').value.trim();
 
-        if (!cavalo) return Swal.fire('Atenção', 'Selecione o Cavalo Mecânico.', 'warning');
-        if (!carretaUnifId) return Swal.fire('Atenção', 'Selecione o GO / RMT da Carreta Unificada.', 'warning');
+        if (!cavalo) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione o Cavalo Mecânico.', background: '#0f172a', color: '#f8fafc' });
+        if (!carretaUnifId) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione o GO / RMT da Carreta Unificada.', background: '#0f172a', color: '#f8fafc' });
 
         const unifObj = listaCarretasUnificadas.find(u => String(u.id) === String(carretaUnifId));
-        if (!unifObj) return Swal.fire('Atenção', 'Carreta Unificada selecionada não encontrada.', 'warning');
+        if (!unifObj) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Carreta Unificada selecionada não encontrada.', background: '#0f172a', color: '#f8fafc' });
 
         const numero_go = unifObj.numero_go;
         const comp1 = normalizarPlaca(unifObj.placa_1) || null;
         const comp2 = normalizarPlaca(unifObj.placa_2) || null;
         const comp3 = normalizarPlaca(unifObj.placa_3) || null;
         const qtdComps = [comp1, comp2, comp3].filter(Boolean).length;
-        const tagModalidade = qtdComps === 2 ? '[BITREM]' : '[TRITREM]';
-        const obsFinal = obs ? `${tagModalidade} ${obs}` : tagModalidade;
+        const modalidade = qtdComps === 2 ? 'BITREM' : 'TRITREM';
 
         const btn = document.getElementById('btnSalvarEngateConjunto');
         operacaoEmAndamento = true;
@@ -1440,7 +1509,8 @@
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
-                    observacao: obsFinal,
+                    modalidade,
+                    observacao: obs,
                     updated_at: new Date().toISOString()
                 }).eq('id', editId);
                 if (error) throw error;
@@ -1484,6 +1554,7 @@
                     acao: 'ENGATE_PARCIAL',
                     cavalo_placa: cavalo,
                     numero_go,
+                    modalidade,
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
@@ -1498,8 +1569,9 @@
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
+                    modalidade,
                     status: 'ENGATADO',
-                    observacao: obsFinal,
+                    observacao: obs,
                     usuario_responsavel: getUsuarioAtual()
                 }]).select().single();
                 if (error) throw error;
@@ -1524,6 +1596,7 @@
                     acao: 'ENGATE_COMPLETO',
                     cavalo_placa: cavalo,
                     numero_go,
+                    modalidade,
                     compartimento_1: comp1,
                     compartimento_2: comp2,
                     compartimento_3: comp3,
@@ -1532,10 +1605,10 @@
             }
 
             window.fecharModalEngate();
-            Swal.fire('Sucesso!', 'Engate salvo com segurança.', 'success');
+            Swal.fire({ icon: 'success', title: 'Sucesso!', text: 'Engate salvo com segurança.', background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Operação Bloqueada', tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Operação Bloqueada', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } finally {
             operacaoEmAndamento = false;
@@ -1556,28 +1629,32 @@
         const podeVirarBitrem = qtdAntes === 3;
 
         const { value: formValues, isConfirmed } = await Swal.fire({
-            title: `Desengatar Compartimento ${numeroSlot}?`,
+            title: `<span style="color:#f8fafc">Desengatar Compartimento ${numeroSlot}?</span>`,
+            background: '#0f172a',
+            color: '#f8fafc',
             html: `
-                <div class="text-left space-y-3 text-sm">
-                    <div class="bg-slate-800/80 border border-slate-700 rounded-lg p-3 space-y-1">
-                        <div>Cavalo: <strong class="text-sky-300">${labelCavalo}</strong></div>
-                        <div>GO / RMT: <strong class="text-amber-300">${item.numero_go || '-'}</strong></div>
-                        <div>Semirreboque: <strong class="text-white">${placaCarreta}</strong></div>
+                <div class="text-left space-y-3 text-sm" style="color:#e2e8f0">
+                    <div style="background:#1e293b; border:1px solid #334155; border-radius:10px; padding:12px;" class="space-y-1.5">
+                        <div style="color:#cbd5e1">Cavalo: <strong style="color:#38bdf8">${labelCavalo}</strong></div>
+                        <div style="color:#cbd5e1">GO / RMT: <strong style="color:#fbbf24">${item.numero_go || '-'}</strong></div>
+                        <div style="color:#cbd5e1">Semirreboque: <strong style="color:#ffffff">${placaCarreta}</strong></div>
                     </div>
 
                     ${podeVirarBitrem ? `
-                        <label class="flex items-start gap-3 p-3 rounded-lg bg-purple-500/15 border border-purple-500/40 cursor-pointer">
+                        <label style="background:#2e1065; border:1px solid #a855f7; border-radius:10px; padding:12px;" class="flex items-start gap-3 cursor-pointer">
                             <input type="checkbox" id="swalVirarBitrem" checked class="mt-1 w-4 h-4 accent-purple-500">
                             <div>
-                                <span class="font-extrabold text-purple-300 block">Virar BITREM?</span>
-                                <span class="text-xs text-slate-300">O conjunto passará a operar na modalidade <strong>BITREM</strong> (2 compartimentos) e a placa <strong>${placaCarreta}</strong> ficará disponível nas Carretas Reservas.</span>
+                                <span style="color:#e9d5ff; font-weight:800; display:block;">Virar BITREM?</span>
+                                <span style="color:#cbd5e1; font-size:12px; display:block; margin-top:2px;">
+                                    O conjunto passará a operar como <strong style="color:#ffffff">BITREM</strong> (2 compartimentos). A placa <strong style="color:#fbbf24">${placaCarreta}</strong> ficará reservada e poderá voltar somente para este mesmo GO/RMT (${item.numero_go || '-'}).
+                                </span>
                             </div>
                         </label>
                     ` : ''}
 
                     <div>
-                        <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Motivo do desengate (opcional)</label>
-                        <input id="swalMotivoDesengate" type="text" placeholder="Ex: Conversão para Bitrem, manutenção..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm">
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Motivo do desengate (opcional)</label>
+                        <input id="swalMotivoDesengate" type="text" placeholder="Ex: Conversão para Bitrem, manutenção..." style="width:100%; padding:10px 12px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff; font-size:13px;">
                     </div>
                 </div>
             `,
@@ -1586,6 +1663,7 @@
             confirmButtonText: 'Confirmar Desengate',
             cancelButtonText: 'Cancelar',
             confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#475569',
             preConfirm: () => {
                 return {
                     virarBitrem: podeVirarBitrem ? !!document.getElementById('swalVirarBitrem')?.checked : false,
@@ -1604,18 +1682,15 @@
             const novoComp1 = numeroSlot === 1 ? null : item.compartimento_1;
             const novoComp2 = numeroSlot === 2 ? null : item.compartimento_2;
             const novoComp3 = numeroSlot === 3 ? null : item.compartimento_3;
-            const ficouVazio = !novoComp1 && !novoComp2 && !novoComp3;
-
-            const obsAnteriorLimpa = limparTagModalidadeObs(item.observacao);
-            let novaObs = item.observacao || '';
-            if (virarBitrem) {
-                novaObs = obsAnteriorLimpa ? `[BITREM] ${obsAnteriorLimpa}` : '[BITREM]';
-            }
+            const qtdRestante = [novoComp1, novoComp2, novoComp3].filter(Boolean).length;
+            const ficouVazio = qtdRestante === 0;
+            const novaModalidade = virarBitrem || qtdRestante === 2 ? 'BITREM' : (qtdRestante >= 3 ? 'TRITREM' : 'SIMPLES');
 
             const { error } = await sb.from('frota_engates').update({
                 [campo]: null,
+                modalidade: novaModalidade,
                 status: ficouVazio ? 'DESENGATADO' : 'ENGATADO',
-                observacao: novaObs,
+                observacao: limparTagModalidadeObs(item.observacao),
                 updated_at: new Date().toISOString()
             }).eq('id', id);
             if (error) throw error;
@@ -1638,20 +1713,136 @@
                 acao: ficouVazio ? 'DESENGATE_TOTAL' : 'DESENGATE_PARCIAL',
                 cavalo_placa: item.cavalo_placa,
                 numero_go: item.numero_go,
+                modalidade: novaModalidade,
                 compartimento_1: novoComp1,
                 compartimento_2: novoComp2,
                 compartimento_3: novoComp3,
                 detalhe: `Desengatado Comp. ${numeroSlot} (${placaCarreta}) — ${motivoCompleto}`
             });
 
-            Swal.fire(
-                virarBitrem ? 'Convertido para BITREM!' : 'Desengatado!',
-                `Semirreboque ${placaCarreta} liberado nas Carretas Reservas.`,
-                'success'
-            );
+            Swal.fire({
+                icon: 'success',
+                title: virarBitrem ? 'Convertido para BITREM!' : 'Desengatado!',
+                text: `Semirreboque ${placaCarreta} liberado. Você pode retorná-lo ao GO ${item.numero_go || '-'} quando precisar.`,
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    // REENGATAR PLACA ORIGINAL DE VOLTA AO CONJUNTO (MESMO GO / RMT -> VOLTAR PARA TRITREM)
+    window.reengatarCompartimentoOriginal = async function (id, numeroSlot, placaOriginal) {
+        if (operacaoEmAndamento) return;
+        const item = listaEngatesAtivos.find(e => String(e.id) === String(id));
+        if (!item) return;
+
+        const placaNorm = normalizarPlaca(placaOriginal);
+        const { carretasUsadas } = obterPlacasEmUso();
+        if (carretasUsadas.has(placaNorm)) {
+            return Swal.fire({
+                icon: 'warning',
+                title: 'Placa em uso',
+                text: `A placa ${placaNorm} já está engatada em outro conjunto.`,
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
+        }
+
+        const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+        const labelCavalo = frotaCav ? `${frotaCav} - ${item.cavalo_placa}` : item.cavalo_placa;
+        const qtdAntes = [item.compartimento_1, item.compartimento_2, item.compartimento_3].filter(Boolean).length;
+        const vaiVirarTritrem = (qtdAntes + 1) >= 3;
+
+        const { value: motivo, isConfirmed } = await Swal.fire({
+            title: `<span style="color:#f8fafc">Voltar Placa ao Conjunto?</span>`,
+            background: '#0f172a',
+            color: '#f8fafc',
+            html: `
+                <div class="text-left space-y-3 text-sm" style="color:#e2e8f0">
+                    <div style="background:#1e293b; border:1px solid #334155; border-radius:10px; padding:12px;" class="space-y-1.5">
+                        <div style="color:#cbd5e1">Cavalo: <strong style="color:#38bdf8">${labelCavalo}</strong></div>
+                        <div style="color:#cbd5e1">GO / RMT: <strong style="color:#fbbf24">${item.numero_go || '-'}</strong></div>
+                        <div style="color:#cbd5e1">Compartimento: <strong style="color:#ffffff">${numeroSlot}º Comp. — ${placaNorm}</strong></div>
+                    </div>
+                    ${vaiVirarTritrem ? `
+                        <div style="background:#064e3b; border:1px solid #10b981; border-radius:10px; padding:10px 12px; color:#d1fae5; font-size:12px;">
+                            <i class="fas fa-check-circle mr-1"></i> O conjunto voltará automaticamente para a modalidade <strong>TRITREM</strong> (3 compartimentos).
+                        </div>
+                    ` : ''}
+                    <div>
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Observação (opcional)</label>
+                        <input id="swalMotivoReengate" type="text" placeholder="Ex: Retorno para Tritrem..." style="width:100%; padding:10px 12px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff; font-size:13px;">
+                    </div>
+                </div>
+            `,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: vaiVirarTritrem ? 'Confirmar e Virar TRITREM' : 'Confirmar Retorno',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#059669',
+            cancelButtonColor: '#475569',
+            preConfirm: () => (document.getElementById('swalMotivoReengate')?.value || '').trim()
+        });
+        if (!isConfirmed) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            const campo = `compartimento_${numeroSlot}`;
+            const novoComp1 = numeroSlot === 1 ? placaNorm : item.compartimento_1;
+            const novoComp2 = numeroSlot === 2 ? placaNorm : item.compartimento_2;
+            const novoComp3 = numeroSlot === 3 ? placaNorm : item.compartimento_3;
+            const qtdNova = [novoComp1, novoComp2, novoComp3].filter(Boolean).length;
+            const novaModalidade = qtdNova >= 3 ? 'TRITREM' : (qtdNova === 2 ? 'BITREM' : 'SIMPLES');
+
+            const { error } = await sb.from('frota_engates').update({
+                [campo]: placaNorm,
+                modalidade: novaModalidade,
+                observacao: limparTagModalidadeObs(item.observacao),
+                updated_at: new Date().toISOString()
+            }).eq('id', id);
+            if (error) throw error;
+
+            const motivoCompleto = vaiVirarTritrem
+                ? `Retorno ao conjunto (Voltou para TRITREM)${motivo ? ' — ' + motivo : ''}`
+                : (motivo || `Retorno do ${numeroSlot}º compartimento ao conjunto original`);
+
+            await registrarLogsCompartimentos([{
+                engate_id: id,
+                placa_compartimento: placaNorm,
+                posicao_compartimento: numeroSlot,
+                acao: 'ENGATE',
+                cavalo_placa: item.cavalo_placa,
+                numero_go: item.numero_go,
+                motivo: motivoCompleto
+            }]);
+
+            await registrarHistoricoGeral({
+                acao: 'ENGATE_PARCIAL',
+                cavalo_placa: item.cavalo_placa,
+                numero_go: item.numero_go,
+                modalidade: novaModalidade,
+                compartimento_1: novoComp1,
+                compartimento_2: novoComp2,
+                compartimento_3: novoComp3,
+                detalhe: `Reengatado Comp. ${numeroSlot} (${placaNorm}) — ${motivoCompleto}`
+            });
+
+            Swal.fire({
+                icon: 'success',
+                title: vaiVirarTritrem ? 'Voltou para TRITREM!' : 'Placa Reengatada!',
+                text: `Semirreboque ${placaNorm} conectado novamente ao GO/RMT ${item.numero_go || '-'}.`,
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
+            await carregarDadosModulo();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
         }
@@ -1668,10 +1859,13 @@
             input: 'text',
             inputPlaceholder: 'Motivo do desengate total (opcional)',
             icon: 'warning',
+            background: '#0f172a',
+            color: '#f8fafc',
             showCancelButton: true,
             confirmButtonText: 'Sim, Desengatar Tudo',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#dc2626'
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#475569'
         });
         if (!isConfirmed) return;
 
@@ -1704,23 +1898,24 @@
                 acao: 'DESENGATE_TOTAL',
                 cavalo_placa: item.cavalo_placa,
                 numero_go: item.numero_go,
+                modalidade: detectarModalidadeConjunto(item),
                 compartimento_1: item.compartimento_1,
                 compartimento_2: item.compartimento_2,
                 compartimento_3: item.compartimento_3,
                 detalhe: motivo || 'Desengate total do conjunto'
             });
 
-            Swal.fire('Desengatado!', `Conjunto ${item.cavalo_placa} liberado.`, 'success');
+            Swal.fire({ icon: 'success', title: 'Desengatado!', text: `Conjunto ${item.cavalo_placa} liberado.`, background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
-            Swal.fire('Erro', tratarErroBanco(err), 'error');
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
         } finally {
             operacaoEmAndamento = false;
         }
     };
 
     window.exportarEngatesExcel = function () {
-        if (typeof XLSX === 'undefined') return Swal.fire('Erro', 'Biblioteca XLSX não carregada.', 'error');
+        if (typeof XLSX === 'undefined') return Swal.fire({ icon: 'error', title: 'Erro', text: 'Biblioteca XLSX não carregada.', background: '#0f172a', color: '#f8fafc' });
 
         const dadosAtivos = listaEngatesAtivos.map(i => ({
             'Frota Cavalo': obterFrotaCavalo(i.cavalo_placa) || '',
@@ -1757,6 +1952,7 @@
         const dadosHist = listaHistoricoEngates.map(h => ({
             'Data / Hora': formatarDataHora(h.data_movimentacao),
             'Ação': h.acao || '',
+            'Modalidade': h.modalidade || '',
             'Cavalo Mecânico': h.cavalo_placa || '',
             'GO / RMT': h.numero_go || '',
             '1º Compartimento': h.compartimento_1 || '',
