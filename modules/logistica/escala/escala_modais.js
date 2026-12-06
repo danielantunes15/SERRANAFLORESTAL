@@ -104,7 +104,7 @@ window.renderizarModalFrotasSemMotorista = function() {
             <td>${turnoBadge}</td>
             <td style="color:#38bdf8; font-weight:700;">${item.horarioLabel}</td>
             <td>
-                <select id="fsmSelectMot_${idx}" class="dark-select" style="width:100%; height:32px; font-size:0.82rem; border-radius:6px;">
+                <select id="fsmSelectMot_${idx}" class="dark-select" style="width:100%; height:auto; min-height:38px; padding:6px 10px; line-height:1.4; font-size:0.85rem; border-radius:6px; box-sizing:border-box;">
                     ${optionsMotHtml}
                 </select>
             </td>
@@ -404,13 +404,17 @@ window.abrirModalFaltaLogistica = async function() {
 };
 
 window.abrirModalAtestadoLogistica = async function() {
+    if (!window.currentUser || String(window.currentUser.filial_id) !== '1') {
+        window.notificarEscala('warning', 'Acesso Restrito', 'O lançamento de atestado pelo CCOL está disponível apenas para a Filial 1.');
+        return;
+    }
     if (!window.listaParaSelectColaboradores || window.listaParaSelectColaboradores.length === 0) {
         if (typeof window.carregarListaBaseColaboradores === 'function') {
             const btn = document.getElementById('btnLancarAtestadoLogistica');
-            const originalHtml = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Aguarde...';
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Aguarde...';
             await window.carregarListaBaseColaboradores();
-            btn.innerHTML = originalHtml;
+            if (btn) btn.innerHTML = originalHtml;
         }
     }
     if (typeof window.abrirModalAbsenteismo === 'function') window.abrirModalAbsenteismo('ATESTADO');
