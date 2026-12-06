@@ -1,7 +1,7 @@
 /* =========================================================
    MÓDULO: CADASTROS E DOCUMENTOS (CRLV DIGITAL)
    Depende de: cadastros_crlv_parser.js (window.FrotaCRLVParser)
-   Inclui: Fluxo de Transferência entre Filiais com Aceite e Rastreio de Usuários
+   Inclui: Data Entrada, Edição Completa com Auditoria e Transferências com Aceite
    ========================================================= */
 
 window.initFrotaCadastros = function () {
@@ -11,6 +11,8 @@ window.initFrotaCadastros = function () {
         return;
     }
 
+    const DATA_ENTRADA_PADRAO = "2026-04-01";
+
     let listaVeiculosMemoria = [];
     let listaManutencaoMemoria = [];
     let listaPendenciasMemoria = [];
@@ -19,6 +21,7 @@ window.initFrotaCadastros = function () {
     let itensLoteAnalisados = [];
     let mapaFiliais = {};
     let pdfBlobPendente = null;
+    let veiculoEmEdicao = null;
 
     let placaEmAtualizacao = null;
     let filialEmAtualizacao = null;
@@ -31,7 +34,11 @@ window.initFrotaCadastros = function () {
 
     function getUsuarioAtualNome() {
         if (!window.currentUser) return "Sistema";
-        return window.currentUser.nome || window.currentUser.username || window.currentUser.email || "Usuário";
+        const nome = window.currentUser.nome || window.currentUser.username || window.currentUser.email || "Usuário";
+        if (window.currentUser.nome && window.currentUser.username && window.currentUser.nome !== window.currentUser.username) {
+            return `${window.currentUser.nome} (${window.currentUser.username})`;
+        }
+        return nome;
     }
 
     function isUsuarioGlobal() {
@@ -54,6 +61,11 @@ window.initFrotaCadastros = function () {
         }
     }
 
+    function normalizarDataISO(valor) {
+        if (!valor) return "";
+        return String(valor).split("T")[0].trim();
+    }
+
     function encontrarVeiculo(placa, filialId) {
         return listaVeiculosMemoria.find(x =>
             x.placa === placa &&
@@ -66,7 +78,7 @@ window.initFrotaCadastros = function () {
             const sb = getSupabaseClient();
             if (!sb) return;
             await sb.from("frotas_documentos_historico").insert({
-                frota_documento_id: veiculo.id || null,
+                frota_documento_id: veiculo.id ? String(veiculo.id) : null,
                 placa: veiculo.placa,
                 filial_id: detalhes.filial_id !== undefined ? detalhes.filial_id : veiculo.filial_id,
                 acao,
@@ -78,6 +90,49 @@ window.initFrotaCadastros = function () {
         } catch (err) {
             console.warn("Aviso: não foi possível gravar em frotas_documentos_historico:", err);
         }
+    }
+
+    function compararAlteracoesVeiculo(antigo, novoPayload) {
+        const camposComparacao = [
+            { label: "Filial", ant: mapaFiliais[antigo.filial_id] || String(antigo.filial_id || ""), nov: mapaFiliais[novoPayload.filial_id] || String(novoPayload.filial_id || "") },
+            { label: "Categoria", ant: antigo.tipo_veiculo || "", nov: novoPayload.tipo_veiculo || "" },
+            { label: "Frota / Apelido", ant: antigo.apelido || "", nov: novoPayload.apelido || "" },
+            { label: "GO / RMT", ant: antigo.numero_go || "", nov: novoPayload.numero_go || "" },
+            { label: "Data Entrada", ant: P.formatarDataBR(antigo.data_entrada), nov: P.formatarDataBR(novoPayload.data_entrada) },
+            { label: "Placa", ant: antigo.placa || "", nov: novoPayload.placa || "" },
+            { label: "Renavam", ant: antigo.renavam || "", nov: novoPayload.renavam || "" },
+            { label: "Exercício", ant: String(antigo.exercicio || ""), nov: String(novoPayload.exercicio || "") },
+            { label: "Ano Fabricação", ant: String(antigo.ano_fabricacao || ""), nov: String(novoPayload.ano_fabricacao || "") },
+            { label: "Ano Modelo", ant: String(antigo.ano_modelo || ""), nov: String(novoPayload.ano_modelo || "") },
+            { label: "Chassi", ant: antigo.chassi || "", nov: novoPayload.chassi || "" },
+            { label: "Marca / Modelo", ant: antigo.marca_modelo || "", nov: novoPayload.marca_modelo || "" },
+            { label: "Espécie / Tipo", ant: antigo.especie_tipo || "", nov: novoPayload.especie_tipo || "" },
+            { label: "Cor", ant: antigo.cor || "", nov: novoPayload.cor || "" },
+            { label: "Combustível", ant: antigo.combustivel || "", nov: novoPayload.combustivel || "" },
+            { label: "Nº CRV", ant: antigo.numero_crv || "", nov: novoPayload.numero_crv || "" },
+            { label: "Potência", ant: antigo.potencia || "", nov: novoPayload.potencia || "" },
+            { label: "PBT", ant: antigo.peso_bruto || "", nov: novoPayload.peso_bruto || "" },
+            { label: "Proprietário", ant: antigo.proprietario_nome || "", nov: novoPayload.proprietario_nome || "" },
+            { label: "CPF / CNPJ", ant: antigo.cpf_cnpj || "", nov: novoPayload.cpf_cnpj || "" },
+            { label: "Município", ant: antigo.local_registro || antigo.municipio_registro || "", nov: novoPayload.local_registro || "" },
+            { label: "UF", ant: antigo.uf || "", nov: novoPayload.uf || "" },
+            { label: "Data Emissão", ant: antigo.data_emissao || "", nov: novoPayload.data_emissao || "" }
+        ];
+
+        const alteracoes = [];
+        camposComparacao.forEach(c => {
+            const vAnt = String(c.ant || "").trim();
+            const vNov = String(c.nov || "").trim();
+            if (vAnt !== vNov) {
+                alteracoes.push(`${c.label}: "${vAnt || "-"}" → "${vNov || "-"}"`);
+            }
+        });
+
+        if (novoPayload._pdfSubstituido) {
+            alteracoes.push(`PDF CRLV: documento atualizado/anexado`);
+        }
+
+        return alteracoes;
     }
 
     // =====================================================
@@ -160,11 +215,27 @@ window.initFrotaCadastros = function () {
     // EVENTOS E MODAIS
     // =====================================================
     window.abrirModalCadastroVeiculo = function () {
+        veiculoEmEdicao = null;
         const form = document.getElementById("formCRLVVeiculo");
         if (form) form.reset();
-        atualizarRotuloIdentificacao();
         popularSelectUFs();
-        if (window.currentUser?.filial_id) document.getElementById("filialSelectForm").value = window.currentUser.filial_id;
+        if (window.currentUser?.filial_id) {
+            const selFilial = document.getElementById("filialSelectForm");
+            if (selFilial) selFilial.value = window.currentUser.filial_id;
+        }
+        const inputDataEntrada = document.getElementById("dataEntradaInputForm");
+        if (inputDataEntrada) inputDataEntrada.value = DATA_ENTRADA_PADRAO;
+
+        const titulo = document.getElementById("tituloModalCadastroVeiculo");
+        if (titulo) titulo.innerHTML = '<i class="fas fa-truck"></i> Cadastrar Veículo';
+
+        const btnSalvar = document.getElementById("btnSalvarCadastroVeiculo");
+        if (btnSalvar) btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Veículo';
+
+        const boxAutoFill = document.getElementById("boxAutoFillCRLV");
+        if (boxAutoFill) boxAutoFill.style.display = "flex";
+
+        atualizarRotuloIdentificacao();
         pdfBlobPendente = null;
         document.getElementById("nomeArquivoAnexado").style.display = "none";
         document.getElementById("textoNomeArquivo").textContent = "";
@@ -174,6 +245,7 @@ window.initFrotaCadastros = function () {
     window.fecharModalCadastroVeiculo = function () {
         document.getElementById("modalCadastroVeiculo").style.display = "none";
         pdfBlobPendente = null;
+        veiculoEmEdicao = null;
     };
 
     window.abrirModalImportacaoLote = function () {
@@ -565,13 +637,11 @@ window.initFrotaCadastros = function () {
             const agora = new Date().toISOString();
             const usuarioRecebedor = getUsuarioAtualNome();
 
-            // 1. Atualiza a filial do veículo em frotas_documentos
             let qDoc = sb.from("frotas_documentos").update({ filial_id: t.filial_destino_id, atualizado_em: agora });
             qDoc = t.frota_documento_id ? qDoc.eq("id", t.frota_documento_id) : qDoc.eq("placa", t.placa).eq("filial_id", t.filial_origem_id);
             const { error: errDoc } = await qDoc;
             if (errDoc) throw errDoc;
 
-            // 2. Marca transferência como ACEITA com usuário e data
             const { error: errTr } = await sb.from("frotas_transferencias").update({
                 status: "ACEITA",
                 usuario_aceite: usuarioRecebedor,
@@ -579,7 +649,6 @@ window.initFrotaCadastros = function () {
             }).eq("id", t.id);
             if (errTr) throw errTr;
 
-            // 3. Grava no histórico do veículo
             await registrarHistoricoVeiculo({ id: t.frota_documento_id, placa: t.placa, filial_id: t.filial_destino_id }, "TRANSFERENCIA_FILIAL", {
                 filial_id: t.filial_destino_id,
                 motivo: `De "${origemNome}" para "${destinoNome}" | Enviado por: ${t.usuario_envio} | Aceito por: ${usuarioRecebedor}`
@@ -848,6 +917,7 @@ window.initFrotaCadastros = function () {
             Swal.fire({ title: 'Importando Documentos...', text: `Processando ${aceitos.length} arquivo(s)...`, allowOutsideClick: false, didOpen: () => Swal.showLoading(), background: "#1e293b", color: "#f8fafc" });
         }
 
+        const sb = getSupabaseClient();
         let sucessoCount = 0, erroCount = 0;
         for (const item of aceitos) {
             try {
@@ -861,6 +931,7 @@ window.initFrotaCadastros = function () {
                     tipoVeiculo: tipoFinal,
                     apelido: ehGO ? "" : (antigo?.apelido || item.ident || ""),
                     numeroGO: ehGO ? (antigo?.numero_go || item.ident || "") : "",
+                    data_entrada: antigo?.data_entrada || DATA_ENTRADA_PADRAO,
                     atualizado_em: new Date().toISOString()
                 };
                 if (antigo?.pdf_path && typeof db.deletePdfCRLV === "function") await db.deletePdfCRLV(antigo.pdf_path);
@@ -868,6 +939,13 @@ window.initFrotaCadastros = function () {
                 dadosFinal.pdf_url = uploadRes.url;
                 dadosFinal.pdf_path = uploadRes.path;
                 await db.upsertFrotaDocumento(dadosFinal);
+
+                if (sb && !antigo?.data_entrada) {
+                    await sb.from("frotas_documentos")
+                        .update({ data_entrada: DATA_ENTRADA_PADRAO })
+                        .eq("placa", item.placa)
+                        .eq("filial_id", parseInt(item.filial_id, 10));
+                }
                 sucessoCount++;
             } catch {
                 erroCount++;
@@ -998,6 +1076,7 @@ window.initFrotaCadastros = function () {
             tipoVeiculo: tipoSelecionado,
             apelido: ehGO ? "" : identInformada,
             numeroGO: ehGO ? identInformada : "",
+            data_entrada: existente?.data_entrada || DATA_ENTRADA_PADRAO,
             anoFabricacao: existente?.ano_fabricacao || "",
             anoModelo: existente?.ano_modelo || "",
             numeroCRV: existente?.numero_crv || "",
@@ -1015,6 +1094,13 @@ window.initFrotaCadastros = function () {
 
         try {
             await db.upsertFrotaDocumento(payload);
+            const sb = getSupabaseClient();
+            if (sb && !existente?.data_entrada) {
+                await sb.from("frotas_documentos")
+                    .update({ data_entrada: DATA_ENTRADA_PADRAO })
+                    .eq("placa", p.placa)
+                    .eq("filial_id", parseInt(p.filial_id, 10));
+            }
             await carregarListaVeiculos();
             const msgExtra = P.isCategoriaIsentaCRLV(tipoSelecionado)
                 ? "Grua confirmada e salva no menu (isenta de CRLV)."
@@ -1046,8 +1132,73 @@ window.initFrotaCadastros = function () {
     };
 
     // =====================================================
-    // SUBMISSÃO E EDIÇÃO
+    // SUBMISSÃO E EDIÇÃO COMPLETA COM AUDITORIA
     // =====================================================
+    window.editarVeiculoCompleto = function (placa, filialId) {
+        const v = encontrarVeiculo(placa, filialId);
+        if (!v) return;
+
+        veiculoEmEdicao = { ...v };
+        pdfBlobPendente = null;
+
+        const form = document.getElementById("formCRLVVeiculo");
+        if (!form) return;
+        form.reset();
+        popularSelectUFs();
+
+        const setVal = (name, value) => {
+            if (form.elements[name]) form.elements[name].value = value ?? "";
+        };
+
+        setVal("filial_id", v.filial_id);
+        setVal("tipoVeiculo", v.tipo_veiculo || "");
+        setVal("apelido", v.numero_go || v.apelido || "");
+        setVal("dataEntrada", normalizarDataISO(v.data_entrada) || DATA_ENTRADA_PADRAO);
+        setVal("placa", v.placa || "");
+        setVal("renavam", v.renavam || "");
+        setVal("exercicio", v.exercicio || "");
+        setVal("anoFabricacao", v.ano_fabricacao || "");
+        setVal("anoModelo", v.ano_modelo || "");
+        setVal("chassi", v.chassi || "");
+        setVal("marcaModelo", v.marca_modelo || "");
+        setVal("especieTipo", v.especie_tipo || "");
+        setVal("cor", v.cor || "");
+        setVal("combustivel", v.combustivel || "");
+        setVal("numeroCRV", v.numero_crv || "");
+        setVal("potencia", v.potencia || "");
+        setVal("pesoBruto", v.peso_bruto || "");
+        setVal("nome", v.proprietario_nome || "");
+        setVal("cpfCnpj", v.cpf_cnpj || "");
+        setVal("local", v.local_registro || v.municipio_registro || "");
+        setVal("uf", v.uf || "BA");
+        setVal("data", v.data_emissao || "");
+
+        atualizarRotuloIdentificacao();
+
+        const titulo = document.getElementById("tituloModalCadastroVeiculo");
+        if (titulo) titulo.innerHTML = `<i class="fas fa-edit" style="color:#fbbf24;"></i> Editar Veículo — ${v.placa}`;
+
+        const btnSalvar = document.getElementById("btnSalvarCadastroVeiculo");
+        if (btnSalvar) btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Alterações';
+
+        const boxAutoFill = document.getElementById("boxAutoFillCRLV");
+        if (boxAutoFill) boxAutoFill.style.display = "flex";
+
+        const badgeArq = document.getElementById("nomeArquivoAnexado");
+        const txtArq = document.getElementById("textoNomeArquivo");
+        if (v.pdf_url && badgeArq && txtArq) {
+            txtArq.textContent = "PDF já anexado (selecione outro apenas se quiser substituir)";
+            badgeArq.style.display = "inline-flex";
+        } else if (badgeArq) {
+            badgeArq.style.display = "none";
+        }
+
+        document.getElementById("modalCadastroVeiculo").style.display = "flex";
+    };
+
+    // Mantém compatibilidade com qualquer chamada existente
+    window.editarApelidoVeiculo = window.editarVeiculoCompleto;
+
     async function submeterFormularioCRLV(e) {
         e.preventDefault();
         const form = document.getElementById("formCRLVVeiculo");
@@ -1068,92 +1219,123 @@ window.initFrotaCadastros = function () {
 
         dados.placa = P.normalizarPlaca(dados.placa);
         dados.filial_id = parseInt(dados.filial_id, 10);
+        dados.data_entrada = normalizarDataISO(dados.dataEntrada) || DATA_ENTRADA_PADRAO;
         dados.atualizado_em = new Date().toISOString();
 
-        const btnSalvar = document.querySelector("#modalCadastroVeiculo .btn-primary-green");
+        const btnSalvar = document.getElementById("btnSalvarCadastroVeiculo");
         if (btnSalvar) { btnSalvar.disabled = true; btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...'; }
 
+        let pdfSubstituido = false;
         if (pdfBlobPendente) {
             try {
+                if (veiculoEmEdicao?.pdf_path && typeof db.deletePdfCRLV === "function") {
+                    await db.deletePdfCRLV(veiculoEmEdicao.pdf_path);
+                }
                 const res = await db.uploadPdfCRLV(pdfBlobPendente, dados.placa);
                 dados.pdf_url = res.url;
                 dados.pdf_path = res.path;
+                pdfSubstituido = true;
             } catch (err) {
-                alert("Aviso: erro ao salvar PDF no Storage (" + err.message + "). O cadastro continuará sem PDF.");
+                alert("Aviso: erro ao salvar PDF no Storage (" + err.message + "). O cadastro continuará sem alterar o PDF.");
             }
+        } else if (veiculoEmEdicao) {
+            dados.pdf_url = veiculoEmEdicao.pdf_url || null;
+            dados.pdf_path = veiculoEmEdicao.pdf_path || null;
         }
 
+        const sb = getSupabaseClient();
+
         try {
-            await db.upsertFrotaDocumento(dados);
-            window.fecharModalCadastroVeiculo();
-            await carregarListaVeiculos();
-            Swal.fire({ icon: "success", title: "Veículo Cadastrado!", text: `A placa ${dados.placa} foi salva.`, timer: 1800, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
+            if (veiculoEmEdicao) {
+                const payloadUpdate = {
+                    filial_id: dados.filial_id,
+                    tipo_veiculo: dados.tipoVeiculo,
+                    apelido: dados.apelido || null,
+                    numero_go: dados.numeroGO || null,
+                    data_entrada: dados.data_entrada,
+                    placa: dados.placa,
+                    renavam: dados.renavam || null,
+                    exercicio: dados.exercicio ? parseInt(dados.exercicio, 10) : null,
+                    ano_fabricacao: dados.anoFabricacao ? parseInt(dados.anoFabricacao, 10) : null,
+                    ano_modelo: dados.anoModelo ? parseInt(dados.anoModelo, 10) : null,
+                    chassi: dados.chassi || null,
+                    marca_modelo: dados.marcaModelo || null,
+                    especie_tipo: dados.especieTipo || null,
+                    cor: dados.cor || null,
+                    combustivel: dados.combustivel || null,
+                    numero_crv: dados.numeroCRV || null,
+                    potencia: dados.potencia || null,
+                    peso_bruto: dados.pesoBruto || null,
+                    proprietario_nome: dados.nome || null,
+                    cpf_cnpj: dados.cpfCnpj || null,
+                    local_registro: dados.local || null,
+                    uf: dados.uf || "BA",
+                    data_emissao: dados.data || null,
+                    pdf_url: dados.pdf_url,
+                    pdf_path: dados.pdf_path,
+                    atualizado_em: dados.atualizado_em
+                };
+
+                const alteracoes = compararAlteracoesVeiculo(veiculoEmEdicao, { ...payloadUpdate, _pdfSubstituido: pdfSubstituido });
+
+                let q = sb.from("frotas_documentos").update(payloadUpdate);
+                q = veiculoEmEdicao.id
+                    ? q.eq("id", veiculoEmEdicao.id)
+                    : q.eq("placa", veiculoEmEdicao.placa).eq("filial_id", veiculoEmEdicao.filial_id);
+
+                const { error } = await q;
+                if (error) throw error;
+
+                if (alteracoes.length > 0) {
+                    await registrarHistoricoVeiculo(
+                        { id: veiculoEmEdicao.id, placa: dados.placa, filial_id: dados.filial_id },
+                        "EDICAO",
+                        { motivo: alteracoes.join(" | ") }
+                    );
+                }
+
+                window.fecharModalCadastroVeiculo();
+                await carregarListaVeiculos();
+                Swal.fire({
+                    icon: "success",
+                    title: "Alterações Salvas!",
+                    text: alteracoes.length > 0
+                        ? `${alteracoes.length} campo(s) atualizado(s) e registrado(s) na auditoria.`
+                        : "Nenhuma alteração detectada.",
+                    timer: 2000,
+                    showConfirmButton: false,
+                    background: "#1e293b",
+                    color: "#f8fafc"
+                });
+            } else {
+                await db.upsertFrotaDocumento(dados);
+
+                if (sb) {
+                    await sb.from("frotas_documentos")
+                        .update({ data_entrada: dados.data_entrada })
+                        .eq("placa", dados.placa)
+                        .eq("filial_id", dados.filial_id);
+                }
+
+                await registrarHistoricoVeiculo(
+                    { id: null, placa: dados.placa, filial_id: dados.filial_id },
+                    "CADASTRO",
+                    { motivo: `Veículo cadastrado (Data Entrada: ${P.formatarDataBR(dados.data_entrada)})` }
+                );
+
+                window.fecharModalCadastroVeiculo();
+                await carregarListaVeiculos();
+                Swal.fire({ icon: "success", title: "Veículo Cadastrado!", text: `A placa ${dados.placa} foi salva.`, timer: 1800, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
+            }
         } catch (err) {
             Swal.fire({ icon: "error", title: "Erro ao salvar", text: err.message, background: "#1e293b", color: "#f8fafc" });
         } finally {
-            if (btnSalvar) { btnSalvar.disabled = false; btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Veículo'; }
+            if (btnSalvar) {
+                btnSalvar.disabled = false;
+                btnSalvar.innerHTML = veiculoEmEdicao ? '<i class="fas fa-save"></i> Salvar Alterações' : '<i class="fas fa-save"></i> Salvar Veículo';
+            }
         }
     }
-
-    window.editarApelidoVeiculo = async function (placa, filialId) {
-        const v = encontrarVeiculo(placa, filialId);
-        if (!v) return;
-
-        const valorAtual = v.numero_go || v.apelido || "";
-        const opcoesCategoriaHtml = P.CATEGORIAS_VEICULO.map(cat =>
-            `<option value="${cat}" ${cat === v.tipo_veiculo ? "selected" : ""} style="background-color:#0f172a; color:#f8fafc;">${cat}</option>`
-        ).join("");
-
-        const { value: formValues } = await Swal.fire({
-            title: '<span style="color:#f8fafc; font-size:1.25rem;">Editar Categoria e Frota / GO / RMT</span>',
-            html: `
-                <div style="text-align:left; margin-top:10px;">
-                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 14px; margin-bottom:14px;">
-                        <span style="font-size:0.85rem; color:#94a3b8;">Placa:</span> <strong style="color:#ffffff;">${v.placa}</strong>
-                    </div>
-                    <label style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">Categoria do Veículo</label>
-                    <select id="swalEditCategoria" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; margin-bottom:14px;">${opcoesCategoriaHtml}</select>
-                    <label style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">Frota / GO / RMT</label>
-                    <input type="text" id="swalEditIdent" value="${String(valorAtual).replace(/"/g, "&quot;")}" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; text-transform:uppercase; box-sizing:border-box;" />
-                </div>`,
-            showCancelButton: true,
-            confirmButtonText: 'Salvar',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#22c55e',
-            background: "#1e293b",
-            color: "#f8fafc",
-            preConfirm: () => ({
-                novaCategoria: document.getElementById('swalEditCategoria')?.value,
-                novaIdent: (document.getElementById('swalEditIdent')?.value || "").trim().toUpperCase()
-            })
-        });
-
-        if (!formValues) return;
-        const ehGO = P.tipoUsaGO(formValues.novaCategoria);
-        try {
-            await db.upsertFrotaDocumento({
-                ...v,
-                tipoVeiculo: formValues.novaCategoria,
-                anoFabricacao: v.ano_fabricacao,
-                anoModelo: v.ano_modelo,
-                numeroCRV: v.numero_crv,
-                marcaModelo: v.marca_modelo,
-                especieTipo: v.especie_tipo,
-                pesoBruto: v.peso_bruto,
-                cpfCnpj: v.cpf_cnpj,
-                nome: v.proprietario_nome,
-                local: v.local_registro || v.municipio_registro,
-                data: v.data_emissao,
-                apelido: ehGO ? "" : formValues.novaIdent,
-                numeroGO: ehGO ? formValues.novaIdent : "",
-                atualizado_em: new Date().toISOString()
-            });
-            await carregarListaVeiculos();
-            Swal.fire({ icon: 'success', title: 'Atualizado!', timer: 1400, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
-        } catch (err) {
-            Swal.fire({ icon: 'error', title: 'Erro', text: err.message, background: "#1e293b", color: "#f8fafc" });
-        }
-    };
 
     // =====================================================
     // CARREGAMENTO, KPIS E TABELA AGRUPADA
@@ -1286,6 +1468,7 @@ window.initFrotaCadastros = function () {
                 const isInativo = v.ativo === false;
                 const nomeFilial = mapaFiliais[v.filial_id] || v.filiais?.nome || "Filial Padrão";
                 const emTransferencia = placasEmTransf.has(P.normalizarPlaca(v.placa));
+                const dataEntradaFmt = P.formatarDataBR(v.data_entrada || DATA_ENTRADA_PADRAO);
 
                 let ident = "-";
                 if (v.numero_go) ident = `<strong style="color:var(--ccol-blue-bright);">GO/RMT:</strong> ${v.numero_go}`;
@@ -1310,14 +1493,15 @@ window.initFrotaCadastros = function () {
                         <td><span class="badge-filial">${nomeFilial}</span></td>
                         <td><strong style="color:#fff;">${v.placa}</strong>${badgeTransf}</td>
                         <td>${ident}</td>
+                        <td style="white-space: nowrap; color: #cbd5e1;">${dataEntradaFmt}</td>
                         <td>${v.marca_modelo || "-"}</td>
                         <td>${v.exercicio || "-"}</td>
                         <td>${window.formatarData(venc)}</td>
                         <td>${badgeHtml}</td>
                         <td style="white-space: nowrap;">
-                            <button class="tabela-acoes-btn btn-edit" title="Editar Categoria / Frota / GO / RMT" onclick="window.editarApelidoVeiculo('${v.placa}', ${v.filial_id})"><i class="fas fa-edit"></i></button>
+                            <button class="tabela-acoes-btn btn-edit" title="Editar Todos os Campos" onclick="window.editarVeiculoCompleto('${v.placa}', ${v.filial_id})"><i class="fas fa-edit"></i></button>
                             <button class="tabela-acoes-btn" style="color: #c084fc;" title="Solicitar Transferência para outra Filial" onclick="window.transferirFilialVeiculo('${v.placa}', ${v.filial_id})"><i class="fas fa-exchange-alt"></i></button>
-                            <button class="tabela-acoes-btn" title="Ver Detalhes" onclick="window.abrirModalDadosCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-eye"></i></button>
+                            <button class="tabela-acoes-btn" title="Ver Detalhes e Histórico de Edições" onclick="window.abrirModalDadosCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-eye"></i></button>
                             <button class="tabela-acoes-btn ${temPdf ? 'btn-pdf' : ''}" style="${temPdf ? '' : 'opacity:0.3;cursor:not-allowed;'}" title="Visualizar PDF" onclick="${acaoPdf}"><i class="fas fa-file-pdf"></i></button>
                             <button class="tabela-acoes-btn btn-upload" title="Anexar / Atualizar CRLV" onclick="window.solicitarAtualizacaoCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-upload"></i></button>
                             ${btnStatus}
@@ -1334,12 +1518,13 @@ window.initFrotaCadastros = function () {
                     <span style="background: rgba(255,255,255,0.1); padding: 2px 10px; border-radius: 12px; font-size: 0.78rem; margin-left: auto;">${veiculos.length} Veículo(s)</span>
                 </div>
                 <div class="table-responsive" style="overflow-x: auto;">
-                    <table class="data-table-modern categoria-table" style="width: 100%; border-collapse: collapse; min-width: 900px;">
+                    <table class="data-table-modern categoria-table" style="width: 100%; border-collapse: collapse; min-width: 980px;">
                         <thead>
                             <tr>
                                 <th>Filial</th>
                                 <th>Placa</th>
                                 <th>Frota / GO / RMT</th>
+                                <th>Data Entrada</th>
                                 <th>Marca / Modelo</th>
                                 <th>Exercício</th>
                                 <th>Válido até</th>
@@ -1355,9 +1540,9 @@ window.initFrotaCadastros = function () {
     }
 
     // =====================================================
-    // DETALHES, PDF, ATUALIZAÇÃO, INATIVAÇÃO E REATIVAÇÃO
+    // DETALHES (+ HISTÓRICO DE EDIÇÕES), PDF, ATUALIZAÇÃO, INATIVAÇÃO E REATIVAÇÃO
     // =====================================================
-    window.abrirModalDadosCRLV = function (placa, filialId) {
+    window.abrirModalDadosCRLV = async function (placa, filialId) {
         const v = encontrarVeiculo(placa, filialId);
         if (!v) return;
         const nomeFilial = mapaFiliais[v.filial_id] || v.filiais?.nome || "Matriz";
@@ -1367,14 +1552,21 @@ window.initFrotaCadastros = function () {
             ["Filial", nomeFilial],
             ["Categoria", v.tipo_veiculo],
             ["Frota / GO / RMT", v.numero_go || v.apelido],
+            ["Data Entrada (Operação)", P.formatarDataBR(v.data_entrada || DATA_ENTRADA_PADRAO)],
             ["Placa", v.placa],
             ["Renavam", v.renavam],
             ["Exercício", v.exercicio],
             ["Ano Fab. / Modelo", `${v.ano_fabricacao || "-"} / ${v.ano_modelo || "-"}`],
             ["Marca / Modelo", v.marca_modelo],
+            ["Espécie / Tipo", v.especie_tipo],
             ["Chassi", v.chassi],
+            ["Cor / Combustível", `${v.cor || "-"} / ${v.combustivel || "-"}`],
+            ["Nº CRV", v.numero_crv],
+            ["Potência / PBT", `${v.potencia || "-"} / ${v.peso_bruto || "-"}`],
             ["Proprietário", v.proprietario_nome],
-            ["UF de Registro", v.uf],
+            ["CPF / CNPJ", v.cpf_cnpj],
+            ["Município / UF", `${v.local_registro || v.municipio_registro || "-"} (${v.uf || "-"})`],
+            ["Data Emissão", v.data_emissao],
             ["Válido até", window.formatarData(P.calcularVencimento(v))],
             ["Status", P.calcularStatus(v).texto]
         ];
@@ -1383,10 +1575,53 @@ window.initFrotaCadastros = function () {
         }
         document.getElementById("modalDadosTbody").innerHTML = campos.map(([l, val]) => `
             <tr>
-                <td style="color: var(--text-secondary); font-weight: 600; width: 40%; border-bottom: 1px solid var(--border-dim); padding: 10px 12px;">${l}</td>
-                <td style="color: #fff; border-bottom: 1px solid var(--border-dim); padding: 10px 12px;">${val || "-"}</td>
+                <td style="color: var(--text-secondary); font-weight: 600; width: 38%; border-bottom: 1px solid var(--border-dim); padding: 9px 12px;">${l}</td>
+                <td style="color: #fff; border-bottom: 1px solid var(--border-dim); padding: 9px 12px;">${val || "-"}</td>
             </tr>`).join("");
+
+        const histContainer = document.getElementById("modalDadosHistoricoContainer");
+        if (histContainer) {
+            histContainer.innerHTML = `<span style="color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Carregando histórico...</span>`;
+        }
+
         document.getElementById("modalDados").style.display = "flex";
+
+        if (histContainer) {
+            try {
+                const sb = getSupabaseClient();
+                const { data: logs, error } = await sb
+                    .from("frotas_documentos_historico")
+                    .select("*")
+                    .eq("placa", v.placa)
+                    .order("criado_em", { ascending: false })
+                    .limit(30);
+
+                if (error) throw error;
+
+                if (!logs || logs.length === 0) {
+                    histContainer.innerHTML = `<div style="color:#94a3b8; font-style:italic;">Nenhuma edição ou movimentação registrada para esta placa.</div>`;
+                } else {
+                    histContainer.innerHTML = logs.map(log => {
+                        const corAcao = log.acao === "EDICAO" ? "#fbbf24"
+                            : log.acao === "CADASTRO" ? "#4ade80"
+                            : log.acao === "TRANSFERENCIA_FILIAL" ? "#c084fc"
+                            : log.acao === "INATIVACAO" ? "#f87171" : "#60a5fa";
+                        return `
+                            <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                                    <span style="font-weight:700; color:${corAcao}; font-size:0.78rem; text-transform:uppercase;">${log.acao}</span>
+                                    <span style="color:#94a3b8; font-size:0.75rem;">
+                                        <i class="far fa-user"></i> <strong style="color:#e2e8f0;">${log.usuario || "Sistema"}</strong> • ${formatarDataHoraBR(log.criado_em)}
+                                    </span>
+                                </div>
+                                <div style="color:#cbd5e1; font-size:0.82rem; line-height:1.45;">${log.motivo || "-"}</div>
+                            </div>`;
+                    }).join("");
+                }
+            } catch (err) {
+                histContainer.innerHTML = `<span style="color:#f87171;">Não foi possível carregar o histórico: ${err.message}</span>`;
+            }
+        }
     };
 
     window.visualizarPdfDocumento = function (placa, filialId) {
@@ -1414,6 +1649,7 @@ window.initFrotaCadastros = function () {
             tipoVeiculo: antigo.tipo_veiculo || novosDadosEmAtualizacao.tipoVeiculo || "",
             apelido: antigo.apelido || "",
             numeroGO: antigo.numero_go || "",
+            data_entrada: antigo.data_entrada || DATA_ENTRADA_PADRAO,
             filial_id: antigo.filial_id,
             atualizado_em: new Date().toISOString(),
             pdf_url: antigo.pdf_url || null,
@@ -1428,6 +1664,10 @@ window.initFrotaCadastros = function () {
         }
 
         await db.upsertFrotaDocumento(dadosFinal);
+        await registrarHistoricoVeiculo(antigo, "ATUALIZACAO_CRLV", {
+            motivo: `CRLV atualizado via PDF (Exercício: ${antigo.exercicio || "-"} → ${dadosFinal.exercicio || "-"})`
+        });
+
         placaEmAtualizacao = filialEmAtualizacao = novoPDFEmAtualizacao = novosDadosEmAtualizacao = null;
         document.getElementById("modalAtualizar").style.display = "none";
         await carregarListaVeiculos();
