@@ -1,70 +1,179 @@
-<div style="padding: 20px; animation: fadeIn 0.3s ease;" id="modulo-relatorios-rh">
-    <div style="margin-bottom: 25px;">
-        <h2 style="color: #3b82f6; margin-bottom: 5px; font-weight: 600;"><i class="fas fa-file-alt"></i> Relatórios de Recursos Humanos</h2>
-        <p style="color: #94a3b8; font-size: 0.95rem;">Gere, visualize e exporte os relatórios operacionais e financeiros do setor de RH.</p>
+<div id="modulo-relatorios-rh">
+    <!-- Cabeçalho Executivo -->
+    <div class="rel-header">
+        <div>
+            <h2>
+                <i class="fas fa-chart-line" style="color: #3b82f6;"></i>
+                Central de Relatórios Gerenciais de RH
+            </h2>
+            <p>Relatórios executivos, HHT, absenteísmo, licenças, vencimentos, férias, plano de saúde, sindicato e indicadores integrados em tempo real.</p>
+        </div>
+        <div class="rel-header-badges">
+            <span class="rel-pill"><i class="fas fa-database"></i> Dados em Tempo Real</span>
+            <span class="rel-pill green"><i class="fas fa-file-export"></i> Excel &amp; PDF</span>
+        </div>
     </div>
 
-    <!-- Filtros -->
-    <div class="relatorio-card">
-        <h4 style="margin-top: 0; color: #f8fafc; margin-bottom: 15px; font-size: 1.1rem;"><i class="fas fa-filter"></i> Filtros do Relatório</h4>
-        <form id="formFiltrosRelatorio" style="display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;">
-            
-            <div class="form-group-dark" style="flex: 1; min-width: 250px; margin-bottom: 0;">
-                <label style="display: block; color: #94a3b8; margin-bottom: 5px; font-size: 0.85rem;">Tipo de Relatório</label>
-                <select id="tipoRelatorio" class="dark-select" required>
-                    <option value="" selected disabled>Selecione um relatório...</option>
-                    <option value="sindicato">Desconto de Sindicato</option>
-                    <option value="plano_saude">Plano de Saúde</option>
-                    <option value="atestados">Controle de Atestados</option>
-                    <option value="ferias">Férias Programadas</option>
+    <!-- Catálogo Visual de Relatórios -->
+    <div class="rel-catalogo-wrapper">
+        <div class="rel-cat-tabs">
+            <button type="button" class="rel-cat-tab active" data-cat="todos" onclick="window.filtrarCategoriaRelatorioRH('todos', this)">
+                <i class="fas fa-th-large"></i> Todos (13)
+            </button>
+            <button type="button" class="rel-cat-tab" data-cat="gerencial" onclick="window.filtrarCategoriaRelatorioRH('gerencial', this)">
+                <i class="fas fa-briefcase"></i> Gerencial &amp; Efetivo
+            </button>
+            <button type="button" class="rel-cat-tab" data-cat="jornada" onclick="window.filtrarCategoriaRelatorioRH('jornada', this)">
+                <i class="fas fa-clock"></i> HHT &amp; Jornada
+            </button>
+            <button type="button" class="rel-cat-tab" data-cat="saude" onclick="window.filtrarCategoriaRelatorioRH('saude', this)">
+                <i class="fas fa-notes-medical"></i> Saúde, Vencimentos &amp; Férias
+            </button>
+            <button type="button" class="rel-cat-tab" data-cat="beneficios" onclick="window.filtrarCategoriaRelatorioRH('beneficios', this)">
+                <i class="fas fa-hand-holding-heart"></i> Benefícios &amp; Sindicato
+            </button>
+        </div>
+
+        <div id="gridCatalogoRelatoriosRH" class="rel-cards-grid">
+            <!-- Renderizado dinamicamente via relatorios.js -->
+        </div>
+    </div>
+
+    <!-- Painel de Filtros -->
+    <div class="relatorio-card" id="cardFiltrosRelatorio">
+        <div class="rel-filtros-header">
+            <h4 style="margin: 0; color: #f8fafc; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-sliders-h" style="color: #3b82f6;"></i> Parâmetros e Filtros do Relatório
+            </h4>
+            <div class="rel-atalhos-periodo">
+                <button type="button" class="rel-btn-atalho" onclick="window.aplicarAtalhoPeriodoRH('mes_atual')">Mês Atual</button>
+                <button type="button" class="rel-btn-atalho" onclick="window.aplicarAtalhoPeriodoRH('mes_anterior')">Mês Anterior</button>
+                <button type="button" class="rel-btn-atalho" onclick="window.aplicarAtalhoPeriodoRH('trimestre')">Últimos 90 Dias</button>
+                <button type="button" class="rel-btn-atalho" onclick="window.aplicarAtalhoPeriodoRH('ano_atual')">Ano Atual</button>
+            </div>
+        </div>
+
+        <form id="formFiltrosRelatorio" class="rel-filtros-grid">
+            <div class="form-group-dark" style="grid-column: span 2;">
+                <label for="tipoRelatorio">Relatório Selecionado *</label>
+                <select id="tipoRelatorio" class="dark-select" required onchange="window.selecionarRelatorioCardRH(this.value)">
+                    <option value="" disabled>Selecione um relatório...</option>
+                    <optgroup label="Gerencial &amp; Efetivo">
+                        <option value="gerencial_executivo">Relatório Gerencial Executivo (Por Setor)</option>
+                        <option value="headcount_efetivo">Quadro de Efetivo (Headcount Completo)</option>
+                        <option value="turnover_movimentacao">Turnover (Admissões &amp; Desligamentos)</option>
+                        <option value="aniversariantes">Aniversariantes do Período</option>
+                    </optgroup>
+                    <optgroup label="HHT &amp; Jornada">
+                        <option value="hht">Relatório de HHT (Homens-Hora Trabalhadas)</option>
+                        <option value="banco_horas">Banco de Horas &amp; Extras Convocados</option>
+                    </optgroup>
+                    <optgroup label="Saúde, Vencimentos, Licenças &amp; Férias">
+                        <option value="absenteismo_geral">Absenteísmo Consolidado (Geral)</option>
+                        <option value="atestados_inss">Controle de Atestados &amp; INSS</option>
+                        <option value="licencas">Controle de Licenças (Paternidade, Maternidade, etc.)</option>
+                        <option value="vencimentos_docs">Vencimentos (ASO, CNH, Toxicológico e Cursos)</option>
+                        <option value="ferias">Férias Programadas e Em Gozo</option>
+                    </optgroup>
+                    <optgroup label="Benefícios &amp; Sindicato">
+                        <option value="plano_saude">Relatório de Plano de Saúde</option>
+                        <option value="sindicato">Relatório de Sindicato</option>
+                    </optgroup>
                 </select>
             </div>
 
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="display: block; color: #94a3b8; margin-bottom: 5px; font-size: 0.85rem;">Data Início</label>
-                <input type="date" id="dataInicio" class="dark-select" required>
+            <div class="form-group-dark">
+                <label for="dataInicio">Data Início *</label>
+                <input type="date" id="dataInicio" required>
             </div>
 
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="display: block; color: #94a3b8; margin-bottom: 5px; font-size: 0.85rem;">Data Fim</label>
-                <input type="date" id="dataFim" class="dark-select" required>
+            <div class="form-group-dark">
+                <label for="dataFim">Data Fim *</label>
+                <input type="date" id="dataFim" required>
+            </div>
+
+            <div class="form-group-dark">
+                <label for="filtroSetorRelRH">Setor</label>
+                <select id="filtroSetorRelRH" class="dark-select">
+                    <option value="">Todos os Setores</option>
+                </select>
+            </div>
+
+            <div class="form-group-dark">
+                <label for="filtroFuncaoRelRH">Função / Cargo</label>
+                <select id="filtroFuncaoRelRH" class="dark-select">
+                    <option value="">Todas as Funções</option>
+                </select>
+            </div>
+
+            <div class="form-group-dark">
+                <label for="filtroStatusColabRelRH">Situação Efetivo</label>
+                <select id="filtroStatusColabRelRH" class="dark-select">
+                    <option value="ATIVOS">Somente Ativos</option>
+                    <option value="TODOS">Todos (Ativos e Inativos)</option>
+                    <option value="INATIVOS">Somente Desligados/Inativos</option>
+                </select>
             </div>
 
             <div>
-                <button type="submit" class="btn-primary-green" style="padding: 10px 20px; height: 38px; display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-search"></i> Gerar
+                <button type="submit" id="btnGerarRelatorioRH" class="btn-primary-green" style="width: 100%; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; border-radius: 6px;">
+                    <i class="fas fa-play-circle"></i> Gerar Relatório
                 </button>
             </div>
         </form>
     </div>
 
+    <!-- KPIs Dinâmicos do Relatório -->
+    <div id="relKpisContainer" class="rel-kpis-grid" style="display: none;"></div>
+
+    <!-- Gráfico Gerencial Dinâmico -->
+    <div class="relatorio-card rel-chart-card" id="cardGraficoRelatorio" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; flex-wrap: wrap;">
+            <h4 id="tituloGraficoRelatorio" style="margin: 0; color: #f8fafc; font-size: 0.98rem;">
+                <i class="fas fa-chart-bar" style="color: #10b981;"></i> Análise Visual
+            </h4>
+            <button type="button" class="rel-btn-atalho" onclick="window.alternarGraficoRelatorioRH()">
+                <i class="fas fa-eye-slash"></i> Ocultar / Mostrar
+            </button>
+        </div>
+        <div id="relChartContainer"></div>
+    </div>
+
     <!-- Resultados -->
     <div class="relatorio-card" id="cardResultados" style="display: none; margin-top: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 15px;">
-            <h4 style="margin: 0; color: #f8fafc; font-size: 1.1rem;" id="tituloResultado"><i class="fas fa-table"></i> Resultados</h4>
-            <div style="display: flex; gap: 10px;">
-                <button class="btn-primary-blue" onclick="exportarExcel()" style="padding: 6px 12px; font-size: 0.85rem; display: flex; align-items: center; gap: 5px;">
+        <div class="rel-result-toolbar">
+            <div>
+                <h4 style="margin: 0; color: #f8fafc; font-size: 1.08rem;" id="tituloResultado">
+                    <i class="fas fa-table" style="color: #3b82f6;"></i> Resultados
+                </h4>
+                <small id="subtituloResultado" style="color: #94a3b8; font-size: 0.78rem;"></small>
+            </div>
+
+            <div class="rel-result-actions">
+                <input type="text" id="buscaInternaRelatorio" class="rel-busca-tabela" placeholder="Filtrar resultados na tabela..." oninput="window.filtrarTabelaResultadosRH()">
+                <button type="button" class="btn-primary-blue" onclick="window.exportarExcel()" style="padding: 8px 13px; font-size: 0.82rem; display: flex; align-items: center; gap: 6px; background: #059669;">
                     <i class="fas fa-file-excel"></i> Excel
                 </button>
-                <button class="btn-secondary-dark" onclick="exportarPDF()" style="padding: 6px 12px; font-size: 0.85rem; display: flex; align-items: center; gap: 5px;">
-                    <i class="fas fa-file-pdf text-danger"></i> PDF
+                <button type="button" class="btn-secondary-dark" onclick="window.exportarPDF()" style="padding: 8px 13px; font-size: 0.82rem; display: flex; align-items: center; gap: 6px; border-color: #ef4444; color: #fca5a5;">
+                    <i class="fas fa-file-pdf"></i> PDF
+                </button>
+                <button type="button" class="btn-secondary-dark" onclick="window.print()" style="padding: 8px 13px; font-size: 0.82rem; display: flex; align-items: center; gap: 6px;">
+                    <i class="fas fa-print"></i> Imprimir
                 </button>
             </div>
         </div>
-        
-        <div style="overflow-x: auto; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;">
+
+        <div class="rel-table-wrap">
             <table class="dark-table" id="tabelaRelatorios">
-                <thead id="tabelaCabecalho">
-                    <!-- Gerado via JS -->
-                </thead>
-                <tbody id="tabelaCorpo">
-                    <!-- Gerado via JS -->
-                </tbody>
+                <thead id="tabelaCabecalho"></thead>
+                <tbody id="tabelaCorpo"></tbody>
+                <tfoot id="tabelaRodape"></tfoot>
             </table>
         </div>
-        
-        <div style="margin-top: 15px; text-align: right; color: #94a3b8; font-size: 0.85rem;">
-            Total de registros: <strong id="totalRegistros" style="color: #10b981;">0</strong>
+
+        <div class="rel-footer-info">
+            <span id="relInfoOrigemDados"><i class="fas fa-check-circle" style="color: #10b981;"></i> Dados consolidados diretamente do banco de dados.</span>
+            <span>Total de registros exibidos: <strong id="totalRegistros" style="color: #10b981;">0</strong></span>
         </div>
     </div>
 </div>
