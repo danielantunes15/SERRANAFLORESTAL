@@ -1,0 +1,415 @@
+<div class="p-4 md:p-6 space-y-6 text-slate-100">
+    <!-- Cabeçalho -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900/90 border border-slate-700/70 rounded-xl p-5 shadow-lg">
+        <div>
+            <h2 class="text-2xl font-extrabold text-white flex items-center gap-3">
+                <span class="w-10 h-10 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                    <i class="fas fa-exchange-alt"></i>
+                </span>
+                Engate e Desengates (Cavalo + Semirreboques)
+            </h2>
+            <p class="text-sm text-slate-400 mt-1">
+                Integrado a Cadastros e Documentos: unifique 3 semirreboques pelo número do GO/RMT, gerencie engates com trava de integridade e rastreie cada compartimento.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <button onclick="window.abrirModalNovoEngate()" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center gap-2 transition shadow">
+                <i class="fas fa-link"></i> Novo Engate
+            </button>
+            <button onclick="window.abrirModalNovaCarretaUnificada()" class="px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm flex items-center gap-2 transition shadow">
+                <i class="fas fa-layer-group"></i> Unificar Carreta
+            </button>
+            <button onclick="window.exportarEngatesExcel()" class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-semibold text-sm flex items-center gap-2 transition">
+                <i class="fas fa-file-excel text-emerald-400"></i> Exportar Excel
+            </button>
+            <button onclick="window.initFrotaEngateDesengate()" class="px-3.5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-sm transition" title="Atualizar Dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Conjuntos Engatados</span>
+                <i class="fas fa-truck-moving text-emerald-400 text-lg"></i>
+            </div>
+            <div id="kpiEngatesAtivos" class="text-3xl font-extrabold text-white mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Cavalos atrelados no momento</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Cavalos Disponíveis</span>
+                <i class="fas fa-truck text-sky-400 text-lg"></i>
+            </div>
+            <div id="kpiCavalosLivres" class="text-3xl font-extrabold text-white mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Cavalos livres da frota ativa</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Carretas Unificadas</span>
+                <i class="fas fa-trailer text-amber-400 text-lg"></i>
+            </div>
+            <div id="kpiCarretasUnificadas" class="text-3xl font-extrabold text-white mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1"><span id="kpiCarretasLivresTexto">0</span> disponíveis para engate</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pendentes de Unificar</span>
+                <i class="fas fa-magic text-purple-400 text-lg"></i>
+            </div>
+            <div id="kpiSugestoesPendentes" class="text-3xl font-extrabold text-white mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Grupos GO/RMT reconhecidos</div>
+        </div>
+    </div>
+
+    <!-- Abas de Navegação e Busca Rápida -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-700/80 pb-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <button id="tabBtnEngatesAtivos" onclick="window.alternarAbaEngate('ativos')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition">
+                <i class="fas fa-link mr-2"></i>Conjuntos Engatados
+            </button>
+            <button id="tabBtnUnificarCarretas" onclick="window.alternarAbaEngate('unificar')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                <i class="fas fa-layer-group mr-2"></i>Unificar Carretas (GO / 3 Placas)
+            </button>
+            <button id="tabBtnHistoricoCompartimento" onclick="window.alternarAbaEngate('compartimento')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                <i class="fas fa-search-location mr-2"></i>Histórico por Compartimento
+            </button>
+            <button id="tabBtnEngatesHistorico" onclick="window.alternarAbaEngate('historico')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                <i class="fas fa-history mr-2"></i>Histórico Geral
+            </button>
+        </div>
+
+        <div class="flex items-center gap-2 w-full md:w-auto">
+            <div class="relative flex-1 md:w-72">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" id="filtroBuscaEngate" oninput="window.filtrarEngates()" placeholder="Filtrar placa, cavalo ou GO..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500">
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 1: CONJUNTOS ENGATADOS ==================== -->
+    <div id="abaEngatesAtivos" class="space-y-4">
+        <div id="listaConjuntosEngatados" class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <!-- Cards renderizados via JS -->
+        </div>
+    </div>
+
+    <!-- ==================== ABA 2: UNIFICAR CARRETAS (3 SEMIRREBOQUES) ==================== -->
+    <div id="abaUnificarCarretas" class="hidden space-y-6">
+        <!-- Seção A: Reconhecimento Automático -->
+        <div class="bg-slate-900/90 border border-purple-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-magic text-purple-400"></i> Reconhecimento Automático de Semirreboques (por GO / RMT)
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        O sistema identificou estes grupos de Semirreboques em <strong>Cadastros e Documentos</strong> com o mesmo número de GO/Frota. Clique em <strong>Salvar no Banco</strong> para unificar.
+                    </p>
+                </div>
+                <button id="btnSalvarTodasSugestoes" onclick="window.salvarTodasCarretasSugeridas()" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center gap-2 transition hidden">
+                    <i class="fas fa-save"></i> Salvar Todas Reconhecidas
+                </button>
+            </div>
+
+            <div id="listaSugestoesCarretas" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <!-- Sugestões renderizadas via JS -->
+            </div>
+        </div>
+
+        <!-- Seção B: Carretas Unificadas Salvas no Banco -->
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-check-double text-emerald-400"></i> Carretas Unificadas Salvas no Banco
+                </h3>
+                <button onclick="window.abrirModalNovaCarretaUnificada()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                    <i class="fas fa-plus"></i> Unificar Manualmente
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">GO / RMT</th>
+                            <th class="py-3 px-4">1º Compartimento</th>
+                            <th class="py-3 px-4">2º Compartimento</th>
+                            <th class="py-3 px-4">3º Compartimento</th>
+                            <th class="py-3 px-4">Situação</th>
+                            <th class="py-3 px-4 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaCarretasUnificadas" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 3: HISTÓRICO POR COMPARTIMENTO (RASTREIO INDIVIDUAL) ==================== -->
+    <div id="abaHistoricoCompartimento" class="hidden space-y-4">
+        <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-search-location text-sky-400"></i> Rastreabilidade por Compartimento (Semirreboque)
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Pesquise direto no banco de dados o histórico completo de engates e desengates de qualquer compartimento, incluindo quem realizou a movimentação.
+                    </p>
+                </div>
+                <span id="contadorResultadosCompLog" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+                    0 registro(s)
+                </span>
+            </div>
+
+            <!-- Filtros Avançados -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-amber-400 mb-1">Placa do Compartimento</label>
+                    <input type="text" id="filtroCompLogPlaca" placeholder="Ex: ABC1D23" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm uppercase font-semibold focus:outline-none focus:border-sky-400">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-sky-400 mb-1">Placa do Cavalo</label>
+                    <input type="text" id="filtroCompLogCavalo" placeholder="Ex: XYZ9K88" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm uppercase font-semibold focus:outline-none focus:border-sky-400">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Usuário Responsável</label>
+                    <input type="text" id="filtroCompLogUsuario" placeholder="Nome do usuário" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-sky-400">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Ação</label>
+                    <select id="filtroCompLogAcao" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-sky-400">
+                        <option value="TODAS">Todas</option>
+                        <option value="ENGATE">Engate</option>
+                        <option value="DESENGATE">Desengate</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Período (De)</label>
+                    <input type="date" id="filtroCompLogDataIni" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-sky-400">
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Até</label>
+                        <input type="date" id="filtroCompLogDataFim" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-sky-400">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <button onclick="window.limparFiltrosCompartimentoLog()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-semibold transition">
+                    <i class="fas fa-eraser mr-1"></i> Limpar
+                </button>
+                <button onclick="window.buscarHistoricoCompartimentos()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-2 transition shadow">
+                    <i class="fas fa-search"></i> Buscar no Banco
+                </button>
+            </div>
+
+            <!-- Tabela de Log por Compartimento -->
+            <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">Data / Hora</th>
+                            <th class="py-3 px-4">Ação</th>
+                            <th class="py-3 px-4">Placa Compartimento</th>
+                            <th class="py-3 px-4">Posição</th>
+                            <th class="py-3 px-4">Cavalo Mecânico</th>
+                            <th class="py-3 px-4">GO / RMT</th>
+                            <th class="py-3 px-4">Motivo / Observação</th>
+                            <th class="py-3 px-4">Usuário Responsável</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaHistoricoCompartimentos" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 4: HISTÓRICO GERAL ==================== -->
+    <div id="abaEngatesHistorico" class="hidden">
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl overflow-hidden shadow">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">Data / Hora</th>
+                            <th class="py-3 px-4">Ação</th>
+                            <th class="py-3 px-4">Cavalo</th>
+                            <th class="py-3 px-4">GO / RMT</th>
+                            <th class="py-3 px-4">Comp. 1</th>
+                            <th class="py-3 px-4">Comp. 2</th>
+                            <th class="py-3 px-4">Comp. 3</th>
+                            <th class="py-3 px-4">Detalhe / Motivo</th>
+                            <th class="py-3 px-4">Responsável</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaHistoricoEngates" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL 1: NOVO ENGATE / EDITAR ENGATE ==================== -->
+<div id="modalEngateConjunto" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-800/80 border-b border-slate-700">
+            <h3 id="tituloModalEngate" class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fas fa-link text-emerald-400"></i> Novo Engate
+            </h3>
+            <button onclick="window.fecharModalEngate()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-6 space-y-5">
+            <input type="hidden" id="engateEditId">
+
+            <!-- Cavalo Mecânico -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-sky-400 mb-1.5">
+                    <i class="fas fa-truck mr-1"></i> Cavalo Mecânico (Cadastros e Documentos) *
+                </label>
+                <select id="selectCavaloEngate" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-semibold focus:outline-none focus:border-emerald-500">
+                    <option value="">Selecione o Cavalo Mecânico...</option>
+                </select>
+            </div>
+
+            <!-- Carreta Unificada -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                    <i class="fas fa-layer-group mr-1"></i> Carreta Unificada (GO / 3 Placas)
+                </label>
+                <select id="selectCarretaUnificadaEngate" onchange="window.aoSelecionarCarretaUnificada()" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-semibold focus:outline-none focus:border-amber-400">
+                    <option value="">-- Selecione uma Carreta Unificada (ou preencha os compartimentos abaixo) --</option>
+                </select>
+            </div>
+
+            <!-- 3 Compartimentos -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        1º Compartimento
+                    </label>
+                    <select id="selectComp1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Vazio</option>
+                    </select>
+                </div>
+
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        2º Compartimento
+                    </label>
+                    <select id="selectComp2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Vazio</option>
+                    </select>
+                </div>
+
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        3º Compartimento
+                    </label>
+                    <select id="selectComp3" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Vazio</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Observação -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Observação / Motivo
+                </label>
+                <input type="text" id="inputEngateObs" placeholder="Ex: Troca de carreta, manutenção corretiva, escala..." class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-emerald-500">
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 px-6 py-4 bg-slate-800/80 border-t border-slate-700">
+            <button onclick="window.fecharModalEngate()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-sm transition">
+                Cancelar
+            </button>
+            <button id="btnSalvarEngateConjunto" onclick="window.salvarEngateConjunto()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center gap-2 transition shadow">
+                <i class="fas fa-check"></i> Salvar Engate
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL 2: UNIFICAR CARRETA (3 PLACAS) ==================== -->
+<div id="modalCarretaUnificada" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-800/80 border-b border-slate-700">
+            <h3 id="tituloModalUnificar" class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fas fa-layer-group text-sky-400"></i> Unificar Carreta (3 Semirreboques)
+            </h3>
+            <button onclick="window.fecharModalCarretaUnificada()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-6 space-y-5">
+            <input type="hidden" id="unificarEditId">
+
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-sky-400 mb-1.5">
+                    Número do GO / RMT / Frota *
+                </label>
+                <input type="text" id="inputUnificarGO" placeholder="Ex: GO-01, RMT-105..." class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-bold uppercase focus:outline-none focus:border-sky-400">
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        1ª Placa (Semirreboque) *
+                    </label>
+                    <select id="selectUnifPlaca1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Selecione...</option>
+                    </select>
+                </div>
+
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        2ª Placa (Semirreboque)
+                    </label>
+                    <select id="selectUnifPlaca2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Selecione...</option>
+                    </select>
+                </div>
+
+                <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        3ª Placa (Semirreboque)
+                    </label>
+                    <select id="selectUnifPlaca3" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                        <option value="">Selecione...</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Observação (Opcional)
+                </label>
+                <input type="text" id="inputUnificarObs" placeholder="Ex: Tritrem Randon 2024" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:outline-none focus:border-sky-400">
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 px-6 py-4 bg-slate-800/80 border-t border-slate-700">
+            <button onclick="window.fecharModalCarretaUnificada()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-sm transition">
+                Cancelar
+            </button>
+            <button id="btnSalvarCarretaUnificada" onclick="window.salvarCarretaUnificada()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center gap-2 transition shadow">
+                <i class="fas fa-save"></i> Salvar Carreta no Banco
+            </button>
+        </div>
+    </div>
+</div>

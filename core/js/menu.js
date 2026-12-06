@@ -16,6 +16,7 @@ window.MAPA_MENUS = [
     { id: 'frota_licencas', label: 'Licenças', setor: 'Gestão de Frotas', icon: 'fas fa-id-card' },
     { id: 'frota_compatibilidade', label: 'Compatibilidade', setor: 'Gestão de Frotas', icon: 'fas fa-check-double' },
     { id: 'frota_combinacoes_aet', label: 'Combinações AET', setor: 'Gestão de Frotas', icon: 'fas fa-link' },
+    { id: 'frota_engate_desengate', label: 'Engate e Desengates', setor: 'Gestão de Frotas', icon: 'fas fa-exchange-alt' },
     
     { id: 'os', label: 'Gestão de O.S.', setor: 'Manutenção', icon: 'fas fa-clipboard-list' },
     { id: 'historico_os', label: 'Histórico de O.S.', setor: 'Manutenção', icon: 'fas fa-history' },
@@ -178,10 +179,11 @@ const ROTAS = {
     'frota_cadastros': 'modules/gestao_frotas/cadastros_documentos/cadastros_documentos.html',
     'frota_licencas': 'modules/gestao_frotas/licencas/licencas.html',
     'frota_compatibilidade': 'modules/gestao_frotas/compatibilidade/compatibilidade.html',
-    'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html'
+    'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html',
+    'frota_engate_desengate': 'modules/gestao_frotas/engate_desengate/engate_desengate.html'
 };
 
-const VERSAO_SISTEMA = "1.0.35";
+const VERSAO_SISTEMA = "1.0.36";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -614,6 +616,9 @@ window.navegarPara = async function(pagina, elementoClicado) {
         }
         if (pagina === 'frota_combinacoes_aet') {
             if (typeof window.initFrotaCombinacoesAET === 'function') window.initFrotaCombinacoesAET();
+        }
+        if (pagina === 'frota_engate_desengate') {
+            if (typeof window.initFrotaEngateDesengate === 'function') window.initFrotaEngateDesengate();
         }
         
         if (pagina === 'relatorio_gerencial') {
