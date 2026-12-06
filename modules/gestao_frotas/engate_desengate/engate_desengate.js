@@ -10,6 +10,7 @@
     let semirreboquesCadastrados = []; // Somente Semirreboque de frotas_documentos
     let abaAtual = 'ativos';
     let operacaoEmAndamento = false;
+    let dragOrigemSugestao = null;     // Controle de arrastar e soltar placas nos cards de unificação
 
     function getSupabaseClient() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -399,6 +400,25 @@
         `).join('');
     }
 
+    function renderizarSlotSugestaoArrastavel(cardIdx, slotNum, placa) {
+        return `
+            <div draggable="true"
+                 ondragstart="window.iniciarArrastoPlacaSugestao(event, ${cardIdx}, ${slotNum})"
+                 ondragover="window.permitirSoltarPlacaSugestao(event, ${cardIdx})"
+                 ondragleave="window.sairAreaSoltarPlacaSugestao(event)"
+                 ondrop="window.soltarPlacaSugestao(event, ${cardIdx}, ${slotNum})"
+                 ondragend="window.finalizarArrastoPlacaSugestao(event)"
+                 title="Arraste para trocar de compartimento"
+                 class="bg-slate-900 hover:bg-slate-800 rounded-lg p-2.5 border border-slate-700 hover:border-purple-400/70 cursor-grab active:cursor-grabbing transition select-none">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 uppercase font-bold">
+                    <span>Comp. ${slotNum}</span>
+                    <i class="fas fa-grip-vertical text-slate-500"></i>
+                </div>
+                <div class="text-xs font-extrabold text-white mt-1 tracking-wide">${placa || '-'}</div>
+            </div>
+        `;
+    }
+
     function renderizarSugestoesCarretas() {
         const container = document.getElementById('listaSugestoesCarretas');
         const btnTodas = document.getElementById('btnSalvarTodasSugestoes');
@@ -427,19 +447,15 @@
                     </span>
                 </div>
 
+                <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                    <i class="fas fa-hand-pointer text-purple-400"></i>
+                    Arraste as placas abaixo para ajustar a ordem dos compartimentos:
+                </div>
+
                 <div class="grid grid-cols-3 gap-2 text-center">
-                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
-                        <div class="text-[10px] text-slate-400 uppercase">Comp. 1</div>
-                        <div class="text-xs font-extrabold text-white mt-0.5">${s.placa_1 || '-'}</div>
-                    </div>
-                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
-                        <div class="text-[10px] text-slate-400 uppercase">Comp. 2</div>
-                        <div class="text-xs font-extrabold text-white mt-0.5">${s.placa_2 || '-'}</div>
-                    </div>
-                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
-                        <div class="text-[10px] text-slate-400 uppercase">Comp. 3</div>
-                        <div class="text-xs font-extrabold text-white mt-0.5">${s.placa_3 || '-'}</div>
-                    </div>
+                    ${renderizarSlotSugestaoArrastavel(idx, 1, s.placa_1)}
+                    ${renderizarSlotSugestaoArrastavel(idx, 2, s.placa_2)}
+                    ${renderizarSlotSugestaoArrastavel(idx, 3, s.placa_3)}
                 </div>
 
                 <button onclick="window.salvarCarretaSugerida(${idx})" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-2">
@@ -625,7 +641,52 @@
         });
     }
 
-    // ==================== 7. FUNÇÕES GLOBAIS ====================
+    // ==================== 7. ARRASTAR E SOLTAR (DRAG & DROP) NOS CARDS DE UNIFICAÇÃO ====================
+    window.iniciarArrastoPlacaSugestao = function (event, cardIdx, slotNum) {
+        dragOrigemSugestao = { cardIdx, slotNum };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', `${cardIdx}:${slotNum}`);
+        event.currentTarget.classList.add('opacity-50', 'scale-95');
+    };
+
+    window.permitirSoltarPlacaSugestao = function (event, cardIdx) {
+        if (!dragOrigemSugestao || dragOrigemSugestao.cardIdx !== cardIdx) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        event.currentTarget.classList.add('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+    };
+
+    window.sairAreaSoltarPlacaSugestao = function (event) {
+        event.currentTarget.classList.remove('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+    };
+
+    window.soltarPlacaSugestao = function (event, cardIdx, slotDestino) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+
+        if (!dragOrigemSugestao || dragOrigemSugestao.cardIdx !== cardIdx) return;
+        const slotOrigem = dragOrigemSugestao.slotNum;
+        if (slotOrigem === slotDestino) return;
+
+        const sug = sugestoesCarretas[cardIdx];
+        if (!sug) return;
+
+        const chaveOrigem = `placa_${slotOrigem}`;
+        const chaveDestino = `placa_${slotDestino}`;
+        const temp = sug[chaveOrigem];
+        sug[chaveOrigem] = sug[chaveDestino];
+        sug[chaveDestino] = temp;
+
+        dragOrigemSugestao = null;
+        renderizarSugestoesCarretas();
+    };
+
+    window.finalizarArrastoPlacaSugestao = function (event) {
+        event.currentTarget.classList.remove('opacity-50', 'scale-95');
+        dragOrigemSugestao = null;
+    };
+
+    // ==================== 8. FUNÇÕES GLOBAIS ====================
     window.initFrotaEngateDesengate = async function () {
         await carregarFrotaDocumentos();
         await carregarDadosModulo();
@@ -758,7 +819,7 @@
 
         const { isConfirmed } = await Swal.fire({
             title: `Salvar ${sugestoesCarretas.length} carreta(s) unificada(s)?`,
-            text: 'Todas as carretas reconhecidas por GO/RMT serão gravadas no banco de dados.',
+            text: 'Todas as carretas reconhecidas por GO/RMT serão gravadas no banco de dados na ordem atual.',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Sim, Salvar Todas',
@@ -1010,7 +1071,6 @@
                 }).eq('id', editId);
                 if (error) throw error;
 
-                // Gera log granular para cada compartimento alterado (desengatado ou engatado)
                 const logsComp = [];
                 const pares = [
                     { pos: 1, ant: normalizarPlaca(anterior?.compartimento_1) || null, nov: comp1 },
