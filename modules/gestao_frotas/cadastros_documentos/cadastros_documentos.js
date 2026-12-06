@@ -1,6 +1,7 @@
 /* =========================================================
    MÓDULO: CADASTROS E DOCUMENTOS (CRLV DIGITAL)
    Depende de: cadastros_crlv_parser.js (window.FrotaCRLVParser)
+   Inclui: Fluxo de Transferência entre Filiais com Aceite e Rastreio de Usuários
    ========================================================= */
 
 window.initFrotaCadastros = function () {
@@ -14,6 +15,7 @@ window.initFrotaCadastros = function () {
     let listaManutencaoMemoria = [];
     let listaPendenciasMemoria = [];
     let listaPendenciasFiltradasMemoria = [];
+    let listaTransferenciasMemoria = [];
     let itensLoteAnalisados = [];
     let mapaFiliais = {};
     let pdfBlobPendente = null;
@@ -29,7 +31,7 @@ window.initFrotaCadastros = function () {
 
     function getUsuarioAtualNome() {
         if (!window.currentUser) return "Sistema";
-        return window.currentUser.nome || window.currentUser.email || window.currentUser.username || "Usuário";
+        return window.currentUser.nome || window.currentUser.username || window.currentUser.email || "Usuário";
     }
 
     function isUsuarioGlobal() {
@@ -38,6 +40,18 @@ window.initFrotaCadastros = function () {
             window.currentUser.filial_id === null ||
             window.currentUser.is_global_session === true
         ));
+    }
+
+    function formatarDataHoraBR(iso) {
+        if (!iso) return "-";
+        try {
+            return new Date(iso).toLocaleString("pt-BR", {
+                day: "2-digit", month: "2-digit", year: "numeric",
+                hour: "2-digit", minute: "2-digit"
+            });
+        } catch {
+            return iso;
+        }
     }
 
     function encontrarVeiculo(placa, filialId) {
@@ -97,14 +111,14 @@ window.initFrotaCadastros = function () {
         const isGlobal = isUsuarioGlobal();
         let filiais = [];
         try {
-            if (isGlobal && typeof db.getTodasFiliaisAdmin === "function") filiais = await db.getTodasFiliaisAdmin();
+            if (typeof db.getTodasFiliaisAdmin === "function") filiais = await db.getTodasFiliaisAdmin();
             else if (typeof db.getFiliais === "function") filiais = await db.getFiliais();
         } catch (e) {
             console.error("Erro ao carregar filiais:", e);
         }
 
         mapaFiliais = {};
-        filiais.forEach(f => { mapaFiliais[f.id] = f.nome; });
+        (filiais || []).forEach(f => { mapaFiliais[f.id] = f.nome; });
 
         if (isGlobal) {
             selectForm.innerHTML = '<option value="">-- Selecione a Filial --</option>' +
@@ -113,7 +127,7 @@ window.initFrotaCadastros = function () {
             if (window.currentUser?.filial_id) selectForm.value = window.currentUser.filial_id;
         } else if (window.currentUser?.filial_id) {
             const fid = window.currentUser.filial_id;
-            const nome = filiais.find(f => f.id == fid)?.nome || window.currentUser.filiais?.nome || `Filial ${fid}`;
+            const nome = mapaFiliais[fid] || window.currentUser.filiais?.nome || `Filial ${fid}`;
             mapaFiliais[fid] = nome;
             selectForm.innerHTML = `<option value="${fid}" selected>${nome}</option>`;
             selectForm.disabled = true;
@@ -303,6 +317,346 @@ window.initFrotaCadastros = function () {
             });
         });
     }
+
+    // =====================================================
+    // TRANSFERÊNCIAS COM ACEITE DA FILIAL DE DESTINO
+    // =====================================================
+    async function carregarTransferencias() {
+        const sb = getSupabaseClient();
+        if (!sb) return;
+        try {
+            const { data, error } = await sb
+                .from("frotas_transferencias")
+                .select("*")
+                .order("data_envio", { ascending: false })
+                .limit(200);
+            if (error) throw error;
+            listaTransferenciasMemoria = data || [];
+        } catch (err) {
+            console.warn("Tabela frotas_transferencias ainda não disponível:", err.message);
+            listaTransferenciasMemoria = [];
+        }
+        renderizarPainelTransferenciasPendentes();
+    }
+
+    function renderizarPainelTransferenciasPendentes() {
+        const painel = document.getElementById("painelTransferenciasPendentes");
+        const tbody = document.getElementById("tbodyTransferenciasPendentes");
+        const badge = document.getElementById("badgeTransferenciasPendentes");
+        if (!painel || !tbody) return;
+
+        const isGlobal = isUsuarioGlobal();
+        const minhaFilial = window.currentUser?.filial_id ? String(window.currentUser.filial_id) : null;
+
+        const pendentes = listaTransferenciasMemoria.filter(t => {
+            if (t.status !== "PENDENTE") return false;
+            if (isGlobal) return true;
+            return String(t.filial_destino_id) === minhaFilial || String(t.filial_origem_id) === minhaFilial;
+        });
+
+        const pendentesParaAceitar = pendentes.filter(t => isGlobal || String(t.filial_destino_id) === minhaFilial);
+
+        if (badge) {
+            if (pendentesParaAceitar.length > 0) {
+                badge.textContent = pendentesParaAceitar.length;
+                badge.style.display = "inline-block";
+            } else {
+                badge.style.display = "none";
+            }
+        }
+
+        if (pendentes.length === 0) {
+            painel.style.display = "none";
+            tbody.innerHTML = "";
+            return;
+        }
+
+        painel.style.display = "block";
+        tbody.innerHTML = pendentes.map(t => {
+            const origem = mapaFiliais[t.filial_origem_id] || `Filial ${t.filial_origem_id}`;
+            const destino = mapaFiliais[t.filial_destino_id] || `Filial ${t.filial_destino_id}`;
+            const podeAceitar = isGlobal || String(t.filial_destino_id) === minhaFilial;
+            const podeCancelar = isGlobal || String(t.filial_origem_id) === minhaFilial;
+
+            let botoes = "";
+            if (podeAceitar) {
+                botoes += `
+                    <button class="btn-primary-green" style="padding: 6px 10px; font-size: 0.78rem; white-space: nowrap;" onclick="window.aceitarTransferenciaFrota('${t.id}')">
+                        <i class="fas fa-check"></i> Aceitar
+                    </button>
+                    <button class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem; color: #f87171; border-color: rgba(239,68,68,0.4); white-space: nowrap;" onclick="window.recusarTransferenciaFrota('${t.id}')">
+                        <i class="fas fa-times"></i> Recusar
+                    </button>`;
+            }
+            if (!podeAceitar && podeCancelar) {
+                botoes += `
+                    <span class="badge-status warn" style="margin-right: 6px;"><i class="fas fa-clock"></i> Aguardando Aceite</span>
+                    <button class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.78rem; color: #f87171;" onclick="window.cancelarTransferenciaFrota('${t.id}')">
+                        <i class="fas fa-ban"></i> Cancelar
+                    </button>`;
+            }
+
+            return `
+                <tr>
+                    <td>
+                        <strong style="color:#fff;">${t.placa}</strong>
+                        <div style="font-size: 0.75rem; color: #94a3b8;">${t.tipo_veiculo || "-"}</div>
+                    </td>
+                    <td>
+                        <span class="badge-filial">${origem}</span>
+                        <i class="fas fa-arrow-right" style="color: #c084fc; margin: 0 6px; font-size: 0.75rem;"></i>
+                        <span class="badge-filial" style="border-color: rgba(168,85,247,0.5); color: #e9d5ff;">${destino}</span>
+                    </td>
+                    <td><strong style="color: #e2e8f0;">${t.usuario_envio || "-"}</strong></td>
+                    <td style="font-size: 0.82rem; color: #cbd5e1;">${formatarDataHoraBR(t.data_envio)}</td>
+                    <td style="font-size: 0.82rem; color: #cbd5e1;">${t.motivo_envio || "-"}</td>
+                    <td style="text-align: right;"><div class="pendencia-acoes-wrap">${botoes}</div></td>
+                </tr>`;
+        }).join("");
+    }
+
+    window.abrirModalHistoricoTransferencias = function () {
+        const tbody = document.getElementById("tbodyHistoricoTransferencias");
+        if (!tbody) return;
+
+        const isGlobal = isUsuarioGlobal();
+        const minhaFilial = window.currentUser?.filial_id ? String(window.currentUser.filial_id) : null;
+
+        const lista = listaTransferenciasMemoria.filter(t =>
+            isGlobal || String(t.filial_origem_id) === minhaFilial || String(t.filial_destino_id) === minhaFilial
+        );
+
+        if (lista.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 30px; color: #94a3b8;">Nenhuma transferência registrada.</td></tr>`;
+        } else {
+            tbody.innerHTML = lista.map(t => {
+                const origem = mapaFiliais[t.filial_origem_id] || `Filial ${t.filial_origem_id}`;
+                const destino = mapaFiliais[t.filial_destino_id] || `Filial ${t.filial_destino_id}`;
+                const badgeMap = {
+                    PENDENTE: `<span class="badge-status warn"><i class="fas fa-clock"></i> Pendente</span>`,
+                    ACEITA: `<span class="badge-status ok"><i class="fas fa-check-circle"></i> Aceita</span>`,
+                    RECUSADA: `<span class="badge-status danger"><i class="fas fa-times-circle"></i> Recusada</span>`,
+                    CANCELADA: `<span class="badge-status" style="background: rgba(148,163,184,0.15); color: #cbd5e1;"><i class="fas fa-ban"></i> Cancelada</span>`
+                };
+                const obs = t.status === "RECUSADA" && t.motivo_recusa
+                    ? `<span style="color:#fca5a5;">Recusa: ${t.motivo_recusa}</span>`
+                    : (t.motivo_envio || "-");
+
+                return `
+                    <tr>
+                        <td><strong style="color:#fff;">${t.placa}</strong><div style="font-size:0.75rem;color:#94a3b8;">${t.tipo_veiculo || ""}</div></td>
+                        <td><span class="badge-filial">${origem}</span> <i class="fas fa-arrow-right" style="color:#c084fc;margin:0 4px;"></i> <span class="badge-filial">${destino}</span></td>
+                        <td>
+                            <strong style="color:#e2e8f0;">${t.usuario_envio || "-"}</strong>
+                            <div style="font-size:0.74rem;color:#94a3b8;">${formatarDataHoraBR(t.data_envio)}</div>
+                        </td>
+                        <td>
+                            <strong style="color:#e2e8f0;">${t.usuario_aceite || "-"}</strong>
+                            <div style="font-size:0.74rem;color:#94a3b8;">${t.data_aceite ? formatarDataHoraBR(t.data_aceite) : "-"}</div>
+                        </td>
+                        <td>${badgeMap[t.status] || t.status}</td>
+                        <td style="font-size:0.82rem; color:#cbd5e1;">${obs}</td>
+                    </tr>`;
+            }).join("");
+        }
+
+        document.getElementById("modalHistoricoTransferencias").style.display = "flex";
+    };
+
+    window.transferirFilialVeiculo = async function (placa, filialId) {
+        const v = encontrarVeiculo(placa, filialId);
+        if (!v) return;
+
+        const jaPendente = listaTransferenciasMemoria.find(t => t.status === "PENDENTE" && P.normalizarPlaca(t.placa) === P.normalizarPlaca(v.placa));
+        if (jaPendente) {
+            return Swal.fire({
+                icon: 'warning',
+                title: 'Transferência já pendente',
+                text: `A placa ${v.placa} já possui uma solicitação de transferência aguardando aceite.`,
+                background: "#1e293b", color: "#f8fafc"
+            });
+        }
+
+        const opcoes = Object.entries(mapaFiliais).filter(([id]) => String(id) !== String(v.filial_id));
+        if (opcoes.length === 0) return Swal.fire({ icon: 'info', title: 'Sem filiais disponíveis', background: "#1e293b", color: "#f8fafc" });
+
+        const filialAtualNome = mapaFiliais[v.filial_id] || `Filial ${v.filial_id}`;
+        const { value: formValues } = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.25rem;">Solicitar Transferência de Filial</span>',
+            html: `
+                <div style="text-align:left; margin-top:10px;">
+                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 14px; margin-bottom:14px;">
+                        <div style="font-size:0.85rem; color:#94a3b8;">Placa: <strong style="color:#fff;">${v.placa}</strong></div>
+                        <div style="font-size:0.85rem; color:#94a3b8;">Filial atual: <strong style="color:#60a5fa;">${filialAtualNome}</strong></div>
+                        <div style="font-size:0.78rem; color:#c084fc; margin-top:6px;"><i class="fas fa-info-circle"></i> A transferência só será efetivada após o aceite da filial de destino.</div>
+                    </div>
+                    <label style="display:block; color:#cbd5e1; font-size:0.85rem; margin-bottom:6px;">Filial de Destino *</label>
+                    <select id="swalSelectFilialDestino" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; margin-bottom:12px;">
+                        <option value="">Selecione a filial de destino...</option>
+                        ${opcoes.map(([id, nome]) => `<option value="${id}">${nome}</option>`).join("")}
+                    </select>
+                    <label style="display:block; color:#cbd5e1; font-size:0.85rem; margin-bottom:6px;">Motivo / Observação (Opcional)</label>
+                    <input type="text" id="swalMotivoTransf" placeholder="Ex: Remanejamento operacional..." style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; box-sizing:border-box;" />
+                </div>`,
+            showCancelButton: true,
+            confirmButtonText: 'Enviar Solicitação',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#a855f7',
+            background: "#1e293b",
+            color: "#f8fafc",
+            preConfirm: () => {
+                const destino = document.getElementById('swalSelectFilialDestino')?.value;
+                if (!destino) return Swal.showValidationMessage('Selecione a filial de destino.');
+                return { destino: parseInt(destino, 10), motivo: (document.getElementById('swalMotivoTransf')?.value || "").trim() };
+            }
+        });
+
+        if (!formValues) return;
+
+        try {
+            const sb = getSupabaseClient();
+            const { error } = await sb.from("frotas_transferencias").insert([{
+                frota_documento_id: v.id ? String(v.id) : null,
+                placa: v.placa,
+                tipo_veiculo: v.tipo_veiculo || "",
+                filial_origem_id: parseInt(v.filial_id, 10),
+                filial_destino_id: formValues.destino,
+                status: "PENDENTE",
+                motivo_envio: formValues.motivo || null,
+                usuario_envio: getUsuarioAtualNome(),
+                data_envio: new Date().toISOString()
+            }]);
+            if (error) throw error;
+
+            await carregarListaVeiculos();
+            const destinoNome = mapaFiliais[formValues.destino] || `Filial ${formValues.destino}`;
+            Swal.fire({
+                icon: 'success',
+                title: 'Solicitação Enviada!',
+                text: `${v.placa} aguardando aceite de ${destinoNome}.`,
+                timer: 2200, showConfirmButton: false, background: "#1e293b", color: "#f8fafc"
+            });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: err.message, background: "#1e293b", color: "#f8fafc" });
+        }
+    };
+
+    window.aceitarTransferenciaFrota = async function (transfId) {
+        const t = listaTransferenciasMemoria.find(x => String(x.id) === String(transfId));
+        if (!t) return;
+
+        const origemNome = mapaFiliais[t.filial_origem_id] || `Filial ${t.filial_origem_id}`;
+        const destinoNome = mapaFiliais[t.filial_destino_id] || `Filial ${t.filial_destino_id}`;
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Aceitar recebimento de ${t.placa}?`,
+            html: `<p style="color:#cbd5e1;">Origem: <strong>${origemNome}</strong><br>Destino: <strong>${destinoNome}</strong><br>Enviado por: <strong>${t.usuario_envio}</strong></p>`,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, Aceitar e Receber',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#22c55e',
+            background: "#1e293b", color: "#f8fafc"
+        });
+        if (!isConfirmed) return;
+
+        try {
+            const sb = getSupabaseClient();
+            const agora = new Date().toISOString();
+            const usuarioRecebedor = getUsuarioAtualNome();
+
+            // 1. Atualiza a filial do veículo em frotas_documentos
+            let qDoc = sb.from("frotas_documentos").update({ filial_id: t.filial_destino_id, atualizado_em: agora });
+            qDoc = t.frota_documento_id ? qDoc.eq("id", t.frota_documento_id) : qDoc.eq("placa", t.placa).eq("filial_id", t.filial_origem_id);
+            const { error: errDoc } = await qDoc;
+            if (errDoc) throw errDoc;
+
+            // 2. Marca transferência como ACEITA com usuário e data
+            const { error: errTr } = await sb.from("frotas_transferencias").update({
+                status: "ACEITA",
+                usuario_aceite: usuarioRecebedor,
+                data_aceite: agora
+            }).eq("id", t.id);
+            if (errTr) throw errTr;
+
+            // 3. Grava no histórico do veículo
+            await registrarHistoricoVeiculo({ id: t.frota_documento_id, placa: t.placa, filial_id: t.filial_destino_id }, "TRANSFERENCIA_FILIAL", {
+                filial_id: t.filial_destino_id,
+                motivo: `De "${origemNome}" para "${destinoNome}" | Enviado por: ${t.usuario_envio} | Aceito por: ${usuarioRecebedor}`
+            });
+
+            await carregarListaVeiculos();
+            Swal.fire({ icon: 'success', title: 'Recebimento Confirmado!', text: `${t.placa} agora pertence a ${destinoNome}.`, timer: 2000, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro ao Aceitar', text: err.message, background: "#1e293b", color: "#f8fafc" });
+        }
+    };
+
+    window.recusarTransferenciaFrota = async function (transfId) {
+        const t = listaTransferenciasMemoria.find(x => String(x.id) === String(transfId));
+        if (!t) return;
+
+        const { value: motivo, isConfirmed } = await Swal.fire({
+            title: `Recusar transferência de ${t.placa}?`,
+            input: 'text',
+            inputPlaceholder: 'Informe o motivo da recusa...',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar Recusa',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#ef4444',
+            background: "#1e293b", color: "#f8fafc",
+            inputValidator: v => !v?.trim() ? 'Informe o motivo da recusa.' : null
+        });
+        if (!isConfirmed) return;
+
+        try {
+            const sb = getSupabaseClient();
+            const { error } = await sb.from("frotas_transferencias").update({
+                status: "RECUSADA",
+                motivo_recusa: motivo.trim(),
+                usuario_aceite: getUsuarioAtualNome(),
+                data_aceite: new Date().toISOString()
+            }).eq("id", t.id);
+            if (error) throw error;
+
+            await carregarListaVeiculos();
+            Swal.fire({ icon: 'info', title: 'Transferência Recusada', text: `${t.placa} permaneceu na filial de origem.`, timer: 1800, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: err.message, background: "#1e293b", color: "#f8fafc" });
+        }
+    };
+
+    window.cancelarTransferenciaFrota = async function (transfId) {
+        const t = listaTransferenciasMemoria.find(x => String(x.id) === String(transfId));
+        if (!t) return;
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Cancelar envio de ${t.placa}?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, Cancelar',
+            cancelButtonText: 'Voltar',
+            confirmButtonColor: '#ef4444',
+            background: "#1e293b", color: "#f8fafc"
+        });
+        if (!isConfirmed) return;
+
+        try {
+            const sb = getSupabaseClient();
+            const { error } = await sb.from("frotas_transferencias").update({
+                status: "CANCELADA",
+                usuario_aceite: getUsuarioAtualNome(),
+                data_aceite: new Date().toISOString()
+            }).eq("id", t.id);
+            if (error) throw error;
+
+            await carregarListaVeiculos();
+            Swal.fire({ icon: 'success', title: 'Cancelada!', timer: 1400, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: err.message, background: "#1e293b", color: "#f8fafc" });
+        }
+    };
 
     // =====================================================
     // IMPORTAÇÃO AUTOMÁTICA E EM LOTE
@@ -692,7 +1046,7 @@ window.initFrotaCadastros = function () {
     };
 
     // =====================================================
-    // SUBMISSÃO, EDIÇÃO E TRANSFERÊNCIA
+    // SUBMISSÃO E EDIÇÃO
     // =====================================================
     async function submeterFormularioCRLV(e) {
         e.preventDefault();
@@ -801,59 +1155,6 @@ window.initFrotaCadastros = function () {
         }
     };
 
-    window.transferirFilialVeiculo = async function (placa, filialId) {
-        const v = encontrarVeiculo(placa, filialId);
-        if (!v) return;
-
-        if (Object.keys(mapaFiliais).length <= 1) {
-            const filiais = typeof db.getTodasFiliaisAdmin === "function" ? await db.getTodasFiliaisAdmin() : await db.getFiliais();
-            (filiais || []).forEach(f => { mapaFiliais[f.id] = f.nome; });
-        }
-
-        const opcoes = Object.entries(mapaFiliais).filter(([id]) => String(id) !== String(v.filial_id));
-        if (opcoes.length === 0) return Swal.fire({ icon: 'info', title: 'Sem filiais disponíveis', background: "#1e293b", color: "#f8fafc" });
-
-        const filialAtualNome = mapaFiliais[v.filial_id] || `Filial ${v.filial_id}`;
-        const { value: novaFilialIdStr } = await Swal.fire({
-            title: '<span style="color:#f8fafc; font-size:1.25rem;">Transferir Veículo de Filial</span>',
-            html: `
-                <div style="text-align:left; margin-top:10px;">
-                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 14px; margin-bottom:14px;">
-                        <div style="font-size:0.85rem; color:#94a3b8;">Placa: <strong style="color:#fff;">${v.placa}</strong></div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Filial atual: <strong style="color:#60a5fa;">${filialAtualNome}</strong></div>
-                    </div>
-                    <select id="swalSelectFilialDestino" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px;">
-                        <option value="">Selecione a filial de destino...</option>
-                        ${opcoes.map(([id, nome]) => `<option value="${id}">${nome}</option>`).join("")}
-                    </select>
-                </div>`,
-            showCancelButton: true,
-            confirmButtonText: 'Transferir',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#3b82f6',
-            background: "#1e293b",
-            color: "#f8fafc",
-            preConfirm: () => document.getElementById('swalSelectFilialDestino')?.value || Swal.showValidationMessage('Selecione a filial de destino.')
-        });
-
-        if (!novaFilialIdStr) return;
-        const novaFilialId = parseInt(novaFilialIdStr, 10);
-        const novaFilialNome = mapaFiliais[novaFilialId] || `Filial ${novaFilialId}`;
-
-        try {
-            const sb = getSupabaseClient();
-            const q = sb.from("frotas_documentos").update({ filial_id: novaFilialId, atualizado_em: new Date().toISOString() });
-            const { error } = v.id ? await q.eq("id", v.id) : await q.eq("placa", v.placa).eq("filial_id", v.filial_id);
-            if (error) throw error;
-
-            await registrarHistoricoVeiculo(v, "TRANSFERENCIA_FILIAL", { filial_id: novaFilialId, motivo: `Transferido de "${filialAtualNome}" para "${novaFilialNome}"` });
-            await carregarListaVeiculos();
-            Swal.fire({ icon: 'success', title: 'Transferido!', text: `${v.placa} → ${novaFilialNome}`, timer: 1800, showConfirmButton: false, background: "#1e293b", color: "#f8fafc" });
-        } catch (err) {
-            Swal.fire({ icon: 'error', title: 'Erro', text: err.message, background: "#1e293b", color: "#f8fafc" });
-        }
-    };
-
     // =====================================================
     // CARREGAMENTO, KPIS E TABELA AGRUPADA
     // =====================================================
@@ -874,6 +1175,7 @@ window.initFrotaCadastros = function () {
         listaManutencaoMemoria = manut;
         listaPendenciasMemoria = calcularPendenciasCRLV(listaManutencaoMemoria, listaVeiculosMemoria);
 
+        await carregarTransferencias();
         atualizarKPIs(listaVeiculosMemoria);
         window.aplicarFiltrosTabelaCRLV();
     }
@@ -959,6 +1261,10 @@ window.initFrotaCadastros = function () {
         }
         if (emptyMsg) emptyMsg.style.display = "none";
 
+        const placasEmTransf = new Set(
+            listaTransferenciasMemoria.filter(t => t.status === "PENDENTE").map(t => P.normalizarPlaca(t.placa))
+        );
+
         const grupos = {};
         lista.forEach(v => {
             const tipo = v.tipo_veiculo || "Sem Categoria";
@@ -979,6 +1285,7 @@ window.initFrotaCadastros = function () {
                 const status = P.calcularStatus(v);
                 const isInativo = v.ativo === false;
                 const nomeFilial = mapaFiliais[v.filial_id] || v.filiais?.nome || "Filial Padrão";
+                const emTransferencia = placasEmTransf.has(P.normalizarPlaca(v.placa));
 
                 let ident = "-";
                 if (v.numero_go) ident = `<strong style="color:var(--ccol-blue-bright);">GO/RMT:</strong> ${v.numero_go}`;
@@ -990,6 +1297,10 @@ window.initFrotaCadastros = function () {
                     ? `<span class="badge-status" style="background: rgba(148,163,184,0.15); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35);"><i class="fas fa-ban"></i> ${status.texto}</span>`
                     : `<span class="badge-status ${status.tipo}">${status.texto}</span>`;
 
+                const badgeTransf = emTransferencia
+                    ? ` <span class="badge-status info" title="Aguardando aceite da filial de destino"><i class="fas fa-exchange-alt"></i> Em Transf.</span>`
+                    : "";
+
                 const btnStatus = isInativo
                     ? `<button class="tabela-acoes-btn" style="color: #4ade80;" title="Reativar" onclick="window.reativarVeiculoCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-undo"></i></button>`
                     : `<button class="tabela-acoes-btn btn-trash" title="Inativar" onclick="window.excluirVeiculoCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-ban"></i></button>`;
@@ -997,7 +1308,7 @@ window.initFrotaCadastros = function () {
                 return `
                     <tr style="${isInativo ? 'opacity: 0.8;' : ''}">
                         <td><span class="badge-filial">${nomeFilial}</span></td>
-                        <td><strong style="color:#fff;">${v.placa}</strong></td>
+                        <td><strong style="color:#fff;">${v.placa}</strong>${badgeTransf}</td>
                         <td>${ident}</td>
                         <td>${v.marca_modelo || "-"}</td>
                         <td>${v.exercicio || "-"}</td>
@@ -1005,7 +1316,7 @@ window.initFrotaCadastros = function () {
                         <td>${badgeHtml}</td>
                         <td style="white-space: nowrap;">
                             <button class="tabela-acoes-btn btn-edit" title="Editar Categoria / Frota / GO / RMT" onclick="window.editarApelidoVeiculo('${v.placa}', ${v.filial_id})"><i class="fas fa-edit"></i></button>
-                            <button class="tabela-acoes-btn" style="color: #c084fc;" title="Transferir Filial" onclick="window.transferirFilialVeiculo('${v.placa}', ${v.filial_id})"><i class="fas fa-exchange-alt"></i></button>
+                            <button class="tabela-acoes-btn" style="color: #c084fc;" title="Solicitar Transferência para outra Filial" onclick="window.transferirFilialVeiculo('${v.placa}', ${v.filial_id})"><i class="fas fa-exchange-alt"></i></button>
                             <button class="tabela-acoes-btn" title="Ver Detalhes" onclick="window.abrirModalDadosCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-eye"></i></button>
                             <button class="tabela-acoes-btn ${temPdf ? 'btn-pdf' : ''}" style="${temPdf ? '' : 'opacity:0.3;cursor:not-allowed;'}" title="Visualizar PDF" onclick="${acaoPdf}"><i class="fas fa-file-pdf"></i></button>
                             <button class="tabela-acoes-btn btn-upload" title="Anexar / Atualizar CRLV" onclick="window.solicitarAtualizacaoCRLV('${v.placa}', ${v.filial_id})"><i class="fas fa-upload"></i></button>
