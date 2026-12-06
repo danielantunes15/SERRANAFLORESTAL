@@ -481,7 +481,7 @@ window.salvarAutorizacaoRetornoRH = async function() {
 window.mudarAbaAbsenteismo = function(aba) {
     window.abaAtualAbsenteismo = aba;
     
-    const abas = ['todos', 'ATESTADO', 'FALTA', 'BANCO_HORAS', 'CONVOCADOS_EXTRA', 'relatorio'];
+    const abas = ['todos', 'ATESTADO', 'LICENCA', 'FALTA', 'BANCO_HORAS', 'CONVOCADOS_EXTRA', 'relatorio'];
     abas.forEach(a => {
         const btn = document.getElementById('tabBtn_' + a);
         if(btn) {
@@ -566,15 +566,16 @@ window.imprimirRelatorioAbsenteismo = function() {
         
         let tipoStr = item.tipo_registro;
         if(tipoStr === 'BANCO_HORAS') tipoStr = 'Banco Horas';
+        if(tipoStr === 'LICENCA') tipoStr = 'Licença';
         if(ehAtestadoINSS(item)) tipoStr = 'ATESTADO (INSS)';
 
         let dataOcorrencia = formatarData(item.data_inicio);
-        if (item.data_fim && item.tipo_registro === 'ATESTADO') {
-            dataOcorrencia += ' até ' + formatarData(item.data_fim);
+        if ((item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA') && (item.data_retorno || item.data_fim)) {
+            dataOcorrencia += ' até ' + formatarData(item.data_retorno || item.data_fim);
         }
 
         let duracao = '';
-        if (item.tipo_registro === 'ATESTADO') duracao = `${item.dias_afastamento || 1} dia(s)`;
+        if (item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA') duracao = `${item.dias_afastamento || 1} dia(s)`;
         else if (item.tipo_registro === 'FALTA') duracao = 'Falta/Ausência';
         else duracao = `${item.quantidade_horas}h`;
 
@@ -741,6 +742,8 @@ window.renderizarTabelaAbsenteismo = function() {
         htmlHead = `<th>Lançado em</th><th>Colaborador</th><th>Tipo</th><th>Detalhes / Médico / CID</th><th>Período / Horas</th><th>Anexo</th><th>Ações</th>`;
     } else if(window.abaAtualAbsenteismo === 'ATESTADO') {
         htmlHead = `<th>Lançado em</th><th>Colaborador</th><th>Período / Data Retorno</th><th>Médico e CID</th><th>Motivo</th><th>Anexo</th><th>Ações</th>`;
+    } else if(window.abaAtualAbsenteismo === 'LICENCA') {
+        htmlHead = `<th>Lançado em</th><th>Colaborador</th><th>Tipo de Licença</th><th>Período / Retorno</th><th>Dias</th><th>Anexo</th><th>Ações</th>`;
     } else if(window.abaAtualAbsenteismo === 'FALTA') {
         htmlHead = `<th>Lançado em</th><th>Colaborador</th><th>Data da Falta</th><th>Classificação</th><th>Status RH</th><th>Anexo</th><th>Ações</th>`;
     } else if(window.abaAtualAbsenteismo === 'BANCO_HORAS') {
@@ -838,6 +841,8 @@ window.renderizarTabelaAbsenteismo = function() {
             let badge = '';
             if(item.tipo_registro === 'ATESTADO') {
                 badge = '<span style="background:rgba(96,165,250,0.2); color:var(--ccol-blue-bright); padding:3px 8px; border-radius:12px; font-size:0.75rem; font-weight:bold;">Atestado</span>' + badgeInss + badgeRetornoLongo;
+            } else if(item.tipo_registro === 'LICENCA') {
+                badge = '<span style="background:rgba(168,85,247,0.22); color:#d8b4fe; border: 1px solid rgba(168,85,247,0.45); padding:3px 8px; border-radius:12px; font-size:0.75rem; font-weight:bold;">Licença</span>';
             } else if(item.tipo_registro === 'FALTA') {
                 let statusRh = item.status_rh || 'Pendente';
                 let corStatus = statusRh === 'Tratado' ? 'var(--ccol-green-bright)' : (statusRh === 'Pendente' ? '#f59e0b' : '#3b82f6');
@@ -851,8 +856,8 @@ window.renderizarTabelaAbsenteismo = function() {
                  ? `<strong style="color:var(--ccol-blue-bright);"><i class="fas fa-user-md"></i> ${item.medico_nome || '-'}</strong><br><strong style="color:#f59e0b;">CID: ${item.cid || 'N/A'}</strong> - ${item.motivo || ''}`
                  : `<span>${item.motivo || '-'}</span>`;
             
-            let periodoHTML = item.tipo_registro === 'ATESTADO'
-                ? `${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong>${item.dias_afastamento || 1} dias</strong>`
+            let periodoHTML = (item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA')
+                ? `${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong>${item.dias_afastamento || 1} dia(s)</strong>`
                 : (item.tipo_registro === 'FALTA' ? `${formatarData(item.data_inicio)}` : `${formatarData(item.data_inicio)} (<strong style="color:var(--ccol-green-bright);">${item.quantidade_horas}h</strong>)`);
 
             tr.innerHTML = `
@@ -875,6 +880,16 @@ window.renderizarTabelaAbsenteismo = function() {
                 </td>
                 <td style="text-align:left;"><strong style="color:#f59e0b;">CID: ${item.cid || 'N/A'}</strong><br>${item.medico_nome || '-'}</td>
                 <td>${item.motivo || '-'}</td>
+                <td>${btnAnexo}</td>
+                <td>${btnAcoes}</td>
+            `;
+        } else if (window.abaAtualAbsenteismo === 'LICENCA') {
+            tr.innerHTML = `
+                <td style="font-size: 0.8rem; color: #94a3b8;">${dataLancamento}</td>
+                <td style="text-align:left;"><b>${mat} ${nomeColaborador}</b></td>
+                <td><span style="background:rgba(168,85,247,0.2); color:#d8b4fe; border:1px solid rgba(168,85,247,0.4); padding:3px 8px; border-radius:12px; font-size:0.78rem; font-weight:bold;">${item.motivo || 'Licença'}</span></td>
+                <td>${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> ${item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-')}</td>
+                <td><strong style="color:#d8b4fe;">${item.dias_afastamento || 1} dia(s)</strong></td>
                 <td>${btnAnexo}</td>
                 <td>${btnAcoes}</td>
             `;
@@ -1044,6 +1059,7 @@ window.abrirModalAbsenteismo = function(tipo) {
     const containerMultiDatas = document.getElementById('containerMultiDatas');
     const btnAddMulti = document.getElementById('btnAdicionarMultiData');
     const labelDataInicio = document.getElementById('labelDataInicio');
+    const lblAnexo = document.getElementById('labelAnexoDinamico');
     
     if (containerMultiDatas) {
         containerMultiDatas.innerHTML = '';
@@ -1052,6 +1068,7 @@ window.abrirModalAbsenteismo = function(tipo) {
     if (btnAddMulti) btnAddMulti.style.display = tipo === 'FALTA' ? 'block' : 'none';
 
     setDisplaySafe('grupoClassificacao', 'none');
+    setDisplaySafe('grupoTipoLicenca', 'none');
 
     const tituloModal = document.getElementById('absModalTitulo');
     const lblMotivo = document.getElementById('labelMotivoDinamico');
@@ -1059,6 +1076,7 @@ window.abrirModalAbsenteismo = function(tipo) {
     if (tipo === 'ATESTADO') {
         if (tituloModal) tituloModal.innerHTML = '<i class="fas fa-notes-medical" style="color:var(--ccol-blue-bright);"></i> Lançar Atestado';
         if (labelDataInicio) labelDataInicio.innerText = 'Data de Início *';
+        if (lblAnexo) lblAnexo.innerText = 'Anexar Atestado / Documento (PDF ou Imagem)';
         setDisplaySafe('grupoDiasAtestado', 'block');
         setDisplaySafe('grupoHorasAusencia', 'none');
         setDisplaySafe('grupoDataRetorno', 'block');
@@ -1068,6 +1086,23 @@ window.abrirModalAbsenteismo = function(tipo) {
         setDisplaySafe('grupoAnexo', 'block');
         setDisplaySafe('grupoMotivo', 'block');
         if (lblMotivo) lblMotivo.innerText = 'Motivo / Resumo *';
+    } else if (tipo === 'LICENCA') {
+        if (tituloModal) tituloModal.innerHTML = '<i class="fas fa-file-signature" style="color:#c084fc;"></i> Lançar Licença';
+        if (labelDataInicio) labelDataInicio.innerText = 'Data de Início da Licença *';
+        if (lblAnexo) lblAnexo.innerText = 'Anexar Comprovante / Certidão / Documento (PDF ou Imagem)';
+        setDisplaySafe('grupoDiasAtestado', 'block');
+        setDisplaySafe('grupoHorasAusencia', 'none');
+        setDisplaySafe('grupoDataRetorno', 'block');
+        setDisplaySafe('grupoMedicoNome', 'none');
+        setDisplaySafe('grupoMedicoCrm', 'none');
+        setDisplaySafe('grupoCid', 'none');
+        setDisplaySafe('grupoAnexo', 'block');
+
+        setDisplaySafe('grupoTipoLicenca', 'block');
+        setValueSafe('absTipoLicencaSelect', 'Licença Paternidade');
+        window.verificarTipoLicencaOutros();
+
+        if (lblMotivo) lblMotivo.innerText = 'Especifique a Licença *';
     } else if (tipo === 'FALTA') {
         if (tituloModal) tituloModal.innerHTML = '<i class="fas fa-user-times" style="color:#ef4444;"></i> Lançar Falta / Ausência';
         if (labelDataInicio) labelDataInicio.innerText = 'Selecione a(s) Data(s) da Falta *';
@@ -1135,10 +1170,30 @@ window.editarAbsenteismo = function(id) {
         if (alertaLongo) alertaLongo.style.display = (qtdDias > 7 && qtdDias < 15) ? 'block' : 'none';
     }
 
+    if (item.tipo_registro === 'LICENCA') {
+        const selectLic = document.getElementById('absTipoLicencaSelect');
+        if (selectLic) {
+            const licencasPadrao = [
+                'Licença Paternidade', 'Licença Maternidade', 'Licença Óbito',
+                'Licença Casamento', 'Doação de Sangue', 'Alistamento Militar',
+                'Licença Não Remunerada'
+            ];
+            if (licencasPadrao.includes(item.motivo)) {
+                selectLic.value = item.motivo;
+                const gMot = document.getElementById('grupoMotivo');
+                if (gMot) gMot.style.display = 'none';
+            } else {
+                selectLic.value = 'Outros';
+                const gMot = document.getElementById('grupoMotivo');
+                if (gMot) gMot.style.display = 'block';
+            }
+        }
+    }
+
     if (item.tipo_registro === 'FALTA') {
         const selectClass = document.getElementById('absClassificacaoSelect');
         if(selectClass) {
-            const motivosPadrao = ['Falta Injustificada', 'Falta Justificada', 'Troca de dia', 'Licença Paternidade', 'Licença Maternidade', 'Licença Óbito', 'Licença Casamento', 'Doação de Sangue', 'Alistamento Militar', 'Suspensão Disciplinar'];
+            const motivosPadrao = ['Falta Injustificada', 'Falta Justificada', 'Troca de dia', 'Suspensão Disciplinar'];
             if (motivosPadrao.includes(item.motivo)) {
                 selectClass.value = item.motivo;
                 const gMot = document.getElementById('grupoMotivo');
@@ -1163,6 +1218,22 @@ window.fecharModalAbsenteismo = function() {
     if(modal) {
         modal.classList.remove('show');
         modal.style.display = 'none';
+    }
+};
+
+window.verificarTipoLicencaOutros = function() {
+    const select = document.getElementById('absTipoLicencaSelect');
+    const grupoMotivo = document.getElementById('grupoMotivo');
+    const inputMotivo = document.getElementById('absMotivo');
+
+    if (!select || !grupoMotivo || !inputMotivo) return;
+
+    if (select.value === 'Outros') {
+        grupoMotivo.style.display = 'block';
+        inputMotivo.value = '';
+    } else {
+        grupoMotivo.style.display = 'none';
+        inputMotivo.value = select.value;
     }
 };
 
@@ -1263,6 +1334,15 @@ window.salvarAbsenteismo = async function() {
         return;
     }
 
+    const ehAtestadoOuLicenca = (tipo === 'ATESTADO' || tipo === 'LICENCA');
+    if (ehAtestadoOuLicenca) {
+        const diasInformados = parseInt(document.getElementById('absDias')?.value);
+        if (isNaN(diasInformados) || diasInformados < 1) {
+            alert('Por favor, informe a Quantidade de Dias (mínimo 1).');
+            return;
+        }
+    }
+
     const btnSalvar = document.getElementById('btnSalvarAbsenteismo');
     const txtOriginal = btnSalvar ? btnSalvar.innerHTML : 'Gravar';
     if(btnSalvar) {
@@ -1274,10 +1354,11 @@ window.salvarAbsenteismo = async function() {
     const fileInput = document.getElementById('absAnexo');
 
     try {
-        if (tipo === 'ATESTADO' && fileInput && fileInput.files.length > 0) {
+        if (ehAtestadoOuLicenca && fileInput && fileInput.files.length > 0) {
             const file = fileInput.files[0];
             const fileExt = file.name.split('.').pop();
-            const fileName = `${Date.now()}_colab${colaboradorId}.${fileExt}`;
+            const prefixo = tipo === 'LICENCA' ? 'licenca' : 'colab';
+            const fileName = `${Date.now()}_${prefixo}${colaboradorId}.${fileExt}`;
             
             const { error } = await window.supabaseClient.storage.from('atestados').upload(fileName, file, { upsert: true });
             if (error) throw error;
@@ -1294,7 +1375,7 @@ window.salvarAbsenteismo = async function() {
             return el.value;
         };
 
-        const diasAfastamento = tipo === 'ATESTADO' ? (getValSafe('absDias', true) || 1) : null;
+        const diasAfastamento = ehAtestadoOuLicenca ? (getValSafe('absDias', true) || 1) : null;
         const precisaAutorizacaoRH = tipo === 'ATESTADO' && diasAfastamento > 7;
         const ehINSS = tipo === 'ATESTADO' && diasAfastamento >= 15;
 
@@ -1305,8 +1386,8 @@ window.salvarAbsenteismo = async function() {
                 tipo_registro: tipo,
                 data_inicio: dataInputVal,
                 dias_afastamento: diasAfastamento,
-                data_retorno: tipo === 'ATESTADO' ? getValSafe('absDataRetorno') : null,
-                quantidade_horas: tipo !== 'ATESTADO' ? getValSafe('absHoras', false, true) : 0,
+                data_retorno: ehAtestadoOuLicenca ? getValSafe('absDataRetorno') : null,
+                quantidade_horas: !ehAtestadoOuLicenca ? getValSafe('absHoras', false, true) : 0,
                 cid: tipo === 'ATESTADO' ? (getValSafe('absCid') || '').toUpperCase() : null,
                 motivo: motivo,
                 observacoes: getValSafe('absObservacoes') || '',
@@ -1339,8 +1420,8 @@ window.salvarAbsenteismo = async function() {
                     tipo_registro: tipo,
                     data_inicio: dataOcorrencia,
                     dias_afastamento: diasAfastamento,
-                    data_retorno: tipo === 'ATESTADO' ? getValSafe('absDataRetorno') : null,
-                    quantidade_horas: tipo !== 'ATESTADO' ? getValSafe('absHoras', false, true) : 0,
+                    data_retorno: ehAtestadoOuLicenca ? getValSafe('absDataRetorno') : null,
+                    quantidade_horas: !ehAtestadoOuLicenca ? getValSafe('absHoras', false, true) : 0,
                     cid: tipo === 'ATESTADO' ? (getValSafe('absCid') || '').toUpperCase() : null,
                     motivo: motivo,
                     status_rh: tipo === 'FALTA' ? 'Pendente' : null,
@@ -1357,7 +1438,7 @@ window.salvarAbsenteismo = async function() {
             }
             
             if (typeof window.registrarLogAuditoria === 'function') {
-                window.registrarLogAuditoria('RH', 'Absenteísmo', `Lançamento de ${tipo} efetuado para ${datasParaSalvar.length} dia(s)`, 'Alerta');
+                window.registrarLogAuditoria('RH', 'Absenteísmo', `Lançamento de ${tipo} efetuado para ${ehAtestadoOuLicenca ? diasAfastamento : datasParaSalvar.length} dia(s)`, 'Alerta');
             }
         }
         

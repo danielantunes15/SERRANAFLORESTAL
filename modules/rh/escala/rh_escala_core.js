@@ -7,7 +7,7 @@ window.__rhEscalaState = {
     configMap: {},       // Regra contínua (virada automática): `${colaborador_id}` -> config
     letrasMap: {},       // Letras base da filial: `A` -> { letra, modelo_escala, jornada_horas, horario, data_inicio, ... }
     extrasBHMap: {},     // Registros do rh_banco_horas no mês: `${colaborador_id}_${YYYY-MM-DD}` -> registro BH
-    absenteismoMap: {},  // Registros do rh_absenteismo (ATESTADO/FALTA): `${colaborador_id}_${YYYY-MM-DD}` -> registro Abs
+    absenteismoMap: {},  // Registros do rh_absenteismo (ATESTADO/LICENCA/FALTA): `${colaborador_id}_${YYYY-MM-DD}` -> registro Abs
     feriasMap: {},       // Registros do rh_ferias (Aprovada/Em Gozo/Concluída): `${colaborador_id}_${YYYY-MM-DD}` -> registro Férias
     feriadosList: [],
     feriadosMapMes: {},  // `YYYY-MM-DD` -> { nome, tipo }
@@ -32,6 +32,7 @@ const RH_ESCALA_STATUS_CONFIG = {
     'FER': { label: 'FER', bg: 'bg-rose-600/30 hover:bg-rose-600/50',       border: 'border-rose-500/40',    text: 'text-rose-200',    desc: 'Feriado',                   xlsBg: '#ffe4e6', xlsColor: '#9f1239' },
     'FE':  { label: 'FE',  bg: 'bg-amber-600/30 hover:bg-amber-600/50',     border: 'border-amber-500/40',   text: 'text-amber-200',   desc: 'Férias',                    xlsBg: '#fef3c7', xlsColor: '#92400e' },
     'AT':  { label: 'AT',  bg: 'bg-orange-600/30 hover:bg-orange-600/50',   border: 'border-orange-500/40',  text: 'text-orange-200',  desc: 'Atestado Médico',           xlsBg: '#ffedd5', xlsColor: '#9a3412' },
+    'LIC': { label: 'LIC', bg: 'bg-violet-600/30 hover:bg-violet-600/50',   border: 'border-violet-500/50',  text: 'text-violet-200',  desc: 'Licença',                   xlsBg: '#ede9fe', xlsColor: '#5b21b6' },
     'FA':  { label: 'FA',  bg: 'bg-red-600/30 hover:bg-red-600/50',         border: 'border-red-500/40',     text: 'text-red-200',     desc: 'Falta',                     xlsBg: '#fee2e2', xlsColor: '#991b1b' },
     'TR':  { label: 'TR',  bg: 'bg-teal-600/30 hover:bg-teal-600/50',       border: 'border-teal-500/40',    text: 'text-teal-200',    desc: 'Treinamento',               xlsBg: '#ccfbf1', xlsColor: '#115e59' }
 };
@@ -336,17 +337,21 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
         };
     }
 
-    // 2. Integração direta com Absenteísmo (Atestados e Faltas)
+    // 2. Integração direta com Absenteísmo (Atestados, Licenças e Faltas)
     const absReg = window.__rhEscalaState.absenteismoMap[key];
     if (absReg) {
         const isAtestado = absReg.tipo_registro === 'ATESTADO';
+        const isLicenca = absReg.tipo_registro === 'LICENCA';
+        const statusAbs = isAtestado ? 'AT' : (isLicenca ? 'LIC' : 'FA');
         const descAbs = isAtestado
             ? `Atestado (${absReg.dias_afastamento || 1}d)${absReg.cid ? ' • CID: ' + absReg.cid : ''}${absReg.motivo ? ' • ' + absReg.motivo : ''}`
-            : `Falta${absReg.motivo ? ' • ' + absReg.motivo : ''}`;
+            : (isLicenca
+                ? `Licença (${absReg.dias_afastamento || 1}d)${absReg.motivo ? ' • ' + absReg.motivo : ''}`
+                : `Falta${absReg.motivo ? ' • ' + absReg.motivo : ''}`);
         return {
             colaborador_id: String(colabId),
             data: dataStr,
-            status: isAtestado ? 'AT' : 'FA',
+            status: statusAbs,
             jornada_horas: '-',
             turno: null,
             observacao: descAbs,

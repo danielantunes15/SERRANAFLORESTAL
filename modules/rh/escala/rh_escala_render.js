@@ -156,7 +156,7 @@ window.carregarEscalaRH = async function() {
     window.__rhEscalaState.diasNoMes = diasNoMes;
 
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, escalas, férias, atestados e faltas...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, escalas, férias, atestados, licenças e faltas...</td></tr>`;
     }
 
     try {
@@ -250,12 +250,12 @@ window.carregarEscalaRH = async function() {
         });
         window.__rhEscalaState.extrasBHMap = extrasBHMap;
 
-        // 7. Integração com Absenteísmo (Atestados e Faltas)
-        const dataBuscaAbsInicio = adicionarDiasISORH(dataInicio, -60);
+        // 7. Integração com Absenteísmo (Atestados, Licenças e Faltas)
+        const dataBuscaAbsInicio = adicionarDiasISORH(dataInicio, -180);
         let qAbs = client
             .from('rh_absenteismo')
             .select('id, colaborador_id, tipo_registro, data_inicio, dias_afastamento, cid, motivo, filial_id')
-            .in('tipo_registro', ['ATESTADO', 'FALTA'])
+            .in('tipo_registro', ['ATESTADO', 'LICENCA', 'FALTA'])
             .gte('data_inicio', dataBuscaAbsInicio)
             .lte('data_inicio', dataFim);
         if (filialId !== null) qAbs = qAbs.eq('filial_id', filialId);
@@ -264,7 +264,9 @@ window.carregarEscalaRH = async function() {
         const absMap = {};
         (absData || []).forEach(reg => {
             if (!reg.data_inicio || !reg.colaborador_id) return;
-            const qtdDias = reg.tipo_registro === 'ATESTADO' ? Math.max(1, parseInt(reg.dias_afastamento || 1, 10)) : 1;
+            const qtdDias = (reg.tipo_registro === 'ATESTADO' || reg.tipo_registro === 'LICENCA')
+                ? Math.max(1, parseInt(reg.dias_afastamento || 1, 10))
+                : 1;
             for (let i = 0; i < qtdDias; i++) {
                 const diaIso = adicionarDiasISORH(reg.data_inicio, i);
                 if (diaIso >= dataInicio && diaIso <= dataFim) {
@@ -581,7 +583,17 @@ window.renderizarTabelaEscalaRH = function() {
                 continue;
             }
 
-            const cfg = RH_ESCALA_STATUS_CONFIG[st];
+            const cfg = RH_ESCALA_STATUS_CONFIG[st] || (
+                (st === 'LIC' || st === 'LICENCA')
+                    ? {
+                        label: 'LIC',
+                        desc: 'Licença',
+                        bg: 'bg-purple-500/20 hover:bg-purple-500/30',
+                        border: 'border-purple-500/50',
+                        text: 'text-purple-200'
+                    }
+                    : null
+            );
 
             if (reg) {
                 if (['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {

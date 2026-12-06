@@ -21,8 +21,9 @@
     </div>
 
     <!-- Botões Menores e Alinhados -->
-    <div class="button-group" style="display: flex; gap: 8px;">
+    <div class="button-group" style="display: flex; gap: 8px; flex-wrap: wrap;">
         <button class="btn-primary-blue" onclick="window.abrirModalAbsenteismo('ATESTADO')" style="padding: 8px 12px; font-size: 0.85rem;"><i class="fas fa-notes-medical"></i> Lançar Atestado</button>
+        <button class="btn-secondary-dark" onclick="window.abrirModalAbsenteismo('LICENCA')" style="padding: 8px 12px; font-size: 0.85rem; border-color: #a855f7 !important; color: #d8b4fe;"><i class="fas fa-calendar-check"></i> Lançar Licença</button>
         <button class="btn-danger-outline" onclick="window.abrirModalAbsenteismo('FALTA')" style="padding: 8px 12px; font-size: 0.85rem;"><i class="fas fa-user-times"></i> Lançar Falta</button>
         <button class="btn-primary-green" onclick="window.abrirModalAbsenteismo('BANCO_HORAS')" style="padding: 8px 12px; font-size: 0.85rem;"><i class="fas fa-business-time"></i> Banco Horas</button>
     </div>
@@ -155,6 +156,7 @@
         <div style="display: flex; gap: 5px; flex-wrap: wrap;">
             <button id="tabBtn_todos" class="btn-primary-blue" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('todos')">Geral</button>
             <button id="tabBtn_ATESTADO" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('ATESTADO')">Atestados</button>
+            <button id="tabBtn_LICENCA" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem; border-color: #a855f7 !important; color: #d8b4fe;" onclick="window.mudarAbaAbsenteismo('LICENCA')">Licenças</button>
             <button id="tabBtn_FALTA" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('FALTA')">Faltas</button>
             <button id="tabBtn_BANCO_HORAS" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('BANCO_HORAS')">Banco Horas</button>
             <button id="tabBtn_relatorio" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem; border-color: var(--ccol-rust-bright) !important; color: var(--ccol-rust-bright);" onclick="window.mudarAbaAbsenteismo('relatorio')"><i class="fas fa-print"></i> Relatórios</button>
@@ -182,6 +184,7 @@
             <select id="relTipo" class="dark-select" onchange="window.gerarRelatorioAbsenteismo()">
                 <option value="TODOS" style="background: #1e293b; color: #fff;">Todos</option>
                 <option value="ATESTADO" style="background: #1e293b; color: #fff;">Somente Atestados</option>
+                <option value="LICENCA" style="background: #1e293b; color: #fff;">Somente Licenças</option>
                 <option value="FALTA" style="background: #1e293b; color: #fff;">Somente Faltas</option>
                 <option value="BANCO_HORAS" style="background: #1e293b; color: #fff;">Banco de Horas</option>
             </select>
@@ -242,7 +245,7 @@
                 
                 <div class="form-group-dark" id="grupoDiasAtestado">
                     <label>Quantidade de Dias *</label>
-                    <input type="number" id="absDias" min="1" placeholder="Ex: 3" onkeyup="window.calcularDataRetornoAbs()" onchange="window.calcularDataRetornoAbs()">
+                    <input type="number" id="absDias" min="1" placeholder="Ex: 5" onkeyup="window.calcularDataRetornoAbs()" onchange="window.calcularDataRetornoAbs()">
                 </div>
 
                 <!-- Aviso automático para atestado de 15 dias ou mais (INSS) -->
@@ -282,6 +285,21 @@
                     <input type="text" id="absCid" placeholder="Ex: J00, M54" onkeyup="window.buscarDescricaoCidAbs()" style="text-transform: uppercase;">
                     <small id="absCidDescricao" style="color: var(--ccol-green-bright); display: block; margin-top: 5px; font-weight: bold; min-height: 16px;"></small>
                 </div>
+
+                <div class="form-group-dark" id="grupoTipoLicenca" style="display: none; grid-column: 1 / -1;">
+                    <label>Tipo de Licença *</label>
+                    <select id="absTipoLicencaSelect" class="dark-select" onchange="window.verificarTipoLicencaOutros()">
+                        <option value="Licença Paternidade" style="background: #1e293b; color: #fff;">Licença Paternidade</option>
+                        <option value="Licença Maternidade" style="background: #1e293b; color: #fff;">Licença Maternidade</option>
+                        <option value="Licença Óbito" style="background: #1e293b; color: #fff;">Licença Óbito</option>
+                        <option value="Licença Casamento" style="background: #1e293b; color: #fff;">Licença Casamento</option>
+                        <option value="Licença Não Remunerada" style="background: #1e293b; color: #fff;">Licença Não Remunerada</option>
+                        <option value="Licença Remunerada" style="background: #1e293b; color: #fff;">Licença Remunerada</option>
+                        <option value="Doação de Sangue" style="background: #1e293b; color: #fff;">Doação de Sangue</option>
+                        <option value="Alistamento Militar" style="background: #1e293b; color: #fff;">Alistamento Militar</option>
+                        <option value="Outros" style="background: #1e293b; color: #fff;">Outros</option>
+                    </select>
+                </div>
                 
                 <div class="form-group-dark" id="grupoClassificacao" style="display: none;">
                     <label>Classificação da Ausência *</label>
@@ -289,12 +307,6 @@
                         <option value="Falta Injustificada" style="background: #1e293b; color: #fff;">Falta Injustificada</option>
                         <option value="Falta Justificada" style="background: #1e293b; color: #fff;">Falta Justificada</option>
                         <option value="Troca de dia" style="background: #1e293b; color: #fff;">Troca de dia</option>
-                        <option value="Licença Paternidade" style="background: #1e293b; color: #fff;">Licença Paternidade</option>
-                        <option value="Licença Maternidade" style="background: #1e293b; color: #fff;">Licença Maternidade</option>
-                        <option value="Licença Óbito" style="background: #1e293b; color: #fff;">Licença Óbito</option>
-                        <option value="Licença Casamento" style="background: #1e293b; color: #fff;">Licença Casamento</option>
-                        <option value="Doação de Sangue" style="background: #1e293b; color: #fff;">Doação de Sangue</option>
-                        <option value="Alistamento Militar" style="background: #1e293b; color: #fff;">Alistamento Militar</option>
                         <option value="Suspensão Disciplinar" style="background: #1e293b; color: #fff;">Suspensão Disciplinar</option>
                         <option value="Outros" style="background: #1e293b; color: #fff;">Outros</option>
                     </select>
@@ -306,7 +318,7 @@
                 </div>
 
                 <div class="form-group-dark" id="grupoAnexo" style="grid-column: 1 / -1;">
-                    <label>Anexar Atestado / Documento (PDF ou Imagem)</label>
+                    <label id="labelAnexoDinamico">Anexar Atestado / Documento (PDF ou Imagem)</label>
                     <input type="file" id="absAnexo" accept=".pdf,image/png,image/jpeg,image/jpg" class="search-input-dark" style="background: rgba(0,0,0,0.3); padding: 10px; border: 1px dashed var(--ccol-blue-bright); width: 100%; cursor: pointer;">
                 </div>
                 
