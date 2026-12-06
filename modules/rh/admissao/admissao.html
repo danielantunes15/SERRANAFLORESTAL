@@ -1,0 +1,342 @@
+<div id="modulo-admissao-rh">
+    <!-- ==================== VIEW 1: LISTAGEM ==================== -->
+    <div id="viewListagemAdmissao">
+        <!-- KPIs por Etapa -->
+        <div class="adm-kpi-bar">
+            <div class="adm-kpi-card" id="admKpiCard_TODOS" onclick="window.filtrarEtapaAdmissaoRH('')">
+                <div>
+                    <span class="adm-kpi-label">Em Processo</span>
+                    <span class="adm-kpi-value" id="admKpiTotal">0</span>
+                </div>
+                <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
+                    <i class="fas fa-user-plus"></i>
+                </div>
+            </div>
+
+            <div class="adm-kpi-card" id="admKpiCard_DOCUMENTACAO" onclick="window.filtrarEtapaAdmissaoRH('DOCUMENTACAO')">
+                <div>
+                    <span class="adm-kpi-label">Documentação</span>
+                    <span class="adm-kpi-value" id="admKpiDoc" style="color: #60a5fa;">0</span>
+                </div>
+                <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
+                    <i class="fas fa-folder-open"></i>
+                </div>
+            </div>
+
+            <div class="adm-kpi-card" id="admKpiCard_EXAMES" onclick="window.filtrarEtapaAdmissaoRH('EXAMES')">
+                <div>
+                    <span class="adm-kpi-label">Exames / ASO</span>
+                    <span class="adm-kpi-value" id="admKpiExames" style="color: #fbbf24;">0</span>
+                </div>
+                <div class="adm-kpi-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">
+                    <i class="fas fa-stethoscope"></i>
+                </div>
+            </div>
+
+            <div class="adm-kpi-card" id="admKpiCard_PRONTO" onclick="window.filtrarEtapaAdmissaoRH('PRONTO')">
+                <div>
+                    <span class="adm-kpi-label">Prontos p/ Efetivar</span>
+                    <span class="adm-kpi-value" id="admKpiProntos" style="color: #4ade80;">0</span>
+                </div>
+                <div class="adm-kpi-icon" style="background: rgba(16,185,129,0.16); color: #4ade80;">
+                    <i class="fas fa-check-double"></i>
+                </div>
+            </div>
+
+            <div class="adm-kpi-card" id="admKpiCard_EFETIVADO" onclick="window.filtrarEtapaAdmissaoRH('EFETIVADO')">
+                <div>
+                    <span class="adm-kpi-label">Efetivados</span>
+                    <span class="adm-kpi-value" id="admKpiEfetivados" style="color: #c084fc;">0</span>
+                </div>
+                <div class="adm-kpi-icon" style="background: rgba(168,85,247,0.18); color: #c084fc;">
+                    <i class="fas fa-id-badge"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de Ações e Filtros -->
+        <div class="adm-toolbar">
+            <div class="adm-toolbar-top">
+                <h2 style="margin: 0; color: #fff; font-size: 1.35rem; display: flex; align-items: center; gap: 10px;">
+                    <i class="fas fa-user-plus" style="color: #3b82f6;"></i>
+                    Processos de Admissão &amp; Pré-Cadastro
+                </h2>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="btn-secondary-dark" onclick="window.carregarListaAdmissoesRH()">
+                        <i class="fas fa-sync-alt"></i> Atualizar
+                    </button>
+                    <button class="btn-primary-blue" onclick="window.abrirFichaAdmissaoRH()">
+                        <i class="fas fa-plus"></i> Novo Pré-Cadastro
+                    </button>
+                </div>
+            </div>
+
+            <div class="adm-toolbar-filters">
+                <input type="text" id="admFiltroBusca" class="search-input-dark" style="flex: 1; min-width: 240px;" placeholder="Buscar por Nome, CPF ou Função..." oninput="window.filtrarListaAdmissoesRH()">
+
+                <select id="admFiltroEtapa" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
+                    <option value="">Todas as Etapas</option>
+                    <option value="PRE_CADASTRO">Pré-Cadastro</option>
+                    <option value="DOCUMENTACAO">Documentação</option>
+                    <option value="EXAMES">Exames / ASO</option>
+                    <option value="PRONTO">Pronto p/ Efetivar</option>
+                    <option value="EFETIVADO">Efetivado</option>
+                    <option value="CANCELADO">Cancelado / Desistiu</option>
+                </select>
+
+                <select id="admFiltroSetor" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
+                    <option value="">Todos os Setores</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Tabela -->
+        <div class="content-panel" style="padding: 0;">
+            <div class="table-modern-wrapper">
+                <table class="data-table-modern" style="margin: 0;">
+                    <thead>
+                        <tr>
+                            <th>Candidato</th>
+                            <th>Função &amp; Setor</th>
+                            <th>Início Previsto</th>
+                            <th>Etapa</th>
+                            <th>Exames / Integração</th>
+                            <th>Checklist Docs</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbListaAdmissoesRH">
+                        <tr>
+                            <td colspan="7" style="text-align:center; padding: 25px; color: #94a3b8;">Carregando processos de admissão...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW 2: FICHA DO CANDIDATO ==================== -->
+    <div id="viewFichaAdmissao" style="display: none;">
+        <div class="action-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
+            <button class="btn-secondary-dark" onclick="window.voltarParaListaAdmissaoRH()">
+                <i class="fas fa-arrow-left"></i> Voltar para Lista
+            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button id="btnCancelarProcessoAdm" class="btn-danger-outline" onclick="window.cancelarProcessoAdmissaoRH()">
+                    <i class="fas fa-ban"></i> Cancelar / Desistiu
+                </button>
+                <button id="btnEfetivarAdmissao" class="btn-primary-green" onclick="window.efetivarAdmissaoColaboradorRH()">
+                    <i class="fas fa-check-double"></i> Efetivar Admissão (Criar Colaborador)
+                </button>
+                <button id="btnSalvarAdmissao" class="btn-primary-blue" onclick="window.salvarAdmissaoRH()">
+                    <i class="fas fa-save"></i> Salvar Pré-Cadastro
+                </button>
+            </div>
+        </div>
+
+        <input type="hidden" id="admId">
+
+        <div class="content-panel" style="padding: 22px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+            <div>
+                <h2 id="admTituloFicha" style="margin: 0; color: #fff; font-size: 1.45rem;">Novo Pré-Cadastro</h2>
+                <p id="admSubtituloFicha" style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.85rem;">Preencha os dados básicos, anexe o checklist e acompanhe os exames até a efetivação.</p>
+            </div>
+            <div id="admBadgeEtapaHeader"></div>
+        </div>
+
+        <div class="adm-tabs">
+            <button type="button" class="adm-tab-btn active" onclick="window.mudarAbaAdmissaoRH('admTabDados', this)">
+                <i class="fas fa-user"></i> Dados &amp; Vaga
+            </button>
+            <button type="button" class="adm-tab-btn" onclick="window.mudarAbaAdmissaoRH('admTabExames', this)">
+                <i class="fas fa-stethoscope"></i> Exames, Integração &amp; Uniforme
+            </button>
+            <button type="button" class="adm-tab-btn" onclick="window.mudarAbaAdmissaoRH('admTabChecklist', this)">
+                <i class="fas fa-folder-open"></i> Checklist de Documentos
+            </button>
+        </div>
+
+        <!-- ABA 1: DADOS E VAGA -->
+        <div id="admTabDados" class="adm-tab-content active content-panel" style="padding: 24px;">
+            <div class="adm-section-title"><i class="fas fa-id-card" style="color: #60a5fa;"></i> Identificação do Candidato</div>
+            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
+                <div class="form-group-dark" style="grid-column: span 2;">
+                    <label>Nome Completo *</label>
+                    <input type="text" id="admNome" placeholder="Nome completo do candidato" oninput="window.verificarDuplicidadeCandidatoRH(this.value)">
+                    <div id="admAlertaDup" class="adm-alerta-dup">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <span id="admTxtAlertaDup"></span>
+                    </div>
+                </div>
+                <div class="form-group-dark">
+                    <label>CPF *</label>
+                    <input type="text" id="admCpf" placeholder="000.000.000-00" maxlength="14" oninput="window.admMascaraCPF(this)">
+                </div>
+                <div class="form-group-dark">
+                    <label>RG</label>
+                    <input type="text" id="admRg" placeholder="Opcional">
+                </div>
+                <div class="form-group-dark">
+                    <label>Data de Nascimento</label>
+                    <input type="date" id="admNascimento">
+                </div>
+                <div class="form-group-dark">
+                    <label>Telefone / WhatsApp *</label>
+                    <input type="text" id="admTelefone" placeholder="(00) 00000-0000" maxlength="15" oninput="window.admMascaraTelefone(this)">
+                </div>
+                <div class="form-group-dark">
+                    <label>E-mail Pessoal</label>
+                    <input type="email" id="admEmail" placeholder="email@dominio.com">
+                </div>
+                <div class="form-group-dark">
+                    <label>CEP</label>
+                    <input type="text" id="admCep" placeholder="00000-000" maxlength="9" oninput="window.admMascaraCEP(this)" onblur="window.admBuscarCep(this.value)">
+                </div>
+                <div class="form-group-dark" style="grid-column: span 2;">
+                    <label>Endereço Completo</label>
+                    <input type="text" id="admEndereco" placeholder="Rua, Número, Bairro, Cidade - UF">
+                </div>
+            </div>
+
+            <div class="adm-section-title"><i class="fas fa-briefcase" style="color: #10b981;"></i> Dados da Vaga &amp; Etapa do Processo</div>
+            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                <div class="form-group-dark">
+                    <label>Setor *</label>
+                    <select id="admSetorId" class="dark-select" onchange="window.admFiltrarCargosPorSetor(this.value)">
+                        <option value="">Selecione um setor...</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Função / Cargo *</label>
+                    <select id="admFuncao" class="dark-select" onchange="window.admAtualizarRegraMotorista(this.value)">
+                        <option value="">Selecione um cargo...</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Tipo de Contrato</label>
+                    <select id="admTipoContrato" class="dark-select">
+                        <option value="Temporário">Temporário (Experiência)</option>
+                        <option value="CLT">CLT</option>
+                        <option value="Estagiário">Estagiário</option>
+                        <option value="PJ">Terceirizado / PJ</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Salário Base Previsto (R$)</label>
+                    <input type="text" id="admSalario" placeholder="R$ 0,00" oninput="window.admMascaraMoeda(this)">
+                </div>
+                <div class="form-group-dark">
+                    <label>Data Prevista de Início</label>
+                    <input type="date" id="admDataPrevista">
+                </div>
+                <div class="form-group-dark">
+                    <label>Etapa Atual do Processo</label>
+                    <select id="admEtapa" class="dark-select">
+                        <option value="PRE_CADASTRO">Pré-Cadastro</option>
+                        <option value="DOCUMENTACAO">Coleta de Documentação</option>
+                        <option value="EXAMES">Exames / ASO</option>
+                        <option value="PRONTO">Pronto para Efetivar</option>
+                    </select>
+                </div>
+                <div class="form-group-dark" style="grid-column: 1 / -1;">
+                    <label>Observações do Processo Seletivo / RH</label>
+                    <textarea id="admObservacoes" rows="3" placeholder="Anotações sobre entrevista, indicação, pendências..."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 2: EXAMES, INTEGRAÇÃO E UNIFORME -->
+        <div id="admTabExames" class="adm-tab-content content-panel" style="padding: 24px;">
+            <div class="adm-section-title"><i class="fas fa-stethoscope" style="color: #fbbf24;"></i> Exames Admissionais &amp; Integração</div>
+            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
+                <div class="form-group-dark">
+                    <label>Status ASO Admissional</label>
+                    <select id="admAsoStatus" class="dark-select">
+                        <option value="Pendente">Pendente</option>
+                        <option value="Agendado">Agendado</option>
+                        <option value="Apto">Apto</option>
+                        <option value="Inapto">Inapto</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Vencimento do ASO</label>
+                    <input type="date" id="admAsoVencimento">
+                </div>
+                <div class="form-group-dark">
+                    <label>Anexar ASO Admissional (PDF/Img)</label>
+                    <input type="file" id="admAsoArquivo" accept=".pdf,image/*" class="search-input-dark" style="padding: 7px;">
+                    <div id="admLinkAsoAtual" style="margin-top: 6px;"></div>
+                </div>
+                <div class="form-group-dark">
+                    <label id="admLblTox">Status Toxicológico</label>
+                    <select id="admToxStatus" class="dark-select">
+                        <option value="Não se aplica">Não se aplica</option>
+                        <option value="Pendente">Pendente</option>
+                        <option value="Coletado">Coletado</option>
+                        <option value="Apto">Apto</option>
+                        <option value="Inapto">Inapto</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Vencimento Toxicológico</label>
+                    <input type="date" id="admToxVencimento">
+                </div>
+                <div class="form-group-dark">
+                    <label>Integração / SSMA</label>
+                    <select id="admIntegracaoStatus" class="dark-select">
+                        <option value="Pendente">Pendente</option>
+                        <option value="Agendada">Agendada</option>
+                        <option value="Concluída">Concluída</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="adm-section-title"><i class="fas fa-tshirt" style="color: #38bdf8;"></i> Grade de Uniforme (Para Solicitação de EPIs)</div>
+            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                <div class="form-group-dark">
+                    <label>Tamanho da Camisa</label>
+                    <select id="admCamisa" class="dark-select">
+                        <option value="">Selecione...</option>
+                        <option value="PP">PP</option><option value="P">P</option><option value="M">M</option>
+                        <option value="G">G</option><option value="GG">GG</option><option value="XG">XG</option><option value="EXG">EXG</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Tamanho da Calça</label>
+                    <select id="admCalca" class="dark-select">
+                        <option value="">Selecione...</option>
+                        <option value="36">36</option><option value="38">38</option><option value="40">40</option>
+                        <option value="42">42</option><option value="44">44</option><option value="46">46</option>
+                        <option value="48">48</option><option value="50">50</option><option value="52">52</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Nº do Calçado (Botina)</label>
+                    <select id="admCalcado" class="dark-select">
+                        <option value="">Selecione...</option>
+                        <option value="35">35</option><option value="36">36</option><option value="37">37</option>
+                        <option value="38">38</option><option value="39">39</option><option value="40">40</option>
+                        <option value="41">41</option><option value="42">42</option><option value="43">43</option>
+                        <option value="44">44</option><option value="45">45</option><option value="46">46</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 3: CHECKLIST DE DOCUMENTOS -->
+        <div id="admTabChecklist" class="adm-tab-content content-panel" style="padding: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.16); padding: 14px 18px; border-radius: 10px;">
+                <div>
+                    <strong style="color: #fff; font-size: 0.95rem;"><i class="fas fa-camera" style="color: #10b981; margin-right: 6px;"></i> Foto 3x4 / Crachá do Candidato</strong>
+                    <div id="admLinkFotoAtual" style="margin-top: 6px;"></div>
+                </div>
+                <input type="file" id="admFoto" accept="image/*" class="search-input-dark" style="max-width: 280px; padding: 7px;">
+            </div>
+
+            <div id="admContainerChecklist"></div>
+        </div>
+    </div>
+</div>
+
+<link rel="stylesheet" href="modules/rh/admissao/admissao.css">
+<script src="modules/rh/admissao/admissao.js"></script>
