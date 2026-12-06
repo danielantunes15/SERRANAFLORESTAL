@@ -3,8 +3,10 @@
    - Lançamento manual como padrão no Modal.
    - Importação inteligente e Anexo opcional dentro do Modal.
    - Importação em Lote com cruzamento em frotas_manutencao.
+   - Edição inline de Categoria e Frota / GO / RMT nas Pendências (com salvamento direto para Grua).
+   - Categorias completas incluindo Comboio e Prancha.
    - Listagem agrupada por Tipo de Veículo (Categoria).
-   - Edição Rápida de Apelido.
+   - Edição Rápida de Categoria e Frota / GO / RMT.
    - Transferência de Veículo entre Filiais.
    - Inativação Lógica (Soft Delete) com histórico e último dia de trabalho.
    ========================================================= */
@@ -13,6 +15,7 @@ window.initFrotaCadastros = function() {
     let listaVeiculosMemoria = [];
     let listaManutencaoMemoria = [];
     let listaPendenciasMemoria = [];
+    let listaPendenciasFiltradasMemoria = [];
     let itensLoteAnalisados = [];
     let mapaFiliais = {};
     let pdfBlobPendente = null; 
@@ -24,9 +27,27 @@ window.initFrotaCadastros = function() {
     let novosDadosEmAtualizacao = null;
 
     const TIPOS_COM_GO = ["Semirreboque", "Carreta", "Prancha", "Bitrem", "Tritrem", "Rodotrem", "Reboque"];
+    const CATEGORIAS_VEICULO = [
+        "Cavalo Mecânico",
+        "Semirreboque",
+        "Comboio",
+        "Prancha",
+        "Grua",
+        "Tritrem",
+        "Bitrem",
+        "Rodotrem",
+        "Reboque",
+        "Frota Leve",
+        "Ônibus",
+        "Outro"
+    ];
 
     function tipoUsaGO(tipo) {
         return TIPOS_COM_GO.includes(tipo);
+    }
+
+    function isCategoriaIsentaCRLV(tipo) {
+        return (tipo || "").toUpperCase() === "GRUA";
     }
 
     function normalizarPlaca(p) {
@@ -73,7 +94,7 @@ window.initFrotaCadastros = function() {
     // Cobertura completa de todos os estados (27 UFs)
     // =====================================================
     window.CALENDARIOS = {
-        PADRAO: { // Caso falhe, joga para o fim do ano de forma conservadora
+        PADRAO: {
             1: { mes: 9, dia: 30 }, 2: { mes: 9, dia: 30 }, 3: { mes: 10, dia: 31 },
             4: { mes: 10, dia: 31 }, 5: { mes: 10, dia: 31 }, 6: { mes: 11, dia: 30 },
             7: { mes: 11, dia: 30 }, 8: { mes: 11, dia: 30 }, 9: { mes: 12, dia: 31 },
@@ -122,7 +143,6 @@ window.initFrotaCadastros = function() {
             0: { mes: 12, dia: 31 }
         },
         ES: {
-            // Ajustado para refletir o calendário do Detran-ES (Finais 1 a 5 em Setembro)
             1: { mes: 9, dia: 30 }, 2: { mes: 9, dia: 30 }, 3: { mes: 9, dia: 30 },
             4: { mes: 9, dia: 30 }, 5: { mes: 9, dia: 30 }, 6: { mes: 10, dia: 31 },
             7: { mes: 10, dia: 31 }, 8: { mes: 10, dia: 31 }, 9: { mes: 11, dia: 30 },
@@ -423,7 +443,6 @@ window.initFrotaCadastros = function() {
         const selTipo = document.getElementById("tipoVeiculoSelect");
         const form = document.getElementById("formCRLVVeiculo");
         
-        // Entradas de Arquivo
         const inputAutoFill = document.getElementById("inputAutoFillCRLV");
         const inputManualAttach = document.getElementById("inputManualAttachCRLV");
         const inputAtualizarTabela = document.getElementById("inputAtualizarArquivoCRLV");
@@ -438,7 +457,6 @@ window.initFrotaCadastros = function() {
             form.addEventListener("submit", submeterFormularioCRLV);
         }
 
-        // 1. IMPORTAÇÃO AUTOMÁTICA (Lê o PDF e preenche os campos)
         if (inputAutoFill) {
             inputAutoFill.addEventListener("change", async e => {
                 const file = e.target.files[0];
@@ -449,7 +467,6 @@ window.initFrotaCadastros = function() {
             });
         }
 
-        // 2. ANEXO MANUAL (Apenas guarda o PDF para subir junto com o formulário)
         if (inputManualAttach) {
             inputManualAttach.addEventListener("change", e => {
                 const file = e.target.files[0];
@@ -463,7 +480,6 @@ window.initFrotaCadastros = function() {
             });
         }
 
-        // 3. ATUALIZAÇÃO / INSERÇÃO DE DOCUMENTO (Na Tabela)
         if (inputAtualizarTabela) {
             inputAtualizarTabela.addEventListener("change", async e => {
                 const file = e.target.files[0];
@@ -495,7 +511,6 @@ window.initFrotaCadastros = function() {
             });
         }
 
-        // 4. IMPORTAÇÃO EM LOTE (Input e Drag & Drop)
         if (inputLote) {
             inputLote.addEventListener("change", async e => {
                 const files = Array.from(e.target.files || []);
@@ -535,7 +550,6 @@ window.initFrotaCadastros = function() {
             btnConfirmarAtualizacao.addEventListener("click", confirmarAtualizacaoCRLV);
         }
 
-        // Fecha modais ao clicar fora
         document.querySelectorAll('.modal-overlay').forEach(modal => {
             modal.addEventListener('click', function(e) {
                 if (e.target === this) this.style.display = 'none';
@@ -550,11 +564,11 @@ window.initFrotaCadastros = function() {
         if (!sel || !label || !input) return;
 
         if (tipoUsaGO(sel.value)) {
-            label.innerHTML = 'Número do GO <span style="color:#ef4444;">*</span>';
-            input.placeholder = "Ex: GO-2026-0084";
+            label.innerHTML = 'Número do GO / RMT <span style="color:#ef4444;">*</span>';
+            input.placeholder = "Ex: GO-2026-0084 ou RMT-01";
         } else {
-            label.innerHTML = "Apelido / Identificação Interna";
-            input.placeholder = "Ex: Cavalo 105, Frota Apoio";
+            label.innerHTML = "Frota / GO / RMT";
+            input.placeholder = "Ex: Frota 105, Comboio 01, GSR0001";
         }
     }
 
@@ -882,11 +896,12 @@ window.initFrotaCadastros = function() {
         const tipoSel = form.elements["tipoVeiculo"];
         if (tipoSel && !tipoSel.value) {
             const textoAnalise = `${dados.especieTipo || ""} ${dados.marcaModelo || ""}`.toUpperCase();
-            if (/TRATOR|CAVALO|TRACAO|TRAÇÃO/i.test(textoAnalise)) tipoSel.value = "Cavalo Mecânico";
+            if (/COMBOIO/i.test(textoAnalise)) tipoSel.value = "Comboio";
+            else if (/PRANCHA/i.test(textoAnalise)) tipoSel.value = "Prancha";
+            else if (/TRATOR|CAVALO|TRACAO|TRAÇÃO/i.test(textoAnalise)) tipoSel.value = "Cavalo Mecânico";
             else if (/TRITREM/i.test(textoAnalise)) tipoSel.value = "Tritrem";
             else if (/BITREM/i.test(textoAnalise)) tipoSel.value = "Bitrem";
             else if (/RODOTREM/i.test(textoAnalise)) tipoSel.value = "Rodotrem";
-            else if (/PRANCHA/i.test(textoAnalise)) tipoSel.value = "Prancha";
             else if (/GRUA/i.test(textoAnalise)) tipoSel.value = "Grua";
             else if (/SEMIRREBOQUE|CARRETA/i.test(textoAnalise)) tipoSel.value = "Semirreboque";
             else if (/REBOQUE/i.test(textoAnalise)) tipoSel.value = "Reboque";
@@ -975,7 +990,6 @@ window.initFrotaCadastros = function() {
                     continue;
                 }
 
-                // REGRA 1: Rejeitar se não estiver cadastrado em frotas_manutencao
                 const infoManut = mapaManut.get(placa);
                 if (!infoManut) {
                     resultados.push({
@@ -996,7 +1010,6 @@ window.initFrotaCadastros = function() {
                 const exercicioNovo = parseInt(dados.exercicio, 10) || 0;
                 const exercicioAtual = docExistente ? (parseInt(docExistente.exercicio, 10) || 0) : 0;
 
-                // REGRA 2: Verificar se já existe e se o exercício é mais recente
                 let acao = "";
                 let motivo = "";
                 let aceito = false;
@@ -1037,7 +1050,6 @@ window.initFrotaCadastros = function() {
                     motivo
                 };
 
-                // Trata placas duplicadas dentro do mesmo lote (mantém o de exercício mais recente)
                 if (aceito) {
                     if (aceitosPorPlaca.has(placa)) {
                         const anterior = aceitosPorPlaca.get(placa);
@@ -1208,11 +1220,9 @@ window.initFrotaCadastros = function() {
         const uf = veiculo.uf || "BA";
         let chaveCalendario = uf;
 
-        // Se for SP, aplica a regra diferenciada de Caminhão/Trator vs Frota Leve
         if (uf === "SP") {
             const tipoUpper = (veiculo.tipo_veiculo || veiculo.tipoVeiculo || "").toUpperCase();
-            // Verifica se é veículo pesado
-            if (/(CAVALO|CARRETA|TRITREM|BITREM|RODOTREM|PRANCHA|GRUA|REBOQUE|SEMIRREBOQUE|CAMINHÃO|TRATOR)/.test(tipoUpper)) {
+            if (/(CAVALO|CARRETA|TRITREM|BITREM|RODOTREM|PRANCHA|COMBOIO|GRUA|REBOQUE|SEMIRREBOQUE|CAMINHÃO|TRATOR)/.test(tipoUpper)) {
                 chaveCalendario = "SP_PESADO";
             } else {
                 chaveCalendario = "SP_LEVE";
@@ -1232,8 +1242,6 @@ window.initFrotaCadastros = function() {
         if (!exercicio) return null;
 
         const regra = cal[ultimoDigito];
-        
-        // Vencimento ocorre no ano SEGUINTE ao exercício pago.
         return new Date(exercicio + 1, regra.mes - 1, regra.dia);
     }
 
@@ -1241,6 +1249,9 @@ window.initFrotaCadastros = function() {
         if (veiculo.ativo === false) {
             const ultDia = veiculo.ultimo_dia_trabalho ? ` (Últ. dia: ${formatarDataBR(veiculo.ultimo_dia_trabalho)})` : "";
             return { tipo: "inativo", texto: `Inativo${ultDia}` };
+        }
+        if (isCategoriaIsentaCRLV(veiculo.tipo_veiculo)) {
+            return { tipo: "ok", texto: "Isento CRLV" };
         }
         const venc = calcularVencimento(veiculo);
         if (!venc) return { tipo: "warn", texto: "Sem Exercício" };
@@ -1293,7 +1304,7 @@ window.initFrotaCadastros = function() {
                     motivo: "Sem cadastro de CRLV",
                     tipoPendencia: "nao_cadastrado"
                 });
-            } else if (!doc.pdf_url) {
+            } else if (!doc.pdf_url && !isCategoriaIsentaCRLV(doc.tipo_veiculo)) {
                 pendencias.push({
                     placa,
                     tipoSugerido: doc.tipo_veiculo || tipoSugerido,
@@ -1320,6 +1331,8 @@ window.initFrotaCadastros = function() {
         const painel = document.getElementById("painelPendenciasCRLV");
         const tbody = document.getElementById("tbodyPendenciasCRLV");
 
+        listaPendenciasFiltradasMemoria = pendencias;
+
         if (elKpi) elKpi.textContent = pendencias.length;
         if (!painel || !tbody) return;
 
@@ -1330,18 +1343,23 @@ window.initFrotaCadastros = function() {
         }
 
         painel.style.display = "block";
-        tbody.innerHTML = pendencias.map(p => {
+        tbody.innerHTML = pendencias.map((p, idx) => {
             const nomeFilial = mapaFiliais[p.filial_id] || `Filial ${p.filial_id}`;
             const badgeMotivo = p.tipoPendencia === "nao_cadastrado"
                 ? `<span class="badge-status danger"><i class="fas fa-times-circle"></i> ${p.motivo}</span>`
                 : `<span class="badge-status warn"><i class="fas fa-file-pdf"></i> ${p.motivo}</span>`;
 
-            const identEscapada = String(p.ident || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-            const btnAcao = p.tipoPendencia === "nao_cadastrado"
-                ? `<button class="btn-primary-blue" style="padding: 6px 12px; font-size: 0.8rem;" onclick="window.importarCrlvPendente('${p.placa}', '${p.tipoSugerido}', ${p.filial_id}, '${identEscapada}')">
+            const opcoesCategoria = CATEGORIAS_VEICULO.map(cat =>
+                `<option value="${cat}" ${cat === p.tipoSugerido ? "selected" : ""}>${cat}</option>`
+            ).join("");
+
+            const identSafe = String(p.ident || "").replace(/"/g, "&quot;");
+
+            const btnImportarOuAnexar = p.tipoPendencia === "nao_cadastrado"
+                ? `<button class="btn-primary-blue" style="padding: 6px 10px; font-size: 0.78rem;" title="Abrir cadastro e importar CRLV" onclick="window.importarCrlvPendentePorIndice(${idx})">
                        <i class="fas fa-file-import"></i> Importar CRLV
                    </button>`
-                : `<button class="btn-primary-green" style="padding: 6px 12px; font-size: 0.8rem;" onclick="window.solicitarAtualizacaoCRLV('${p.placa}', ${p.filial_id})">
+                : `<button class="btn-primary-blue" style="padding: 6px 10px; font-size: 0.78rem;" title="Anexar PDF do CRLV" onclick="window.solicitarAtualizacaoCRLV('${p.placa}', ${p.filial_id})">
                        <i class="fas fa-upload"></i> Anexar PDF
                    </button>`;
 
@@ -1349,10 +1367,21 @@ window.initFrotaCadastros = function() {
                 <tr>
                     <td><span class="badge-filial">${nomeFilial}</span></td>
                     <td><strong style="color: #fff;">${p.placa}</strong></td>
-                    <td>${p.tipoSugerido}</td>
-                    <td>${p.ident || "-"}</td>
+                    <td>
+                        <select id="pend_tipo_${idx}" class="pendencia-select">
+                            ${opcoesCategoria}
+                        </select>
+                    </td>
+                    <td>
+                        <input type="text" id="pend_ident_${idx}" class="pendencia-input" value="${identSafe}" placeholder="Frota / GO / RMT" />
+                    </td>
                     <td>${badgeMotivo}</td>
-                    <td style="text-align: right;">${btnAcao}</td>
+                    <td style="text-align: right; white-space: nowrap;">
+                        <button class="btn-primary-green" style="padding: 6px 10px; font-size: 0.78rem; margin-right: 4px;" title="Salvar Categoria e Frota/GO/RMT (para Grua já conclui sem CRLV)" onclick="window.salvarPendenciaCRLV(${idx})">
+                            <i class="fas fa-save"></i> Salvar
+                        </button>
+                        ${btnImportarOuAnexar}
+                    </td>
                 </tr>
             `;
         }).join("");
@@ -1363,6 +1392,86 @@ window.initFrotaCadastros = function() {
         if (!painel) return;
         if (listaPendenciasMemoria.length === 0) return;
         painel.style.display = painel.style.display === "none" ? "block" : "none";
+    };
+
+    window.salvarPendenciaCRLV = async function(idx) {
+        const p = listaPendenciasFiltradasMemoria[idx];
+        if (!p) return;
+
+        const tipoSelecionado = document.getElementById(`pend_tipo_${idx}`)?.value || p.tipoSugerido;
+        const identInformada = (document.getElementById(`pend_ident_${idx}`)?.value || "").trim().toUpperCase();
+
+        const ehGO = tipoUsaGO(tipoSelecionado);
+        const existente = encontrarVeiculo(p.placa, p.filial_id);
+
+        const payload = {
+            ...(existente || {}),
+            placa: p.placa,
+            filial_id: parseInt(p.filial_id, 10),
+            tipoVeiculo: tipoSelecionado,
+            apelido: ehGO ? "" : identInformada,
+            numeroGO: ehGO ? identInformada : "",
+            anoFabricacao: existente?.ano_fabricacao || "",
+            anoModelo: existente?.ano_modelo || "",
+            numeroCRV: existente?.numero_crv || "",
+            marcaModelo: existente?.marca_modelo || "",
+            especieTipo: existente?.especie_tipo || "",
+            pesoBruto: existente?.peso_bruto || "",
+            cpfCnpj: existente?.cpf_cnpj || "",
+            nome: existente?.proprietario_nome || "",
+            local: existente?.local_registro || existente?.municipio_registro || "",
+            data: existente?.data_emissao || "",
+            uf: existente?.uf || "BA",
+            ativo: true,
+            atualizado_em: new Date().toISOString()
+        };
+
+        try {
+            if (typeof db === "undefined" || typeof db.upsertFrotaDocumento !== "function") {
+                throw new Error("Função db.upsertFrotaDocumento indisponível.");
+            }
+            await db.upsertFrotaDocumento(payload);
+            await carregarListaVeiculos();
+
+            const msgExtra = isCategoriaIsentaCRLV(tipoSelecionado)
+                ? "Grua confirmada e salva no menu (isenta de CRLV)."
+                : "Categoria e Frota/GO/RMT salvos com sucesso.";
+
+            if (typeof Swal !== "undefined") {
+                Swal.fire({
+                    icon: "success",
+                    title: "Salvo!",
+                    text: `${p.placa} — ${msgExtra}`,
+                    timer: 2000,
+                    showConfirmButton: false,
+                    background: "#1e293b",
+                    color: "#f8fafc"
+                });
+            }
+        } catch (err) {
+            console.error("Erro ao salvar pendência:", err);
+            if (typeof Swal !== "undefined") {
+                Swal.fire({
+                    icon: "error",
+                    title: "Erro ao Salvar",
+                    text: err.message || String(err),
+                    background: "#1e293b",
+                    color: "#f8fafc"
+                });
+            } else {
+                alert("Erro ao salvar: " + err.message);
+            }
+        }
+    };
+
+    window.importarCrlvPendentePorIndice = function(idx) {
+        const p = listaPendenciasFiltradasMemoria[idx];
+        if (!p) return;
+
+        const tipoSelecionado = document.getElementById(`pend_tipo_${idx}`)?.value || p.tipoSugerido;
+        const identInformada = (document.getElementById(`pend_ident_${idx}`)?.value || "").trim().toUpperCase();
+
+        window.importarCrlvPendente(p.placa, tipoSelecionado, p.filial_id, identInformada);
     };
 
     window.importarCrlvPendente = function(placa, tipoSugerido, filialId, ident) {
@@ -1401,7 +1510,7 @@ window.initFrotaCadastros = function() {
             dados.numeroGO = dados.apelido || "";
             dados.apelido = "";
             if (!dados.numeroGO) {
-                alert(`Informe o Número do GO para o tipo "${dados.tipoVeiculo}".`);
+                alert(`Informe o Número do GO / RMT para o tipo "${dados.tipoVeiculo}".`);
                 return;
             }
         } else {
@@ -1415,7 +1524,6 @@ window.initFrotaCadastros = function() {
         const btnSalvar = document.querySelector("#modalCadastroVeiculo .btn-primary-green");
         if(btnSalvar) { btnSalvar.disabled = true; btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...'; }
 
-        // ============ 1. UPLOAD DO PDF PARA O STORAGE ============
         if (pdfBlobPendente) {
             try {
                 if (typeof db.uploadPdfCRLV !== "function") throw new Error("db.uploadPdfCRLV não existe.");
@@ -1428,7 +1536,6 @@ window.initFrotaCadastros = function() {
             }
         }
 
-        // ============ 2. UPSERT NO BANCO ============
         let salvou = false;
         let mensagemErro = "";
 
@@ -1468,71 +1575,97 @@ window.initFrotaCadastros = function() {
         const v = encontrarVeiculo(placa, filialId);
         if (!v) return;
 
-        const ehGO = tipoUsaGO(v.tipo_veiculo);
-        const valorAtual = ehGO ? (v.numero_go || "") : (v.apelido || "");
-        const labelText = ehGO ? "Número do GO" : "Apelido / Identificação Interna";
+        const valorAtual = v.numero_go || v.apelido || "";
+        const opcoesCategoriaHtml = CATEGORIAS_VEICULO.map(cat =>
+            `<option value="${cat}" ${cat === v.tipo_veiculo ? "selected" : ""} style="background-color:#0f172a; color:#f8fafc;">${cat}</option>`
+        ).join("");
 
-        const { value: novoValor } = await Swal.fire({
-            title: `Editar ${labelText}`,
-            input: 'text',
-            inputLabel: `Veículo Placa: ${v.placa}`,
-            inputValue: valorAtual,
+        const { value: formValues } = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.3rem;">Editar Categoria e Frota / GO / RMT</span>',
+            html: `
+                <div style="text-align:left; margin-top:10px;">
+                    <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 14px; margin-bottom:16px;">
+                        <div style="font-size:0.85rem; color:#94a3b8;">
+                            Placa: <strong style="color:#ffffff; font-size:0.95rem;">${v.placa}</strong>
+                        </div>
+                    </div>
+
+                    <label for="swalEditCategoria" style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">
+                        Categoria do Veículo
+                    </label>
+                    <select id="swalEditCategoria" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; margin-bottom:14px; outline:none;">
+                        ${opcoesCategoriaHtml}
+                    </select>
+
+                    <label for="swalEditIdent" style="display:block; color:#cbd5e1; font-size:0.85rem; font-weight:600; margin-bottom:6px;">
+                        Frota / GO / RMT
+                    </label>
+                    <input type="text" id="swalEditIdent" value="${String(valorAtual).replace(/"/g, "&quot;")}" placeholder="Ex: Frota 105, GO-01, RMT-02" style="width:100%; padding:10px 12px; background-color:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:0.95rem; text-transform:uppercase; box-sizing:border-box;" />
+                </div>
+            `,
             showCancelButton: true,
             confirmButtonText: 'Salvar',
             cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#22c55e',
+            cancelButtonColor: '#475569',
             background: "#1e293b",
             color: "#f8fafc",
-            inputValidator: (value) => {
-                if (ehGO && !value) {
-                    return 'O número do GO é obrigatório para este tipo de veículo.';
+            focusConfirm: false,
+            preConfirm: () => {
+                const novaCategoria = document.getElementById('swalEditCategoria')?.value;
+                const novaIdent = (document.getElementById('swalEditIdent')?.value || "").trim().toUpperCase();
+                if (!novaCategoria) {
+                    Swal.showValidationMessage('Selecione a categoria do veículo.');
+                    return false;
                 }
+                return { novaCategoria, novaIdent };
             }
         });
 
-        if (novoValor !== undefined && novoValor !== valorAtual) {
-            try {
-                // Atualiza o objeto no banco
-                const payload = {
-                    ...v,
-                    tipoVeiculo: v.tipo_veiculo,
-                    anoFabricacao: v.ano_fabricacao,
-                    anoModelo: v.ano_modelo,
-                    numeroCRV: v.numero_crv,
-                    marcaModelo: v.marca_modelo,
-                    especieTipo: v.especie_tipo,
-                    pesoBruto: v.peso_bruto,
-                    cpfCnpj: v.cpf_cnpj,
-                    proprietario_nome: v.proprietario_nome,
-                    nome: v.proprietario_nome,
-                    local: v.local_registro || v.municipio_registro,
-                    data: v.data_emissao,
-                    apelido: ehGO ? "" : novoValor.trim(),
-                    numeroGO: ehGO ? novoValor.trim() : "",
-                    atualizado_em: new Date().toISOString()
-                };
+        if (!formValues) return;
 
-                await db.upsertFrotaDocumento(payload);
-                await carregarListaVeiculos();
-                
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Atualizado!',
-                    text: `${labelText} alterado com sucesso.`,
-                    timer: 1500,
-                    showConfirmButton: false,
-                    background: "#1e293b",
-                    color: "#f8fafc"
-                });
-            } catch (err) {
-                console.error("Erro ao atualizar apelido:", err);
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Erro',
-                    text: 'Não foi possível atualizar a identificação: ' + err.message,
-                    background: "#1e293b",
-                    color: "#f8fafc"
-                });
-            }
+        const ehGO = tipoUsaGO(formValues.novaCategoria);
+        try {
+            const payload = {
+                ...v,
+                tipoVeiculo: formValues.novaCategoria,
+                anoFabricacao: v.ano_fabricacao,
+                anoModelo: v.ano_modelo,
+                numeroCRV: v.numero_crv,
+                marcaModelo: v.marca_modelo,
+                especieTipo: v.especie_tipo,
+                pesoBruto: v.peso_bruto,
+                cpfCnpj: v.cpf_cnpj,
+                proprietario_nome: v.proprietario_nome,
+                nome: v.proprietario_nome,
+                local: v.local_registro || v.municipio_registro,
+                data: v.data_emissao,
+                apelido: ehGO ? "" : formValues.novaIdent,
+                numeroGO: ehGO ? formValues.novaIdent : "",
+                atualizado_em: new Date().toISOString()
+            };
+
+            await db.upsertFrotaDocumento(payload);
+            await carregarListaVeiculos();
+            
+            Swal.fire({
+                icon: 'success',
+                title: 'Atualizado!',
+                text: `Categoria e Frota/GO/RMT alterados com sucesso.`,
+                timer: 1500,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (err) {
+            console.error("Erro ao atualizar veículo:", err);
+            Swal.fire({
+                icon: 'error',
+                title: 'Erro',
+                text: 'Não foi possível atualizar: ' + err.message,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
         }
     };
 
@@ -1540,7 +1673,6 @@ window.initFrotaCadastros = function() {
         const v = encontrarVeiculo(placa, filialId);
         if (!v) return;
 
-        // Garante que temos a lista completa de filiais carregada
         if (Object.keys(mapaFiliais).length <= 1) {
             try {
                 let filiais = [];
@@ -1719,7 +1851,6 @@ window.initFrotaCadastros = function() {
     }
 
     function atualizarKPIs(lista) {
-        // KPIs contabilizam apenas a frota ativa
         const listaAtiva = lista.filter(v => v.ativo !== false);
 
         let total = listaAtiva.length;
@@ -1797,7 +1928,6 @@ window.initFrotaCadastros = function() {
             if (filtroStatus === "inativo") {
                 if (!isInativo) return false;
             } else {
-                // Nos demais filtros, exibe apenas veículos ativos
                 if (isInativo) return false;
                 const st = calcularStatus(v);
                 if (filtroStatus !== "TODOS" && st.tipo !== filtroStatus) return false;
@@ -1837,7 +1967,6 @@ window.initFrotaCadastros = function() {
 
         if (emptyMsg) emptyMsg.style.display = "none";
 
-        // Agrupa os veículos pela categoria/tipo_veiculo
         const grupos = {};
         lista.forEach(v => {
             const tipo = v.tipo_veiculo || "Sem Categoria";
@@ -1845,13 +1974,11 @@ window.initFrotaCadastros = function() {
             grupos[tipo].push(v);
         });
 
-        // Ordena as categorias em ordem alfabética
         const categorias = Object.keys(grupos).sort();
 
         categorias.forEach(categoria => {
             const veiculos = grupos[categoria];
             
-            // Ordenar por vencimento mais próximo
             veiculos.sort((a, b) => {
                 const da = calcularVencimento(a);
                 const db = calcularVencimento(b);
@@ -1869,9 +1996,11 @@ window.initFrotaCadastros = function() {
                 
                 let ident = "-";
                 if (tipoUsaGO(categoria) && v.numero_go) {
-                    ident = `<strong style="color:var(--ccol-blue-bright);">GO:</strong> ${v.numero_go}`;
+                    ident = `<strong style="color:var(--ccol-blue-bright);">GO/RMT:</strong> ${v.numero_go}`;
                 } else if (v.apelido) {
                     ident = `<span style="font-style: italic; color: #cbd5e1;">${v.apelido}</span>`;
+                } else if (v.numero_go) {
+                    ident = `<strong style="color:var(--ccol-blue-bright);">GO/RMT:</strong> ${v.numero_go}`;
                 }
 
                 const temPdf = !!v.pdf_url;
@@ -1901,7 +2030,7 @@ window.initFrotaCadastros = function() {
                         <td>${window.formatarData(venc)}</td>
                         <td>${badgeHtml}</td>
                         <td>
-                            <button class="tabela-acoes-btn btn-edit" title="Editar Apelido/GO" onclick="window.editarApelidoVeiculo('${v.placa}', ${v.filial_id})">
+                            <button class="tabela-acoes-btn btn-edit" title="Editar Categoria / Frota / GO / RMT" onclick="window.editarApelidoVeiculo('${v.placa}', ${v.filial_id})">
                                 <i class="fas fa-edit"></i>
                             </button>
                             <button class="tabela-acoes-btn" style="color: #c084fc; border-color: rgba(192, 132, 252, 0.3);" title="Transferir para outra Filial" onclick="window.transferirFilialVeiculo('${v.placa}', ${v.filial_id})">
@@ -1922,7 +2051,6 @@ window.initFrotaCadastros = function() {
                 `;
             });
 
-            // Monta o bloco de tabela para a Categoria
             const divGrupo = document.createElement("div");
             divGrupo.style.marginBottom = "25px";
             divGrupo.innerHTML = `
@@ -1937,7 +2065,7 @@ window.initFrotaCadastros = function() {
                             <tr>
                                 <th>Filial</th>
                                 <th>Placa</th>
-                                <th>Identificação / GO</th>
+                                <th>Frota / GO / RMT</th>
                                 <th>Marca / Modelo</th>
                                 <th>Exercício</th>
                                 <th>Válido até</th>
@@ -1975,7 +2103,7 @@ window.initFrotaCadastros = function() {
             ["Situação", v.ativo === false ? "INATIVO" : "ATIVO"],
             ["Filial / Unidade", nomeFilial],
             ["Tipo de Veículo", tipoV],
-            [tipoUsaGO(tipoV) ? "Número do GO" : "Apelido Interno", v.numero_go || v.apelido],
+            ["Frota / GO / RMT", v.numero_go || v.apelido],
             ["Placa", v.placa],
             ["Renavam", v.renavam],
             ["Exercício", v.exercicio],

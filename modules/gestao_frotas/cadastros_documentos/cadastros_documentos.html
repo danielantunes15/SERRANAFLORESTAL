@@ -111,6 +111,7 @@
 .badge-tipo.tritrem { background: rgba(168,85,247,.2); color: #c084fc; border: 1px solid rgba(168,85,247,.4); }
 .badge-tipo.bitrem { background: rgba(236,72,153,.2); color: #f472b6; border: 1px solid rgba(236,72,153,.4); }
 .badge-tipo.prancha { background: rgba(245,158,11,.2); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
+.badge-tipo.comboio { background: rgba(20,184,166,.2); color: #2dd4bf; border: 1px solid rgba(20,184,166,.4); }
 .badge-tipo.grua { background: rgba(234,179,8,.2); color: #facc15; border: 1px solid rgba(234,179,8,.4); }
 .badge-tipo.frota-leve { background: rgba(148,163,184,.2); color: #cbd5e1; border: 1px solid rgba(148,163,184,.4); }
 .badge-tipo.onibus { background: rgba(239,68,68,.2); color: #f87171; border: 1px solid rgba(239,68,68,.4); }
@@ -159,6 +160,28 @@
 .tabela-acoes-btn.btn-upload:hover { background: rgba(16, 185, 129, 0.2); }
 .tabela-acoes-btn.btn-edit { color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
 .tabela-acoes-btn.btn-edit:hover { background: rgba(245, 158, 11, 0.2); }
+
+/* Inputs inline no painel de pendências */
+.pendencia-select,
+.pendencia-input {
+    background-color: #0f172a;
+    border: 1px solid #475569;
+    color: #f8fafc;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    outline: none;
+    transition: border-color 0.2s;
+}
+.pendencia-select:focus,
+.pendencia-input:focus {
+    border-color: var(--ccol-blue-bright);
+}
+.pendencia-input {
+    width: 140px;
+    text-transform: uppercase;
+}
 
 /* Ajuste no Input de Busca da Tabela */
 .search-input-container {
@@ -365,13 +388,13 @@
     </div>
 
     <div class="table-responsive" style="overflow-x: auto;">
-        <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 750px;">
+        <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 900px;">
             <thead>
                 <tr>
                     <th>Filial</th>
                     <th>Placa</th>
-                    <th>Tipo Identificado</th>
-                    <th>Frota / GO</th>
+                    <th>Categoria</th>
+                    <th>Frota / GO / RMT</th>
                     <th>Pendência</th>
                     <th style="text-align: right;">Ação</th>
                 </tr>
@@ -403,7 +426,7 @@
             
             <div class="search-input-container">
                 <i class="fas fa-search"></i>
-                <input type="text" id="buscaTabelaCRLV" placeholder="Buscar placa, apelido..." oninput="window.aplicarFiltrosTabelaCRLV()" />
+                <input type="text" id="buscaTabelaCRLV" placeholder="Buscar placa, frota, GO/RMT..." oninput="window.aplicarFiltrosTabelaCRLV()" />
             </div>
         </div>
     </div>
@@ -520,11 +543,12 @@
                             <option value="">Selecione o tipo...</option>
                             <option value="Cavalo Mecânico">Cavalo Mecânico (Trator)</option>
                             <option value="Semirreboque">Semirreboque</option>
+                            <option value="Comboio">Comboio</option>
+                            <option value="Prancha">Prancha</option>
+                            <option value="Grua">Grua</option>
                             <option value="Tritrem">Tritrem</option>
                             <option value="Bitrem">Bitrem</option>
                             <option value="Rodotrem">Rodotrem</option>
-                            <option value="Prancha">Prancha</option>
-                            <option value="Grua">Grua</option>
                             <option value="Reboque">Reboque</option>
                             <option value="Frota Leve">Frota Leve</option>
                             <option value="Ônibus">Ônibus</option>
@@ -532,8 +556,8 @@
                         </select>
                     </div>
                     <div class="form-group-dark">
-                        <label id="labelApelidoForm">Apelido / Identificação Interna</label>
-                        <input type="text" id="apelidoInputForm" name="apelido" placeholder="Ex: Cavalo 105, Carreta 02" />
+                        <label id="labelApelidoForm">Frota / GO / RMT</label>
+                        <input type="text" id="apelidoInputForm" name="apelido" placeholder="Ex: Frota 105, GO-01, RMT-02" />
                     </div>
                 </div>
 
