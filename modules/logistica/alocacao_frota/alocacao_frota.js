@@ -312,12 +312,14 @@ function _renderizarRadarTrocas(frotasAlocadas) {
             ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-extrabold animate-pulse">${_formatarContagemRegressiva(g.minutosParaTroca)}</span>`
             : `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold">${_formatarContagemRegressiva(g.minutosParaTroca)}</span>`;
 
-        const listaMini = g.itens.slice(0, 4).map(f => `
-            <div onclick="filtrarPorTextoRadar('${f.cavalo}')" class="flex items-center justify-between gap-2 text-[11px] bg-slate-900/80 hover:bg-slate-800 px-2 py-1 rounded cursor-pointer border border-white/5 transition" title="Clique para localizar ${f.cavalo} no painel">
-                <span class="font-bold text-white whitespace-nowrap">${f.cavalo}</span>
+        const listaMini = g.itens.slice(0, 4).map(f => {
+            const labelMini = f.numero_frota ? `<span class="text-sky-400">${f.numero_frota}</span> - ${f.cavalo}` : f.cavalo;
+            return `
+            <div onclick="filtrarPorTextoRadar('${f.cavalo}')" class="flex items-center justify-between gap-2 text-[11px] bg-slate-900/80 hover:bg-slate-800 px-2 py-1 rounded cursor-pointer border border-white/5 transition" title="Clique para localizar ${f.numero_frota ? f.numero_frota + ' - ' : ''}${f.cavalo} no painel">
+                <span class="font-bold text-white whitespace-nowrap">${labelMini}</span>
                 <span class="text-emerald-300 truncate font-medium"><i class="fas fa-arrow-right text-[9px] text-slate-500 mr-1"></i>${f.escala.proximoMotoristaCurto}</span>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
 
         const extras = g.itens.length > 4
             ? `<button type="button" onclick="filtrarPorTextoRadar('${g.horario}')" class="text-[10px] text-sky-400 hover:text-sky-300 font-bold text-left mt-0.5">+ ${g.itens.length - 4} caminhões às ${g.horario} (ver todos)</button>`
@@ -479,7 +481,9 @@ window.carregarKanbanAlocacao = async function() {
                 const pesoA = (a.emManutencao ? 4 : (a.observacao ? 3 : (a.escala?.trocaProxima ? 2 : 1)));
                 const pesoB = (b.emManutencao ? 4 : (b.observacao ? 3 : (b.escala?.trocaProxima ? 2 : 1)));
                 if (pesoA !== pesoB) return pesoB - pesoA;
-                return (a.cavalo || '').localeCompare(b.cavalo || '');
+                const refA = a.numero_frota || a.cavalo || '';
+                const refB = b.numero_frota || b.cavalo || '';
+                return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
             });
 
             return frotasArray.map(f => {
@@ -556,6 +560,10 @@ window.carregarKanbanAlocacao = async function() {
                     `;
                 }
 
+                const tituloCard = f.numero_frota
+                    ? `<span class="text-sky-400 text-xl font-black tracking-tight">${f.numero_frota}</span> <span class="text-slate-500 font-bold">-</span> <span class="text-white">${f.cavalo || 'S/ PLACA'}</span>`
+                    : `<span class="text-white">${f.cavalo || 'S/ PLACA'}</span>`;
+
                 return `
                 <div class="kanban-card ${cardClass}" draggable="true" ondragstart="dragStartFrota(event, ${f.id})" id="card_frota_${f.id}">
                     <div class="card-main-info">
@@ -563,11 +571,10 @@ window.carregarKanbanAlocacao = async function() {
                             <div class="flex items-center gap-2 min-w-0">
                                 <div class="status-dot ${dotClass}"></div>
                                 <span class="placa-text truncate" onclick="gerenciarObsAlocacao(${f.id}, '${f.cavalo}', '${safeObs}')" title="Clique para ver ou adicionar um alerta">
-                                    ${f.cavalo || 'S/ PLACA'}
+                                    ${tituloCard}
                                 </span>
                             </div>
                             <div class="flex items-center gap-1.5 flex-shrink-0">
-                                <span class="id-text">${f.numero_frota || 'N/A'}</span>
                                 <button onclick="moverParaPatio(${f.id})" class="text-slate-400 hover:text-rose-400 transition-colors bg-black/35 px-2 py-1 rounded text-xs" title="Mover veículo de volta ao Pátio"><i class="fas fa-reply"></i></button>
                             </div>
                         </div>
@@ -687,6 +694,12 @@ window.abrirModalPatio = function() {
     if (!window.frotasPatio || window.frotasPatio.length === 0) {
         container.innerHTML = '<div class="text-slate-400 text-center py-16 text-lg font-bold">Nenhum veículo disponível no pátio no momento.</div>';
     } else {
+        const ordenadasPatio = [...window.frotasPatio].sort((a, b) => {
+            const refA = a.numero_frota || a.cavalo || '';
+            const refB = b.numero_frota || b.cavalo || '';
+            return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+
         let html = '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">';
 
         let frentesOptions = '<option value="" disabled selected>Selecione a Frente...</option>';
@@ -694,7 +707,7 @@ window.abrirModalPatio = function() {
             frentesOptions += `<option value="${f.id}">${f.frente}</option>`;
         });
 
-        window.frotasPatio.forEach(f => {
+        ordenadasPatio.forEach(f => {
             let statusBadge = f.emManutencao
                 ? '<span class="bg-rose-500/20 text-rose-400 px-2.5 py-0.5 rounded text-[11px] uppercase font-bold tracking-wider border border-rose-500/30"><i class="fas fa-tools"></i> Manutenção</span>'
                 : '<span class="bg-sky-500/20 text-sky-400 px-2.5 py-0.5 rounded text-[11px] uppercase font-bold tracking-wider border border-sky-500/30"><i class="fas fa-check"></i> Disponível</span>';
@@ -711,11 +724,15 @@ window.abrirModalPatio = function() {
                 ? `<div class="text-xs text-slate-300 mt-1.5"><span class="text-sky-300 font-bold">${f.escala.horarioCarro}</span> • Atual: <strong class="text-white">${f.escala.motoristaAtualCurto}</strong> • <span class="text-emerald-300">Próx: <strong>${f.escala.proximoMotoristaCurto}</strong></span></div>`
                 : '';
 
+            const tituloPatio = f.numero_frota
+                ? `<span class="text-sky-400 text-2xl font-black tracking-tight">${f.numero_frota}</span> <span class="text-slate-500 font-bold mx-1">-</span> <span class="text-lg font-black text-white tracking-wider">${f.cavalo || 'S/ PLACA'}</span>`
+                : `<span class="text-lg font-black text-white tracking-wider">${f.cavalo || 'S/ PLACA'}</span>`;
+
             html += `
             <div class="bg-slate-800 p-4 rounded-xl border border-slate-600 flex flex-col gap-3 shadow-lg hover:border-sky-500/50 transition-colors">
-                <div class="flex justify-between items-start">
+                <div class="flex justify-between items-start gap-2">
                     <div>
-                        <div class="text-lg font-black text-white tracking-wider">${f.cavalo || 'S/ PLACA'} <span class="text-xs text-slate-400 font-mono ml-1">${f.numero_frota || ''}</span></div>
+                        <div class="flex items-center flex-wrap leading-none">${tituloPatio}</div>
                         ${impHTML}
                         ${escInfo}
                     </div>
