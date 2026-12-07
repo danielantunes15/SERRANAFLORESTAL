@@ -2,20 +2,32 @@
 // EVOLUÇÃO DIÁRIA, DM INDIVIDUAL (TRITREM/GRUA), TABELA DM E EXCEL
 // =================================================================
 
+function _normPlacaDMT(valor) {
+    if (typeof window.normalizarPlacaDM === 'function') return window.normalizarPlacaDM(valor);
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+function _ehReservaDMT(frota) {
+    const mapaOp = window.mapaOperacaoFrota6 || {};
+    if (typeof window.ehVeiculoReserva === 'function') return window.ehVeiculoReserva(frota, mapaOp);
+    if (!frota) return false;
+    return String(frota.status || '').toUpperCase().includes('RESERVA');
+}
+
 window.preencherMesesDMDiaria = function() {
     const select = document.getElementById('filtroMesEvolucaoDMDiaria');
-    if (!select || !ordensServico || !frotasManutencao) return;
+    if (!select || typeof ordensServico === 'undefined' || !ordensServico || typeof frotasManutencao === 'undefined' || !frotasManutencao) return;
 
     const cavalosValidos = frotasManutencao
-        .filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
-        .map(f => f.cavalo);
+        .filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
+        .map(f => _normPlacaDMT(f.cavalo));
 
     const mesesDisponiveis = new Set();
     const hoje = new Date();
     const mesAtualKey = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
 
     ordensServico.forEach(os => {
-        if (!os.placa || !cavalosValidos.includes(os.placa)) return;
+        if (!os.placa || !cavalosValidos.includes(_normPlacaDMT(os.placa))) return;
         if (os.data_abertura && os.status !== 'Agendada') {
             const data = window.corrigirDataSupabase(os.data_abertura);
             if (data && !isNaN(data.getTime())) {
@@ -54,18 +66,18 @@ window.preencherMesesDMDiaria = function() {
 
 window.preencherMesesDMDiariaGrua = function() {
     const select = document.getElementById('filtroMesEvolucaoDMDiariaGrua');
-    if (!select || !ordensServico || !frotasManutencao) return;
+    if (!select || typeof ordensServico === 'undefined' || !ordensServico || typeof frotasManutencao === 'undefined' || !frotasManutencao) return;
 
     const cavalosValidos = frotasManutencao
-        .filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'GRUA')
-        .map(f => f.cavalo);
+        .filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'GRUA')
+        .map(f => _normPlacaDMT(f.cavalo));
 
     const mesesDisponiveis = new Set();
     const hoje = new Date();
     const mesAtualKey = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
 
     ordensServico.forEach(os => {
-        if (!os.placa || !cavalosValidos.includes(os.placa)) return;
+        if (!os.placa || !cavalosValidos.includes(_normPlacaDMT(os.placa))) return;
         if (os.data_abertura && os.status !== 'Agendada') {
             const data = window.corrigirDataSupabase(os.data_abertura);
             if (data && !isNaN(data.getTime())) {
@@ -104,15 +116,15 @@ window.preencherMesesDMDiariaGrua = function() {
 
 window.renderizarGraficoEvolucaoDMDiaria = function() {
     try {
-        if (!frotasManutencao || frotasManutencao.length === 0) return;
+        if (typeof frotasManutencao === 'undefined' || !frotasManutencao || frotasManutencao.length === 0) return;
 
         if (typeof window.preencherMesesDMDiaria === 'function') {
             window.preencherMesesDMDiaria();
         }
 
         const cavalosValidos = frotasManutencao
-            .filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
-            .map(f => f.cavalo);
+            .filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
+            .map(f => _normPlacaDMT(f.cavalo));
 
         const selectMes = document.getElementById('filtroMesEvolucaoDMDiaria');
         let dataInicio, hoje;
@@ -173,9 +185,9 @@ window.renderizarGraficoEvolucaoDMDiaria = function() {
                 let msManutencaoDia = 0;
 
                 frotasManutencao.forEach(frota => {
-                    if (frota.status !== 'Ativo' || !frota.categoria || frota.categoria.toUpperCase() !== 'TRITREM') return;
+                    if (frota.status !== 'Ativo' || _ehReservaDMT(frota) || !frota.categoria || frota.categoria.toUpperCase() !== 'TRITREM') return;
 
-                    let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
+                    let frotaInicioStr = frota.data_inicial ? String(frota.data_inicial).split('T')[0] : '2026-04-01';
                     let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
                     let overlapDispInicio = dtEntradaVeiculo > inicioDia ? dtEntradaVeiculo : inicioDia;
@@ -185,7 +197,8 @@ window.renderizarGraficoEvolucaoDMDiaria = function() {
                     }
 
                     let manutencaoCavalo = 0;
-                    const todasOSCavalo = ordensServico.filter(o => o.placa === frota.cavalo && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+                    const placaFrotaNorm = _normPlacaDMT(frota.cavalo);
+                    const todasOSCavalo = ordensServico.filter(o => _normPlacaDMT(o.placa) === placaFrotaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
 
                     todasOSCavalo.forEach(os => {
                         const osInicio = window.corrigirDataSupabase(os.data_abertura);
@@ -235,7 +248,7 @@ window.renderizarGraficoEvolucaoDMDiaria = function() {
         let osComTempo = 0;
 
         ordensServico.forEach(os => {
-            if (!os.placa || !cavalosValidos.includes(os.placa)) return;
+            if (!os.placa || !cavalosValidos.includes(_normPlacaDMT(os.placa))) return;
             if (os.status === 'Agendada') return;
 
             const dtAbertura = window.corrigirDataSupabase(os.data_abertura);
@@ -347,15 +360,15 @@ window.renderizarGraficoEvolucaoDMDiaria = function() {
 
 window.renderizarGraficoEvolucaoDMDiariaGrua = function() {
     try {
-        if (!frotasManutencao || frotasManutencao.length === 0) return;
+        if (typeof frotasManutencao === 'undefined' || !frotasManutencao || frotasManutencao.length === 0) return;
 
         if (typeof window.preencherMesesDMDiariaGrua === 'function') {
             window.preencherMesesDMDiariaGrua();
         }
 
         const cavalosValidos = frotasManutencao
-            .filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'GRUA')
-            .map(f => f.cavalo);
+            .filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'GRUA')
+            .map(f => _normPlacaDMT(f.cavalo));
 
         const selectMes = document.getElementById('filtroMesEvolucaoDMDiariaGrua');
         let dataInicio, hoje;
@@ -416,9 +429,9 @@ window.renderizarGraficoEvolucaoDMDiariaGrua = function() {
                 let msManutencaoDia = 0;
 
                 frotasManutencao.forEach(frota => {
-                    if (frota.status !== 'Ativo' || !frota.categoria || frota.categoria.toUpperCase() !== 'GRUA') return;
+                    if (frota.status !== 'Ativo' || _ehReservaDMT(frota) || !frota.categoria || frota.categoria.toUpperCase() !== 'GRUA') return;
 
-                    let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
+                    let frotaInicioStr = frota.data_inicial ? String(frota.data_inicial).split('T')[0] : '2026-04-01';
                     let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
                     let overlapDispInicio = dtEntradaVeiculo > inicioDia ? dtEntradaVeiculo : inicioDia;
@@ -428,7 +441,8 @@ window.renderizarGraficoEvolucaoDMDiariaGrua = function() {
                     }
 
                     let manutencaoCavalo = 0;
-                    const todasOSCavalo = ordensServico.filter(o => o.placa === frota.cavalo && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+                    const placaFrotaNorm = _normPlacaDMT(frota.cavalo);
+                    const todasOSCavalo = ordensServico.filter(o => _normPlacaDMT(o.placa) === placaFrotaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
 
                     todasOSCavalo.forEach(os => {
                         const osInicio = window.corrigirDataSupabase(os.data_abertura);
@@ -478,7 +492,7 @@ window.renderizarGraficoEvolucaoDMDiariaGrua = function() {
         let osComTempo = 0;
 
         ordensServico.forEach(os => {
-            if (!os.placa || !cavalosValidos.includes(os.placa)) return;
+            if (!os.placa || !cavalosValidos.includes(_normPlacaDMT(os.placa))) return;
             if (os.status === 'Agendada') return;
 
             const dtAbertura = window.corrigirDataSupabase(os.data_abertura);
@@ -590,11 +604,11 @@ window.renderizarGraficoEvolucaoDMDiariaGrua = function() {
 
 window.preencherSelectPlacasDM = function() {
     const select = document.getElementById('filtroPlacaDMInd');
-    if (!select || !frotasManutencao || frotasManutencao.length === 0) return;
+    if (!select || typeof frotasManutencao === 'undefined' || !frotasManutencao || frotasManutencao.length === 0) return;
 
     if (select.options.length > 1) return;
 
-    const placas = [...new Set(frotasManutencao.filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'TRITREM').map(f => f.cavalo))].sort();
+    const placas = [...new Set(frotasManutencao.filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'TRITREM').map(f => f.cavalo))].sort();
 
     placas.forEach(placa => {
         const opt = document.createElement('option');
@@ -606,11 +620,11 @@ window.preencherSelectPlacasDM = function() {
 
 window.preencherSelectPlacasDMGrua = function() {
     const select = document.getElementById('filtroPlacaDMIndGrua');
-    if (!select || !frotasManutencao || frotasManutencao.length === 0) return;
+    if (!select || typeof frotasManutencao === 'undefined' || !frotasManutencao || frotasManutencao.length === 0) return;
 
     if (select.options.length > 1) return;
 
-    const placas = [...new Set(frotasManutencao.filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'GRUA').map(f => f.cavalo))].sort();
+    const placas = [...new Set(frotasManutencao.filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && f.categoria.toUpperCase() === 'GRUA').map(f => f.cavalo))].sort();
 
     placas.forEach(placa => {
         const opt = document.createElement('option');
@@ -622,7 +636,8 @@ window.preencherSelectPlacasDMGrua = function() {
 
 window.renderizarDMIndividual = function() {
     try {
-        const placa = document.getElementById('filtroPlacaDMInd').value;
+        const selectEl = document.getElementById('filtroPlacaDMInd');
+        const placa = selectEl ? selectEl.value : '';
         const chartDom = document.getElementById('graficoDmIndividual');
         if (!chartDom) return;
 
@@ -635,8 +650,8 @@ window.renderizarDMIndividual = function() {
         }
 
         let dataInicio, dataFim;
-        const inpInicio = document.getElementById('dataInicioDMInd').value;
-        const inpFim = document.getElementById('dataFimDMInd').value;
+        const inpInicio = document.getElementById('dataInicioDMInd')?.value;
+        const inpFim = document.getElementById('dataFimDMInd')?.value;
 
         const hoje = new Date();
         hoje.setHours(23, 59, 59, 999);
@@ -654,10 +669,11 @@ window.renderizarDMIndividual = function() {
         const dadosDM = [];
         let atual = new Date(dataInicio);
 
-        const todasOSCavalo = ordensServico.filter(o => o.placa === placa && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+        const placaNorm = _normPlacaDMT(placa);
+        const todasOSCavalo = ordensServico.filter(o => _normPlacaDMT(o.placa) === placaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
 
-        const infoFrota = frotasManutencao.find(f => f.cavalo === placa);
-        let frotaInicioStr = (infoFrota && infoFrota.data_inicial) ? infoFrota.data_inicial : '2026-04-01';
+        const infoFrota = frotasManutencao.find(f => _normPlacaDMT(f.cavalo) === placaNorm);
+        let frotaInicioStr = (infoFrota && infoFrota.data_inicial) ? String(infoFrota.data_inicial).split('T')[0] : '2026-04-01';
         let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
         while (atual <= dataFim) {
@@ -768,7 +784,8 @@ window.renderizarDMIndividual = function() {
 
 window.renderizarDMIndividualGrua = function() {
     try {
-        const placa = document.getElementById('filtroPlacaDMIndGrua').value;
+        const selectEl = document.getElementById('filtroPlacaDMIndGrua');
+        const placa = selectEl ? selectEl.value : '';
         const chartDom = document.getElementById('graficoDmIndividualGrua');
         if (!chartDom) return;
 
@@ -781,8 +798,8 @@ window.renderizarDMIndividualGrua = function() {
         }
 
         let dataInicio, dataFim;
-        const inpInicio = document.getElementById('dataInicioDMIndGrua').value;
-        const inpFim = document.getElementById('dataFimDMIndGrua').value;
+        const inpInicio = document.getElementById('dataInicioDMIndGrua')?.value;
+        const inpFim = document.getElementById('dataFimDMIndGrua')?.value;
 
         const hoje = new Date();
         hoje.setHours(23, 59, 59, 999);
@@ -800,10 +817,11 @@ window.renderizarDMIndividualGrua = function() {
         const dadosDM = [];
         let atual = new Date(dataInicio);
 
-        const todasOSCavalo = ordensServico.filter(o => o.placa === placa && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+        const placaNorm = _normPlacaDMT(placa);
+        const todasOSCavalo = ordensServico.filter(o => _normPlacaDMT(o.placa) === placaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
 
-        const infoFrota = frotasManutencao.find(f => f.cavalo === placa);
-        let frotaInicioStr = (infoFrota && infoFrota.data_inicial) ? infoFrota.data_inicial : '2026-04-01';
+        const infoFrota = frotasManutencao.find(f => _normPlacaDMT(f.cavalo) === placaNorm);
+        let frotaInicioStr = (infoFrota && infoFrota.data_inicial) ? String(infoFrota.data_inicial).split('T')[0] : '2026-04-01';
         let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
         while (atual <= dataFim) {
@@ -913,7 +931,7 @@ window.renderizarDMIndividualGrua = function() {
 };
 
 window.exportarDMIndividualExcel = function() {
-    const placa = document.getElementById('filtroPlacaDMInd').value;
+    const placa = document.getElementById('filtroPlacaDMInd')?.value;
     if (!placa) {
         alert('Selecione um veículo primeiro no filtro para exportar.');
         return;
@@ -948,7 +966,7 @@ window.exportarDMIndividualExcel = function() {
 };
 
 window.exportarDMIndividualExcelGrua = function() {
-    const placa = document.getElementById('filtroPlacaDMIndGrua').value;
+    const placa = document.getElementById('filtroPlacaDMIndGrua')?.value;
     if (!placa) {
         alert('Selecione uma Grua primeiro no filtro para exportar.');
         return;
@@ -986,7 +1004,7 @@ window.renderizarRelatorioDM = function() {
     const tbody = document.getElementById('tabelaRelatorioDM');
     if (!tbody) return;
 
-    if (!ordensServico || !frotasManutencao || frotasManutencao.length === 0) {
+    if (typeof ordensServico === 'undefined' || !ordensServico || typeof frotasManutencao === 'undefined' || !frotasManutencao || frotasManutencao.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 20px;">Sem dados para gerar o relatório...</td></tr>`;
         return;
     }
@@ -1012,14 +1030,15 @@ window.renderizarRelatorioDM = function() {
     let msTotalPeriodo = hoje - diaInicio;
     if (msTotalPeriodo <= 0) msTotalPeriodo = 1;
 
-    const frotasValidas = frotasManutencao.filter(f => f.status === 'Ativo' && f.categoria && (f.categoria.toUpperCase() === 'TRITREM' || f.categoria.toUpperCase() === 'GRUA'));
+    const frotasValidas = frotasManutencao.filter(f => f.status === 'Ativo' && !_ehReservaDMT(f) && f.categoria && (f.categoria.toUpperCase() === 'TRITREM' || f.categoria.toUpperCase() === 'GRUA'));
 
     let html = '';
     const dadosExcel = [];
 
     frotasValidas.forEach(frota => {
         const placa = frota.cavalo;
-        let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
+        const placaNorm = _normPlacaDMT(placa);
+        let frotaInicioStr = frota.data_inicial ? String(frota.data_inicial).split('T')[0] : '2026-04-01';
         let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
         let msValidoVeiculo = 0;
@@ -1033,7 +1052,7 @@ window.renderizarRelatorioDM = function() {
         let hsComum = 0;
         let hsSOS = 0;
 
-        const todasOSCavalo = ordensServico.filter(o => o.placa === placa && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+        const todasOSCavalo = ordensServico.filter(o => _normPlacaDMT(o.placa) === placaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
         let intervalos = [];
 
         todasOSCavalo.forEach(os => {

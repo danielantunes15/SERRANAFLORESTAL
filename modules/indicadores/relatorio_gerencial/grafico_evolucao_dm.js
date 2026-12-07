@@ -6,7 +6,18 @@ window.mapaOperacaoFrota6 = null;
 window.carregandoOperacaoFrota6 = false;
 
 window.historicoStatusFrota = null;
+window.historicoStatusDocumentos = null;
 window.carregandoHistoricoStatusFrota = false;
+
+async function _executarQuerySeguraDM(fnQuery) {
+    try {
+        const res = await fnQuery();
+        return res || { data: [], error: null };
+    } catch (e) {
+        console.warn('[Relatório Gerencial] Consulta opcional ignorada:', e?.message || e);
+        return { data: [], error: e };
+    }
+}
 
 window.normalizarPlacaDM = function(valor) {
     return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
@@ -28,6 +39,7 @@ window.isFilialEunapolis6 = function() {
         if (lsFilial && String(lsFilial) === '6') return true;
         if (window.filialAtivaId && String(window.filialAtivaId) === '6') return true;
         if (window.filialAtual && String(window.filialAtual.id || window.filialAtual) === '6') return true;
+        if (window.currentUser && String(window.currentUser.filial_id) === '6') return true;
 
         if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao) && frotasManutencao.length > 0) {
             const comFilial = frotasManutencao.filter(f => f.filial_id !== undefined && f.filial_id !== null);
@@ -42,6 +54,7 @@ window.isFilialEunapolis6 = function() {
 window.ehVeiculoReserva = function(frota, mapaOp) {
     if (!frota) return false;
     const status = String(frota.status || '').toUpperCase();
+    const statusOp = String(frota.status_operacional || '').toUpperCase();
     const categoria = String(frota.categoria || '').toUpperCase();
     const tipo = String(frota.tipo || '').toUpperCase();
     const operacao = String(frota.operacao || '').toUpperCase();
@@ -50,6 +63,7 @@ window.ehVeiculoReserva = function(frota, mapaOp) {
 
     return (
         status.includes('RESERVA') ||
+        statusOp.includes('RESERVA') ||
         categoria.includes('RESERVA') ||
         tipo.includes('RESERVA') ||
         operacao.includes('RESERVA') ||
@@ -62,29 +76,75 @@ window.ehVeiculoReserva = function(frota, mapaOp) {
 };
 
 window.carregarHistoricoStatusFrota = async function(forcarRecarga = false) {
-    if (!forcarRecarga && window.historicoStatusFrota !== null) return window.historicoStatusFrota;
-    if (window.carregandoHistoricoStatusFrota) return null;
+    if (!forcarRecarga && window.historicoStatusFrota !== null && window.historicoStatusDocumentos !== null) {
+        return window.historicoStatusFrota;
+    }
+    if (window.carregandoHistoricoStatusFrota) return window.historicoStatusFrota || [];
     if (!window.supabaseClient) return [];
 
     window.carregandoHistoricoStatusFrota = true;
     try {
-        let query = window.supabaseClient
-            .from('frotas_historico_status')
-            .select('frota_id, placa, status_novo, data_inicio, data_fim')
-            .order('data_inicio', { ascending: true });
+        const [resLegado, resNovo] = await Promise.all([
+            _executarQuerySeguraDM(() => {
+                let queryLegado = window.supabaseClient
+                    .from('frotas_historico_status')
+                    .select('frota_id, placa, status_novo, data_inicio, data_fim')
+                    .order('data_inicio', { ascending: true });
+                if (typeof window.aplicarFiltroFilial === 'function') {
+                    queryLegado = window.aplicarFiltroFilial(queryLegado);
+                }
+                return queryLegado;
+            }),
+            _executarQuerySeguraDM(() => {
+                let queryNovo = window.supabaseClient
+                    .from('frotas_documentos_historico')
+                    .select('placa, acao, motivo, criado_em, filial_id')
+                    .in('acao', ['STATUS_OPERACIONAL', 'INATIVACAO', 'REATIVACAO'])
+                    .order('criado_em', { ascending: true });
+                if (typeof window.aplicarFiltroFilial === 'function') {
+                    queryNovo = window.aplicarFiltroFilial(queryNovo);
+                }
+                return queryNovo;
+            })
+        ]);
 
-        if (typeof window.aplicarFiltroFilial === 'function') {
-            query = window.aplicarFiltroFilial(query);
+        window.historicoStatusFrota = (!resLegado.error && Array.isArray(resLegado.data)) ? resLegado.data : [];
+
+        const eventosNovos = [];
+        if (!resNovo.error && Array.isArray(resNovo.data)) {
+            resNovo.data.forEach(ev => {
+                const placaNorm = window.normalizarPlacaDM(ev.placa);
+                if (!placaNorm || !ev.criado_em) return;
+                const acao = String(ev.acao || '').toUpperCase();
+                const motivo = String(ev.motivo || '').toUpperCase();
+
+                let statusResolvido = null;
+                if (acao === 'INATIVACAO') {
+                    statusResolvido = 'Inativo';
+                } else if (acao === 'REATIVACAO') {
+                    statusResolvido = 'Ativo';
+                } else if (acao === 'STATUS_OPERACIONAL') {
+                    if (motivo.includes('RESERVA')) statusResolvido = 'Reserva';
+                    else if (motivo.includes('INATIVO')) statusResolvido = 'Inativo';
+                    else if (motivo.includes('ATIVO')) statusResolvido = 'Ativo';
+                }
+
+                if (statusResolvido) {
+                    eventosNovos.push({
+                        placa: placaNorm,
+                        status_novo: statusResolvido,
+                        data_inicio: ev.criado_em
+                    });
+                }
+            });
         }
+        window.historicoStatusDocumentos = eventosNovos;
 
-        const { data, error } = await query;
-        if (error) throw error;
-
-        window.historicoStatusFrota = data || [];
         return window.historicoStatusFrota;
     } catch (e) {
-        console.error('Erro ao carregar frotas_historico_status:', e);
+        console.error('Erro ao carregar histórico de status da frota:', e);
         window.historicoStatusFrota = [];
+        window.historicoStatusDocumentos = [];
         return [];
     } finally {
         window.carregandoHistoricoStatusFrota = false;
@@ -93,12 +153,41 @@ window.carregarHistoricoStatusFrota = async function(forcarRecarga = false) {
 
 window.obterStatusFrotaNoInstante = function(frota, instanteDate, mapaOp) {
     if (!frota) return 'Inativo';
+
+    const placaFrota = window.normalizarPlacaDM(frota.cavalo || frota.placa);
+    const statusAtualReal = window.ehVeiculoReserva(frota, mapaOp)
+        ? 'Reserva'
+        : (frota.status || 'Ativo');
+
+    if (!instanteDate) return statusAtualReal;
+
+    const ts = instanteDate.getTime();
+
+    // 1. Verifica eventos do novo módulo (frotas_documentos_historico)
+    const histNovo = window.historicoStatusDocumentos;
+    if (Array.isArray(histNovo) && histNovo.length > 0 && placaFrota) {
+        const eventosPlaca = histNovo.filter(h => h.placa === placaFrota);
+        if (eventosPlaca.length > 0) {
+            let statusEncontrado = null;
+            for (let i = eventosPlaca.length - 1; i >= 0; i--) {
+                const dtEv = window.corrigirDataSupabase(eventosPlaca[i].data_inicio);
+                if (dtEv && ts >= dtEv.getTime()) {
+                    statusEncontrado = eventosPlaca[i].status_novo;
+                    break;
+                }
+            }
+            if (statusEncontrado) {
+                if (statusEncontrado === 'Ativo' && String(window.obterOperacaoFrota6(frota, mapaOp)).toUpperCase() === 'RESERVA') {
+                    return 'Reserva';
+                }
+                return statusEncontrado;
+            }
+        }
+    }
+
+    // 2. Verifica apenas intervalos FECHADOS do histórico legado (data_fim preenchida)
     const historico = window.historicoStatusFrota;
-
-    if (Array.isArray(historico) && historico.length > 0 && instanteDate) {
-        const ts = instanteDate.getTime();
-        const placaFrota = window.normalizarPlacaDM(frota.cavalo || frota.placa);
-
+    if (Array.isArray(historico) && historico.length > 0) {
         const registrosFrota = historico.filter(h => {
             if (String(h.frota_id) === String(frota.id)) return true;
             if (placaFrota && h.placa && window.normalizarPlacaDM(h.placa) === placaFrota) return true;
@@ -110,47 +199,52 @@ window.obterStatusFrotaNoInstante = function(frota, instanteDate, mapaOp) {
             const dtIni = window.corrigirDataSupabase(reg.data_inicio);
             const dtFim = reg.data_fim ? window.corrigirDataSupabase(reg.data_fim) : null;
 
-            if (dtIni && ts >= dtIni.getTime() && (!dtFim || ts <= dtFim.getTime())) {
+            if (dtIni && dtFim && ts >= dtIni.getTime() && ts <= dtFim.getTime()) {
                 return reg.status_novo || 'Ativo';
             }
         }
     }
 
-    if (window.ehVeiculoReserva(frota, mapaOp)) return 'Reserva';
-    return frota.status || 'Ativo';
+    // 3. Fallback para o estado atual real (frotas_documentos + alocacao_frotas)
+    return statusAtualReal;
 };
 
-window.carregarMapaOperacaoFilial6 = async function() {
-    if (window.mapaOperacaoFrota6 !== null) return window.mapaOperacaoFrota6;
-    if (window.carregandoOperacaoFrota6) return null;
+window.carregarMapaOperacaoFilial6 = async function(forcarRecarga = false) {
+    if (!forcarRecarga && window.mapaOperacaoFrota6 !== null) return window.mapaOperacaoFrota6;
+    if (window.carregandoOperacaoFrota6) return window.mapaOperacaoFrota6 || {};
     if (!window.supabaseClient) return {};
 
     window.carregandoOperacaoFrota6 = true;
     try {
-        const [
-            { data: frentes, error: errFrentes },
-            { data: alocacoes, error: errAloc },
-            resFrotasAntigas
-        ] = await Promise.all([
-            window.supabaseClient.from('config_gruas').select('id, frente').eq('filial_id', '6'),
-            window.supabaseClient.from('alocacao_frotas').select('frota_id, frente_id').eq('filial_id', 6),
-            window.supabaseClient.from('frotas_manutencao').select('id, cavalo').eq('filial_id', 6)
+        const [resFrentes, resAloc, resDocsNovos, resFrotasAntigas] = await Promise.all([
+            _executarQuerySeguraDM(() => window.supabaseClient.from('config_gruas').select('id, frente').eq('filial_id', '6')),
+            _executarQuerySeguraDM(() => window.supabaseClient.from('alocacao_frotas').select('frota_id, frente_id').eq('filial_id', 6)),
+            _executarQuerySeguraDM(() => window.supabaseClient.from('frotas_documentos').select('id, placa, tipo_veiculo').eq('filial_id', 6)),
+            _executarQuerySeguraDM(() => window.supabaseClient.from('frotas_manutencao').select('id, cavalo').eq('filial_id', 6))
         ]);
 
-        if (errFrentes) throw errFrentes;
-        if (errAloc) throw errAloc;
+        const frentes = (!resFrentes.error && Array.isArray(resFrentes.data)) ? resFrentes.data : [];
+        const alocacoes = (!resAloc.error && Array.isArray(resAloc.data)) ? resAloc.data : [];
 
-        const mapaIdParaPlaca = {};
+        const mapaDocIdParaPlaca = {};
+        if (!resDocsNovos.error && Array.isArray(resDocsNovos.data)) {
+            resDocsNovos.data.forEach(d => {
+                const p = window.normalizarPlacaDM(d.placa);
+                if (p) mapaDocIdParaPlaca[String(d.id)] = p;
+            });
+        }
+
+        const mapaAntigoIdParaPlaca = {};
         if (!resFrotasAntigas.error && Array.isArray(resFrotasAntigas.data)) {
             resFrotasAntigas.data.forEach(f => {
                 const p = window.normalizarPlacaDM(f.cavalo);
-                if (p) mapaIdParaPlaca[String(f.id)] = p;
+                if (p) mapaAntigoIdParaPlaca[String(f.id)] = p;
             });
         }
 
         const frentesMG = new Set();
         const frentesReserva = new Set();
-        (frentes || []).forEach(fr => {
+        frentes.forEach(fr => {
             const nomeFrente = String(fr.frente || '').toUpperCase();
             if (nomeFrente.includes('RESERVA')) {
                 frentesReserva.add(String(fr.id));
@@ -160,7 +254,7 @@ window.carregarMapaOperacaoFilial6 = async function() {
         });
 
         const mapa = {};
-        (alocacoes || []).forEach(al => {
+        alocacoes.forEach(al => {
             const fId = String(al.frente_id);
             const frotaIdStr = String(al.frota_id);
             let operacao = 'BA';
@@ -172,16 +266,20 @@ window.carregarMapaOperacaoFilial6 = async function() {
             }
 
             mapa[frotaIdStr] = operacao;
-            const placaVinculada = mapaIdParaPlaca[frotaIdStr];
-            if (placaVinculada) {
-                mapa[placaVinculada] = operacao;
+
+            const placaNova = mapaDocIdParaPlaca[frotaIdStr];
+            const placaAntiga = mapaAntigoIdParaPlaca[frotaIdStr];
+            if (placaNova) {
+                mapa[placaNova] = operacao;
+            } else if (placaAntiga) {
+                mapa[placaAntiga] = operacao;
             }
         });
 
         window.mapaOperacaoFrota6 = mapa;
         return mapa;
     } catch (e) {
-        console.error('Erro ao carregar alocação BA/MG da filial 6:', e);
+        console.error('Erro ao carregar alocação BA/MG/RESERVA da filial 6:', e);
         window.mapaOperacaoFrota6 = {};
         return {};
     } finally {
@@ -232,11 +330,12 @@ window.getDatasFiltroGlobal = function() {
 
 window.atualizarKPIsGlobais = function() {
     try {
-        if (!ordensServico || !frotasManutencao) return;
+        if (typeof ordensServico === 'undefined' || !ordensServico || typeof frotasManutencao === 'undefined' || !frotasManutencao) return;
 
+        const mapaOp = window.mapaOperacaoFrota6 || {};
         const cavalosValidos = frotasManutencao
-            .filter(f => f.status === 'Ativo' && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
-            .map(f => f.cavalo);
+            .filter(f => f.status === 'Ativo' && !window.ehVeiculoReserva(f, mapaOp) && f.categoria && f.categoria.toUpperCase() === 'TRITREM')
+            .map(f => window.normalizarPlacaDM(f.cavalo));
 
         const datas = window.getDatasFiltroGlobal();
         const inicio = datas.inicio;
@@ -249,7 +348,7 @@ window.atualizarKPIsGlobais = function() {
         let osComTempo = 0;
 
         ordensServico.forEach(os => {
-            if (!os.placa || !cavalosValidos.includes(os.placa)) return;
+            if (!os.placa || !cavalosValidos.includes(window.normalizarPlacaDM(os.placa))) return;
             if (os.status === 'Agendada') return;
 
             const dtAbertura = window.corrigirDataSupabase(os.data_abertura);
@@ -304,9 +403,9 @@ window.atualizarKPIsGlobais = function() {
         let totalMsDisponivelPeriodo = 0;
 
         frotasManutencao.forEach(frota => {
-            if (frota.status !== 'Ativo' || !frota.categoria || frota.categoria.toUpperCase() !== 'TRITREM') return;
+            if (frota.status !== 'Ativo' || window.ehVeiculoReserva(frota, mapaOp) || !frota.categoria || frota.categoria.toUpperCase() !== 'TRITREM') return;
 
-            let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
+            let frotaInicioStr = frota.data_inicial ? String(frota.data_inicial).split('T')[0] : '2026-04-01';
             let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
 
             let overlapDispInicio = dtEntradaVeiculo > inicio ? dtEntradaVeiculo : inicio;
@@ -314,7 +413,8 @@ window.atualizarKPIsGlobais = function() {
                 totalMsDisponivelPeriodo += (fimParaCalculo - overlapDispInicio);
             }
 
-            const todasOSCavalo = ordensServico.filter(o => o.placa === frota.cavalo && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+            const placaFrotaNorm = window.normalizarPlacaDM(frota.cavalo);
+            const todasOSCavalo = ordensServico.filter(o => window.normalizarPlacaDM(o.placa) === placaFrotaNorm && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
 
             todasOSCavalo.forEach(os => {
                 const osInicio = window.corrigirDataSupabase(os.data_abertura);
@@ -384,7 +484,8 @@ window.dispararFiltrosGlobais = function() {
 
     const hiddenFiltroTabela = document.getElementById('filtroPeriodoDM');
     if (hiddenFiltroTabela) {
-        let val = document.getElementById('filtroGlobalPeriodo').value;
+        const elGlobal = document.getElementById('filtroGlobalPeriodo');
+        let val = elGlobal ? elGlobal.value : 'mes_atual';
         if (val === 'dia_atual') val = '1';
         else if (val === 'semana_atual') val = '7';
 
@@ -403,7 +504,7 @@ window.renderizarRelatorioGerencialOS = function() {
         const containerOcorrencias = document.getElementById('graficoTipoOS');
         const containerPrioridade = document.getElementById('graficoPrioridadeOS');
 
-        if (!ordensServico || ordensServico.length === 0) return;
+        if (typeof ordensServico === 'undefined' || !ordensServico || ordensServico.length === 0) return;
 
         const datas = window.getDatasFiltroGlobal ? window.getDatasFiltroGlobal() : { inicio: new Date(), fim: new Date() };
         const inicio = datas.inicio;
@@ -750,6 +851,11 @@ setInterval(() => {
 setInterval(() => {
     if (typeof ordensServico === 'undefined' || !ordensServico || ordensServico.length === 0) return;
     if (typeof window.carregarHistoricoStatusFrota === 'function') window.carregarHistoricoStatusFrota(true);
+    if (window.isFilialEunapolis6 && window.isFilialEunapolis6() && typeof window.carregarMapaOperacaoFilial6 === 'function') {
+        window.carregarMapaOperacaoFilial6(true).then(() => {
+            if (typeof window.renderizarGraficoStatusFrotaHorario === 'function') window.renderizarGraficoStatusFrotaHorario();
+        });
+    }
     if (typeof window.renderizarRelatorioDM === 'function') window.renderizarRelatorioDM();
     if (typeof window.renderizarRelatorioGerencialOS === 'function') window.renderizarRelatorioGerencialOS();
     if (typeof window.renderizarRankingMotoristas === 'function') window.renderizarRankingMotoristas();
