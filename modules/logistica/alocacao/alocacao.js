@@ -294,8 +294,8 @@ window.carregarMapaFrotasAlocacao = async function() {
 
     try {
         let query = window.supabaseClient
-            .from('frotas_manutencao')
-            .select('cavalo, numero_frota, go');
+            .from('frotas_documentos')
+            .select('placa, apelido, numero_go');
 
         if (typeof window.aplicarFiltroFilial === 'function') {
             query = window.aplicarFiltroFilial(query);
@@ -305,9 +305,12 @@ window.carregarMapaFrotasAlocacao = async function() {
         if (!error && data) {
             const mapa = {};
             data.forEach(f => {
-                const num = f.numero_frota || f.go || '';
-                if (f.cavalo && num) {
-                    mapa[f.cavalo.trim().toUpperCase()] = num;
+                const num = String(f.apelido || f.numero_go || '').trim().toUpperCase();
+                if (f.placa && num) {
+                    const placaRaw = String(f.placa).trim().toUpperCase();
+                    const placaNorm = placaRaw.replace(/[^A-Z0-9]/g, '');
+                    mapa[placaRaw] = num;
+                    if (placaNorm) mapa[placaNorm] = num;
                 }
             });
             window.mapaFrotasAlocacao = mapa;
@@ -458,7 +461,7 @@ window.renderizarAlocacao = function() {
         window.carregarLetrasRHEscalaAlocacao();
     }
 
-    if(typeof window.renderizarIndicadorTrocaTurno === 'function') window.renderizarIndicadorTrocaTurno();
+    if (typeof window.renderizarIndicadorTrocaTurno === 'function') window.renderizarIndicadorTrocaTurno();
     
     const tbody = document.getElementById('alocacaoList');
     if (!tbody) return;
@@ -504,15 +507,18 @@ window.renderizarAlocacao = function() {
         let placa = (typeof cam === 'string') ? cam.trim() : (cam.placa || cam.cavalo || '').trim();
         if (!placa) return '';
 
+        const placaUpper = placa.toUpperCase();
+        const placaNorm = placaUpper.replace(/[^A-Z0-9]/g, '');
+
         let numFrota = '';
         if (typeof cam === 'object') {
             numFrota = cam.numero_frota || cam.frota || cam.numeroFrota || '';
         }
         if (!numFrota && window.mapaFrotasAlocacao) {
-            numFrota = window.mapaFrotasAlocacao[placa.toUpperCase()] || '';
+            numFrota = window.mapaFrotasAlocacao[placaNorm] || window.mapaFrotasAlocacao[placaUpper] || '';
         }
         if (!numFrota && typeof window.frotasManutencao !== 'undefined' && Array.isArray(window.frotasManutencao)) {
-            const fMatch = window.frotasManutencao.find(f => f.cavalo && f.cavalo.trim().toUpperCase() === placa.toUpperCase());
+            const fMatch = window.frotasManutencao.find(f => f.cavalo && String(f.cavalo).toUpperCase().replace(/[^A-Z0-9]/g, '') === placaNorm);
             if (fMatch) numFrota = fMatch.numero_frota || fMatch.go || '';
         }
 
@@ -807,8 +813,8 @@ window.renderizarAlocacao = function() {
             
             alert(`Horário atualizado em lote a partir de ${dataVigencia.split('-').reverse().join('/')}! Os dias anteriores foram preservados.`);
             window.renderizarAlocacao();
-            if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
-        } catch(err) {
+            if (typeof window.renderizarEscala === 'function') window.renderizarEscala();
+        } catch (err) {
             console.error(err);
             alert("Erro ao alterar turno em lote.");
         }
@@ -934,8 +940,8 @@ window.updateAlocacao = async function(e) {
 
         select.disabled = false;
         window.renderizarAlocacao();
-        if(typeof window.renderizarEscala === 'function') window.renderizarEscala();
-    } catch(error) {
+        if (typeof window.renderizarEscala === 'function') window.renderizarEscala();
+    } catch (error) {
         console.error("Erro inesperado no Javascript:", error);
         alert("Erro ao atualizar alocação. Verifique o console.");
         select.disabled = false;
