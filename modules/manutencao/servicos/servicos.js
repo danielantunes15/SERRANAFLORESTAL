@@ -20,7 +20,197 @@ let mMecanicosCache = [];
 window.itensKitRevisaoAtual = [];
 window.kitRevisaoContexto = {};
 
-// ==================== HELPERS DE TEMPO / SLA E SOM ====================
+// ==================== HELPERS DE TEMPO / SLA, PLACA E SOM ====================
+function normalizarPlacaServicos(valor) {
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+function normalizarTextoServicos(valor) {
+    return String(valor || '').trim().toUpperCase();
+}
+
+function extrairChaveSemPrefixoGO(valor) {
+    const norm = normalizarPlacaServicos(valor);
+    return norm.replace(/^(GO|RMT)+/, '');
+}
+
+function obterFrotaNoMapaServicos(placaOuGo) {
+    if (!placaOuGo) return null;
+    const raw = normalizarTextoServicos(placaOuGo);
+    const norm = normalizarPlacaServicos(placaOuGo);
+    const semPrefixo = extrairChaveSemPrefixoGO(placaOuGo);
+
+    return (
+        mOS_FrotasMap[norm] ||
+        mOS_FrotasMap[raw] ||
+        (semPrefixo ? mOS_FrotasMap[semPrefixo] : null) ||
+        mOS_FrotasMap[placaOuGo] ||
+        null
+    );
+}
+
+async function carregarFrotasAtualizadasServicos() {
+    const rawFilial = window.currentUser ? window.currentUser.filial_id : null;
+    const filialAtual = (rawFilial && rawFilial !== 'CENTRAL') ? String(rawFilial) : null;
+
+    let qDocs = window.supabaseClient
+        .from('frotas_documentos')
+        .select('id, placa, apelido, numero_go, tipo_veiculo, ativo, status_operacional, filial_id');
+
+    let qEngates = window.supabaseClient
+        .from('frota_engates')
+        .select('id, cavalo_placa, numero_go, compartimento_1, compartimento_2, compartimento_3, status, carreta_unificada_id, filial_id')
+        .eq('status', 'ENGATADO');
+
+    let qUnif = window.supabaseClient
+        .from('frota_carretas_unificadas')
+        .select('id, numero_go, placa_1, placa_2, placa_3, ativo, status_operacional, filial_id');
+
+    if (typeof window.aplicarFiltroFilial === 'function') {
+        qDocs = window.aplicarFiltroFilial(qDocs);
+    }
+
+    const [resDocs, resEngates, resUnif] = await Promise.all([qDocs, qEngates, qUnif]);
+
+    const docs = (resDocs.data || []).filter(d => !filialAtual || !d.filial_id || String(d.filial_id) === filialAtual);
+    const engates = (resEngates.data || []).filter(e => !filialAtual || !e.filial_id || String(e.filial_id) === filialAtual);
+    const unificadas = (resUnif.data || []).filter(u => !filialAtual || !u.filial_id || String(u.filial_id) === filialAtual);
+
+    const mapaDocsPorPlaca = {};
+    const semirreboquesPorGo = {};
+
+    docs.forEach(d => {
+        const p = normalizarPlacaServicos(d.placa);
+        if (p) mapaDocsPorPlaca[p] = d;
+
+        const tipo = normalizarTextoServicos(d.tipo_veiculo);
+        if (d.ativo !== false && (tipo.includes('SEMI') || tipo.includes('REBOQUE') || tipo.includes('CARRETA'))) {
+            const goDoc = normalizarTextoServicos(d.numero_go || d.apelido);
+            if (goDoc && p) {
+                if (!semirreboquesPorGo[goDoc]) semirreboquesPorGo[goDoc] = [];
+                if (!semirreboquesPorGo[goDoc].includes(p)) semirreboquesPorGo[goDoc].push(p);
+            }
+        }
+    });
+
+    const mapaUnificadasPorId = {};
+    unificadas.forEach(u => {
+        if (u.id) mapaUnificadasPorId[String(u.id)] = u;
+    });
+
+    mOS_FrotasCache = [];
+    mOS_FrotasMap = {};
+
+    const registrarChaveGO = (goVal, obj) => {
+        if (!goVal) return;
+        const goRaw = normalizarTextoServicos(goVal);
+        const goNorm = normalizarPlacaServicos(goVal);
+        const goSemPref = extrairChaveSemPrefixoGO(goVal);
+
+        if (goRaw && !mOS_FrotasMap[goRaw]) mOS_FrotasMap[goRaw] = obj;
+        if (goNorm && !mOS_FrotasMap[goNorm]) mOS_FrotasMap[goNorm] = obj;
+        if (goSemPref && !mOS_FrotasMap[goSemPref]) mOS_FrotasMap[goSemPref] = obj;
+    };
+
+    const registrarNoMapa = (obj) => {
+        mOS_FrotasCache.push(obj);
+        if (obj.cavalo) {
+            const cavRaw = normalizarTextoServicos(obj.cavalo);
+            const cavNorm = normalizarPlacaServicos(obj.cavalo);
+            if (cavRaw) mOS_FrotasMap[cavRaw] = obj;
+            if (cavNorm) mOS_FrotasMap[cavNorm] = obj;
+        }
+        if (obj.go) {
+            registrarChaveGO(obj.go, obj);
+        }
+    };
+
+    // 1. Conjuntos atualmente ENGATADOS (Cavalo + 1ª/2ª/3ª Carreta)
+    engates.forEach(eng => {
+        const placaCavalo = normalizarPlacaServicos(eng.cavalo_placa);
+        if (!placaCavalo) return;
+
+        const docCav = mapaDocsPorPlaca[placaCavalo] || {};
+        const unifVinc = eng.carreta_unificada_id ? mapaUnificadasPorId[String(eng.carreta_unificada_id)] : null;
+        const numFrota = docCav.apelido ? normalizarTextoServicos(docCav.apelido) : '';
+        const numGo = normalizarTextoServicos(eng.numero_go || unifVinc?.numero_go || '');
+
+        const c1 = normalizarPlacaServicos(eng.compartimento_1 || unifVinc?.placa_1);
+        const c2 = normalizarPlacaServicos(eng.compartimento_2 || unifVinc?.placa_2);
+        const c3 = normalizarPlacaServicos(eng.compartimento_3 || unifVinc?.placa_3);
+
+        const objEngate = {
+            id: eng.id,
+            cavalo: placaCavalo,
+            numero_frota: numFrota,
+            go: numGo,
+            carreta1: c1,
+            carreta2: c2,
+            carreta3: c3
+        };
+
+        registrarNoMapa(objEngate);
+        [c1, c2, c3].filter(Boolean).forEach(pComp => {
+            if (!mOS_FrotasMap[pComp]) mOS_FrotasMap[pComp] = objEngate;
+        });
+    });
+
+    // 2. Carretas Unificadas (GO / RMT) livres ou cadastradas (O.S. aberta apenas no GO)
+    unificadas.forEach(u => {
+        const numGo = normalizarTextoServicos(u.numero_go);
+        if (!numGo) return;
+
+        const c1 = normalizarPlacaServicos(u.placa_1);
+        const c2 = normalizarPlacaServicos(u.placa_2);
+        const c3 = normalizarPlacaServicos(u.placa_3);
+
+        const objUnif = {
+            id: u.id,
+            cavalo: numGo,
+            numero_frota: numGo,
+            go: numGo,
+            carreta1: c1,
+            carreta2: c2,
+            carreta3: c3
+        };
+
+        registrarChaveGO(numGo, objUnif);
+        [c1, c2, c3].filter(Boolean).forEach(pComp => {
+            if (!mOS_FrotasMap[pComp]) mOS_FrotasMap[pComp] = objUnif;
+        });
+    });
+
+    // 3. Fallback: Semirreboques agrupados por GO em frotas_documentos (caso ainda não unificados)
+    Object.entries(semirreboquesPorGo).forEach(([goKey, placasArr]) => {
+        const objDocGo = {
+            id: `DOC_GO_${goKey}`,
+            cavalo: goKey,
+            numero_frota: goKey,
+            go: goKey,
+            carreta1: placasArr[0] || '',
+            carreta2: placasArr[1] || '',
+            carreta3: placasArr[2] || ''
+        };
+        registrarChaveGO(goKey, objDocGo);
+    });
+
+    // 4. Demais veículos de frotas_documentos (Cavalos livres, Gruas, Comboios, Pranchas, Frota Leve)
+    docs.forEach(d => {
+        const ident = normalizarPlacaServicos(d.placa) || normalizarTextoServicos(d.numero_go) || normalizarTextoServicos(d.apelido);
+        if (!ident || mOS_FrotasMap[ident]) return;
+
+        registrarNoMapa({
+            id: d.id,
+            cavalo: ident,
+            numero_frota: d.apelido ? normalizarTextoServicos(d.apelido) : '',
+            go: d.numero_go ? normalizarTextoServicos(d.numero_go) : '',
+            carreta1: '',
+            carreta2: '',
+            carreta3: ''
+        });
+    });
+}
+
 function normalizarDataLocal(dataStr) {
     if (!dataStr || dataStr === 'null' || dataStr === 'undefined') return '';
     return String(dataStr).trim().replace(' ', 'T').replace('Z', '').replace(/\+00(:00)?$/, '');
@@ -65,7 +255,7 @@ function tocarAlertaPecaAprovada() {
 
 function mecanicoFormatarFrotaPlaca(placa) {
     if (!placa) return '-';
-    const frota = mOS_FrotasMap[placa];
+    const frota = obterFrotaNoMapaServicos(placa);
     if (!frota) return placa;
     const numFrota = frota.numero_frota || frota.frota || frota.frota_cavalo || '';
     const placaReal = frota.cavalo || placa;
@@ -128,18 +318,9 @@ window.renderizarTelaServicos = async function(mostrarToast = false, silencioso 
             })());
         }
 
-        if (mOS_FrotasCache.length === 0) {
-            promessasIniciais.push((async () => {
-                let qFrotas = window.supabaseClient.from('frotas_manutencao').select('*');
-                if (typeof window.aplicarFiltroFilial === 'function') qFrotas = window.aplicarFiltroFilial(qFrotas);
-                const { data } = await qFrotas;
-                mOS_FrotasCache = data || [];
-                mOS_FrotasMap = {};
-                mOS_FrotasCache.forEach(f => {
-                    if (f.cavalo) mOS_FrotasMap[f.cavalo] = f;
-                    if (f.go && !mOS_FrotasMap[f.go]) mOS_FrotasMap[f.go] = f;
-                });
-            })());
+        // Carrega frotas e engates atualizados (cache vazio ou refresh manual)
+        if (mOS_FrotasCache.length === 0 || mostrarToast) {
+            promessasIniciais.push(carregarFrotasAtualizadasServicos());
         }
 
         await Promise.all(promessasIniciais);
@@ -294,8 +475,9 @@ function mecanicoAtualizarContadores() {
 
 function mecanicoObterInfoFrota(placa) {
     if (!placa) return '';
-    const frota = mOS_FrotasMap[placa];
+    const frota = obterFrotaNoMapaServicos(placa);
     if (!frota) return '';
+    if (!frota.go && !frota.carreta1 && !frota.carreta2 && !frota.carreta3) return '';
     
     let html = `<div style="font-size: 0.85rem; color: #94a3b8; margin-top: 5px; margin-bottom: 8px; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">`;
     if (frota.go) html += `<span><strong style="color: #cbd5e1;">GO:</strong> ${frota.go}</span>`;
@@ -664,6 +846,10 @@ window.mecanicoAbrirApontamento = async function(id, placa, previsao) {
     const modal = document.getElementById('modalApontamentoOS');
     if (modal) modal.style.display = 'flex';
     
+    // Sempre sincroniza os engates atuais antes de montar os compartimentos
+    await carregarFrotasAtualizadasServicos();
+    if (elPlaca) elPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
+
     mecanicoCarregarPecas();
     mecanicoCarregarKits();
     mecanicoMontarPlacasTritrem(placa);
@@ -696,16 +882,29 @@ window.mecanicoAlterarQtdAvulsa = function(delta) {
 function mecanicoMontarPlacasTritrem(placaPrincipal) {
     const divChecks = document.getElementById('aponCheckboxesServico');
     const selP = document.getElementById('aponCompartimentoPeca');
-    const data = mOS_FrotasMap[placaPrincipal];
+    const data = obterFrotaNoMapaServicos(placaPrincipal);
     const baseStyle = "background:rgba(255,255,255,0.05); padding:10px 14px; border-radius:8px; border:1px solid #475569; display:flex; align-items:center; gap:10px; font-weight:bold; cursor:pointer;";
-    
-    let htmlChecks = `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="FROTA (${placaPrincipal})" checked style="transform: scale(1.4);"> 🚚 FROTA</label>`;
-    let optsPeca = `<option value="FROTA - ${placaPrincipal}">FROTA</option>`;
+
+    const identCavalo = (data && data.cavalo && normalizarPlacaServicos(data.cavalo) !== normalizarPlacaServicos(placaPrincipal))
+        ? data.cavalo
+        : placaPrincipal;
+
+    let htmlChecks = `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="FROTA (${identCavalo})" checked style="transform: scale(1.4);"> 🚚 FROTA (${identCavalo})</label>`;
+    let optsPeca = `<option value="FROTA - ${identCavalo}">FROTA (${identCavalo})</option>`;
     
     if (data) {
-        if (data.carreta1) { htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="1ª C (${data.carreta1})" style="transform: scale(1.4);"> 🔗 1ª C</label>`; optsPeca += `<option value="1ª C - ${data.carreta1}">1ª C</option>`; }
-        if (data.carreta2) { htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="2ª C (${data.carreta2})" style="transform: scale(1.4);"> 🔗 2ª C</label>`; optsPeca += `<option value="2ª C - ${data.carreta2}">2ª C</option>`; }
-        if (data.carreta3) { htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="3ª C (${data.carreta3})" style="transform: scale(1.4);"> 🔗 3ª C</label>`; optsPeca += `<option value="3ª C - ${data.carreta3}">3ª C</option>`; }
+        if (data.carreta1) {
+            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="1ª C (${data.carreta1})" style="transform: scale(1.4);"> 🔗 1ª C (${data.carreta1})</label>`;
+            optsPeca += `<option value="1ª C - ${data.carreta1}">1ª C (${data.carreta1})</option>`;
+        }
+        if (data.carreta2) {
+            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="2ª C (${data.carreta2})" style="transform: scale(1.4);"> 🔗 2ª C (${data.carreta2})</label>`;
+            optsPeca += `<option value="2ª C - ${data.carreta2}">2ª C (${data.carreta2})</option>`;
+        }
+        if (data.carreta3) {
+            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="3ª C (${data.carreta3})" style="transform: scale(1.4);"> 🔗 3ª C (${data.carreta3})</label>`;
+            optsPeca += `<option value="3ª C - ${data.carreta3}">3ª C (${data.carreta3})</option>`;
+        }
     }
     
     if (divChecks) divChecks.innerHTML = htmlChecks;
