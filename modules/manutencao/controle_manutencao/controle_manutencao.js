@@ -21,6 +21,146 @@ window.formatarDataHoraCerta = function(isoString) {
     return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
+function _normalizarPlacaRev(valor) {
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+function _normalizarTextoRev(valor) {
+    return String(valor || '').trim().toUpperCase();
+}
+
+function _removerAcentosRev(valor) {
+    return _normalizarTextoRev(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function _mapearCategoriaRev(tipoVeiculo) {
+    const t = _removerAcentosRev(tipoVeiculo);
+    if (!t) return 'OUTROS';
+    if (t.includes('CAVALO')) return 'CAVALO';
+    if (t.includes('GRUA')) return 'GRUA';
+    if (t.includes('PRANCHA')) return 'PRANCHA';
+    if (t.includes('COMBOIO')) return 'COMBOIO';
+    if (t.includes('SEMI') || t.includes('REBOQUE') || t.includes('CARRETA') || t.includes('TRITREM') || t.includes('BITREM') || t.includes('RODOTREM')) {
+        return 'SEMIRREBOQUE';
+    }
+    return _normalizarTextoRev(tipoVeiculo);
+}
+
+// Busca unificada nas novas tabelas: frotas_documentos + frota_engates + frota_carretas_unificadas
+async function _carregarFrotasBaseManutencao(filialId) {
+    let queryDocs = window.supabaseClient.from('frotas_documentos').select('*');
+    let queryEngates = window.supabaseClient.from('frota_engates').select('*').eq('status', 'ENGATADO');
+    let queryUnificadas = window.supabaseClient.from('frota_carretas_unificadas').select('*');
+
+    if (filialId !== null && filialId !== undefined) {
+        queryDocs = queryDocs.eq('filial_id', filialId);
+        queryEngates = queryEngates.eq('filial_id', filialId);
+        queryUnificadas = queryUnificadas.eq('filial_id', filialId);
+    }
+
+    const [resDocs, resEngates, resUnificadas] = await Promise.all([
+        queryDocs,
+        queryEngates,
+        queryUnificadas
+    ]);
+
+    if (resDocs.error) throw resDocs.error;
+    if (resEngates.error) throw resEngates.error;
+    if (resUnificadas.error) throw resUnificadas.error;
+
+    const docs = resDocs.data || [];
+    const engates = resEngates.data || [];
+    const unificadas = resUnificadas.data || [];
+
+    const mapaEngatesPorPlaca = new Map();
+    const unificadasEngatadasSet = new Set();
+    const gosEngatadosSet = new Set();
+
+    engates.forEach(eng => {
+        const p = _normalizarPlacaRev(eng.cavalo_placa);
+        if (p) mapaEngatesPorPlaca.set(p, eng);
+        if (eng.carreta_unificada_id) unificadasEngatadasSet.add(String(eng.carreta_unificada_id));
+        const goNorm = _normalizarTextoRev(eng.numero_go);
+        if (goNorm) gosEngatadosSet.add(goNorm);
+    });
+
+    const listaBase = [];
+
+    // 1. Veículos de frotas_documentos (Cavalos, Gruas, Comboios, Pranchas)
+    docs.forEach(doc => {
+        if (doc.ativo === false) return;
+        const stOp = _normalizarTextoRev(doc.status_operacional || 'ATIVO');
+        if (stOp === 'INATIVO') return;
+
+        const cat = _mapearCategoriaRev(doc.tipo_veiculo);
+        if (cat === 'SEMIRREBOQUE') return; // Semirreboques entram via engate ou carreta unificada
+
+        const identPrincipal = _normalizarPlacaRev(doc.placa)
+            || _normalizarTextoRev(doc.numero_go)
+            || _normalizarTextoRev(doc.apelido);
+        if (!identPrincipal) return;
+
+        if (cat === 'CAVALO') {
+            const eng = mapaEngatesPorPlaca.get(identPrincipal) || null;
+            listaBase.push({
+                id: doc.id,
+                cavalo: identPrincipal,
+                numero_frota: _normalizarTextoRev(doc.apelido) || identPrincipal,
+                categoria: 'TRITREM',
+                status: stOp === 'RESERVA' ? 'Reserva' : 'Ativo',
+                go: eng && eng.numero_go ? _normalizarTextoRev(eng.numero_go) : '',
+                carreta1: eng && eng.compartimento_1 ? _normalizarPlacaRev(eng.compartimento_1) : '',
+                carreta2: eng && eng.compartimento_2 ? _normalizarPlacaRev(eng.compartimento_2) : '',
+                carreta3: eng && eng.compartimento_3 ? _normalizarPlacaRev(eng.compartimento_3) : '',
+                filial_id: doc.filial_id
+            });
+            return;
+        }
+
+        if (cat === 'GRUA' || cat === 'PRANCHA' || cat === 'COMBOIO') {
+            const identGo = _normalizarTextoRev(doc.numero_go || doc.apelido);
+            listaBase.push({
+                id: doc.id,
+                cavalo: identPrincipal,
+                numero_frota: _normalizarTextoRev(doc.apelido || doc.numero_go) || identPrincipal,
+                categoria: cat,
+                status: stOp === 'RESERVA' ? 'Reserva' : 'Ativo',
+                go: (cat === 'GRUA' || cat === 'PRANCHA') ? identGo : '',
+                carreta1: '',
+                carreta2: '',
+                carreta3: '',
+                filial_id: doc.filial_id
+            });
+        }
+    });
+
+    // 2. Carretas Unificadas (GO / RMT) livres (não engatadas em nenhum cavalo)
+    unificadas.forEach(u => {
+        if (u.ativo === false) return;
+        const stOp = _normalizarTextoRev(u.status_operacional || 'ATIVO');
+        if (stOp === 'INATIVO') return;
+
+        const numGo = _normalizarTextoRev(u.numero_go);
+        if (!numGo) return;
+        if (unificadasEngatadasSet.has(String(u.id)) || gosEngatadosSet.has(numGo)) return;
+
+        listaBase.push({
+            id: `UNIF_${u.id}`,
+            cavalo: numGo,
+            numero_frota: numGo,
+            categoria: 'CARRETA',
+            status: stOp === 'RESERVA' ? 'Reserva' : 'Ativo',
+            go: numGo,
+            carreta1: u.placa_1 ? _normalizarPlacaRev(u.placa_1) : '',
+            carreta2: u.placa_2 ? _normalizarPlacaRev(u.placa_2) : '',
+            carreta3: u.placa_3 ? _normalizarPlacaRev(u.placa_3) : '',
+            filial_id: u.filial_id
+        });
+    });
+
+    return listaBase;
+}
+
 // ======================= PARÂMETROS DE INTERVALOS POR FILIAL =======================
 window.carregarParametrosKmFilial = async function() {
     const filialId = window.obterFilialUsuarioLogadoRev() || 0;
@@ -154,32 +294,26 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
 
         let queryParadas = window.supabaseClient.from('manutencao_paradas_programadas').select('*').eq('status', 'Pendente');
         if (filialId !== null) queryParadas = queryParadas.eq('filial_id', filialId);
-        const { data: paradas } = await queryParadas;
-        window.paradasProgramadas = paradas || [];
-
-        let queryFrotas = window.supabaseClient.from('frotas_manutencao').select('*');
-        if (filialId !== null) queryFrotas = queryFrotas.eq('filial_id', filialId);
-        const { data: frotas, error: errFrota } = await queryFrotas;
-        if (errFrota) throw errFrota;
-
-        const veiculosFiltrados = (frotas || []).filter(v => {
-            const cat = String(v.categoria || '').toUpperCase();
-            const status = String(v.status || '').toUpperCase();
-            return (cat.includes('TRITREM') || cat.includes('GRUA') || cat.includes('CARRETA') || cat.includes('PRANCHA') || cat.includes('COMBOIO')) && status !== 'INATIVO';
-        });
 
         let queryRevisoes = window.supabaseClient.from('manutencao_revisoes').select('*');
         if (filialId !== null) queryRevisoes = queryRevisoes.eq('filial_id', filialId);
-        const { data: revisoes, error: errRev } = await queryRevisoes;
-        if (errRev) throw errRev;
+
+        const [resParadas, veiculosFiltrados, resRevisoes] = await Promise.all([
+            queryParadas,
+            _carregarFrotasBaseManutencao(filialId),
+            queryRevisoes
+        ]);
+
+        if (resRevisoes.error) throw resRevisoes.error;
+
+        window.paradasProgramadas = resParadas.data || [];
+        const revisoes = resRevisoes.data || [];
 
         const revisoesMap = new Map();
-        if (revisoes) {
-            revisoes.forEach(r => {
-                if(r.placa) revisoesMap.set(r.placa, r);
-                if(r.numero_frota) revisoesMap.set(r.numero_frota, r);
-            });
-        }
+        revisoes.forEach(r => {
+            if (r.placa) revisoesMap.set(_normalizarTextoRev(r.placa), r);
+            if (r.numero_frota) revisoesMap.set(_normalizarTextoRev(r.numero_frota), r);
+        });
 
         window.veiculosRevisaoDb = [];
 
@@ -237,7 +371,7 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
                 // 1) Cavalo do TRITREM (Motor) - Chave própria baseada na placa do cavalo
                 const placaCavalo = frota.cavalo || 'N/A';
                 const frotaCavalo = frota.numero_frota || 'N/A';
-                const revCavalo = revisoesMap.get(placaCavalo) || revisoesMap.get(frotaCavalo) || {};
+                const revCavalo = revisoesMap.get(_normalizarTextoRev(placaCavalo)) || revisoesMap.get(_normalizarTextoRev(frotaCavalo)) || {};
                 
                 window.veiculosRevisaoDb.push(montarObjetoVeiculo(
                     frota.id + '_C', frota, revCavalo, placaCavalo, frotaCavalo, 'TRITREM', [], 'cavalo', placaCavalo
@@ -247,27 +381,40 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
                 const numGO = frota.go || 'N/A';
                 if (numGO !== 'N/A' && numGO !== '') {
                     const chaveGOClean = `GO_${numGO}`;
-                    const revGO = revisoesMap.get(chaveGOClean) || revisoesMap.get(numGO) || {};
+                    const revGO = revisoesMap.get(_normalizarTextoRev(chaveGOClean)) || revisoesMap.get(_normalizarTextoRev(numGO)) || {};
                     
                     let compGO = [];
-                    if(frota.carreta1) compGO.push(frota.carreta1);
-                    if(frota.carreta2) compGO.push(frota.carreta2);
-                    if(frota.carreta3) compGO.push(frota.carreta3);
+                    if (frota.carreta1) compGO.push(frota.carreta1);
+                    if (frota.carreta2) compGO.push(frota.carreta2);
+                    if (frota.carreta3) compGO.push(frota.carreta3);
                     
                     window.veiculosRevisaoDb.push(montarObjetoVeiculo(
                         frota.id + '_G', frota, revGO, numGO, numGO, 'CARRETA', compGO, 'go', chaveGOClean
                     ));
                 }
+            } else if (cat.includes('CARRETA')) {
+                const numGO = frota.go || frota.cavalo || 'N/A';
+                const chaveGOClean = `GO_${numGO}`;
+                const revGO = revisoesMap.get(_normalizarTextoRev(chaveGOClean)) || revisoesMap.get(_normalizarTextoRev(numGO)) || {};
+
+                let compGO = [];
+                if (frota.carreta1) compGO.push(frota.carreta1);
+                if (frota.carreta2) compGO.push(frota.carreta2);
+                if (frota.carreta3) compGO.push(frota.carreta3);
+
+                window.veiculosRevisaoDb.push(montarObjetoVeiculo(
+                    frota.id, frota, revGO, numGO, numGO, 'CARRETA', compGO, 'go', chaveGOClean
+                ));
             } else {
-                // Lógica normal para as demais categorias (GRUA, CARRETA, COMBOIO, PRANCHA)
+                // Lógica normal para as demais categorias (GRUA, COMBOIO, PRANCHA)
                 const placaPrincipal = frota.cavalo || frota.go || 'N/A';
                 const frotaNum = frota.numero_frota || frota.go || 'N/A';
-                const rev = revisoesMap.get(placaPrincipal) || revisoesMap.get(frotaNum) || {};
+                const rev = revisoesMap.get(_normalizarTextoRev(placaPrincipal)) || revisoesMap.get(_normalizarTextoRev(frotaNum)) || {};
                 
                 let compartimentos = [];
-                if(frota.carreta1) compartimentos.push(frota.carreta1);
-                if(frota.carreta2) compartimentos.push(frota.carreta2);
-                if(frota.carreta3) compartimentos.push(frota.carreta3);
+                if (frota.carreta1) compartimentos.push(frota.carreta1);
+                if (frota.carreta2) compartimentos.push(frota.carreta2);
+                if (frota.carreta3) compartimentos.push(frota.carreta3);
                 
                 window.veiculosRevisaoDb.push(montarObjetoVeiculo(
                     frota.id, frota, rev, placaPrincipal, frotaNum, cat, compartimentos, 'normal', placaPrincipal
@@ -400,10 +547,10 @@ window.renderizarControleManutencao = function() {
         else if (info.status === 'Atrasada') totAtrasada++;
     });
 
-    if(document.getElementById('totRevMonitorados')) document.getElementById('totRevMonitorados').innerText = totMonitorados;
-    if(document.getElementById('totRevEmDia')) document.getElementById('totRevEmDia').innerText = totDia;
-    if(document.getElementById('totRevAtencao')) document.getElementById('totRevAtencao').innerText = totAtencao;
-    if(document.getElementById('totRevAtrasadas')) document.getElementById('totRevAtrasadas').innerText = totAtrasada;
+    if (document.getElementById('totRevMonitorados')) document.getElementById('totRevMonitorados').innerText = totMonitorados;
+    if (document.getElementById('totRevEmDia')) document.getElementById('totRevEmDia').innerText = totDia;
+    if (document.getElementById('totRevAtencao')) document.getElementById('totRevAtencao').innerText = totAtencao;
+    if (document.getElementById('totRevAtrasadas')) document.getElementById('totRevAtrasadas').innerText = totAtrasada;
 
     if (window.veiculosRevisaoFiltrados.length === 0) {
         tbodyCavalos.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhum veículo/cavalo corresponde aos filtros.</td></tr>`;
@@ -640,7 +787,7 @@ window.salvarAgendamentoParada = async function() {
     const motivo = document.getElementById('inputParadaMotivo').value.trim();
     const filialId = window.obterFilialUsuarioLogadoRev();
 
-    if(!dataProg || !motivo) return alert("Por favor, preencha a data e o motivo da parada.");
+    if (!dataProg || !motivo) return alert("Por favor, preencha a data e o motivo da parada.");
 
     try {
         const { error } = await window.supabaseClient.from('manutencao_paradas_programadas').insert([{
@@ -649,12 +796,12 @@ window.salvarAgendamentoParada = async function() {
             motivo: motivo, 
             filial_id: filialId
         }]);
-        if(error) throw error;
+        if (error) throw error;
 
         alert("Veículo agendado para manutenção com sucesso!");
         window.fecharModalAgendarParada();
         await window.carregarVeiculosManutencao(false); 
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         alert("Erro ao tentar agendar a parada.");
     }
@@ -680,9 +827,9 @@ window.carregarListaParadasProgramadas = async function() {
         if (filialId !== null) query = query.eq('filial_id', filialId);
 
         const { data, error } = await query;
-        if(error) throw error;
+        if (error) throw error;
 
-        if(!data || data.length === 0) {
+        if (!data || data.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--text-secondary); padding: 20px;">Nenhuma parada programada no momento.</td></tr>';
             return;
         }
@@ -720,30 +867,30 @@ window.carregarListaParadasProgramadas = async function() {
             </tr>
             `;
         }).join('');
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: #ef4444; padding: 20px;">Erro ao carregar lista de paradas.</td></tr>';
     }
 };
 
 window.concluirParadaProgramada = async function(id) {
-    if(!confirm("Atenção: A parada deste veículo já foi efetuada e o caminhão já deu entrada na oficina?")) return;
+    if (!confirm("Atenção: A parada deste veículo já foi efetuada e o caminhão já deu entrada na oficina?")) return;
     try {
         await window.supabaseClient.from('manutencao_paradas_programadas').update({ status: 'Concluída' }).eq('id', id);
         await window.carregarListaParadasProgramadas();
         await window.carregarVeiculosManutencao(false);
-    } catch(e) { 
+    } catch (e) { 
         alert("Erro ao concluir parada."); 
     }
 };
 
 window.cancelarParadaProgramada = async function(id) {
-    if(!confirm("Deseja cancelar o agendamento desta parada? Ela sumirá da lista e do painel.")) return;
+    if (!confirm("Deseja cancelar o agendamento desta parada? Ela sumirá da lista e do painel.")) return;
     try {
         await window.supabaseClient.from('manutencao_paradas_programadas').update({ status: 'Cancelada' }).eq('id', id);
         await window.carregarListaParadasProgramadas();
         await window.carregarVeiculosManutencao(false);
-    } catch(e) { 
+    } catch (e) { 
         alert("Erro ao cancelar."); 
     }
 };
@@ -772,7 +919,7 @@ window.registrarHistorico = async function(placa, frota, km, tipo, detalhes) {
             usuario: userNameLocal,
             filial_id: filialId
         }]);
-    } catch(e) {
+    } catch (e) {
         console.error("Erro ao salvar log no histórico:", e);
     }
 };
@@ -801,9 +948,9 @@ window.abrirPainelHistorico = async function(placa) {
             const dataFmt = window.formatarDataHoraCerta(log.data_registro);
             let icon = 'fas fa-info-circle';
             let color = 'var(--text-secondary)';
-            if(log.tipo_registro === 'REVISAO') { icon = 'fas fa-tools'; color = '#10b981'; }
-            if(log.tipo_registro === 'ATUALIZACAO_KM') { icon = 'fas fa-tachometer-alt'; color = '#3b82f6'; }
-            if(log.tipo_registro === 'MUDANCA_STATUS') { icon = 'fas fa-exchange-alt'; color = '#f59e0b'; }
+            if (log.tipo_registro === 'REVISAO') { icon = 'fas fa-tools'; color = '#10b981'; }
+            if (log.tipo_registro === 'ATUALIZACAO_KM') { icon = 'fas fa-tachometer-alt'; color = '#3b82f6'; }
+            if (log.tipo_registro === 'MUDANCA_STATUS') { icon = 'fas fa-exchange-alt'; color = '#f59e0b'; }
 
             html += `
                 <div class="timeline-item">
@@ -819,7 +966,7 @@ window.abrirPainelHistorico = async function(placa) {
             `;
         });
         body.innerHTML = html;
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         body.innerHTML = '<div style="color: #ef4444; text-align:center; padding: 20px;">Erro ao carregar histórico.</div>';
     }
@@ -832,7 +979,7 @@ window.fecharPainelHistorico = function() {
 // ======================= MODAL: KM / HORÍMETRO =======================
 window.abrirModalKm = function(id) {
     const v = window.veiculosRevisaoDb.find(x => String(x.id) === String(id));
-    if(!v) return;
+    if (!v) return;
 
     const isGrua = String(v.tipo).toUpperCase().includes('GRUA');
     const lblTexto = isGrua ? 'Horímetro' : 'KM';
@@ -896,7 +1043,7 @@ window.salvarNovoKm = async function() {
 // ======================= MODAL: REGISTRAR REVISÃO =======================
 window.abrirModalRevisao = async function(id) {
     const v = window.veiculosRevisaoDb.find(x => String(x.id) === String(id));
-    if(!v) return;
+    if (!v) return;
 
     await window.carregarParametrosKmFilial();
 
@@ -990,7 +1137,7 @@ window.abrirModalRevisao = async function(id) {
             } else {
                 tbHist.innerHTML = data.map(r => {
                     let dataFormatada = r.data_revisao;
-                    if(dataFormatada) {
+                    if (dataFormatada) {
                         const p = dataFormatada.split('-');
                         dataFormatada = `${p[2]}/${p[1]}/${p[0]}`;
                     }
@@ -1035,12 +1182,12 @@ window.salvarNovaRevisao = async function() {
     if (kmProxima <= kmRevisao) return alert("A próxima revisão deve ser MAIOR que a revisão realizada.");
 
     let checks = [];
-    if(document.getElementById('chkOleo').checked) checks.push("Óleo/Filtros");
-    if(document.getElementById('chkEngraxamento').checked) checks.push("Engraxamento");
-    if(document.getElementById('chkFreios').checked) checks.push("Freios");
-    if(document.getElementById('chkPneus').checked) checks.push("Pneus");
-    if(document.getElementById('chkEletrica').checked) checks.push("Elétrica");
-    if(document.getElementById('chkEstrutura').checked) checks.push("Estrutura");
+    if (document.getElementById('chkOleo').checked) checks.push("Óleo/Filtros");
+    if (document.getElementById('chkEngraxamento').checked) checks.push("Engraxamento");
+    if (document.getElementById('chkFreios').checked) checks.push("Freios");
+    if (document.getElementById('chkPneus').checked) checks.push("Pneus");
+    if (document.getElementById('chkEletrica').checked) checks.push("Elétrica");
+    if (document.getElementById('chkEstrutura').checked) checks.push("Estrutura");
     
     let stringChecks = checks.length > 0 ? `[Checklist: ${checks.join(', ')}] ` : '';
     let descricaoCompleta = stringChecks + detalhes;
@@ -1186,13 +1333,14 @@ window.importarPlanilhaKm = function() {
                     if (tbodyCavalos) tbodyCavalos.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--ccol-blue-bright); padding: 20px;"><i class="fas fa-spinner fa-spin"></i> Lendo planilha e atualizando...</td></tr>`;
                     if (tbodyCarretas) tbodyCarretas.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--ccol-blue-bright); padding: 20px;"><i class="fas fa-spinner fa-spin"></i> Lendo planilha e atualizando...</td></tr>`;
 
+                    const frotasBase = await _carregarFrotasBaseManutencao(filialId);
+
                     for (let i = headerRowIndex + 1; i < jsonData.length; i++) {
                         const row = jsonData[i];
                         if (!row || !row[colPlaca]) continue;
 
                         let placaSheet = String(row[colPlaca]).trim().toUpperCase();
                         if (isFilial6) {
-                            // Extrai a placa do formato "RBI2J86 - 001564" (suporta Mercosul e antiga)
                             const matchPlaca = placaSheet.match(/\b([A-Z]{3})-?([0-9][A-Z0-9][0-9]{2})\b/);
                             placaSheet = matchPlaca ? (matchPlaca[1] + matchPlaca[2]) : placaSheet.split('-')[0].trim();
                         }
@@ -1214,13 +1362,12 @@ window.importarPlanilhaKm = function() {
 
                         if (isNaN(odoFinal) || odoFinal <= 0) continue;
 
-                        let queryFrota = window.supabaseClient.from('frotas_manutencao')
-                            .select('*')
-                            .or(`cavalo.eq."${placaSheet}",go.eq."${placaSheet}",numero_frota.eq."${placaSheet}"`);
-                        
-                        if (filialId !== null) queryFrota = queryFrota.eq('filial_id', filialId);
-                        
-                        const { data: f } = await queryFrota.maybeSingle();
+                        const placaNormSheet = _normalizarPlacaRev(placaSheet);
+                        const f = frotasBase.find(item =>
+                            _normalizarPlacaRev(item.cavalo) === placaNormSheet ||
+                            _normalizarTextoRev(item.go) === placaSheet ||
+                            _normalizarTextoRev(item.numero_frota) === placaSheet
+                        );
 
                         const categoriaFrota = f ? String(f.categoria || '').toUpperCase() : '';
                         const statusFrota = f ? String(f.status || '').toUpperCase() : '';
@@ -1299,7 +1446,7 @@ window.abrirModalConfigManutencao = async function() {
         } else {
             document.getElementById('inputGoogleSheetsLink').value = '';
         }
-    } catch(e) {
+    } catch (e) {
         document.getElementById('inputGoogleSheetsLink').value = '';
     }
 };
@@ -1323,7 +1470,7 @@ window.salvarConfigManutencao = async function() {
 
         alert("Link da planilha salvo com sucesso!");
         window.fecharModalConfigManutencao();
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         alert("Erro ao salvar configuração.");
     }
@@ -1344,10 +1491,10 @@ window.sincronizarComPlanilhaGoogle = async function() {
     
     try {
         const { data } = await window.supabaseClient.from('manutencao_configuracoes').select('google_sheets_link').eq('filial_id', filialId || 0).maybeSingle();
-        if(!data || !data.google_sheets_link) return;
+        if (!data || !data.google_sheets_link) return;
         
         const matchId = data.google_sheets_link.match(/\/d\/([a-zA-Z0-9-_]+)/);
-        if(!matchId) return;
+        if (!matchId) return;
         
         const sheetId = matchId[1];
         let csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`;
@@ -1359,6 +1506,7 @@ window.sincronizarComPlanilhaGoogle = async function() {
 
         const response = await fetch(csvUrl);
         const csvText = await response.text();
+        const frotasBase = await _carregarFrotasBaseManutencao(filialId);
         
         await new Promise((resolve, reject) => {
             Papa.parse(csvText, {
@@ -1409,9 +1557,13 @@ window.sincronizarComPlanilhaGoogle = async function() {
                                     veiculosAtualizados++;
                                 }
                             } else {
-                                let queryFrota = window.supabaseClient.from('frotas_manutencao').select('*').or(`cavalo.eq."${frotaId}",go.eq."${frotaId}",numero_frota.eq."${frotaId}"`);
-                                if (filialId !== null) queryFrota = queryFrota.eq('filial_id', filialId);
-                                const { data: f } = await queryFrota.maybeSingle();
+                                const frotaIdNorm = _normalizarPlacaRev(frotaId);
+                                const f = frotasBase.find(item =>
+                                    _normalizarPlacaRev(item.cavalo) === frotaIdNorm ||
+                                    _normalizarTextoRev(item.go) === frotaId ||
+                                    _normalizarTextoRev(item.numero_frota) === frotaId
+                                );
+
                                 if (f) {
                                     const placaReal = f.cavalo || f.go || frotaId;
                                     const numFrotaReal = f.numero_frota || f.go || frotaId;
@@ -1436,7 +1588,7 @@ window.sincronizarComPlanilhaGoogle = async function() {
                             }
                         }
                         
-                        if(veiculosAtualizados > 0) {
+                        if (veiculosAtualizados > 0) {
                             console.log(`Planilha sincronizada. ${veiculosAtualizados} equipamentos atualizados.`);
                         }
                         resolve();
@@ -1449,7 +1601,7 @@ window.sincronizarComPlanilhaGoogle = async function() {
                 }
             });
         });
-    } catch(e) {
+    } catch (e) {
         console.error("Erro na integração com Google Sheets:", e);
     }
 };
