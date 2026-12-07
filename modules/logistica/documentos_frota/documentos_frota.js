@@ -72,17 +72,60 @@ window.renderizarTelaDocumentosFrota = async function() {
     if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;"><i class="fas fa-spinner fa-spin"></i> Carregando frota da base de dados...</td></tr>';
     
     try {
-        let query = supabaseClient.from('frotas_manutencao').select('*').order('cavalo');
-        query = window.aplicarFiltroFilial(query); // APLICAÇÃO DO FILTRO DE FILIAL
+        let queryDocs = supabaseClient
+            .from('frotas_documentos')
+            .select('id, filial_id, placa, apelido, tipo_veiculo, ativo, status_operacional')
+            .eq('ativo', true)
+            .ilike('tipo_veiculo', '%CAVALO%');
 
-        const { data, error } = await query;
-        if (error) throw error;
-        
-        // FILTRO: Puxar apenas frotas da categoria TRITREM
-        listaDeFrotasIndependente = (data || []).filter(frota => {
-            const categoria = String(frota.categoria || frota.tipo || '').toUpperCase();
-            return categoria.includes('TRITREM');
+        let queryEngates = supabaseClient
+            .from('frota_engates')
+            .select('cavalo_placa, numero_go, compartimento_1, compartimento_2, compartimento_3, status, filial_id')
+            .eq('status', 'ENGATADO');
+
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            queryDocs = window.aplicarFiltroFilial(queryDocs);
+            queryEngates = window.aplicarFiltroFilial(queryEngates);
+        }
+
+        const [resDocs, resEngates] = await Promise.all([queryDocs, queryEngates]);
+        if (resDocs.error) throw resDocs.error;
+        if (resEngates.error) throw resEngates.error;
+
+        const mapaEngates = {};
+        (resEngates.data || []).forEach(eng => {
+            const p = normalizarPlacaDoc(eng.cavalo_placa);
+            if (p) mapaEngates[p] = eng;
         });
+
+        listaDeFrotasIndependente = (resDocs.data || [])
+            .filter(doc => {
+                if (doc.ativo === false) return false;
+                const stOp = String(doc.status_operacional || 'ATIVO').trim().toUpperCase();
+                return stOp !== 'INATIVO';
+            })
+            .map(doc => {
+                const placaNorm = normalizarPlacaDoc(doc.placa);
+                const eng = mapaEngates[placaNorm] || null;
+                const stOp = String(doc.status_operacional || 'ATIVO').trim().toUpperCase();
+
+                return {
+                    id: doc.id,
+                    filial_id: doc.filial_id,
+                    cavalo: placaNorm,
+                    numero_frota: doc.apelido ? String(doc.apelido).trim().toUpperCase() : '',
+                    go: eng && eng.numero_go ? String(eng.numero_go).trim().toUpperCase() : '',
+                    carreta1: eng && eng.compartimento_1 ? normalizarPlacaDoc(eng.compartimento_1) : '',
+                    carreta2: eng && eng.compartimento_2 ? normalizarPlacaDoc(eng.compartimento_2) : '',
+                    carreta3: eng && eng.compartimento_3 ? normalizarPlacaDoc(eng.compartimento_3) : '',
+                    status: stOp === 'RESERVA' ? 'Reserva' : 'Ativo'
+                };
+            })
+            .sort((a, b) => {
+                const refA = a.numero_frota || a.cavalo || '';
+                const refB = b.numero_frota || b.cavalo || '';
+                return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+            });
 
         renderizarTabelaFrotasDocs();
     } catch (e) {
@@ -110,22 +153,25 @@ function renderizarTabelaFrotasDocs() {
 
     listaDeFrotasIndependente.forEach(frota => {
         const statusTexto = frota.status || 'Ativo';
-        const statusCor = statusTexto === 'Ativo' ? '#22c55e' : '#ef4444';
+        const statusCor = statusTexto === 'Ativo' ? '#22c55e' : (statusTexto === 'Reserva' ? '#f59e0b' : '#ef4444');
         const badgeStatus = `<span style="background-color: ${statusCor}20; color: ${statusCor}; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; border: 1px solid ${statusCor}40;">${statusTexto}</span>`;
 
         const comp = [frota.carreta1, frota.carreta2, frota.carreta3].filter(c => c).join(' / ') || 'Sem Carretas';
+        const identFrotaGo = frota.numero_frota && frota.go
+            ? `${frota.numero_frota} <span style="color:#94a3b8; font-size:0.8rem;">(GO: ${frota.go})</span>`
+            : (frota.numero_frota || frota.go || '-');
         
         tbody.innerHTML += `
             <tr>
                 <td>${badgeStatus}</td>
                 <td style="color: var(--ccol-blue-bright); font-weight: bold; font-size: 1.1rem;">${frota.cavalo || '-'}</td>
-                <td style="font-weight: bold;">${frota.go || '-'}</td>
+                <td style="font-weight: bold;">${identFrotaGo}</td>
                 <td style="color: var(--text-secondary);">${comp}</td>
                 <td style="text-align: right; display: flex; justify-content: flex-end; gap: 8px;">
-                    <button class="btn-primary-blue" onclick="abrirModalGerenciarDocs(${frota.id})" style="padding: 5px 10px; font-size: 0.85rem;">
+                    <button class="btn-primary-blue" onclick="abrirModalGerenciarDocs('${frota.id}')" style="padding: 5px 10px; font-size: 0.85rem;">
                         <i class="fas fa-folder-open"></i> Arquivos
                     </button>
-                    <button class="btn-primary-green" onclick="gerarRelatorioPdfUnico(${frota.id})" style="padding: 5px 10px; font-size: 0.85rem;">
+                    <button class="btn-primary-green" onclick="gerarRelatorioPdfUnico('${frota.id}')" style="padding: 5px 10px; font-size: 0.85rem;">
                         <i class="fas fa-file-pdf"></i> Gerar PDF
                     </button>
                 </td>
@@ -137,10 +183,12 @@ function renderizarTabelaFrotasDocs() {
 // ================= MODAL E UPLOADS ESPECÍFICOS =================
 
 window.abrirModalGerenciarDocs = async function(id) {
-    frotaSelecionadaDocs = listaDeFrotasIndependente.find(f => f.id === id);
+    frotaSelecionadaDocs = listaDeFrotasIndependente.find(f => String(f.id) === String(id));
     if (!frotaSelecionadaDocs) return;
 
-    document.getElementById('modalDocCavaloPlaca').innerText = frotaSelecionadaDocs.cavalo;
+    document.getElementById('modalDocCavaloPlaca').innerText = frotaSelecionadaDocs.numero_frota
+        ? `${frotaSelecionadaDocs.numero_frota} - ${frotaSelecionadaDocs.cavalo}`
+        : frotaSelecionadaDocs.cavalo;
     document.getElementById('modalGerenciarDocs').style.display = 'flex';
     document.getElementById('listaUploadDocs').innerHTML = '<div style="text-align:center; padding: 20px;"><i class="fas fa-spinner fa-spin"></i> Processando arquivos...</div>';
 
@@ -283,7 +331,7 @@ window.fazerUploadDocFrota = async function(event, identificador, tipo_documento
 };
 
 window.excluirDocFrota = async function(identificador, tipo_documento, path) {
-    if(!confirm("Tem certeza que deseja excluir este documento?")) return;
+    if (!confirm("Tem certeza que deseja excluir este documento?")) return;
     try {
         await db.deleteDocumentoFrota(identificador, tipo_documento, path);
         const identificadoresConjunto = [frotaSelecionadaDocs.cavalo, frotaSelecionadaDocs.carreta1, frotaSelecionadaDocs.carreta2, frotaSelecionadaDocs.carreta3, 'GLOBAL_DOCS'].filter(Boolean);
@@ -396,7 +444,7 @@ window.fazerUploadDocGlobal = async function(event, tipo_documento) {
 };
 
 window.excluirDocGlobal = async function(tipo_documento, path) {
-    if(!confirm("Tem certeza que deseja excluir este documento global? Ele deixará de aparecer no PDF de toda a frota.")) return;
+    if (!confirm("Tem certeza que deseja excluir este documento global? Ele deixará de aparecer no PDF de toda a frota.")) return;
     try {
         await db.deleteDocumentoFrota('GLOBAL_DOCS', tipo_documento, path);
         documentosGlobaisAtuaisDB = await db.getDocumentosFrota(['GLOBAL_DOCS']);
@@ -440,7 +488,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
             width: logoDims.width,
             height: logoDims.height,
         });
-    } catch(e) { console.warn("Logotipo não encontrado para o PDF."); }
+    } catch (e) { console.warn("Logotipo não encontrado para o PDF."); }
 
     // 2. Placa maior e em NEGRITO
     const placaText = frotaObj.cavalo || 'S/ PLACA';
@@ -572,7 +620,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
                             width: logoDimsSep.width,
                             height: logoDimsSep.height,
                         });
-                    } catch(e) { console.warn("Logotipo não disponível para separadores."); }
+                    } catch (e) { console.warn("Logotipo não disponível para separadores."); }
 
                     let mainTitle = tipo.nome;
                     let subTitle = tipo.is_global ? "DOCUMENTO COMPARTILHADO GLOBAL" : `CONJUNTO VINCULADO: ${placaRef}`;
@@ -617,7 +665,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
                 const copiedPages = await pdfDoc.copyPages(attachedPdf, attachedPdf.getPageIndices());
                 copiedPages.forEach((page) => pdfDoc.addPage(page));
                 
-            } catch(err) {
+            } catch (err) {
                 console.error(`Erro ao anexar documento:`, err);
             }
         }
@@ -628,7 +676,7 @@ async function buildPdfBufferParaFrota(frotaObj, PDFDocument) {
 window.gerarRelatorioPdfUnico = async function(idFrota) {
     if (typeof window.PDFLib === 'undefined') return alert("Aguarde o carregamento inicial.");
     
-    const frota = listaDeFrotasIndependente.find(f => f.id === idFrota);
+    const frota = listaDeFrotasIndependente.find(f => String(f.id) === String(idFrota));
     if (!frota) return alert("Conjunto não encontrado.");
 
     setLoadingState(true, `Compilando dossiê do Cavalo ${frota.cavalo}...`);
@@ -641,7 +689,7 @@ window.gerarRelatorioPdfUnico = async function(idFrota) {
         link.href = URL.createObjectURL(blob);
         link.download = `Dossie_Frota_${frota.cavalo}.pdf`;
         link.click();
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         alert("Ocorreu um erro ao gerar o PDF.");
     } finally {
