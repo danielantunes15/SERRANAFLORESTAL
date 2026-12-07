@@ -24,6 +24,16 @@ function _getSupabasePerdas() {
     return null;
 }
 
+function _getUsuarioSessaoPerdas() {
+    if (window.currentUser) return window.currentUser;
+    if (typeof currentUser !== 'undefined' && currentUser) return currentUser;
+    return null;
+}
+
+function _normalizarPlacaPerdas(valor) {
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
 function _escaparHtmlPerdas(texto) {
     if (!texto) return '';
     return String(texto)
@@ -62,8 +72,9 @@ function _getDataFimItem(item) {
 }
 
 function _getConfigClientePerdas() {
-    const filialId = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id != null)
-        ? String(currentUser.filial_id).trim()
+    const usr = _getUsuarioSessaoPerdas();
+    const filialId = (usr && usr.filial_id != null)
+        ? String(usr.filial_id).trim()
         : '';
 
     if (filialId === '1') {
@@ -129,15 +140,17 @@ function _gerarOptionsFrotasPerdas(valorSelecionado = '') {
     let options = `<option value="">Selecione a frota...</option>`;
     let encontrou = false;
     const valUpper = String(valorSelecionado || '').trim().toUpperCase();
+    const valPlacaNorm = _normalizarPlacaPerdas(valUpper);
 
     window._frotasControlePerdas.forEach(f => {
-        const num = String(f.numero_frota || f.frota || '').trim().toUpperCase();
+        const num = String(f.numero_frota || '').trim().toUpperCase();
         const placa = String(f.cavalo || '').trim().toUpperCase();
-        const label = num ? (placa ? `${num} - ${placa}` : num) : placa;
+        const label = (num && placa && num !== placa) ? `${num} - ${placa}` : (num || placa);
         const val = label;
+        const placaNorm = _normalizarPlacaPerdas(placa);
 
         let selected = '';
-        if (valUpper && (val === valUpper || num === valUpper || placa === valUpper)) {
+        if (valUpper && (val === valUpper || num === valUpper || placa === valUpper || (placaNorm && placaNorm === valPlacaNorm))) {
             encontrou = true;
             selected = 'selected';
         }
@@ -146,7 +159,9 @@ function _gerarOptionsFrotasPerdas(valorSelecionado = '') {
     });
 
     if (valUpper && !encontrou) {
-        options += `<option value="${_escaparHtmlPerdas(valUpper)}" data-placa="" data-numero="${_escaparHtmlPerdas(valUpper)}" selected>${_escaparHtmlPerdas(valUpper)}</option>`;
+        const partes = valUpper.split(' - ');
+        const placaFallback = partes.length > 1 ? partes[partes.length - 1].trim() : valUpper;
+        options += `<option value="${_escaparHtmlPerdas(valUpper)}" data-placa="${_escaparHtmlPerdas(placaFallback)}" data-numero="${_escaparHtmlPerdas(valUpper)}" selected>${_escaparHtmlPerdas(valUpper)}</option>`;
     }
 
     return options;
@@ -351,28 +366,65 @@ window.carregarListasAuxiliaresPerdas = async function() {
     const sb = _getSupabasePerdas();
     if (!sb) return;
 
-    const filialId = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id && currentUser.filial_id !== 'CENTRAL')
-        ? currentUser.filial_id
+    const usr = _getUsuarioSessaoPerdas();
+    const filialId = (usr && usr.filial_id && usr.filial_id !== 'CENTRAL')
+        ? usr.filial_id
         : null;
 
-    // 1. Carregar Frotas (frotas_manutencao)
+    // 1. Carregar Frotas diretamente de frotas_documentos (ativos e reserva, sem semirreboques avulsos)
     try {
         let queryFrotas = sb
-            .from('frotas_manutencao')
-            .select('id, numero_frota, frota, cavalo, status, filial_id')
-            .order('numero_frota', { ascending: true });
+            .from('frotas_documentos')
+            .select('id, placa, apelido, numero_go, tipo_veiculo, ativo, status_operacional, filial_id')
+            .eq('ativo', true);
 
         if (filialId) {
             queryFrotas = queryFrotas.eq('filial_id', Number(filialId));
         }
 
-        const { data: frotas, error: errFrotas } = await queryFrotas;
+        const { data: docs, error: errFrotas } = await queryFrotas;
         if (errFrotas) throw errFrotas;
 
-        const ativas = (frotas || []).filter(f => !f.status || String(f.status).toUpperCase() === 'ATIVO');
-        window._frotasControlePerdas = ativas.sort((a, b) => {
-            const numA = String(a.numero_frota || a.frota || a.cavalo || '');
-            const numB = String(b.numero_frota || b.frota || b.cavalo || '');
+        const mapaPlacasUnicas = new Map();
+        (docs || []).forEach(f => {
+            if (f.ativo === false) return;
+            const stOp = String(f.status_operacional || 'ATIVO').trim().toUpperCase();
+            if (stOp === 'INATIVO') return;
+
+            const tipoNorm = String(f.tipo_veiculo || '')
+                .trim()
+                .toUpperCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '');
+
+            // Ignora semirreboques / reboques individuais
+            if (
+                tipoNorm.includes('SEMI') ||
+                tipoNorm.includes('REBOQUE') ||
+                tipoNorm === 'CARRETA'
+            ) {
+                return;
+            }
+
+            const placa = _normalizarPlacaPerdas(f.placa) || String(f.numero_go || f.apelido || '').trim().toUpperCase();
+            if (!placa) return;
+
+            const numFrota = String(f.apelido || f.numero_go || '').trim().toUpperCase();
+            if (!mapaPlacasUnicas.has(placa)) {
+                mapaPlacasUnicas.set(placa, {
+                    id: f.id,
+                    numero_frota: numFrota,
+                    cavalo: placa,
+                    tipo_veiculo: f.tipo_veiculo || '',
+                    status_operacional: stOp,
+                    filial_id: f.filial_id
+                });
+            }
+        });
+
+        window._frotasControlePerdas = Array.from(mapaPlacasUnicas.values()).sort((a, b) => {
+            const numA = String(a.numero_frota || a.cavalo || '');
+            const numB = String(b.numero_frota || b.cavalo || '');
             return numA.localeCompare(numB, 'pt-BR', { numeric: true });
         });
     } catch (err) {
@@ -466,14 +518,15 @@ window.carregarControlePerdas = async function() {
     }
 
     try {
+        const usr = _getUsuarioSessaoPerdas();
         let query = sb.from('logistica_controle_perdas')
             .select('*')
             .order('data', { ascending: false })
             .order('hora_inicio', { ascending: false })
             .limit(5000);
 
-        if (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id && currentUser.filial_id !== 'CENTRAL') {
-            query = query.eq('filial_id', String(currentUser.filial_id));
+        if (usr && usr.filial_id && usr.filial_id !== 'CENTRAL') {
+            query = query.eq('filial_id', String(usr.filial_id));
         }
 
         const { data, error } = await query;
@@ -696,8 +749,9 @@ window.abrirModalPerda = async function() {
     if (container) container.innerHTML = '';
     window.adicionarLinhaFrotaPerda();
 
-    if (typeof currentUser !== 'undefined' && currentUser && currentUser.username) {
-        document.getElementById('perdaControlador').value = currentUser.username.toUpperCase();
+    const usr = _getUsuarioSessaoPerdas();
+    if (usr && usr.username) {
+        document.getElementById('perdaControlador').value = usr.username.toUpperCase();
     }
 
     window.aoAlterarRespPerda();
@@ -815,8 +869,9 @@ window.salvarControlePerda = async function(event) {
         ? document.getElementById('perdaTipoOutro').value.trim().toUpperCase()
         : selTipo;
 
+    const usr = _getUsuarioSessaoPerdas();
     const dadosComuns = {
-        filial_id: (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id) ? String(currentUser.filial_id) : null,
+        filial_id: (usr && usr.filial_id) ? String(usr.filial_id) : null,
         turno: document.getElementById('perdaTurno').value,
         controlador: document.getElementById('perdaControlador').value.trim().toUpperCase(),
         tipo_perda: tipoFinal,
@@ -825,7 +880,7 @@ window.salvarControlePerda = async function(event) {
         descricao: document.getElementById('perdaDescricao').value.trim().toUpperCase(),
         plano_acao: document.getElementById('perdaPlanoAcao').value.trim().toUpperCase(),
         observacoes: document.getElementById('perdaObservacoes').value.trim().toUpperCase(),
-        created_by: (typeof currentUser !== 'undefined' && currentUser && currentUser.username) ? currentUser.username : null
+        created_by: (usr && usr.username) ? usr.username : null
     };
 
     const payloads = [];
