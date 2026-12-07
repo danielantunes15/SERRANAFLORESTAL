@@ -17,6 +17,7 @@ let pecaSelecionadaBaixaDireta = null;
 let itensBaixaDireta = [];
 let mecanicosBaixaDiretaCache = [];
 let frotasBaixaDiretaMap = {};
+let docsFrotaBaixaDiretaMap = {};
 let frotasBaixaDiretaCarregadas = false;
 
 // Abas, Paginação e Auto-Refresh
@@ -95,7 +96,102 @@ window.toggleAutoRefreshEntregas = function(ativo) {
 };
 
 // ==================== BAIXA DIRETA EM O.S. (ABERTA OU FECHADA) ====================
-async function carregarAuxiliaresBaixaDireta() {
+function normalizarTextoFrotaBD(valor) {
+    return (valor || '').toString().trim().toUpperCase();
+}
+
+function normalizarPlacaFrotaBD(valor) {
+    return (valor || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+function normalizarChaveGOBD(valor) {
+    return (valor || '').toString().trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+function getFilialAtualBaixaDireta() {
+    if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
+        const parsed = parseInt(window.currentUser.filial_id, 10);
+        return isNaN(parsed) ? null : parsed;
+    }
+    return null;
+}
+
+function registrarChaveFrotaBaixaDireta(chave, dadosConjunto, sobrescrever = false) {
+    const chTexto = normalizarChaveGOBD(chave);
+    const chLimpa = normalizarPlacaFrotaBD(chave);
+    if (chTexto && (sobrescrever || !frotasBaixaDiretaMap[chTexto])) {
+        frotasBaixaDiretaMap[chTexto] = dadosConjunto;
+    }
+    if (chLimpa && (sobrescrever || !frotasBaixaDiretaMap[chLimpa])) {
+        frotasBaixaDiretaMap[chLimpa] = dadosConjunto;
+    }
+}
+
+function buscarFrotaBaixaDireta(placaOS) {
+    const chTexto = normalizarChaveGOBD(placaOS);
+    const chLimpa = normalizarPlacaFrotaBD(placaOS);
+    if (!chTexto && !chLimpa) return null;
+
+    if (frotasBaixaDiretaMap[chLimpa]) return frotasBaixaDiretaMap[chLimpa];
+    if (frotasBaixaDiretaMap[chTexto]) return frotasBaixaDiretaMap[chTexto];
+
+    // Extrai placa padrão antigo/Mercosul caso a O.S. contenha prefixos/sufixos (ex: "105 - ABC1D23")
+    const matchPlaca = chTexto.match(/[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}/);
+    if (matchPlaca) {
+        const pLimpa = normalizarPlacaFrotaBD(matchPlaca[0]);
+        if (frotasBaixaDiretaMap[pLimpa]) return frotasBaixaDiretaMap[pLimpa];
+    }
+
+    return null;
+}
+
+function buscarDocFrotaBaixaDireta(placaOS) {
+    const chTexto = normalizarChaveGOBD(placaOS);
+    const chLimpa = normalizarPlacaFrotaBD(placaOS);
+    if (!chTexto && !chLimpa) return null;
+
+    if (docsFrotaBaixaDiretaMap[chLimpa]) return docsFrotaBaixaDiretaMap[chLimpa];
+    if (docsFrotaBaixaDiretaMap[chTexto]) return docsFrotaBaixaDiretaMap[chTexto];
+
+    const matchPlaca = chTexto.match(/[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}/);
+    if (matchPlaca) {
+        const pLimpa = normalizarPlacaFrotaBD(matchPlaca[0]);
+        if (docsFrotaBaixaDiretaMap[pLimpa]) return docsFrotaBaixaDiretaMap[pLimpa];
+    }
+
+    return null;
+}
+
+async function consultarTabelaPrincipalFrota(tabela, filtros = {}) {
+    try {
+        const sb = window.supabaseClient;
+        if (!sb) return [];
+
+        let query = sb.from(tabela).select('*');
+        const filial = getFilialAtualBaixaDireta();
+        if (filial) {
+            query = query.eq('filial_id', filial);
+        } else if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        if (filtros.status) {
+            query = query.eq('status', filtros.status);
+        }
+        if (filtros.orderCol) {
+            query = query.order(filtros.orderCol, { ascending: !!filtros.ascending });
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        return data || [];
+    } catch (e) {
+        console.warn(`Erro ao consultar tabela principal ${tabela}:`, e);
+        return [];
+    }
+}
+
+async function carregarAuxiliaresBaixaDireta(forcarAtualizacaoFrotas = false) {
     const promessas = [];
 
     if (pecasEstoqueEntregas.length === 0) {
@@ -125,20 +221,138 @@ async function carregarAuxiliaresBaixaDireta() {
         })());
     }
 
-    if (!frotasBaixaDiretaCarregadas) {
+    if (!frotasBaixaDiretaCarregadas || forcarAtualizacaoFrotas) {
         promessas.push((async () => {
             try {
-                let qFrotas = window.supabaseClient.from('frotas_manutencao').select('*');
-                if (typeof window.aplicarFiltroFilial === 'function') qFrotas = window.aplicarFiltroFilial(qFrotas);
-                const { data } = await qFrotas;
+                // Consulta exclusivamente as tabelas principais dos menus Engate e Desengate + Cadastros e Documentos
+                const [engatesAtivos, carretasUnificadas, docsFrota] = await Promise.all([
+                    consultarTabelaPrincipalFrota('frota_engates', { status: 'ENGATADO', orderCol: 'data_engate', ascending: false }),
+                    consultarTabelaPrincipalFrota('frota_carretas_unificadas', { orderCol: 'numero_go', ascending: true }),
+                    consultarTabelaPrincipalFrota('frotas_documentos')
+                ]);
+
                 frotasBaixaDiretaMap = {};
-                (data || []).forEach(f => {
-                    if (f.cavalo) frotasBaixaDiretaMap[f.cavalo] = f;
-                    if (f.go && !frotasBaixaDiretaMap[f.go]) frotasBaixaDiretaMap[f.go] = f;
+                docsFrotaBaixaDiretaMap = {};
+
+                // 1. Indexa frotas_documentos (Cadastros e Documentos)
+                const semirreboquesPorGO = {};
+                (docsFrota || []).forEach(doc => {
+                    if (!doc) return;
+                    const placa = normalizarPlacaFrotaBD(doc.placa);
+                    const apelido = normalizarChaveGOBD(doc.apelido);
+                    const numeroGO = normalizarChaveGOBD(doc.numero_go);
+                    const tipo = normalizarTextoFrotaBD(doc.tipo_veiculo);
+
+                    const infoDoc = {
+                        id: doc.id,
+                        placa,
+                        apelido,
+                        numero_go: numeroGO,
+                        tipo_veiculo: doc.tipo_veiculo || '',
+                        marca_modelo: doc.marca_modelo || '',
+                        ativo: doc.ativo !== false
+                    };
+
+                    if (placa) docsFrotaBaixaDiretaMap[placa] = infoDoc;
+                    if (apelido && !docsFrotaBaixaDiretaMap[apelido]) docsFrotaBaixaDiretaMap[apelido] = infoDoc;
+
+                    const statusOp = normalizarTextoFrotaBD(doc.status_operacional);
+                    const ativoDoc = doc.ativo !== false && statusOp !== 'INATIVO';
+                    if (
+                        ativoDoc &&
+                        placa &&
+                        numeroGO &&
+                        (tipo.includes('SEMI') || tipo.includes('REBOQUE') || tipo.includes('CARRETA'))
+                    ) {
+                        if (!semirreboquesPorGO[numeroGO]) semirreboquesPorGO[numeroGO] = [];
+                        if (!semirreboquesPorGO[numeroGO].includes(placa)) {
+                            semirreboquesPorGO[numeroGO].push(placa);
+                        }
+                    }
                 });
+
+                // 2. Prioridade máxima: Conjuntos atualmente ENGATADOS (frota_engates)
+                (engatesAtivos || []).forEach(eng => {
+                    if (!eng) return;
+                    const cavalo = normalizarPlacaFrotaBD(eng.cavalo_placa);
+                    const numeroGO = normalizarChaveGOBD(eng.numero_go);
+                    const comp1 = normalizarPlacaFrotaBD(eng.compartimento_1);
+                    const comp2 = normalizarPlacaFrotaBD(eng.compartimento_2);
+                    const comp3 = normalizarPlacaFrotaBD(eng.compartimento_3);
+                    const docCavalo = cavalo ? docsFrotaBaixaDiretaMap[cavalo] : null;
+                    const apelidoCavalo = docCavalo ? docCavalo.apelido : '';
+
+                    const conjunto = {
+                        origem: 'ENGATE_ATIVO',
+                        cavalo,
+                        apelido: apelidoCavalo,
+                        numero_go: numeroGO,
+                        modalidade: normalizarTextoFrotaBD(eng.modalidade),
+                        compartimento_1: comp1,
+                        compartimento_2: comp2,
+                        compartimento_3: comp3
+                    };
+
+                    if (cavalo) registrarChaveFrotaBaixaDireta(cavalo, conjunto, true);
+                    if (apelidoCavalo) registrarChaveFrotaBaixaDireta(apelidoCavalo, conjunto, true);
+                    if (numeroGO) registrarChaveFrotaBaixaDireta(numeroGO, conjunto, true);
+                    if (comp1) registrarChaveFrotaBaixaDireta(comp1, conjunto, true);
+                    if (comp2) registrarChaveFrotaBaixaDireta(comp2, conjunto, true);
+                    if (comp3) registrarChaveFrotaBaixaDireta(comp3, conjunto, true);
+                });
+
+                // 3. Carretas unificadas disponíveis / reserva (frota_carretas_unificadas)
+                (carretasUnificadas || []).forEach(u => {
+                    if (!u) return;
+                    const statusOp = normalizarTextoFrotaBD(u.status_operacional);
+                    if (u.ativo === false || statusOp === 'INATIVO') return;
+
+                    const numeroGO = normalizarChaveGOBD(u.numero_go);
+                    const comp1 = normalizarPlacaFrotaBD(u.placa_1);
+                    const comp2 = normalizarPlacaFrotaBD(u.placa_2);
+                    const comp3 = normalizarPlacaFrotaBD(u.placa_3);
+                    if (!comp1 && !comp2 && !comp3) return;
+
+                    const qtdPlacas = [comp1, comp2, comp3].filter(Boolean).length;
+                    const conjuntoUnif = {
+                        origem: 'CARRETA_UNIFICADA',
+                        cavalo: '',
+                        apelido: '',
+                        numero_go: numeroGO,
+                        modalidade: qtdPlacas >= 3 ? 'TRITREM' : 'BITREM',
+                        compartimento_1: comp1,
+                        compartimento_2: comp2,
+                        compartimento_3: comp3
+                    };
+
+                    if (numeroGO) registrarChaveFrotaBaixaDireta(numeroGO, conjuntoUnif, false);
+                    if (comp1) registrarChaveFrotaBaixaDireta(comp1, conjuntoUnif, false);
+                    if (comp2) registrarChaveFrotaBaixaDireta(comp2, conjuntoUnif, false);
+                    if (comp3) registrarChaveFrotaBaixaDireta(comp3, conjuntoUnif, false);
+                });
+
+                // 4. Semirreboques com mesmo GO/RMT em frotas_documentos ainda não unificados
+                Object.entries(semirreboquesPorGO).forEach(([numeroGO, placas]) => {
+                    if (!placas || placas.length === 0) return;
+                    const ordenadas = [...placas].sort();
+                    const conjuntoDocs = {
+                        origem: 'DOCUMENTOS_GO',
+                        cavalo: '',
+                        apelido: '',
+                        numero_go: numeroGO,
+                        modalidade: ordenadas.length >= 3 ? 'TRITREM' : (ordenadas.length === 2 ? 'BITREM' : 'SIMPLES'),
+                        compartimento_1: ordenadas[0] || '',
+                        compartimento_2: ordenadas[1] || '',
+                        compartimento_3: ordenadas[2] || ''
+                    };
+
+                    registrarChaveFrotaBaixaDireta(numeroGO, conjuntoDocs, false);
+                    ordenadas.forEach(p => registrarChaveFrotaBaixaDireta(p, conjuntoDocs, false));
+                });
+
                 frotasBaixaDiretaCarregadas = true;
             } catch (e) {
-                console.warn('Erro ao carregar frotas:', e);
+                console.warn('Erro ao carregar frotas e engates principais:', e);
             }
         })());
     }
@@ -163,16 +377,60 @@ function popularSelectsBaixaDireta(os) {
     }
 
     if (selComp) {
-        const placaPrincipal = os && os.placa ? os.placa : 'OFICINA';
-        const frota = frotasBaixaDiretaMap[placaPrincipal];
-        let opts = `<option value="FROTA - ${placaPrincipal}">FROTA (${placaPrincipal})</option>`;
-        if (frota) {
-            if (frota.carreta1) opts += `<option value="1ª C - ${frota.carreta1}">1ª C (${frota.carreta1})</option>`;
-            if (frota.carreta2) opts += `<option value="2ª C - ${frota.carreta2}">2ª C (${frota.carreta2})</option>`;
-            if (frota.carreta3) opts += `<option value="3ª C - ${frota.carreta3}">3ª C (${frota.carreta3})</option>`;
+        const placaOSBruta = os && os.placa ? normalizarTextoFrotaBD(os.placa) : 'OFICINA';
+        const placaOSLimpa = normalizarPlacaFrotaBD(placaOSBruta);
+        const conjunto = buscarFrotaBaixaDireta(placaOSBruta);
+        const docOS = buscarDocFrotaBaixaDireta(placaOSBruta);
+
+        let opts = '';
+        let valorPreSelecionado = '';
+
+        if (conjunto) {
+            const c1 = conjunto.compartimento_1 || '';
+            const c2 = conjunto.compartimento_2 || '';
+            const c3 = conjunto.compartimento_3 || '';
+
+            if (conjunto.cavalo) {
+                const valCavalo = `FROTA - ${conjunto.cavalo}`;
+                const rotuloCavalo = conjunto.apelido
+                    ? `FROTA (${conjunto.cavalo} • ${conjunto.apelido})`
+                    : `FROTA (${conjunto.cavalo})`;
+                opts += `<option value="${valCavalo}">${rotuloCavalo}</option>`;
+                valorPreSelecionado = valCavalo;
+            } else {
+                const refConjunto = conjunto.numero_go || placaOSBruta;
+                const valRef = `FROTA - ${refConjunto}`;
+                opts += `<option value="${valRef}">GO / RMT (${refConjunto})</option>`;
+                valorPreSelecionado = valRef;
+            }
+
+            if (c1) {
+                const val1 = `1ª C - ${c1}`;
+                opts += `<option value="${val1}">1ª C (${c1})</option>`;
+                if (placaOSLimpa === normalizarPlacaFrotaBD(c1)) valorPreSelecionado = val1;
+            }
+            if (c2) {
+                const val2 = `2ª C - ${c2}`;
+                opts += `<option value="${val2}">2ª C (${c2})</option>`;
+                if (placaOSLimpa === normalizarPlacaFrotaBD(c2)) valorPreSelecionado = val2;
+            }
+            if (c3) {
+                const val3 = `3ª C - ${c3}`;
+                opts += `<option value="${val3}">3ª C (${c3})</option>`;
+                if (placaOSLimpa === normalizarPlacaFrotaBD(c3)) valorPreSelecionado = val3;
+            }
+        } else {
+            const placaExib = (docOS && docOS.placa) ? docOS.placa : placaOSBruta;
+            const identExtra = docOS ? (docOS.apelido || docOS.numero_go || '') : '';
+            const valFrota = `FROTA - ${placaExib}`;
+            const rotuloFrota = identExtra ? `FROTA (${placaExib} • ${identExtra})` : `FROTA (${placaExib})`;
+            opts += `<option value="${valFrota}">${rotuloFrota}</option>`;
+            valorPreSelecionado = valFrota;
         }
+
         opts += `<option value="GERAL">GERAL</option>`;
         selComp.innerHTML = opts;
+        selComp.value = valorPreSelecionado || 'GERAL';
     }
 }
 
@@ -182,7 +440,7 @@ window.abrirBaixaDiretaOS = async function() {
     pecaSelecionadaBaixaDireta = null;
     itensBaixaDireta = [];
 
-    await carregarAuxiliaresBaixaDireta();
+    await carregarAuxiliaresBaixaDireta(true);
 
     const inpOS = document.getElementById('inputBuscaOSBaixaDireta');
     const listaRes = document.getElementById('listaResultadosOSBaixaDireta');
@@ -279,9 +537,14 @@ window.selecionarOSBaixaDireta = function(idx) {
         ? `Fechada em ${new Date(os.data_conclusao).toLocaleDateString('pt-BR')}`
         : (os.data_abertura ? `Aberta em ${new Date(os.data_abertura).toLocaleDateString('pt-BR')}` : '');
 
+    const conjunto = buscarFrotaBaixaDireta(os.placa);
+    const detalhesConjunto = [];
+    if (conjunto?.apelido) detalhesConjunto.push(conjunto.apelido);
+    if (conjunto?.numero_go) detalhesConjunto.push(`GO/RMT: ${conjunto.numero_go}`);
+
     document.getElementById('bdOsNumero').innerText = `#${os.numero_os || os.id}`;
     document.getElementById('bdOsStatusBadge').innerHTML = `<span class="badge" style="background:${corSt}; color:#fff; font-size:0.75rem;">${st}</span>`;
-    document.getElementById('bdOsPlaca').innerText = os.placa || 'Oficina';
+    document.getElementById('bdOsPlaca').innerText = `${os.placa || 'Oficina'}${detalhesConjunto.length ? ' (' + detalhesConjunto.join(' • ') + ')' : ''}`;
     document.getElementById('bdOsMecanico').innerText = `${os.mecanico_responsavel || 'Oficina'} ${dtRef ? '• ' + dtRef : ''}`;
 
     popularSelectsBaixaDireta(os);
