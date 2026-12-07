@@ -56,6 +56,8 @@ window.renderizarModalFrotasSemMotorista = function() {
     const tbody = document.getElementById('tbFrotasSemMotorista');
     if (!botoesContainer || !tbody) return;
 
+    const isFilial6 = window.isFilial6Escala();
+
     botoesContainer.innerHTML = window.currentDatas.map(d => {
         const qtd = window.frotasDescobertasSemana.filter(x => x.dateKey === d.dateKey).length;
         const ativo = d.dateKey === window.fsmDiaSelecionado;
@@ -95,11 +97,16 @@ window.renderizarModalFrotasSemMotorista = function() {
             ? `<span style="background:rgba(250, 204, 21, 0.15); color:#fde047; border:1px solid rgba(250, 204, 21, 0.4); padding:3px 8px; border-radius:4px; font-weight:700; font-size:0.75rem;">☀️ DIA</span>`
             : `<span style="background:rgba(96, 165, 250, 0.15); color:#93c5fd; border:1px solid rgba(96, 165, 250, 0.4); padding:3px 8px; border-radius:4px; font-weight:700; font-size:0.75rem;">🌙 NOITE</span>`;
 
+        const veicPrincipal = isFilial6 ? window.formatarVeiculoEscala(item.placa) : item.placa;
+        const subLinha = !isFilial6 && item.frota && item.frota !== '-'
+            ? `<small style="color:#94a3b8;">Frota: ${item.frota}</small>`
+            : '';
+
         return `<tr style="background: rgba(0,0,0,0.2);">
             <td style="font-weight:800; color:#fff;">Conjunto ${String(item.conjuntoId).padStart(2, '0')}</td>
             <td>
-                <div style="font-weight:900; color:#f87171; font-size:0.95rem;">${item.placa}</div>
-                ${item.frota && item.frota !== '-' ? `<small style="color:#94a3b8;">Frota: ${item.frota}</small>` : ''}
+                <div style="font-weight:900; color:#f87171; font-size:0.95rem;">${veicPrincipal}</div>
+                ${subLinha}
             </td>
             <td>${turnoBadge}</td>
             <td style="color:#38bdf8; font-weight:700;">${item.horarioLabel}</td>
@@ -159,18 +166,19 @@ window.alocarMotoristaRapidoFsm = async function(idx, dateKey, placa, turnoDbVal
         window.bancoHorasGlobais.push({ motorista_id: motId, data_extra: dateKey, caminhao_placa: placa });
         window.__escalaCache.bhSet.add(`${String(motId)}_${dateKey}`);
 
+        const veicDisplay = window.formatarVeiculoEscala(placa);
         const mInfo = motoristas.find(x => String(x.id) === String(motId));
         if (mInfo) {
-            await window.sincronizarDiaCCOLParaRHEscala(mInfo, dateKey, placa, true, 'CCOL_EXTRA_COBERTURA', `Cobertura rápida de frota (Placa ${placa})`);
+            await window.sincronizarDiaCCOLParaRHEscala(mInfo, dateKey, placa, true, 'CCOL_EXTRA_COBERTURA', `Cobertura rápida de frota (${window.isFilial6Escala() ? 'Frota' : 'Placa'} ${veicDisplay})`);
         }
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Logística', 'Cobertura Rápida', `Extra alocada p/ ${mInfo ? mInfo.nome : motId} dia ${dateKey.split('-').reverse().join('/')} (Placa ${placa})`, 'Alerta');
+            window.registrarLogAuditoria('Logística', 'Cobertura Rápida', `Extra alocada p/ ${mInfo ? mInfo.nome : motId} dia ${dateKey.split('-').reverse().join('/')} (${window.isFilial6Escala() ? 'Frota' : 'Placa'} ${veicDisplay})`, 'Alerta');
         }
 
         await window.renderizarEscala(true);
         window.renderizarModalFrotasSemMotorista();
-        window.notificarEscala('success', `Placa ${placa} coberta com sucesso!`, '', true);
+        window.notificarEscala('success', `${window.isFilial6Escala() ? 'Frota' : 'Placa'} ${veicDisplay} coberta com sucesso!`, '', true);
     } catch (e) {
         console.error(e);
         window.notificarEscala('error', 'Erro', 'Não foi possível alocar o motorista.');
@@ -202,7 +210,8 @@ window.copiarResumoEscalaWhatsApp = function() {
         if (aus) {
             ausentes.push(`• ${m.nome} (${conjTxt}) — *${aus}*`);
         } else if (esc.caminhao && esc.caminhao !== 'F') {
-            const linha = `• ${conjTxt} | *${esc.caminhao}* — ${m.nome}${isExtra ? ' *(EXTRA)*' : ''}`;
+            const veicExib = window.formatarVeiculoEscala(esc.caminhao);
+            const linha = `• ${conjTxt} | *${veicExib}* — ${m.nome}${isExtra ? ' *(EXTRA)*' : ''}`;
             if (isExtra) extras.push(linha);
             if (['D', 'E', 'F'].includes(eq)) escaladosNoite.push(linha);
             else escaladosDia.push(linha);
@@ -300,6 +309,7 @@ window.carregarListaParadasLogistica = async function() {
 
         tbody.innerHTML = listaFiltrada.map(p => {
             const dataFmt = window.formatarDataHoraCerta(p.data_programada);
+            const veicExib = window.formatarVeiculoEscala(p.placa);
             let vistoStr = p.visualizado_em
                 ? `<span style="color:#10b981; font-size:0.8rem;"><i class="fas fa-check-double"></i> ${p.visualizado_por} <br><small>${window.formatarDataHoraCerta(p.visualizado_em)}</small></span>`
                 : '<span style="color:#94a3b8; font-size:0.8rem;"><i class="fas fa-eye-slash"></i> Não Visto</span>';
@@ -323,7 +333,7 @@ window.carregarListaParadasLogistica = async function() {
             let statusOfiHtml = p.status === 'Pendente' ? `<span style="color:#f59e0b;">Aguardando...</span>` : `<span style="color:#10b981;">${p.status}</span>`;
 
             return `<tr style="background: rgba(0,0,0,0.2);">
-                <td style="font-weight: 900; color: #fff; font-size: 1rem;">${p.placa}</td>
+                <td style="font-weight: 900; color: #fff; font-size: 1rem;">${veicExib}</td>
                 <td style="color: var(--ccol-blue-bright); font-weight: bold; font-size: 0.85rem;"><i class="fas fa-clock"></i> ${dataFmt}</td>
                 <td style="color: var(--text-secondary); font-size: 0.85rem;">${p.motivo}</td>
                 <td style="font-size: 0.85rem;">${statusOfiHtml}</td>
@@ -472,43 +482,61 @@ window.carregarDadosBancoHoras = async function() {
 
     let htmlCam = '<option value="" style="background-color: #1e293b; color: #ffffff;">Selecione o veículo...</option>';
     try {
+        const isFilial6 = window.isFilial6Escala();
+        let alocacoesHoje = {};
+        motoristas.forEach(m => {
+            const aus = window.getAusenciaNoDia(m.id, dataStr);
+            const esc = window.getEscalaDiaComputada(m, dataStr);
+            if (esc.caminhao !== 'F' && esc.caminhao !== 'T') {
+                if (!alocacoesHoje[esc.caminhao]) alocacoesHoje[esc.caminhao] = [];
+                alocacoesHoje[esc.caminhao].push({ motorista: m, ausencia: aus });
+            }
+        });
+
+        let caminhoesOptions = [];
+        const adicionarOpcaoVeiculo = (placaBruta, frotaExtra = '') => {
+            const placa = String(placaBruta || '').trim();
+            if (!placa) return;
+            let statusCam = 'Livre (Sem Motorista)', color = '#10b981';
+            let verificadores = frotaExtra ? [placa, frotaExtra] : [placa];
+            let ocupadoPor = [], ausentes = [];
+
+            verificadores.forEach(v => {
+                if (alocacoesHoje[v]) {
+                    alocacoesHoje[v].forEach(x => {
+                        if (x.ausencia) ausentes.push(x.ausencia);
+                        else ocupadoPor.push(x.motorista.nome.split(' ')[0]);
+                    });
+                }
+            });
+
+            if (ocupadoPor.length > 0) { statusCam = `Ocupado (${ocupadoPor.join(', ')})`; color = '#ef4444'; }
+            else if (ausentes.length > 0) { statusCam = `Motorista Ausente (${ausentes.join(', ')})`; color = '#f59e0b'; }
+
+            const desc = isFilial6 ? window.formatarVeiculoEscala(placa) : placa;
+            caminhoesOptions.push({ placa, desc: String(desc), status: statusCam, color });
+        };
+
         let query = window.supabaseClient.from('frotas_manutencao').select('cavalo, frota, categoria').eq('status', 'Ativo');
         if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
 
         const { data: frotasDB, error } = await query;
-        let caminhoesOptions = [];
 
         if (!error && frotasDB && frotasDB.length > 0) {
-            let alocacoesHoje = {};
-            motoristas.forEach(m => {
-                const aus = window.getAusenciaNoDia(m.id, dataStr);
-                const esc = window.getEscalaDiaComputada(m, dataStr);
-                if (esc.caminhao !== 'F' && esc.caminhao !== 'T') {
-                    if (!alocacoesHoje[esc.caminhao]) alocacoesHoje[esc.caminhao] = [];
-                    alocacoesHoje[esc.caminhao].push({ motorista: m, ausencia: aus });
-                }
-            });
-
             frotasDB.forEach(f => {
                 if (!f.categoria || !f.categoria.toUpperCase().includes('TRITREM')) return;
-                const placa = f.cavalo;
-                let statusCam = 'Livre (Sem Motorista)', color = '#10b981';
-                let verificadores = f.frota ? [placa, f.frota] : [placa];
-                let ocupadoPor = [], ausentes = [];
+                adicionarOpcaoVeiculo(f.cavalo, f.frota);
+            });
+        }
 
-                verificadores.forEach(v => {
-                    if (alocacoesHoje[v]) {
-                        alocacoesHoje[v].forEach(x => {
-                            if (x.ausencia) ausentes.push(x.ausencia);
-                            else ocupadoPor.push(x.motorista.nome.split(' ')[0]);
-                        });
-                    }
+        if (isFilial6 && typeof conjuntos !== 'undefined' && Array.isArray(conjuntos)) {
+            conjuntos.forEach(c => {
+                if (!c || !Array.isArray(c.caminhoes)) return;
+                c.caminhoes.forEach(cam => {
+                    const placa = typeof cam === 'string' ? cam : cam.placa;
+                    const frota = typeof cam === 'string' ? '' : (cam.frota || '');
+                    adicionarOpcaoVeiculo(placa, frota);
                 });
-
-                if (ocupadoPor.length > 0) { statusCam = `Ocupado (${ocupadoPor.join(', ')})`; color = '#ef4444'; }
-                else if (ausentes.length > 0) { statusCam = `Motorista Ausente (${ausentes.join(', ')})`; color = '#f59e0b'; }
-
-                caminhoesOptions.push({ placa: String(placa), desc: String(placa), status: statusCam, color });
             });
         }
 
@@ -521,7 +549,7 @@ window.carregarDadosBancoHoras = async function() {
         if (uniqueOptions.length === 0) {
             htmlCam += `<option value="">Nenhum TRITREM disponível ou cadastrado.</option>`;
         } else {
-            uniqueOptions.sort((a,b) => String(a.desc).localeCompare(String(b.desc))).forEach(c => {
+            uniqueOptions.sort((a,b) => String(a.desc).localeCompare(String(b.desc), undefined, { numeric: true, sensitivity: 'base' })).forEach(c => {
                 htmlCam += `<option value="${c.placa}" style="background-color: #1e293b; color: ${c.color}; font-weight: bold;">${c.desc} - ${c.status}</option>`;
             });
         }
@@ -577,13 +605,14 @@ window.salvarBancoHoras = async function() {
         window.bancoHorasGlobais.push({ motorista_id: motId, data_extra: dataStr, caminhao_placa: caminhao });
         window.__escalaCache.bhSet.add(`${String(motId)}_${dataStr}`);
 
+        const veicDisplay = window.formatarVeiculoEscala(caminhao);
         const mInfo = motoristas.find(x => String(x.id) === String(motId));
         if (mInfo) {
-            await window.sincronizarDiaCCOLParaRHEscala(mInfo, dataStr, caminhao, true, 'CCOL_EXTRA_BH', `Extra lançada pelo CCOL (Placa ${caminhao})`);
+            await window.sincronizarDiaCCOLParaRHEscala(mInfo, dataStr, caminhao, true, 'CCOL_EXTRA_BH', `Extra lançada pelo CCOL (${window.isFilial6Escala() ? 'Frota' : 'Placa'} ${veicDisplay})`);
         }
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Logística', 'Banco de Horas', `Extra lançada p/ ${mInfo ? mInfo.nome : motId} dia ${dataStr.split('-').reverse().join('/')} (Placa ${caminhao})`, 'Alerta');
+            window.registrarLogAuditoria('Logística', 'Banco de Horas', `Extra lançada p/ ${mInfo ? mInfo.nome : motId} dia ${dataStr.split('-').reverse().join('/')} (${window.isFilial6Escala() ? 'Frota' : 'Placa'} ${veicDisplay})`, 'Alerta');
         }
 
         window.notificarEscala('success', 'Banco de horas (Extra) lançado!', '', true);
@@ -619,6 +648,7 @@ window.exportarEscalaMensalExcel = async function() {
         await window.garantirExcelJS();
         await window.carregarAusenciasGlobais();
 
+        const isFilial6 = window.isFilial6Escala();
         const inputData = document.getElementById('dataInicioEscala');
         let dataBase = inputData && inputData.value ? new Date(inputData.value + 'T00:00:00') : new Date();
         const ano = dataBase.getFullYear(), mes = dataBase.getMonth();
@@ -645,7 +675,7 @@ window.exportarEscalaMensalExcel = async function() {
         tituloEscala.alignment = { vertical: 'middle', horizontal: 'center' };
         wsEscala.getRow(1).height = 28;
 
-        const cabecalho = ['Horário', 'Conjunto', 'FROTA/Placa', 'EQUIPE', 'Posição', 'Colaborador'];
+        const cabecalho = ['Horário', 'Conjunto', isFilial6 ? 'FROTA' : 'FROTA/Placa', 'EQUIPE', 'Posição', 'Colaborador'];
         for (let dia = 1; dia <= diasNoMes; dia++) cabecalho.push(`${String(dia).padStart(2, '0')}/${mesStr}`);
 
         const headerRow = wsEscala.addRow(cabecalho);
@@ -690,7 +720,14 @@ window.exportarEscalaMensalExcel = async function() {
                 const conj = conjuntos.find(c => String(c.id) === String(m.conjuntoId));
                 if (conj && conj.caminhoes && conj.caminhoes.length > 0) {
                     let cam1 = conj.caminhoes[0], cam2 = conj.caminhoes.length > 1 ? conj.caminhoes[1] : cam1;
-                    let getCamId = (cam) => (typeof cam === 'string') ? cam : (cam.frota || cam.go || cam.placa || '-');
+                    let getCamId = (cam) => {
+                        if (typeof cam === 'string') return isFilial6 ? window.formatarVeiculoEscala(cam, conj) : cam;
+                        if (isFilial6) {
+                            const fRes = window.formatarVeiculoEscala(cam.placa, conj);
+                            return (fRes && fRes !== cam.placa) ? fRes : (cam.frota || cam.go || cam.placa || '-');
+                        }
+                        return cam.frota || cam.go || cam.placa || '-';
+                    };
                     let go1 = getCamId(cam1), go2 = getCamId(cam2);
                     if (eq === 'A' || eq === 'D') goStr = go1;
                     else if (eq === 'B' || eq === 'E') goStr = go2;
@@ -728,7 +765,7 @@ window.exportarEscalaMensalExcel = async function() {
                         cntFolga++; rowValues.push('F'); estilosDias.push({ bg: 'FFFED7AA', fg: 'FF9A3412' });
                     } else {
                         cntTrab++;
-                        let valTxt = escalaDia.caminhao;
+                        let valTxt = window.formatarVeiculoEscala(escalaDia.caminhao);
                         if (isExtra) { cntExtra++; valTxt += ' (BH)'; estilosDias.push({ bg: 'FFA7F3D0', fg: 'FF065F46' }); }
                         else estilosDias.push({ bg: 'FFBFDBFE', fg: 'FF1E3A8A' });
                         rowValues.push(valTxt);
@@ -807,6 +844,7 @@ window.imprimirRelatorioEscalaSemanal = function() {
         return;
     }
 
+    const isFilial6 = window.isFilial6Escala();
     const filtroSelectEl = document.getElementById('filtroConjuntoEscala');
     const filtroSelec = filtroSelectEl ? filtroSelectEl.value : 'todos';
     let conjuntosRender = filtroSelec !== 'todos' ? conjuntos.filter(c => String(c.id) === String(filtroSelec)) : [...conjuntos];
@@ -835,7 +873,16 @@ window.imprimirRelatorioEscalaSemanal = function() {
                 let eq = window.getEq(m), goStr = '-', posStr = '-';
                 if (conj.caminhoes && conj.caminhoes.length > 0) {
                     let cam1 = conj.caminhoes[0], cam2 = conj.caminhoes.length > 1 ? conj.caminhoes[1] : cam1;
-                    let go1 = cam1.frota || cam1.go || '-', go2 = cam2.frota || cam2.go || '-';
+                    const getIdent = (cam) => {
+                        if (!cam) return '-';
+                        if (typeof cam === 'string') return isFilial6 ? window.formatarVeiculoEscala(cam, conj) : '-';
+                        if (isFilial6) {
+                            const fRes = window.formatarVeiculoEscala(cam.placa, conj);
+                            return (fRes && fRes !== cam.placa) ? fRes : (cam.frota || cam.go || '-');
+                        }
+                        return cam.frota || cam.go || '-';
+                    };
+                    let go1 = getIdent(cam1), go2 = getIdent(cam2);
                     if (eq === 'A' || eq === 'D') { goStr = go1; posStr = 'FROTA 1'; }
                     else if (eq === 'B' || eq === 'E') { goStr = go2; posStr = 'FROTA 2'; }
                     else { goStr = (go1!=='-' && go2!=='-' && go1!==go2)?`${go1}/${go2}`:go1; posStr = 'FOLGUISTA'; }
@@ -853,7 +900,7 @@ window.imprimirRelatorioEscalaSemanal = function() {
                     else {
                         const esc = window.getEscalaDiaComputada(m, d.dateKey);
                         const isF = esc.caminhao === 'F';
-                        valorExibicao = isF ? 'F' : esc.caminhao;
+                        valorExibicao = isF ? 'F' : window.formatarVeiculoEscala(esc.caminhao, conj);
                         cellClass = isF ? 'folga' : 'trab';
                         if (esc.turnoDinamico && esc.turnoDinamico !== '-') valorExibicao += `<br><span style="font-size:8px;">${esc.turnoDinamico}</span>`;
                     }
@@ -865,13 +912,13 @@ window.imprimirRelatorioEscalaSemanal = function() {
         };
 
         html += `<div class="trinca-box"><div class="trinca-num">CONJUNTO ${String(conj.id).padStart(2, '0')}</div>`;
-        html += `<table><thead><tr><th style="width:11%;">HORÁRIO</th><th style="width:11%;">FROTA/PLACA</th><th style="width:5%;">EQ</th><th style="width:11%;">POSIÇÃO</th><th style="text-align:left;">COLABORADOR</th>${window.currentDatas.map(d => `<th style="width:8%;">${d.diaTexto}<br>${d.diaNum}</th>`).join('')}</tr></thead><tbody>`;
+        html += `<table><thead><tr><th style="width:11%;">HORÁRIO</th><th style="width:11%;">${isFilial6 ? 'FROTA' : 'FROTA/PLACA'}</th><th style="width:5%;">EQ</th><th style="width:11%;">POSIÇÃO</th><th style="text-align:left;">COLABORADOR</th>${window.currentDatas.map(d => `<th style="width:8%;">${d.diaTexto}<br>${d.diaNum}</th>`).join('')}</tr></thead><tbody>`;
         html += renderTable(gDia, 'EQUIPES A, B, C (DIA NA REF)', 'dia-bg');
         html += renderTable(gNoite, 'EQUIPES D, E, F (NOITE NA REF)', 'noite-bg');
         html += `</tbody></table></div>`;
     });
 
-    html += `<script>window.print();</script></body></html>`;
+    html += `<script>window.print();<\/script></body></html>`;
     const w = window.open('', '', 'width=1200,height=800');
     w.document.write(html);
     w.document.close();
@@ -932,19 +979,19 @@ window.gerarRelatorioImpressao = async function() {
         const trincaA = a.trinca === 'S/F' ? 9999 : Number(a.trinca);
         const trincaB = b.trinca === 'S/F' ? 9999 : Number(b.trinca);
         if (trincaA !== trincaB) return trincaA - trincaB;
-        return a.caminhao.localeCompare(b.caminhao);
+        return window.formatarVeiculoEscala(a.caminhao).localeCompare(window.formatarVeiculoEscala(b.caminhao), undefined, { numeric: true, sensitivity: 'base' });
     });
 
     let tHtml = `<div class="section-title">RELATÓRIO GERAL (ESCALADOS E CAMINHÕES DISPONÍVEIS) (${trabs.length} registros)</div>`;
-    tHtml += `<table><thead><tr><th style="width: 14%">HORÁRIO</th><th style="width: 10%">CONJUNTO</th><th style="width: 38%">MOTORISTA</th><th style="width: 10%">EQUIPE</th><th style="width: 28%">STATUS / CAMINHÃO</th></tr></thead><tbody>`;
+    tHtml += `<table><thead><tr><th style="width: 14%">HORÁRIO</th><th style="width: 10%">CONJUNTO</th><th style="width: 38%">MOTORISTA</th><th style="width: 10%">EQUIPE</th><th style="width: 28%">STATUS / ${window.isFilial6Escala() ? 'FROTA' : 'CAMINHÃO'}</th></tr></thead><tbody>`;
     trabs.forEach(l => {
         const isVazio = l.nome === '';
-        const statusStr = (l.caminhao === 'T' || l.caminhao === 'TRAB') ? 'TRABALHO (SEM CAMINHÃO)' : l.caminhao;
+        const statusStr = (l.caminhao === 'T' || l.caminhao === 'TRAB') ? 'TRABALHO (SEM CAMINHÃO)' : window.formatarVeiculoEscala(l.caminhao);
         tHtml += `<tr class="${isVazio ? 'vazio-row' : ''}"><td style="font-weight:bold;">${l.turno === '99:99' ? '-' : l.turno}</td><td>${l.trinca}</td><td style="text-align:left; font-weight:bold;">${isVazio ? 'SEM MOTORISTA' : l.nome}</td><td>${l.eq}</td><td class="${isVazio ? 'vazio-cell' : 'trab'}">${statusStr}</td></tr>`;
     });
     tHtml += `</tbody></table>`;
 
-    html += tHtml + `<div style="margin-top: 30px; text-align: center; font-size: 10px; color: #555;">Relatório gerado pelo sistema CCOL em ${new Date().toLocaleString('pt-BR')}</div><script>window.onload = function() { window.print(); }</script></body></html>`;
+    html += tHtml + `<div style="margin-top: 30px; text-align: center; font-size: 10px; color: #555;">Relatório gerado pelo sistema CCOL em ${new Date().toLocaleString('pt-BR')}</div><script>window.onload = function() { window.print(); }<\/script></body></html>`;
     const w = window.open('', '', 'width=900,height=700');
     w.document.write(html);
     w.document.close();

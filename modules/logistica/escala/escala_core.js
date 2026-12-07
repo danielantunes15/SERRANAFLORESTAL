@@ -6,6 +6,10 @@ window.pesoEquipe = function(eq) {
     return {'A':1,'B':2,'C':3,'D':4,'E':5,'F':6,'G':7,'H':8,'I':9,'J':10,'K':11,'L':12,'M':13,'N':14,'O':15,'P':16,'Q':17,'R':18,'S':19,'T':20}[eq] || 99;
 };
 
+window.isFilial6Escala = function() {
+    return !!(window.currentUser && String(window.currentUser.filial_id) === '6');
+};
+
 window.SISTEMA_CICLOS = [];
 window.ausenciasGlobais = [];
 window.feriasGlobaisEscala = [];
@@ -20,11 +24,12 @@ window._ctxEscalaSelecionado = null;
 
 // Índices em memória O(1) para abertura instantânea da grade
 window.__escalaCache = {
-    absPorColab: {},      // colabId -> Array de ausências
-    feriasPorColab: {},   // colabId -> Array de férias
-    bhSet: new Set(),     // `${colabId}_${dateStr}`
-    paradasMap: {},       // `${PLACA}_${dateStr}` -> parada
-    pendenciaRHSet: new Set() // colabId com atestado > 7d sem liberação
+    absPorColab: {},          // colabId -> Array de ausências
+    feriasPorColab: {},       // colabId -> Array de férias
+    bhSet: new Set(),         // `${colabId}_${dateStr}`
+    paradasMap: {},           // `${PLACA}_${dateStr}` -> parada
+    pendenciaRHSet: new Set(),// colabId com atestado > 7d sem liberação
+    frotaPorPlaca: {}         // PLACA_NORMALIZADA -> Nº Frota (usado na Filial 6)
 };
 
 window.obterUsuarioLogadoEscalaCCOL = function() {
@@ -45,6 +50,52 @@ window.obterUsuarioLogadoEscalaCCOL = function() {
         return elNome.innerText.trim();
     }
     return 'CCOL';
+};
+
+window.normalizarPlacaEscala = function(valor) {
+    return String(valor || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+};
+
+window.formatarVeiculoEscala = function(valor, conjOpcional = null) {
+    if (!valor) return valor || '';
+    const txt = String(valor).trim();
+    const upper = txt.toUpperCase();
+    const reservados = ['F', 'T', 'TRAB', 'TRAB_DIA', 'TRAB_NOITE', 'AUTO', 'FALTA', 'ATESTADO', 'FÉRIAS', 'PENDENTE RH', '-', 'S/F', 'BLOQ'];
+    if (reservados.includes(upper)) return txt;
+
+    if (!window.isFilial6Escala()) return txt;
+
+    const chaveLimpa = window.normalizarPlacaEscala(txt);
+    const mapa = (window.__escalaCache && window.__escalaCache.frotaPorPlaca) || {};
+
+    if (chaveLimpa && mapa[chaveLimpa]) return mapa[chaveLimpa];
+    if (mapa[upper]) return mapa[upper];
+
+    const buscarNoConjunto = (conj) => {
+        if (!conj || !Array.isArray(conj.caminhoes)) return null;
+        for (let i = 0; i < conj.caminhoes.length; i++) {
+            const cam = conj.caminhoes[i];
+            if (!cam || typeof cam === 'string') continue;
+            const pCam = window.normalizarPlacaEscala(cam.placa);
+            if (pCam && pCam === chaveLimpa) {
+                const numFrota = String(cam.frota || '').trim();
+                if (numFrota && numFrota !== '-') return numFrota;
+            }
+        }
+        return null;
+    };
+
+    const doConjAtual = buscarNoConjunto(conjOpcional);
+    if (doConjAtual) return doConjAtual;
+
+    if (typeof conjuntos !== 'undefined' && Array.isArray(conjuntos)) {
+        for (let i = 0; i < conjuntos.length; i++) {
+            const achado = buscarNoConjunto(conjuntos[i]);
+            if (achado) return achado;
+        }
+    }
+
+    return txt;
 };
 
 window.reconstruirCacheEscalaCCOL = function() {
@@ -93,12 +144,14 @@ window.reconstruirCacheEscalaCCOL = function() {
         }
     });
 
-    window.__escalaCache = { absPorColab, feriasPorColab, bhSet, paradasMap, pendenciaRHSet };
+    const frotaPorPlacaAnterior = (window.__escalaCache && window.__escalaCache.frotaPorPlaca) ? window.__escalaCache.frotaPorPlaca : {};
+    window.__escalaCache = { absPorColab, feriasPorColab, bhSet, paradasMap, pendenciaRHSet, frotaPorPlaca: frotaPorPlacaAnterior };
 };
 
 // ==================== CARREGAMENTO PARALELO (4X MAIS RÁPIDO) ====================
 window.carregarAusenciasGlobais = async function() {
     const filialId = (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') ? window.currentUser.filial_id : null;
+    const isFilial6 = window.isFilial6Escala();
 
     let queryAbs = window.supabaseClient.from('rh_absenteismo')
         .select('colaborador_id, tipo_registro, data_inicio, data_retorno, dias_afastamento, requer_autorizacao_rh, status_retorno_rh');
@@ -118,11 +171,31 @@ window.carregarAusenciasGlobais = async function() {
         .eq('status', 'Pendente');
     if (filialId !== null) queryPar = queryPar.eq('filial_id', filialId);
 
-    const [resAbs, resFer, resBH, resPar] = await Promise.all([
+    const promessaDocsFrota = isFilial6
+        ? window.supabaseClient
+            .from('frotas_documentos')
+            .select('placa, apelido, numero_go')
+            .eq('filial_id', 6)
+            .then(r => r.data || [])
+            .catch(() => [])
+        : Promise.resolve([]);
+
+    const promessaFrotasLegado = isFilial6
+        ? window.supabaseClient
+            .from('frotas_manutencao')
+            .select('cavalo, frota')
+            .eq('filial_id', 6)
+            .then(r => r.data || [])
+            .catch(() => [])
+        : Promise.resolve([]);
+
+    const [resAbs, resFer, resBH, resPar, resDocsFrota, resFrotasLegado] = await Promise.all([
         queryAbs.then(r => r.data || []).catch(() => []),
         queryFer.then(r => r.data || []).catch(() => []),
         queryBH.then(r => r.data || []).catch(() => []),
-        queryPar.then(r => r.data || []).catch(() => [])
+        queryPar.then(r => r.data || []).catch(() => []),
+        promessaDocsFrota,
+        promessaFrotasLegado
     ]);
 
     window.ausenciasGlobais = resAbs;
@@ -131,6 +204,47 @@ window.carregarAusenciasGlobais = async function() {
     window.paradasProgramadasGlobais = resPar.filter(p => !p.status_logistica || p.status_logistica === 'Pendente');
 
     window.reconstruirCacheEscalaCCOL();
+
+    if (isFilial6) {
+        const mapaFrotas = {};
+
+        // 1. Fallback secundário: frotas_manutencao (caso algum registro antigo ainda não tenha apelido)
+        (resFrotasLegado || []).forEach(f => {
+            const p = window.normalizarPlacaEscala(f.cavalo);
+            const num = String(f.frota || '').trim();
+            if (p && num && num !== '-') {
+                mapaFrotas[p] = num;
+            }
+        });
+
+        // 2. Fallback de conjuntos já carregados na tela
+        if (typeof conjuntos !== 'undefined' && Array.isArray(conjuntos)) {
+            conjuntos.forEach(c => {
+                if (!c || !Array.isArray(c.caminhoes)) return;
+                c.caminhoes.forEach(cam => {
+                    if (!cam || typeof cam === 'string') return;
+                    const p = window.normalizarPlacaEscala(cam.placa);
+                    const num = String(cam.frota || '').trim();
+                    if (p && num && num !== '-') {
+                        mapaFrotas[p] = num;
+                    }
+                });
+            });
+        }
+
+        // 3. Prioridade máxima: tabela principal frotas_documentos (campo apelido = Nº Frota)
+        (resDocsFrota || []).forEach(doc => {
+            const p = window.normalizarPlacaEscala(doc.placa);
+            const num = String(doc.apelido || '').trim();
+            if (p && num && num !== '-') {
+                mapaFrotas[p] = num;
+            }
+        });
+
+        window.__escalaCache.frotaPorPlaca = mapaFrotas;
+    } else {
+        window.__escalaCache.frotaPorPlaca = {};
+    }
 };
 
 // ==================== SINCRONIZAÇÃO CCOL -> RH ESCALAS (DIA INDIVIDUAL) ====================
@@ -183,7 +297,8 @@ window.sincronizarDiaCCOLParaRHEscala = async function(m, dateKey, novoCaminhao,
             }
         }
 
-        const descObs = obs || (isFolga ? 'Folga definida pelo CCOL' : `Placa/Frota: ${novoCaminhao}${isExtraBH ? ' (Extra BH)' : ''} • CCOL`);
+        const veicDisplay = window.formatarVeiculoEscala(novoCaminhao);
+        const descObs = obs || (isFolga ? 'Folga definida pelo CCOL' : `Placa/Frota: ${veicDisplay}${isExtraBH ? ' (Extra BH)' : ''} • CCOL`);
 
         await window.supabaseClient.from('rh_escalas').upsert({
             filial_id: filialId,
@@ -206,7 +321,7 @@ window.sincronizarDiaCCOLParaRHEscala = async function(m, dateKey, novoCaminhao,
             data_escala: dateKey,
             acao: acao,
             status_anterior: null,
-            status_novo: `${statusRH}${!isFolga ? ' (' + novoCaminhao + ')' : ''}`,
+            status_novo: `${statusRH}${!isFolga ? ' (' + veicDisplay + ')' : ''}`,
             jornada_nova: isFolga ? '-' : jornada,
             turno_novo: isFolga ? null : horario,
             modelo_escala: modelo,

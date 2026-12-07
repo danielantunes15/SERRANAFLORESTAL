@@ -64,7 +64,7 @@ window.renderizarEscala = async function(skipFetch = false) {
     const container = document.getElementById('escalaContainer');
     const filtroSelectEl = document.getElementById('filtroConjuntoEscala');
     const isFilial1 = (window.currentUser && String(window.currentUser.filial_id) === '1');
-    const isFilial6 = (window.currentUser && String(window.currentUser.filial_id) === '6');
+    const isFilial6 = window.isFilial6Escala();
     const isFilial7 = (window.currentUser && String(window.currentUser.filial_id) === '7');
 
     const btnAtestado = document.getElementById('btnLancarAtestadoLogistica');
@@ -197,7 +197,9 @@ window.renderizarEscala = async function(skipFetch = false) {
 
                 conj.caminhoes.forEach(cam => {
                     const placa = typeof cam === 'string' ? cam : cam.placa;
-                    const frotaNome = typeof cam === 'string' ? '-' : (cam.frota || cam.go || '-');
+                    const frotaNome = isFilial6
+                        ? window.formatarVeiculoEscala(placa, conj)
+                        : (typeof cam === 'string' ? '-' : (cam.frota || cam.go || '-'));
                     if (!placa) return;
 
                     const pNorm = String(placa).trim().toUpperCase();
@@ -285,11 +287,14 @@ window.renderizarEscala = async function(skipFetch = false) {
         let alertasHtml = '';
         if (alertasDescobertos.length > 0) {
             const visiveis = alertasDescobertos.slice(0, 4);
-            alertasHtml = visiveis.map(a => `
-                <button type="button" class="badge-descoberto" title="Clique para alocar motorista para ${a.placa} no dia ${a.diaNum} (${a.turno})" onclick="window.abrirModalFrotasSemMotorista('${a.dateKey}')">
-                    <i class="fas fa-exclamation-circle"></i> ${a.diaNum} • ${a.placa} (${a.turno === 'DIA' ? '☀️' : '🌙'}) — Alocar
+            alertasHtml = visiveis.map(a => {
+                const veicAlerta = window.formatarVeiculoEscala(a.placa, conj);
+                return `
+                <button type="button" class="badge-descoberto" title="Clique para alocar motorista para ${veicAlerta} no dia ${a.diaNum} (${a.turno})" onclick="window.abrirModalFrotasSemMotorista('${a.dateKey}')">
+                    <i class="fas fa-exclamation-circle"></i> ${a.diaNum} • ${veicAlerta} (${a.turno === 'DIA' ? '☀️' : '🌙'}) — Alocar
                 </button>
-            `).join('');
+            `;
+            }).join('');
             if (alertasDescobertos.length > 4) {
                 alertasHtml += `<button type="button" class="badge-descoberto" onclick="window.abrirModalFrotasSemMotorista('${alertasDescobertos[0].dateKey}')">+${alertasDescobertos.length - 4} sem motorista</button>`;
             }
@@ -322,8 +327,17 @@ window.renderizarEscala = async function(skipFetch = false) {
                 if (conj.caminhoes && conj.caminhoes.length > 0) {
                     let cam1 = conj.caminhoes[0];
                     let cam2 = conj.caminhoes.length > 1 ? conj.caminhoes[1] : cam1;
-                    let go1 = (typeof cam1 === 'string' || (!cam1.go && !cam1.frota)) ? '-' : (cam1.frota || cam1.go);
-                    let go2 = (typeof cam2 === 'string' || (!cam2.go && !cam2.frota)) ? '-' : (cam2.frota || cam2.go);
+                    const getIdentColuna = (cam) => {
+                        if (!cam) return '-';
+                        if (typeof cam === 'string') return isFilial6 ? window.formatarVeiculoEscala(cam, conj) : '-';
+                        if (isFilial6) {
+                            const frotaResolvida = window.formatarVeiculoEscala(cam.placa, conj);
+                            return (frotaResolvida && frotaResolvida !== cam.placa) ? frotaResolvida : (cam.frota || cam.go || '-');
+                        }
+                        return cam.frota || cam.go || '-';
+                    };
+                    let go1 = getIdentColuna(cam1);
+                    let go2 = getIdentColuna(cam2);
 
                     if (eq === 'A' || eq === 'D') goStr = go1;
                     else if (eq === 'B' || eq === 'E') goStr = go2;
@@ -408,11 +422,18 @@ window.renderizarEscala = async function(skipFetch = false) {
                         opcoes = `<option value="F" ${isFolga ? 'selected' : ''} style="background: #1e293b; color: #fff;">F</option>`;
                         opcoes += `<option value="T" ${esc.caminhao === 'T' || esc.caminhao === 'TRAB' ? 'selected' : ''} style="background: #1e293b; color: #fff;">T</option>`;
 
+                        let veiculoAtualNaLista = false;
                         if (!conj.isSemFrota && conj.caminhoes) {
                             conj.caminhoes.forEach(cam => {
                                 const placa = typeof cam === 'string' ? cam : cam.placa;
-                                opcoes += `<option value="${placa}" ${esc.caminhao === placa ? 'selected' : ''} style="background: #1e293b; color: #fff;">${placa}</option>`;
+                                const labelVeiculo = window.formatarVeiculoEscala(placa, conj);
+                                if (esc.caminhao === placa) veiculoAtualNaLista = true;
+                                opcoes += `<option value="${placa}" ${esc.caminhao === placa ? 'selected' : ''} style="background: #1e293b; color: #fff;">${labelVeiculo}</option>`;
                             });
+                        }
+                        if (!isFolga && esc.caminhao && esc.caminhao !== 'T' && esc.caminhao !== 'TRAB' && !veiculoAtualNaLista) {
+                            const labelExtra = window.formatarVeiculoEscala(esc.caminhao, conj);
+                            opcoes += `<option value="${esc.caminhao}" selected style="background: #1e293b; color: #fff;">${labelExtra}</option>`;
                         }
                         if (isManual) opcoes += `<option value="AUTO" style="background: #0f172a; color: #fbbf24; font-weight: bold;">↩ Voltar para Auto</option>`;
                         selectDisabled = isBlocked;
@@ -429,8 +450,9 @@ window.renderizarEscala = async function(skipFetch = false) {
                     else if (ausencia === 'FÉRIAS') tooltipCelula = 'BLOQUEADO: Férias programadas/aprovadas no módulo RH > Controle de Férias.';
 
                     if (isConflito) {
-                        badgesCelula += `<span class="badge-conflito-celula" title="CONFLITO: Placa duplicada no mesmo turno!"><i class="fas fa-exclamation"></i></span>`;
-                        tooltipCelula = `CONFLITO: A placa ${esc.caminhao} está alocada para mais de um motorista neste turno!`;
+                        const veicConf = window.formatarVeiculoEscala(esc.caminhao, conj);
+                        badgesCelula += `<span class="badge-conflito-celula" title="CONFLITO: ${isFilial6 ? 'Frota' : 'Placa'} duplicada no mesmo turno!"><i class="fas fa-exclamation"></i></span>`;
+                        tooltipCelula = `CONFLITO: ${isFilial6 ? 'A frota' : 'A placa'} ${veicConf} está alocada para mais de um motorista neste turno!`;
                     }
                     if (paradaInfo) {
                         const horaPar = window.formatarDataHoraCerta(paradaInfo.data_programada);
@@ -464,7 +486,7 @@ window.renderizarEscala = async function(skipFetch = false) {
                     <thead>
                         <tr style="background-color: rgba(30, 41, 59, 0.9); color: #94a3b8; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px;">
                             <th style="padding: 12px 8px; border: 1px solid rgba(255,255,255,0.05); width: 12%;">Horário</th>
-                            <th style="padding: 12px 8px; border: 1px solid rgba(255,255,255,0.05); width: 10%;">FROTA/Placa</th>
+                            <th style="padding: 12px 8px; border: 1px solid rgba(255,255,255,0.05); width: 10%;">${isFilial6 ? 'FROTA' : 'FROTA/Placa'}</th>
                             <th style="padding: 12px 8px; border: 1px solid rgba(255,255,255,0.05); width: 6%;">EQUIPE</th>
                             <th style="padding: 12px 8px; border: 1px solid rgba(255,255,255,0.05); width: 10%;">Posição</th>
                             <th style="padding: 12px 15px; border: 1px solid rgba(255,255,255,0.05); text-align: left; width: 22%;">Colaborador</th>
