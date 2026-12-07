@@ -6,10 +6,10 @@
                 <span class="w-10 h-10 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
                     <i class="fas fa-exchange-alt"></i>
                 </span>
-                Engate e Desengates (Cavalo + Semirreboques)
+                Engate e Desengates (Cavalo + Carretas GO/RMT)
             </h2>
             <p class="text-sm text-slate-400 mt-1">
-                Integrado a Cadastros e Documentos e Licenças (AET): unifique semirreboques pelo GO/RMT, gerencie Tritrem/Bitrem e acompanhe as carretas reservas.
+                Integrado a Cadastros e Documentos e Licenças (AET): gerencie Tritrem/Bitrem, status Ativo/Reserva/Inativo separado para Cavalo e Carreta.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -45,7 +45,7 @@
                 <i class="fas fa-truck text-sky-400 text-lg"></i>
             </div>
             <div id="kpiCavalosLivres" class="text-3xl font-extrabold text-white mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1">Cavalos livres da frota ativa</div>
+            <div class="text-xs text-slate-400 mt-1"><span id="kpiCavalosReservaTexto">0</span> em reserva</div>
         </div>
 
         <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
@@ -54,7 +54,7 @@
                 <i class="fas fa-trailer text-amber-400 text-lg"></i>
             </div>
             <div id="kpiCarretasUnificadas" class="text-3xl font-extrabold text-white mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1"><span id="kpiCarretasLivresTexto">0</span> disponíveis para engate</div>
+            <div class="text-xs text-slate-400 mt-1"><span id="kpiCarretasLivresTexto">0</span> livres • <span id="kpiCarretasReservaTexto">0</span> reserva</div>
         </div>
 
         <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-4 shadow">
@@ -74,10 +74,13 @@
                 <i class="fas fa-link mr-2"></i>Conjuntos Engatados
             </button>
             <button id="tabBtnDisponiveis" onclick="window.alternarAbaEngate('disponiveis')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
-                <i class="fas fa-check-circle mr-2"></i>Disponíveis (AET)
+                <i class="fas fa-check-circle mr-2"></i>Disponíveis (AET / Reserva)
             </button>
             <button id="tabBtnUnificarCarretas" onclick="window.alternarAbaEngate('unificar')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
-                <i class="fas fa-layer-group mr-2"></i>Unificar Carretas (GO / 3 Placas)
+                <i class="fas fa-layer-group mr-2"></i>Unificar Carretas (GO / Placas)
+            </button>
+            <button id="tabBtnInativos" onclick="window.alternarAbaEngate('inativos')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                <i class="fas fa-ban mr-2"></i>Inativos <span id="badgeQtdInativos" class="ml-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-300 text-xs hidden">0</span>
             </button>
             <button id="tabBtnHistoricoCompartimento" onclick="window.alternarAbaEngate('compartimento')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
                 <i class="fas fa-search-location mr-2"></i>Histórico por Compartimento
@@ -95,60 +98,81 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 1: CONJUNTOS ENGATADOS + CARRETAS RESERVAS ==================== -->
+    <!-- ==================== ABA 1: CONJUNTOS ENGATADOS (LISTA) + CARRETAS LIVRES / RESERVAS ==================== -->
     <div id="abaEngatesAtivos" class="space-y-6">
-        <!-- Cards dos Conjuntos Engatados -->
-        <div id="listaConjuntosEngatados" class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <!-- Cards renderizados via JS -->
-        </div>
-
-        <!-- Seção de Carretas Reservas / Disponíveis na Tela Principal -->
-        <div id="secaoCarretasReservasPrincipal" class="space-y-4 pt-2 border-t border-slate-800">
-            <!-- Bloco 1: Carretas Unificadas (GO / RMT) Reservas -->
-            <div class="bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 shadow-lg space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                    <div>
-                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                            <i class="fas fa-trailer text-amber-400"></i> Carretas Reservas Disponíveis (GO / RMT)
-                        </h3>
-                        <p class="text-xs text-slate-400 mt-0.5">
-                            Conjuntos de carretas unificadas livres no momento e prontos para engate imediato.
-                        </p>
-                    </div>
-                    <span id="contadorCarretasReservasUnif" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300">
-                        0 reserva(s)
-                    </span>
-                </div>
-
-                <div id="listaCarretasReservasUnificadas" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                    <!-- Cards renderizados via JS -->
-                </div>
+        <!-- Tabela de Conjuntos Engatados -->
+        <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-list-ul text-emerald-400"></i> Conjuntos Engatados (Tritrem / Bitrem)
+                </h3>
+                <span id="contadorConjuntosEngatados" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300">
+                    0 registro(s)
+                </span>
             </div>
 
-            <!-- Bloco 2: Semirreboques Avulsos / Reservas Livres -->
-            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                    <div>
-                        <h3 class="text-base font-bold text-white flex items-center gap-2">
-                            <i class="fas fa-cubes text-sky-400"></i> Semirreboques Avulsos / Reservas Livres
-                        </h3>
-                        <p class="text-xs text-slate-400 mt-0.5">
-                            Placas individuais não engatadas em nenhum cavalo (inclui compartimentos liberados em conversão para Bitrem).
-                        </p>
-                    </div>
-                    <span id="contadorSemirreboquesReservas" class="text-xs font-bold px-3 py-1 rounded-full bg-sky-500/20 border border-sky-500/30 text-sky-300">
-                        0 placa(s) livre(s)
-                    </span>
-                </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-3">Tipo</th>
+                            <th class="py-3 px-3">Nº Frota</th>
+                            <th class="py-3 px-3">Placa (Cavalo)</th>
+                            <th class="py-3 px-3">Descrição</th>
+                            <th class="py-3 px-3">Cor</th>
+                            <th class="py-3 px-3">Nº GO / RMT</th>
+                            <th class="py-3 px-3">Carreta 1</th>
+                            <th class="py-3 px-3">Carreta 2</th>
+                            <th class="py-3 px-3">Carreta 3</th>
+                            <th class="py-3 px-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="listaConjuntosEngatados" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
 
-                <div id="listaSemirreboquesReservasAvulsos" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                    <!-- Cards renderizados via JS -->
+        <!-- Tabela de Carretas Unificadas Livres / Reservas na Tela Principal -->
+        <div id="secaoCarretasReservasPrincipal" class="bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-trailer text-amber-400"></i> Carretas Disponíveis / Reservas (Sem Cavalo)
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Conjuntos completos (2 ou 3 compartimentos) livres no momento e prontos para engate imediato.
+                    </p>
                 </div>
+                <span id="contadorCarretasReservasUnif" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300">
+                    0 disponível(is)
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-3">Tipo</th>
+                            <th class="py-3 px-3">Nº GO / RMT</th>
+                            <th class="py-3 px-3">Carreta 1</th>
+                            <th class="py-3 px-3">Carreta 2</th>
+                            <th class="py-3 px-3">Carreta 3</th>
+                            <th class="py-3 px-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="listaCarretasReservasUnificadas" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 
-    <!-- ==================== ABA 2: FROTA DISPONÍVEL (VALIDAÇÃO AET PRINCIPAL) ==================== -->
+    <!-- ==================== ABA 2: FROTA DISPONÍVEL (VALIDAÇÃO AET + STATUS RESERVA / INATIVAR) ==================== -->
     <div id="abaDisponiveis" class="hidden space-y-6">
         <!-- Categoria 1: Cavalos Mecânicos Disponíveis -->
         <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-5 shadow-lg space-y-4">
@@ -168,8 +192,10 @@
                             <th class="py-3 px-4">Placa</th>
                             <th class="py-3 px-4">Frota / Identificação</th>
                             <th class="py-3 px-4">Marca / Modelo</th>
-                            <th class="py-3 px-4 text-center">AET Federal (Principal)</th>
-                            <th class="py-3 px-4 text-center">AET Estadual (Principal)</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                            <th class="py-3 px-4 text-center">AET Federal</th>
+                            <th class="py-3 px-4 text-center">AET Estadual</th>
+                            <th class="py-3 px-4 text-right">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="tabelaCavalosDisponiveis" class="divide-y divide-slate-800 text-slate-200">
@@ -195,11 +221,13 @@
                     <thead>
                         <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
                             <th class="py-3 px-4">GO / RMT</th>
-                            <th class="py-3 px-4">1º Compartimento</th>
-                            <th class="py-3 px-4">2º Compartimento</th>
-                            <th class="py-3 px-4">3º Compartimento</th>
-                            <th class="py-3 px-4 text-center">AET Federal (Principal)</th>
-                            <th class="py-3 px-4 text-center">AET Estadual (Principal)</th>
+                            <th class="py-3 px-4">1º Comp.</th>
+                            <th class="py-3 px-4">2º Comp.</th>
+                            <th class="py-3 px-4">3º Comp.</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                            <th class="py-3 px-4 text-center">AET Federal</th>
+                            <th class="py-3 px-4 text-center">AET Estadual</th>
+                            <th class="py-3 px-4 text-right">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="tabelaCarretasDisponiveis" class="divide-y divide-slate-800 text-slate-200">
@@ -210,7 +238,7 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 3: UNIFICAR CARRETAS (3 SEMIRREBOQUES) ==================== -->
+    <!-- ==================== ABA 3: UNIFICAR CARRETAS (2 OU 3 SEMIRREBOQUES) ==================== -->
     <div id="abaUnificarCarretas" class="hidden space-y-6">
         <!-- Seção A: Reconhecimento Automático -->
         <div class="bg-slate-900/90 border border-purple-500/40 rounded-xl p-5 shadow-lg space-y-4">
@@ -264,7 +292,69 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 4: HISTÓRICO POR COMPARTIMENTO (RASTREIO INDIVIDUAL) ==================== -->
+    <!-- ==================== ABA 4: INATIVOS (CAVALOS E CARRETAS SEPARADOS) ==================== -->
+    <div id="abaInativos" class="hidden space-y-6">
+        <!-- Cavalos Inativos -->
+        <div class="bg-slate-900/90 border border-red-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-truck text-red-400"></i> Cavalos Mecânicos Inativos
+                </h3>
+                <span id="contadorCavalosInativos" class="text-xs font-bold px-3 py-1 rounded-full bg-red-500/20 border border-red-500/30 text-red-300">
+                    0 inativo(s)
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">Placa</th>
+                            <th class="py-3 px-4">Frota / Identificação</th>
+                            <th class="py-3 px-4">Marca / Modelo</th>
+                            <th class="py-3 px-4">Último Dia</th>
+                            <th class="py-3 px-4">Motivo</th>
+                            <th class="py-3 px-4 text-right">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaCavalosInativos" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Carretas Unificadas Inativas -->
+        <div class="bg-slate-900/90 border border-red-500/40 rounded-xl p-5 shadow-lg space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-trailer text-red-400"></i> Carretas Unificadas Inativas (GO / RMT)
+                </h3>
+                <span id="contadorCarretasInativas" class="text-xs font-bold px-3 py-1 rounded-full bg-red-500/20 border border-red-500/30 text-red-300">
+                    0 inativa(s)
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 uppercase text-xs border-b border-slate-700">
+                            <th class="py-3 px-4">GO / RMT</th>
+                            <th class="py-3 px-4">Placas (Compartimentos)</th>
+                            <th class="py-3 px-4">Último Dia</th>
+                            <th class="py-3 px-4">Motivo</th>
+                            <th class="py-3 px-4 text-right">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaCarretasInativas" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 5: HISTÓRICO POR COMPARTIMENTO (RASTREIO INDIVIDUAL) ==================== -->
     <div id="abaHistoricoCompartimento" class="hidden space-y-4">
         <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-5 shadow-lg space-y-4">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-slate-800 pb-3">
@@ -347,7 +437,7 @@
         </div>
     </div>
 
-    <!-- ==================== ABA 5: HISTÓRICO GERAL ==================== -->
+    <!-- ==================== ABA 6: HISTÓRICO GERAL ==================== -->
     <div id="abaEngatesHistorico" class="hidden">
         <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl overflow-hidden shadow">
             <div class="overflow-x-auto">
@@ -407,7 +497,7 @@
                 </select>
             </div>
 
-            <!-- Visualização Somente Leitura das 3 Placas na Sequência -->
+            <!-- Visualização Somente Leitura das Placas na Sequência -->
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
                     Sequência de Compartimentos que serão conectados:
@@ -448,12 +538,12 @@
     </div>
 </div>
 
-<!-- ==================== MODAL 2: UNIFICAR CARRETA (3 PLACAS) ==================== -->
+<!-- ==================== MODAL 2: UNIFICAR CARRETA (2 OU 3 PLACAS) ==================== -->
 <div id="modalCarretaUnificada" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
         <div class="flex items-center justify-between px-6 py-4 bg-slate-800/80 border-b border-slate-700">
             <h3 id="tituloModalUnificar" class="text-lg font-bold text-white flex items-center gap-2">
-                <i class="fas fa-layer-group text-sky-400"></i> Unificar Carreta (3 Semirreboques)
+                <i class="fas fa-layer-group text-sky-400"></i> Unificar Carreta (2 ou 3 Semirreboques)
             </h3>
             <button onclick="window.fecharModalCarretaUnificada()" class="text-slate-400 hover:text-white text-xl">&times;</button>
         </div>
@@ -480,7 +570,7 @@
 
                 <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
                     <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                        2ª Placa (Semirreboque)
+                        2ª Placa (Semirreboque) *
                     </label>
                     <select id="selectUnifPlaca2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
                         <option value="">Selecione...</option>
@@ -489,7 +579,7 @@
 
                 <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
                     <label class="block text-xs font-bold uppercase tracking-wider text-amber-400 mb-1.5">
-                        3ª Placa (Semirreboque)
+                        3ª Placa (Opcional - Tritrem)
                     </label>
                     <select id="selectUnifPlaca3" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
                         <option value="">Selecione...</option>

@@ -4,11 +4,13 @@
     let listaEngatesAtivos = [];
     let listaHistoricoEngates = [];
     let listaLogCompartimentos = [];
-    let listaCarretasUnificadas = [];
+    let listaCarretasUnificadas = [];         // Ativas + Reserva
+    let listaCarretasUnificadasInativas = []; // Inativas
     let listaAetsMemoria = [];
     let sugestoesCarretas = [];
-    let cavalosCadastrados = [];       // Somente Cavalo Mecânico de frotas_documentos
-    let semirreboquesCadastrados = []; // Somente Semirreboque de frotas_documentos
+    let cavalosCadastrados = [];              // Cavalos Ativos + Reserva
+    let cavalosInativos = [];                 // Cavalos Inativos
+    let semirreboquesCadastrados = [];        // Semirreboques Ativos + Reserva
     let abaAtual = 'ativos';
     let operacaoEmAndamento = false;
     let dragOrigemSugestao = null;
@@ -57,6 +59,14 @@
         return (valor || '').toString().trim().toUpperCase().replace(/\s+/g, ' ');
     }
 
+    function normalizarStatusOperacional(registro) {
+        if (!registro) return 'ATIVO';
+        if (registro.ativo === false) return 'INATIVO';
+        const st = normalizarTexto(registro.status_operacional);
+        if (st === 'RESERVA' || st === 'INATIVO') return st;
+        return 'ATIVO';
+    }
+
     function safeParseArray(val) {
         if (!val) return [];
         if (typeof val === 'string') {
@@ -85,6 +95,13 @@
         }
     }
 
+    function formatarDataBR(isoDate) {
+        if (!isoDate) return '-';
+        const partes = String(isoDate).split('T')[0].split('-');
+        if (partes.length === 3) return `${partes[2]}/${partes[1]}/${partes[0]}`;
+        return isoDate;
+    }
+
     function tratarErroBanco(err) {
         const msg = err?.message || String(err);
         if (msg.includes('BLOQUEIO_INTEGRIDADE')) {
@@ -98,12 +115,22 @@
 
     function obterInfoCavalo(placa) {
         const p = normalizarPlaca(placa);
-        return cavalosCadastrados.find(c => c.placa === p) || null;
+        return cavalosCadastrados.find(c => c.placa === p) || cavalosInativos.find(c => c.placa === p) || null;
     }
 
     function obterFrotaCavalo(placa) {
         const info = obterInfoCavalo(placa);
         return info?.apelido ? normalizarTexto(info.apelido) : '';
+    }
+
+    function renderizarBadgeStatusOperacional(status) {
+        if (status === 'RESERVA') {
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40"><i class="fas fa-pause-circle"></i> RESERVA</span>`;
+        }
+        if (status === 'INATIVO') {
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-500/20 text-red-300 border border-red-500/40"><i class="fas fa-ban"></i> INATIVO</span>`;
+        }
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><i class="fas fa-check-circle"></i> ATIVO</span>`;
     }
 
     function detectarModalidadeConjunto(item) {
@@ -141,28 +168,10 @@
         return placa || null;
     }
 
-    function encontrarEngateOrigemDaPlacaReserva(placa) {
-        const p = normalizarPlaca(placa);
-        if (!p) return null;
-
-        for (const eng of listaEngatesAtivos) {
-            const unif = obterCarretaUnificadaDoEngate(eng);
-            if (!unif) continue;
-
-            for (const slot of [1, 2, 3]) {
-                const placaOrig = normalizarPlaca(unif[`placa_${slot}`]);
-                const placaAtual = normalizarPlaca(eng[`compartimento_${slot}`]);
-                if (placaOrig === p && !placaAtual) {
-                    return { engate: eng, slot, numero_go: eng.numero_go || unif.numero_go };
-                }
-            }
-        }
-        return null;
-    }
-
     // ==================== 1. CARREGAMENTO DA FROTA E AETs ====================
     async function carregarFrotaDocumentos() {
         cavalosCadastrados = [];
+        cavalosInativos = [];
         semirreboquesCadastrados = [];
 
         let docs = [];
@@ -184,40 +193,58 @@
         }
 
         const filialAtual = getFilialAtual();
-        const ativos = (docs || []).filter(v => {
-            if (v.ativo === false) return false;
+        const filtradosFilial = (docs || []).filter(v => {
             if (filialAtual && String(v.filial_id) !== String(filialAtual)) return false;
             return true;
         });
 
-        ativos.forEach(v => {
+        filtradosFilial.forEach(v => {
             const tipo = normalizarTexto(v.tipo_veiculo);
             const placa = normalizarPlaca(v.placa);
             if (!placa) return;
 
+            const statusOp = normalizarStatusOperacional(v);
+
             if (tipo.includes('CAVALO')) {
-                cavalosCadastrados.push({
+                const obj = {
+                    id: v.id,
                     placa,
                     apelido: v.apelido || v.numero_frota || v.frota || v.numero_go || '',
                     marca_modelo: v.marca_modelo || '',
-                    filial_id: v.filial_id
-                });
+                    cor: v.cor || '',
+                    data_entrada: v.data_entrada || null,
+                    filial_id: v.filial_id,
+                    ativo: v.ativo !== false,
+                    status_operacional: statusOp,
+                    ultimo_dia_trabalho: v.ultimo_dia_trabalho || null,
+                    motivo_inativacao: v.motivo_inativacao || ''
+                };
+                if (statusOp === 'INATIVO') {
+                    cavalosInativos.push(obj);
+                } else {
+                    cavalosCadastrados.push(obj);
+                }
             } else if (
                 tipo.includes('SEMI') ||
                 tipo.includes('REBOQUE') ||
                 tipo.includes('CARRETA')
             ) {
-                const go = normalizarChaveGO(v.numero_go || v.rmt || v.apelido || v.frota || v.numero_frota);
-                semirreboquesCadastrados.push({
-                    placa,
-                    numero_go: go,
-                    marca_modelo: v.marca_modelo || '',
-                    filial_id: v.filial_id
-                });
+                if (statusOp !== 'INATIVO') {
+                    const go = normalizarChaveGO(v.numero_go || v.rmt || v.apelido || v.frota || v.numero_frota);
+                    semirreboquesCadastrados.push({
+                        id: v.id,
+                        placa,
+                        numero_go: go,
+                        marca_modelo: v.marca_modelo || '',
+                        filial_id: v.filial_id,
+                        status_operacional: statusOp
+                    });
+                }
             }
         });
 
         cavalosCadastrados.sort((a, b) => a.placa.localeCompare(b.placa));
+        cavalosInativos.sort((a, b) => a.placa.localeCompare(b.placa));
         semirreboquesCadastrados.sort((a, b) => a.placa.localeCompare(b.placa));
     }
 
@@ -234,7 +261,6 @@
         }
     }
 
-    // Valida se a placa do CAVALO está como PRINCIPAL e com PDF anexado na AET
     function verificarAetCavalo(placaCavalo, tipoAet) {
         const placa = normalizarPlaca(placaCavalo);
         const encontrada = listaAetsMemoria.find(a =>
@@ -245,7 +271,6 @@
         return encontrada || null;
     }
 
-    // Valida se TODAS as placas da CARRETA UNIFICADA estão como PRINCIPAIS e com PDF anexado na AET
     function verificarAetCarreta(carretaUnificada, tipoAet) {
         const placasCarreta = [carretaUnificada.placa_1, carretaUnificada.placa_2, carretaUnificada.placa_3]
             .map(normalizarPlaca)
@@ -296,11 +321,22 @@
         const filial = getFilialAtual();
 
         try {
-            let qUnif = sb.from('frota_carretas_unificadas').select('*').eq('ativo', true).order('numero_go', { ascending: true });
+            let qUnif = sb.from('frota_carretas_unificadas').select('*').order('numero_go', { ascending: true });
             if (filial) qUnif = qUnif.eq('filial_id', filial);
-            const { data: unif, error: errUnif } = await qUnif;
+            const { data: todasUnif, error: errUnif } = await qUnif;
             if (errUnif) throw errUnif;
-            listaCarretasUnificadas = unif || [];
+
+            listaCarretasUnificadas = [];
+            listaCarretasUnificadasInativas = [];
+            (todasUnif || []).forEach(u => {
+                const st = normalizarStatusOperacional(u);
+                u.status_operacional = st;
+                if (st === 'INATIVO') {
+                    listaCarretasUnificadasInativas.push(u);
+                } else {
+                    listaCarretasUnificadas.push(u);
+                }
+            });
 
             let qEng = sb.from('frota_engates').select('*').eq('status', 'ENGATADO').order('data_engate', { ascending: false });
             if (filial) qEng = qEng.eq('filial_id', filial);
@@ -321,19 +357,21 @@
             renderizarDisponiveisAet();
             renderizarSugestoesCarretas();
             renderizarTabelaCarretasUnificadas();
+            renderizarAbaInativos();
             renderizarHistoricoEngates();
 
             await window.buscarHistoricoCompartimentos(true);
         } catch (err) {
             console.error('[Engate] Erro ao carregar dados:', err);
-            const container = document.getElementById('listaConjuntosEngatados');
-            if (container) {
-                container.innerHTML = `
-                    <div class="col-span-full bg-red-950/40 border border-red-700/60 rounded-xl p-6 text-center text-red-200">
-                        <i class="fas fa-exclamation-triangle text-2xl mb-2 text-red-400"></i>
-                        <p class="font-bold">Erro ao carregar dados do banco.</p>
-                        <p class="text-xs text-red-300 mt-1">Verifique se executou o script SQL completo.</p>
-                    </div>`;
+            const tbody = document.getElementById('listaConjuntosEngatados');
+            if (tbody) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="11" class="py-8 text-center text-red-300">
+                            <i class="fas fa-exclamation-triangle text-xl mr-2"></i>
+                            Erro ao carregar dados do banco. Verifique se executou o script SQL completo.
+                        </td>
+                    </tr>`;
             }
         }
     }
@@ -342,7 +380,7 @@
     function calcularSugestoesUnificacao() {
         const placasJaUnificadas = new Set();
 
-        listaCarretasUnificadas.forEach(c => {
+        [...listaCarretasUnificadas, ...listaCarretasUnificadasInativas].forEach(c => {
             if (c.placa_1) placasJaUnificadas.add(normalizarPlaca(c.placa_1));
             if (c.placa_2) placasJaUnificadas.add(normalizarPlaca(c.placa_2));
             if (c.placa_3) placasJaUnificadas.add(normalizarPlaca(c.placa_3));
@@ -359,8 +397,8 @@
 
         sugestoesCarretas = [];
         Object.entries(gruposPorGO).forEach(([go, lista]) => {
-            if (lista.length >= 1) {
-                const existente = listaCarretasUnificadas.find(c => normalizarChaveGO(c.numero_go) === go);
+            const existente = listaCarretasUnificadas.find(c => normalizarChaveGO(c.numero_go) === go);
+            if (lista.length >= 2 || existente) {
                 sugestoesCarretas.push({
                     numero_go: go,
                     placa_1: lista[0]?.placa || null,
@@ -397,19 +435,36 @@
     function atualizarKPIs() {
         const { cavalosUsados, unificadasUsadas } = obterPlacasEmUso();
         const cavalosLivres = cavalosCadastrados.filter(c => !cavalosUsados.has(c.placa)).length;
+        const cavalosReserva = cavalosCadastrados.filter(c => c.status_operacional === 'RESERVA').length;
         const carretasLivres = listaCarretasUnificadas.filter(u => !unificadasUsadas.has(String(u.id))).length;
+        const carretasReserva = listaCarretasUnificadas.filter(u => u.status_operacional === 'RESERVA').length;
+        const totalInativos = cavalosInativos.length + listaCarretasUnificadasInativas.length;
 
         const elAtivos = document.getElementById('kpiEngatesAtivos');
         const elCav = document.getElementById('kpiCavalosLivres');
+        const elCavRes = document.getElementById('kpiCavalosReservaTexto');
         const elUnif = document.getElementById('kpiCarretasUnificadas');
         const elUnifLivres = document.getElementById('kpiCarretasLivresTexto');
+        const elUnifRes = document.getElementById('kpiCarretasReservaTexto');
         const elSug = document.getElementById('kpiSugestoesPendentes');
+        const badgeInat = document.getElementById('badgeQtdInativos');
 
         if (elAtivos) elAtivos.textContent = listaEngatesAtivos.length;
         if (elCav) elCav.textContent = cavalosLivres;
+        if (elCavRes) elCavRes.textContent = cavalosReserva;
         if (elUnif) elUnif.textContent = listaCarretasUnificadas.length;
         if (elUnifLivres) elUnifLivres.textContent = carretasLivres;
+        if (elUnifRes) elUnifRes.textContent = carretasReserva;
         if (elSug) elSug.textContent = sugestoesCarretas.length;
+
+        if (badgeInat) {
+            if (totalInativos > 0) {
+                badgeInat.textContent = totalInativos;
+                badgeInat.classList.remove('hidden');
+            } else {
+                badgeInat.classList.add('hidden');
+            }
+        }
     }
 
     // ==================== 4. GRAVAÇÃO DE HISTÓRICO ====================
@@ -450,23 +505,516 @@
         if (error) console.error('[Engate] Erro ao gravar log por compartimento:', error);
     }
 
-    // ==================== 5. RENDERIZAÇÃO ====================
-    function renderizarSlotCompartimento(item, numeroSlot, placa, modalidade) {
-        if (placa) {
-            return `
-                <div class="bg-slate-800/90 border border-amber-500/40 rounded-lg p-3 flex flex-col justify-between gap-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase text-amber-400">Comp. ${numeroSlot}</span>
-                        <div class="flex items-center gap-1.5">
-                            <button onclick="window.rastrearPlacaCompartimento('${placa}')" class="text-sky-400 hover:text-sky-300 text-xs" title="Ver histórico desta placa">
-                                <i class="fas fa-history"></i>
+    async function registrarHistoricoDocumento(placa, filialId, acao, detalhes = {}) {
+        try {
+            const sb = getSupabaseClient();
+            if (!sb) return;
+            await sb.from('frotas_documentos_historico').insert({
+                frota_documento_id: detalhes.id ? String(detalhes.id) : null,
+                placa: normalizarPlaca(placa),
+                filial_id: filialId || getFilialAtual(),
+                acao,
+                ultimo_dia_trabalho: detalhes.ultimo_dia_trabalho || null,
+                motivo: detalhes.motivo || null,
+                usuario: getUsuarioAtual(),
+                criado_em: new Date().toISOString()
+            });
+        } catch (err) {
+            console.warn('[Engate] Aviso ao gravar em frotas_documentos_historico:', err);
+        }
+    }
+
+    async function desengatarAutomaticamenteSeEngatado(engateItem, motivoAuto) {
+        if (!engateItem) return;
+        const sb = getSupabaseClient();
+        if (!sb) return;
+
+        const { error } = await sb.from('frota_engates').update({
+            status: 'DESENGATADO',
+            updated_at: new Date().toISOString()
+        }).eq('id', engateItem.id);
+        if (error) throw error;
+
+        const logsComp = [];
+        [engateItem.compartimento_1, engateItem.compartimento_2, engateItem.compartimento_3].forEach((placa, idx) => {
+            if (placa) {
+                logsComp.push({
+                    engate_id: engateItem.id,
+                    placa_compartimento: placa,
+                    posicao_compartimento: idx + 1,
+                    acao: 'DESENGATE',
+                    cavalo_placa: engateItem.cavalo_placa,
+                    numero_go: engateItem.numero_go,
+                    motivo: motivoAuto
+                });
+            }
+        });
+
+        await registrarLogsCompartimentos(logsComp);
+        await registrarHistoricoGeral({
+            acao: 'DESENGATE_TOTAL',
+            cavalo_placa: engateItem.cavalo_placa,
+            numero_go: engateItem.numero_go,
+            modalidade: detectarModalidadeConjunto(engateItem),
+            compartimento_1: engateItem.compartimento_1,
+            compartimento_2: engateItem.compartimento_2,
+            compartimento_3: engateItem.compartimento_3,
+            detalhe: motivoAuto
+        });
+    }
+
+    // ==================== 5. GESTÃO DE STATUS (ATIVO / RESERVA / INATIVO) SEPARADO ====================
+    window.abrirMenuStatusConjunto = async function (engateId) {
+        const item = listaEngatesAtivos.find(e => String(e.id) === String(engateId));
+        if (!item) return;
+
+        const infoCav = obterInfoCavalo(item.cavalo_placa);
+        const statusCav = infoCav?.status_operacional || 'ATIVO';
+        const unifObj = obterCarretaUnificadaDoEngate(item);
+        const statusCar = unifObj?.status_operacional || 'ATIVO';
+        const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+
+        await Swal.fire({
+            title: `<span style="color:#f8fafc">Status: ${frotaCav ? frotaCav + ' - ' : ''}${item.cavalo_placa}</span>`,
+            background: '#0f172a',
+            color: '#f8fafc',
+            showConfirmButton: false,
+            showCloseButton: true,
+            html: `
+                <div class="text-left space-y-4 text-sm mt-2">
+                    <div style="background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px;">
+                        <div class="flex items-center justify-between mb-3">
+                            <span style="color:#38bdf8; font-weight:800;"><i class="fas fa-truck mr-1"></i> CAVALO: ${item.cavalo_placa}</span>
+                            <span style="font-size:11px; font-weight:800; color:${statusCav === 'RESERVA' ? '#fbbf24' : '#34d399'}">${statusCav}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="Swal.close(); window.alternarReservaCavalo('${item.cavalo_placa}')" class="flex-1 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold text-xs transition">
+                                <i class="fas fa-pause-circle mr-1"></i> ${statusCav === 'RESERVA' ? 'Voltar p/ Ativo' : 'Colocar Reserva'}
                             </button>
-                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <button onclick="Swal.close(); window.inativarCavaloSeparado('${item.cavalo_placa}')" class="flex-1 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/40 text-red-300 font-bold text-xs transition">
+                                <i class="fas fa-ban mr-1"></i> Inativar Cavalo
+                            </button>
                         </div>
                     </div>
-                    <div class="text-base font-extrabold text-white tracking-wide">${placa}</div>
-                    <button onclick="window.desengatarCompartimento('${item.id}', ${numeroSlot})" class="w-full py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs font-semibold transition">
-                        <i class="fas fa-unlink mr-1"></i> Desengatar
+
+                    ${unifObj ? `
+                    <div style="background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px;">
+                        <div class="flex items-center justify-between mb-3">
+                            <span style="color:#fbbf24; font-weight:800;"><i class="fas fa-trailer mr-1"></i> CARRETA GO: ${unifObj.numero_go}</span>
+                            <span style="font-size:11px; font-weight:800; color:${statusCar === 'RESERVA' ? '#fbbf24' : '#34d399'}">${statusCar}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="Swal.close(); window.alternarReservaCarreta('${unifObj.id}')" class="flex-1 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold text-xs transition">
+                                <i class="fas fa-pause-circle mr-1"></i> ${statusCar === 'RESERVA' ? 'Voltar p/ Ativa' : 'Colocar Reserva'}
+                            </button>
+                            <button onclick="Swal.close(); window.inativarCarretaSeparada('${unifObj.id}')" class="flex-1 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/40 text-red-300 font-bold text-xs transition">
+                                <i class="fas fa-ban mr-1"></i> Inativar Carreta
+                            </button>
+                        </div>
+                    </div>
+                    ` : ''}
+                </div>
+            `
+        });
+    };
+
+    window.alternarReservaCavalo = async function (placa) {
+        if (operacaoEmAndamento) return;
+        const cav = obterInfoCavalo(placa);
+        if (!cav) return;
+
+        const novoStatus = cav.status_operacional === 'RESERVA' ? 'ATIVO' : 'RESERVA';
+        const textoAcao = novoStatus === 'RESERVA' ? 'colocar em RESERVA' : 'retornar para ATIVO';
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Alterar status do Cavalo ${cav.placa}?`,
+            text: `Deseja ${textoAcao} apenas o cavalo mecânico ${cav.placa}?`,
+            icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
+            showCancelButton: true,
+            confirmButtonText: novoStatus === 'RESERVA' ? 'Sim, Colocar Reserva' : 'Sim, Tornar Ativo',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: novoStatus === 'RESERVA' ? '#d97706' : '#059669'
+        });
+        if (!isConfirmed) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            let q = sb.from('frotas_documentos').update({
+                ativo: true,
+                status_operacional: novoStatus,
+                atualizado_em: new Date().toISOString()
+            });
+            q = cav.id ? q.eq('id', cav.id) : q.eq('placa', cav.placa);
+            const { error } = await q;
+            if (error) throw error;
+
+            await registrarHistoricoDocumento(cav.placa, cav.filial_id, 'STATUS_OPERACIONAL', {
+                id: cav.id,
+                motivo: `Cavalo alterado para ${novoStatus} via Engate e Desengate`
+            });
+
+            Swal.fire({ icon: 'success', title: `Cavalo ${novoStatus}!`, timer: 1400, showConfirmButton: false, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    window.inativarCavaloSeparado = async function (placa) {
+        if (operacaoEmAndamento) return;
+        const cav = obterInfoCavalo(placa);
+        if (!cav) return;
+
+        const engateAtual = listaEngatesAtivos.find(e => normalizarPlaca(e.cavalo_placa) === cav.placa);
+        const hojeISO = new Date().toISOString().split('T')[0];
+
+        const { value: formValues } = await Swal.fire({
+            title: `<span style="color:#f8fafc">Inativar Cavalo ${cav.placa}</span>`,
+            background: '#0f172a',
+            color: '#f8fafc',
+            html: `
+                <div class="text-left space-y-3 text-sm" style="color:#e2e8f0">
+                    ${engateAtual ? `
+                        <div style="background:#451a03; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; color:#fde68a; font-size:12px;">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            Este cavalo está engatado com a carreta <strong>GO/RMT ${engateAtual.numero_go || '-'}</strong>. Ao inativar o cavalo, a carreta será <strong>desengatada automaticamente</strong> e ficará disponível.
+                        </div>
+                    ` : ''}
+                    <div>
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Último Dia de Trabalho *</label>
+                        <input type="date" id="swalCavUltDia" value="${hojeISO}" style="width:100%; padding:10px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff;">
+                    </div>
+                    <div>
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Motivo da Inativação *</label>
+                        <input type="text" id="swalCavMotivo" placeholder="Ex: Venda, Fim de contrato, Manutenção longa..." style="width:100%; padding:10px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff;">
+                    </div>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar Inativação',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#dc2626',
+            preConfirm: () => {
+                const ultimoDia = document.getElementById('swalCavUltDia')?.value;
+                const motivo = (document.getElementById('swalCavMotivo')?.value || '').trim();
+                if (!ultimoDia || !motivo) return Swal.showValidationMessage('Preencha a data e o motivo.');
+                return { ultimoDia, motivo };
+            }
+        });
+        if (!formValues) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            if (engateAtual) {
+                await desengatarAutomaticamenteSeEngatado(engateAtual, `Desengate automático: Cavalo ${cav.placa} inativado (${formValues.motivo})`);
+            }
+
+            const agora = new Date().toISOString();
+            let q = sb.from('frotas_documentos').update({
+                ativo: false,
+                status_operacional: 'INATIVO',
+                ultimo_dia_trabalho: formValues.ultimoDia,
+                motivo_inativacao: formValues.motivo,
+                inativado_em: agora,
+                inativado_por: getUsuarioAtual(),
+                atualizado_em: agora
+            });
+            q = cav.id ? q.eq('id', cav.id) : q.eq('placa', cav.placa);
+            const { error } = await q;
+            if (error) throw error;
+
+            await registrarHistoricoDocumento(cav.placa, cav.filial_id, 'INATIVACAO', {
+                id: cav.id,
+                ultimo_dia_trabalho: formValues.ultimoDia,
+                motivo: formValues.motivo
+            });
+
+            Swal.fire({ icon: 'success', title: 'Cavalo Inativado!', text: `${cav.placa} movido para a aba Inativos.`, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    window.reativarCavaloSeparado = async function (placa) {
+        if (operacaoEmAndamento) return;
+        const cav = cavalosInativos.find(c => c.placa === normalizarPlaca(placa));
+        if (!cav) return;
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Reativar Cavalo ${cav.placa}?`,
+            text: 'O cavalo voltará a ficar disponível como ATIVO no sistema.',
+            icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, Reativar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#059669'
+        });
+        if (!isConfirmed) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            let q = sb.from('frotas_documentos').update({
+                ativo: true,
+                status_operacional: 'ATIVO',
+                atualizado_em: new Date().toISOString()
+            });
+            q = cav.id ? q.eq('id', cav.id) : q.eq('placa', cav.placa);
+            const { error } = await q;
+            if (error) throw error;
+
+            await registrarHistoricoDocumento(cav.placa, cav.filial_id, 'REATIVACAO', {
+                id: cav.id,
+                motivo: 'Cavalo reativado via Engate e Desengate'
+            });
+
+            Swal.fire({ icon: 'success', title: 'Cavalo Reativado!', timer: 1500, showConfirmButton: false, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    window.alternarReservaCarreta = async function (carretaId) {
+        if (operacaoEmAndamento) return;
+        const u = listaCarretasUnificadas.find(x => String(x.id) === String(carretaId));
+        if (!u) return;
+
+        const novoStatus = u.status_operacional === 'RESERVA' ? 'ATIVO' : 'RESERVA';
+        const placas = [u.placa_1, u.placa_2, u.placa_3].map(normalizarPlaca).filter(Boolean);
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Alterar status da Carreta GO ${u.numero_go}?`,
+            text: `Todas as ${placas.length} placas (${placas.join(', ')}) passarão para ${novoStatus}.`,
+            icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
+            showCancelButton: true,
+            confirmButtonText: novoStatus === 'RESERVA' ? 'Sim, Colocar Reserva' : 'Sim, Tornar Ativa',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: novoStatus === 'RESERVA' ? '#d97706' : '#059669'
+        });
+        if (!isConfirmed) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            const agora = new Date().toISOString();
+            const { error: errU } = await sb.from('frota_carretas_unificadas').update({
+                ativo: true,
+                status_operacional: novoStatus,
+                atualizado_em: agora
+            }).eq('id', u.id);
+            if (errU) throw errU;
+
+            if (placas.length > 0) {
+                let qDocs = sb.from('frotas_documentos').update({
+                    ativo: true,
+                    status_operacional: novoStatus,
+                    atualizado_em: agora
+                }).in('placa', placas);
+                if (u.filial_id) qDocs = qDocs.eq('filial_id', u.filial_id);
+                const { error: errD } = await qDocs;
+                if (errD) throw errD;
+
+                for (const p of placas) {
+                    await registrarHistoricoDocumento(p, u.filial_id, 'STATUS_OPERACIONAL', {
+                        motivo: `Carreta GO/RMT ${u.numero_go} alterada para ${novoStatus}`
+                    });
+                }
+            }
+
+            Swal.fire({ icon: 'success', title: `Carreta ${novoStatus}!`, timer: 1400, showConfirmButton: false, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    window.inativarCarretaSeparada = async function (carretaId) {
+        if (operacaoEmAndamento) return;
+        const u = listaCarretasUnificadas.find(x => String(x.id) === String(carretaId));
+        if (!u) return;
+
+        const placas = [u.placa_1, u.placa_2, u.placa_3].map(normalizarPlaca).filter(Boolean);
+        const engateAtual = listaEngatesAtivos.find(e =>
+            String(e.carreta_unificada_id) === String(u.id) ||
+            normalizarChaveGO(e.numero_go) === normalizarChaveGO(u.numero_go)
+        );
+        const hojeISO = new Date().toISOString().split('T')[0];
+
+        const { value: formValues } = await Swal.fire({
+            title: `<span style="color:#f8fafc">Inativar Carreta GO ${u.numero_go}</span>`,
+            background: '#0f172a',
+            color: '#f8fafc',
+            html: `
+                <div class="text-left space-y-3 text-sm" style="color:#e2e8f0">
+                    <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:12px;">
+                        Placas que serão inativadas juntas: <strong style="color:#fbbf24">${placas.join(' • ')}</strong>
+                    </div>
+                    ${engateAtual ? `
+                        <div style="background:#451a03; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; color:#fde68a; font-size:12px;">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            Esta carreta está engatada no cavalo <strong>${engateAtual.cavalo_placa}</strong>. Ao inativar a carreta, o cavalo será <strong>desengatado automaticamente</strong> e ficará disponível.
+                        </div>
+                    ` : ''}
+                    <div>
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Último Dia de Trabalho *</label>
+                        <input type="date" id="swalCarUltDia" value="${hojeISO}" style="width:100%; padding:10px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff;">
+                    </div>
+                    <div>
+                        <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Motivo da Inativação *</label>
+                        <input type="text" id="swalCarMotivo" placeholder="Ex: Reforma, Fim de contrato, Baixa..." style="width:100%; padding:10px; border-radius:8px; background:#1e293b; border:1px solid #475569; color:#ffffff;">
+                    </div>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar Inativação',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#dc2626',
+            preConfirm: () => {
+                const ultimoDia = document.getElementById('swalCarUltDia')?.value;
+                const motivo = (document.getElementById('swalCarMotivo')?.value || '').trim();
+                if (!ultimoDia || !motivo) return Swal.showValidationMessage('Preencha a data e o motivo.');
+                return { ultimoDia, motivo };
+            }
+        });
+        if (!formValues) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            if (engateAtual) {
+                await desengatarAutomaticamenteSeEngatado(engateAtual, `Desengate automático: Carreta GO ${u.numero_go} inativada (${formValues.motivo})`);
+            }
+
+            const agora = new Date().toISOString();
+            const usuario = getUsuarioAtual();
+
+            const { error: errU } = await sb.from('frota_carretas_unificadas').update({
+                ativo: false,
+                status_operacional: 'INATIVO',
+                ultimo_dia_trabalho: formValues.ultimoDia,
+                motivo_inativacao: formValues.motivo,
+                inativado_em: agora,
+                inativado_por: usuario,
+                atualizado_em: agora
+            }).eq('id', u.id);
+            if (errU) throw errU;
+
+            if (placas.length > 0) {
+                let qDocs = sb.from('frotas_documentos').update({
+                    ativo: false,
+                    status_operacional: 'INATIVO',
+                    ultimo_dia_trabalho: formValues.ultimoDia,
+                    motivo_inativacao: formValues.motivo,
+                    inativado_em: agora,
+                    inativado_por: usuario,
+                    atualizado_em: agora
+                }).in('placa', placas);
+                if (u.filial_id) qDocs = qDocs.eq('filial_id', u.filial_id);
+                const { error: errD } = await qDocs;
+                if (errD) throw errD;
+
+                for (const p of placas) {
+                    await registrarHistoricoDocumento(p, u.filial_id, 'INATIVACAO', {
+                        ultimo_dia_trabalho: formValues.ultimoDia,
+                        motivo: `Carreta GO/RMT ${u.numero_go} inativada — ${formValues.motivo}`
+                    });
+                }
+            }
+
+            Swal.fire({ icon: 'success', title: 'Carreta Inativada!', text: `GO/RMT ${u.numero_go} e suas placas movidas para Inativos.`, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    window.reativarCarretaSeparada = async function (carretaId) {
+        if (operacaoEmAndamento) return;
+        const u = listaCarretasUnificadasInativas.find(x => String(x.id) === String(carretaId));
+        if (!u) return;
+
+        const placas = [u.placa_1, u.placa_2, u.placa_3].map(normalizarPlaca).filter(Boolean);
+
+        const { isConfirmed } = await Swal.fire({
+            title: `Reativar Carreta GO ${u.numero_go}?`,
+            text: `Todas as placas (${placas.join(', ')}) voltarão a ficar ATIVAS e disponíveis para engate.`,
+            icon: 'question',
+            background: '#0f172a',
+            color: '#f8fafc',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, Reativar Carreta',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#059669'
+        });
+        if (!isConfirmed) return;
+
+        const sb = getSupabaseClient();
+        operacaoEmAndamento = true;
+        try {
+            const agora = new Date().toISOString();
+            const { error: errU } = await sb.from('frota_carretas_unificadas').update({
+                ativo: true,
+                status_operacional: 'ATIVO',
+                atualizado_em: agora
+            }).eq('id', u.id);
+            if (errU) throw errU;
+
+            if (placas.length > 0) {
+                let qDocs = sb.from('frotas_documentos').update({
+                    ativo: true,
+                    status_operacional: 'ATIVO',
+                    atualizado_em: agora
+                }).in('placa', placas);
+                if (u.filial_id) qDocs = qDocs.eq('filial_id', u.filial_id);
+                const { error: errD } = await qDocs;
+                if (errD) throw errD;
+
+                for (const p of placas) {
+                    await registrarHistoricoDocumento(p, u.filial_id, 'REATIVACAO', {
+                        motivo: `Carreta GO/RMT ${u.numero_go} reativada via Engate e Desengate`
+                    });
+                }
+            }
+
+            Swal.fire({ icon: 'success', title: 'Carreta Reativada!', timer: 1500, showConfirmButton: false, background: '#0f172a', color: '#f8fafc' });
+            await window.initFrotaEngateDesengate();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
+        } finally {
+            operacaoEmAndamento = false;
+        }
+    };
+
+    // ==================== 6. RENDERIZAÇÃO EM LISTA (TABELA) ====================
+    function renderizarCelulaCompartimentoTabela(item, numeroSlot, placa) {
+        if (placa) {
+            return `
+                <div class="inline-flex items-center gap-1.5 group">
+                    <button onclick="window.rastrearPlacaCompartimento('${placa}')" class="font-bold text-white hover:text-sky-400 transition" title="Ver histórico da placa ${placa}">
+                        ${placa}
+                    </button>
+                    <button onclick="window.desengatarCompartimento('${item.id}', ${numeroSlot})" class="text-slate-500 hover:text-red-400 text-[11px] opacity-60 group-hover:opacity-100 transition" title="Desengatar ${numeroSlot}º compartimento (Bitrem)">
+                        <i class="fas fa-unlink"></i>
                     </button>
                 </div>`;
         }
@@ -474,46 +1022,29 @@
         const placaOriginal = obterPlacaOriginalCompartimento(item, numeroSlot);
         if (placaOriginal) {
             return `
-                <div class="bg-slate-900/70 border border-dashed border-purple-500/50 rounded-lg p-3 flex flex-col justify-between gap-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase text-purple-300">Comp. ${numeroSlot}</span>
-                        <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">Livre</span>
-                    </div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Original do GO/RMT:</div>
-                        <div class="text-sm font-extrabold text-slate-200 tracking-wide">${placaOriginal}</div>
-                    </div>
-                    <button onclick="window.reengatarCompartimentoOriginal('${item.id}', ${numeroSlot}, '${placaOriginal}')" class="w-full py-1.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition">
-                        <i class="fas fa-undo-alt mr-1"></i> Voltar ao Conjunto
-                    </button>
-                </div>`;
+                <button onclick="window.reengatarCompartimentoOriginal('${item.id}', ${numeroSlot}, '${placaOriginal}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition" title="Voltar ${placaOriginal} ao conjunto">
+                    <i class="fas fa-undo-alt"></i> ${placaOriginal}
+                </button>`;
         }
 
-        const labelVazio = modalidade === 'BITREM' ? 'Modo Bitrem (Livre)' : 'Vazio';
-        return `
-            <div class="bg-slate-900/60 border border-dashed border-slate-700 rounded-lg p-3 flex flex-col justify-between gap-2">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase text-slate-500">Comp. ${numeroSlot}</span>
-                    <span class="w-2 h-2 rounded-full bg-slate-600"></span>
-                </div>
-                <div class="text-xs font-semibold text-slate-500 italic">${labelVazio}</div>
-                <button onclick="window.abrirModalEditarEngate('${item.id}')" class="w-full py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
-                    <i class="fas fa-plus mr-1"></i> Engatar
-                </button>
-            </div>`;
+        return `<span class="text-slate-600">-</span>`;
     }
 
     function renderizarConjuntosEngatados() {
-        const container = document.getElementById('listaConjuntosEngatados');
-        if (!container) return;
+        const tbody = document.getElementById('listaConjuntosEngatados');
+        const contador = document.getElementById('contadorConjuntosEngatados');
+        if (!tbody) return;
 
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const filtrados = listaEngatesAtivos.filter(item => {
             if (!termo) return true;
-            const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+            const infoCav = obterInfoCavalo(item.cavalo_placa);
+            const frotaCav = infoCav?.apelido ? normalizarTexto(infoCav.apelido) : '';
+            const descCav = infoCav?.marca_modelo ? normalizarTexto(infoCav.marca_modelo) : '';
             return (
                 normalizarTexto(item.cavalo_placa).includes(termo) ||
                 frotaCav.includes(termo) ||
+                descCav.includes(termo) ||
                 normalizarTexto(item.numero_go).includes(termo) ||
                 normalizarTexto(item.compartimento_1).includes(termo) ||
                 normalizarTexto(item.compartimento_2).includes(termo) ||
@@ -521,90 +1052,82 @@
             );
         });
 
+        // Ordenação numérica por Nº Frota (igual ao menu antigo)
+        filtrados.sort((a, b) => {
+            const refA = obterFrotaCavalo(a.cavalo_placa) || a.cavalo_placa || '';
+            const refB = obterFrotaCavalo(b.cavalo_placa) || b.cavalo_placa || '';
+            return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+
+        if (contador) contador.textContent = `${filtrados.length} registro(s)`;
+
         if (filtrados.length === 0) {
-            container.innerHTML = `
-                <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
-                    <i class="fas fa-truck-moving text-4xl mb-3 text-slate-600"></i>
-                    <p class="text-base font-semibold text-slate-300">Nenhum conjunto engatado encontrado.</p>
-                    <p class="text-xs mt-1">Unifique suas carretas na aba <strong>Unificar Carretas</strong> e clique em <strong>Novo Engate</strong>.</p>
-                </div>`;
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="11" class="py-10 text-center text-slate-400">
+                        <i class="fas fa-truck-moving text-3xl mb-2 text-slate-600 block"></i>
+                        Nenhum conjunto engatado encontrado.
+                    </td>
+                </tr>`;
             return;
         }
 
-        container.innerHTML = filtrados.map(item => {
-            const frotaCav = obterFrotaCavalo(item.cavalo_placa);
+        tbody.innerHTML = filtrados.map(item => {
+            const infoCav = obterInfoCavalo(item.cavalo_placa);
+            const statusCav = infoCav?.status_operacional || 'ATIVO';
+            const unifObj = obterCarretaUnificadaDoEngate(item);
+            const statusCar = unifObj?.status_operacional || 'ATIVO';
+            const frotaCav = infoCav?.apelido ? normalizarTexto(infoCav.apelido) : '-';
+            const descCav = infoCav?.marca_modelo || '-';
+            const corCav = infoCav?.cor || '-';
             const modalidade = detectarModalidadeConjunto(item);
-            const obsLimpa = limparTagModalidadeObs(item.observacao);
+
+            const isReserva = statusCav === 'RESERVA' || statusCar === 'RESERVA';
+            const statusBadge = isReserva
+                ? renderizarBadgeStatusOperacional('RESERVA')
+                : renderizarBadgeStatusOperacional('ATIVO');
 
             const badgeModalidade = modalidade === 'BITREM'
-                ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[11px] font-extrabold tracking-wide">BITREM</span>`
-                : modalidade === 'TRITREM'
-                    ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-extrabold tracking-wide">TRITREM</span>`
-                    : `<span class="px-2 py-0.5 rounded bg-slate-700 border border-slate-600 text-slate-300 text-[11px] font-bold">PARCIAL</span>`;
-
-            const tituloCavalo = frotaCav
-                ? `<span class="text-sky-300">${frotaCav}</span> <span class="text-slate-500 mx-1">-</span> <span class="text-white">${item.cavalo_placa}</span>`
-                : `<span class="text-white">${item.cavalo_placa}</span>`;
+                ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[10px] font-extrabold">BITREM</span>`
+                : `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold">TRITREM</span>`;
 
             return `
-                <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-5 shadow-lg space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                        <div class="flex items-center gap-3">
-                            <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 text-lg shrink-0">
-                                <i class="fas fa-truck"></i>
-                            </div>
-                            <div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="text-xs uppercase font-bold text-sky-400">Cavalo Mecânico</span>
-                                    ${badgeModalidade}
-                                </div>
-                                <div class="flex flex-wrap items-center gap-2.5 mt-0.5">
-                                    <div class="text-xl font-extrabold tracking-wider flex items-center">
-                                        ${tituloCavalo}
-                                    </div>
-                                    ${item.numero_go ? `<span class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-extrabold">GO/RMT: ${item.numero_go}</span>` : ''}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button onclick="window.abrirModalEditarEngate('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-semibold transition">
-                                <i class="fas fa-edit mr-1"></i> Editar
-                            </button>
-                            <button onclick="window.desengatarConjuntoTotal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold transition">
-                                <i class="fas fa-unlink mr-1"></i> Desengatar Tudo
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        ${renderizarSlotCompartimento(item, 1, item.compartimento_1, modalidade)}
-                        ${renderizarSlotCompartimento(item, 2, item.compartimento_2, modalidade)}
-                        ${renderizarSlotCompartimento(item, 3, item.compartimento_3, modalidade)}
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
-                        <span><i class="far fa-clock mr-1"></i> Engatado em: <strong class="text-slate-200">${formatarDataHora(item.data_engate)}</strong></span>
-                        <span><i class="far fa-user mr-1"></i> ${item.usuario_responsavel || 'Sistema'}</span>
-                    </div>
-                    ${obsLimpa ? `<div class="text-xs text-slate-300 bg-slate-800/60 border border-slate-700/60 rounded-lg px-3 py-2"><i class="fas fa-comment-alt mr-1.5 text-slate-400"></i>${obsLimpa}</div>` : ''}
-                </div>
+                <tr class="hover:bg-slate-800/60 transition ${isReserva ? 'bg-amber-500/5' : ''}">
+                    <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+                    <td class="py-3 px-3 whitespace-nowrap">${badgeModalidade}</td>
+                    <td class="py-3 px-3 font-extrabold text-white whitespace-nowrap">${frotaCav}</td>
+                    <td class="py-3 px-3 font-extrabold text-sky-400 tracking-wide whitespace-nowrap">${item.cavalo_placa}</td>
+                    <td class="py-3 px-3 text-xs text-slate-300 max-w-[200px] truncate" title="${descCav}">${descCav}</td>
+                    <td class="py-3 px-3 text-xs text-slate-300 whitespace-nowrap">${corCav}</td>
+                    <td class="py-3 px-3 font-extrabold text-amber-300 whitespace-nowrap">${item.numero_go || '-'}</td>
+                    <td class="py-3 px-3 whitespace-nowrap">${renderizarCelulaCompartimentoTabela(item, 1, item.compartimento_1)}</td>
+                    <td class="py-3 px-3 whitespace-nowrap">${renderizarCelulaCompartimentoTabela(item, 2, item.compartimento_2)}</td>
+                    <td class="py-3 px-3 whitespace-nowrap">${renderizarCelulaCompartimentoTabela(item, 3, item.compartimento_3)}</td>
+                    <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
+                        <button onclick="window.abrirModalEditarEngate('${item.id}')" class="px-2.5 py-1.5 rounded bg-purple-600/80 hover:bg-purple-500 text-white text-xs transition" title="Trocar Carreta / Editar Engate">
+                            <i class="fas fa-exchange-alt"></i>
+                        </button>
+                        <button onclick="window.abrirMenuStatusConjunto('${item.id}')" class="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs transition" title="Status (Reserva / Inativar Cavalo ou Carreta)">
+                            <i class="fas fa-sliders-h"></i>
+                        </button>
+                        <button onclick="window.desengatarConjuntoTotal('${item.id}')" class="px-2.5 py-1.5 rounded bg-red-600/80 hover:bg-red-500 text-white text-xs transition" title="Desengatar Tudo">
+                            <i class="fas fa-unlink"></i>
+                        </button>
+                    </td>
+                </tr>
             `;
         }).join('');
     }
 
-    // SEÇÃO DE CARRETAS RESERVAS NA TELA PRINCIPAL (ABAIXO DOS CONJUNTOS ENGATADOS)
+    // TABELA DE CARRETAS UNIFICADAS LIVRES / RESERVAS NA TELA PRINCIPAL
     function renderizarCarretasReservasPrincipal() {
-        const containerUnif = document.getElementById('listaCarretasReservasUnificadas');
+        const tbodyUnif = document.getElementById('listaCarretasReservasUnificadas');
         const contUnif = document.getElementById('contadorCarretasReservasUnif');
-        const containerAvulsos = document.getElementById('listaSemirreboquesReservasAvulsos');
-        const contAvulsos = document.getElementById('contadorSemirreboquesReservas');
-
-        if (!containerUnif || !containerAvulsos) return;
+        if (!tbodyUnif) return;
 
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const { carretasUsadas, unificadasUsadas } = obterPlacasEmUso();
 
-        // 1. Carretas Unificadas (GO / RMT) Reservas (não engatadas)
         const unificadasLivres = listaCarretasUnificadas.filter(u => {
             if (unificadasUsadas.has(String(u.id))) return false;
             const placasU = [u.placa_1, u.placa_2, u.placa_3].map(normalizarPlaca).filter(Boolean);
@@ -618,103 +1141,52 @@
             );
         });
 
-        if (contUnif) contUnif.textContent = `${unificadasLivres.length} reserva(s)`;
+        unificadasLivres.sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
+
+        if (contUnif) contUnif.textContent = `${unificadasLivres.length} disponível(is)`;
 
         if (unificadasLivres.length === 0) {
-            containerUnif.innerHTML = `
-                <div class="col-span-full text-center py-5 text-slate-400 text-sm">
-                    <i class="fas fa-info-circle text-slate-500 mr-1"></i> Nenhuma carreta unificada (GO/RMT) reserva disponível no momento.
-                </div>`;
-        } else {
-            containerUnif.innerHTML = unificadasLivres.map(u => {
-                const qtdPlacas = [u.placa_1, u.placa_2, u.placa_3].filter(Boolean).length;
-                const tipoBadge = qtdPlacas === 2
-                    ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold">BITREM</span>`
-                    : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">TRITREM</span>`;
+            tbodyUnif.innerHTML = `
+                <tr>
+                    <td colspan="7" class="py-6 text-center text-slate-400 text-sm">
+                        Nenhuma carreta unificada (GO/RMT) disponível no momento.
+                    </td>
+                </tr>`;
+            return;
+        }
 
-                return `
-                    <div class="bg-slate-800/80 border border-amber-500/30 hover:border-amber-400/60 rounded-xl p-3.5 flex flex-col justify-between gap-3 transition">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
-                                GO/RMT: ${u.numero_go}
-                            </span>
-                            ${tipoBadge}
-                        </div>
-                        <div class="grid grid-cols-3 gap-1.5 text-center">
-                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
-                                <span class="block text-[9px] uppercase text-slate-400 font-bold">1º Comp</span>
-                                <span class="text-xs font-extrabold text-white">${u.placa_1 || '—'}</span>
-                            </div>
-                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
-                                <span class="block text-[9px] uppercase text-slate-400 font-bold">2º Comp</span>
-                                <span class="text-xs font-extrabold text-white">${u.placa_2 || '—'}</span>
-                            </div>
-                            <div class="bg-slate-900/90 rounded p-1.5 border border-slate-700/80">
-                                <span class="block text-[9px] uppercase text-slate-400 font-bold">3º Comp</span>
-                                <span class="text-xs font-extrabold text-white">${u.placa_3 || '—'}</span>
-                            </div>
-                        </div>
-                        <button onclick="window.abrirModalNovoEngateComCarreta('${u.id}')" class="w-full py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
-                            <i class="fas fa-link"></i> Engatar Carreta
+        tbodyUnif.innerHTML = unificadasLivres.map(u => {
+            const qtdPlacas = [u.placa_1, u.placa_2, u.placa_3].filter(Boolean).length;
+            const tipoBadge = qtdPlacas === 2
+                ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold">BITREM</span>`
+                : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">TRITREM</span>`;
+            const isRes = u.status_operacional === 'RESERVA';
+
+            return `
+                <tr class="hover:bg-slate-800/60 transition ${isRes ? 'bg-amber-500/5' : ''}">
+                    <td class="py-3 px-3 whitespace-nowrap">${renderizarBadgeStatusOperacional(u.status_operacional)}</td>
+                    <td class="py-3 px-3 whitespace-nowrap">${tipoBadge}</td>
+                    <td class="py-3 px-3 font-extrabold text-amber-300 whitespace-nowrap">${u.numero_go}</td>
+                    <td class="py-3 px-3 font-bold text-white whitespace-nowrap">${u.placa_1 || '-'}</td>
+                    <td class="py-3 px-3 font-bold text-white whitespace-nowrap">${u.placa_2 || '-'}</td>
+                    <td class="py-3 px-3 font-bold text-white whitespace-nowrap">${u.placa_3 || '-'}</td>
+                    <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
+                        <button onclick="window.abrirModalNovoEngateComCarreta('${u.id}')" class="px-2.5 py-1.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition" title="Engatar em Cavalo">
+                            <i class="fas fa-link mr-1"></i>Engatar
                         </button>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        // 2. Semirreboques Avulsos / Reservas Livres (não engatados em nenhum cavalo)
-        const placasEmUnificadasLivres = new Set();
-        unificadasLivres.forEach(u => {
-            if (u.placa_1) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_1));
-            if (u.placa_2) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_2));
-            if (u.placa_3) placasEmUnificadasLivres.add(normalizarPlaca(u.placa_3));
-        });
-
-        const avulsosLivres = semirreboquesCadastrados.filter(sr => {
-            if (carretasUsadas.has(sr.placa)) return false;
-            if (placasEmUnificadasLivres.has(sr.placa)) return false;
-            if (!termo) return true;
-            return (
-                normalizarTexto(sr.placa).includes(termo) ||
-                normalizarTexto(sr.numero_go).includes(termo) ||
-                normalizarTexto(sr.marca_modelo).includes(termo)
-            );
-        });
-
-        if (contAvulsos) contAvulsos.textContent = `${avulsosLivres.length} placa(s) livre(s)`;
-
-        if (avulsosLivres.length === 0) {
-            containerAvulsos.innerHTML = `
-                <div class="col-span-full text-center py-4 text-slate-400 text-xs">
-                    Nenhum semirreboque avulso livre fora das carretas unificadas.
-                </div>`;
-        } else {
-            containerAvulsos.innerHTML = avulsosLivres.map(sr => {
-                const origem = encontrarEngateOrigemDaPlacaReserva(sr.placa);
-                return `
-                    <div class="bg-slate-800/70 border ${origem ? 'border-purple-500/50' : 'border-slate-700'} hover:border-sky-500/50 rounded-lg p-3 flex flex-col justify-between gap-2.5 transition">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-sm font-extrabold text-white tracking-wide">${sr.placa}</div>
-                                <div class="text-[11px] text-amber-300 font-semibold">${sr.numero_go ? 'GO/RMT: ' + sr.numero_go : 'Sem GO/RMT'}</div>
-                                ${sr.marca_modelo ? `<div class="text-[10px] text-slate-400 truncate max-w-[150px]">${sr.marca_modelo}</div>` : ''}
-                            </div>
-                            <button onclick="window.rastrearPlacaCompartimento('${sr.placa}')" class="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-sky-400 text-xs" title="Ver histórico desta placa">
-                                <i class="fas fa-history"></i>
-                            </button>
-                        </div>
-                        ${origem ? `
-                            <button onclick="window.reengatarCompartimentoOriginal('${origem.engate.id}', ${origem.slot}, '${sr.placa}')" class="w-full py-1.5 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition flex items-center justify-center gap-1.5">
-                                <i class="fas fa-undo-alt"></i> Voltar ao GO ${origem.numero_go}
-                            </button>
-                        ` : ''}
-                    </div>
-                `;
-            }).join('');
-        }
+                        <button onclick="window.alternarReservaCarreta('${u.id}')" class="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs transition" title="${isRes ? 'Tornar Ativa' : 'Marcar como Reserva'}">
+                            <i class="fas fa-pause-circle"></i>
+                        </button>
+                        <button onclick="window.inativarCarretaSeparada('${u.id}')" class="px-2.5 py-1.5 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs transition" title="Inativar Carreta">
+                            <i class="fas fa-ban"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
     }
 
-    // NOVA ABA: DISPONÍVEIS (CAVALOS E CARRETAS) COM VALIDAÇÃO DE AET PRINCIPAL
+    // ABA: DISPONÍVEIS (CAVALOS E CARRETAS) COM AET + STATUS RESERVA / INATIVAR
     function renderizarDisponiveisAet() {
         const tbodyCav = document.getElementById('tabelaCavalosDisponiveis');
         const tbodyCar = document.getElementById('tabelaCarretasDisponiveis');
@@ -725,7 +1197,6 @@
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const { cavalosUsados, unificadasUsadas } = obterPlacasEmUso();
 
-        // 1. Cavalos Disponíveis
         const cavalosLivres = cavalosCadastrados.filter(c => {
             if (cavalosUsados.has(c.placa)) return false;
             if (!termo) return true;
@@ -739,23 +1210,32 @@
         if (contCav) contCav.textContent = `${cavalosLivres.length} disponível(is)`;
 
         if (cavalosLivres.length === 0) {
-            tbodyCav.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum cavalo mecânico disponível no momento.</td></tr>`;
+            tbodyCav.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400">Nenhum cavalo mecânico disponível no momento.</td></tr>`;
         } else {
             tbodyCav.innerHTML = cavalosLivres.map(c => {
                 const aetFed = verificarAetCavalo(c.placa, 'FEDERAL');
                 const aetEst = verificarAetCavalo(c.placa, 'ESTADUAL');
+                const isRes = c.status_operacional === 'RESERVA';
                 return `
                     <tr class="hover:bg-slate-800/60 transition">
                         <td class="py-3 px-4 font-extrabold text-sky-300 tracking-wide">${c.placa}</td>
                         <td class="py-3 px-4 font-semibold text-white">${c.apelido || '-'}</td>
                         <td class="py-3 px-4 text-xs text-slate-300">${c.marca_modelo || '-'}</td>
+                        <td class="py-3 px-4 text-center">${renderizarBadgeStatusOperacional(c.status_operacional)}</td>
                         <td class="py-3 px-4 text-center">${renderizarSeloAet(aetFed)}</td>
                         <td class="py-3 px-4 text-center">${renderizarSeloAet(aetEst)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button onclick="window.alternarReservaCavalo('${c.placa}')" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs font-bold transition" title="${isRes ? 'Voltar para Ativo' : 'Colocar em Reserva'}">
+                                <i class="fas fa-pause-circle mr-1"></i>${isRes ? 'Ativar' : 'Reserva'}
+                            </button>
+                            <button onclick="window.inativarCavaloSeparado('${c.placa}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs font-bold transition" title="Inativar Cavalo">
+                                <i class="fas fa-ban mr-1"></i>Inativar
+                            </button>
+                        </td>
                     </tr>`;
             }).join('');
         }
 
-        // 2. Carretas Unificadas Disponíveis
         const carretasLivres = listaCarretasUnificadas.filter(u => {
             if (unificadasUsadas.has(String(u.id))) return false;
             if (!termo) return true;
@@ -770,19 +1250,103 @@
         if (contCar) contCar.textContent = `${carretasLivres.length} disponível(is)`;
 
         if (carretasLivres.length === 0) {
-            tbodyCar.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Nenhuma carreta unificada disponível no momento.</td></tr>`;
+            tbodyCar.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400">Nenhuma carreta unificada disponível no momento.</td></tr>`;
         } else {
             tbodyCar.innerHTML = carretasLivres.map(u => {
                 const aetFed = verificarAetCarreta(u, 'FEDERAL');
                 const aetEst = verificarAetCarreta(u, 'ESTADUAL');
+                const isRes = u.status_operacional === 'RESERVA';
                 return `
                     <tr class="hover:bg-slate-800/60 transition">
                         <td class="py-3 px-4 font-extrabold text-amber-300">${u.numero_go}</td>
                         <td class="py-3 px-4 font-bold text-white">${u.placa_1 || '-'}</td>
                         <td class="py-3 px-4 font-bold text-white">${u.placa_2 || '-'}</td>
                         <td class="py-3 px-4 font-bold text-white">${u.placa_3 || '-'}</td>
+                        <td class="py-3 px-4 text-center">${renderizarBadgeStatusOperacional(u.status_operacional)}</td>
                         <td class="py-3 px-4 text-center">${renderizarSeloAet(aetFed)}</td>
                         <td class="py-3 px-4 text-center">${renderizarSeloAet(aetEst)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button onclick="window.alternarReservaCarreta('${u.id}')" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs font-bold transition" title="${isRes ? 'Voltar para Ativa' : 'Colocar em Reserva'}">
+                                <i class="fas fa-pause-circle mr-1"></i>${isRes ? 'Ativar' : 'Reserva'}
+                            </button>
+                            <button onclick="window.inativarCarretaSeparada('${u.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs font-bold transition" title="Inativar Carreta Completa">
+                                <i class="fas fa-ban mr-1"></i>Inativar
+                            </button>
+                        </td>
+                    </tr>`;
+            }).join('');
+        }
+    }
+
+    // ABA: INATIVOS (CAVALOS E CARRETAS SEPARADOS)
+    function renderizarAbaInativos() {
+        const tbodyCav = document.getElementById('tabelaCavalosInativos');
+        const tbodyCar = document.getElementById('tabelaCarretasInativas');
+        const contCav = document.getElementById('contadorCavalosInativos');
+        const contCar = document.getElementById('contadorCarretasInativas');
+        if (!tbodyCav || !tbodyCar) return;
+
+        const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
+
+        const cavs = cavalosInativos.filter(c => {
+            if (!termo) return true;
+            return (
+                normalizarTexto(c.placa).includes(termo) ||
+                normalizarTexto(c.apelido).includes(termo) ||
+                normalizarTexto(c.motivo_inativacao).includes(termo)
+            );
+        });
+
+        if (contCav) contCav.textContent = `${cavs.length} inativo(s)`;
+
+        if (cavs.length === 0) {
+            tbodyCav.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Nenhum cavalo mecânico inativo.</td></tr>`;
+        } else {
+            tbodyCav.innerHTML = cavs.map(c => `
+                <tr class="hover:bg-slate-800/60 transition">
+                    <td class="py-3 px-4 font-extrabold text-red-300 tracking-wide">${c.placa}</td>
+                    <td class="py-3 px-4 font-semibold text-white">${c.apelido || '-'}</td>
+                    <td class="py-3 px-4 text-xs text-slate-300">${c.marca_modelo || '-'}</td>
+                    <td class="py-3 px-4 text-xs text-slate-300">${formatarDataBR(c.ultimo_dia_trabalho)}</td>
+                    <td class="py-3 px-4 text-xs text-slate-300">${c.motivo_inativacao || '-'}</td>
+                    <td class="py-3 px-4 text-right">
+                        <button onclick="window.reativarCavaloSeparado('${c.placa}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                            <i class="fas fa-undo mr-1"></i> Reativar
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        const cars = listaCarretasUnificadasInativas.filter(u => {
+            if (!termo) return true;
+            return (
+                normalizarTexto(u.numero_go).includes(termo) ||
+                normalizarTexto(u.placa_1).includes(termo) ||
+                normalizarTexto(u.placa_2).includes(termo) ||
+                normalizarTexto(u.placa_3).includes(termo) ||
+                normalizarTexto(u.motivo_inativacao).includes(termo)
+            );
+        });
+
+        if (contCar) contCar.textContent = `${cars.length} inativa(s)`;
+
+        if (cars.length === 0) {
+            tbodyCar.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhuma carreta unificada inativa.</td></tr>`;
+        } else {
+            tbodyCar.innerHTML = cars.map(u => {
+                const placas = [u.placa_1, u.placa_2, u.placa_3].filter(Boolean).join(' • ');
+                return `
+                    <tr class="hover:bg-slate-800/60 transition">
+                        <td class="py-3 px-4 font-extrabold text-red-300">${u.numero_go}</td>
+                        <td class="py-3 px-4 font-bold text-white text-xs">${placas || '-'}</td>
+                        <td class="py-3 px-4 text-xs text-slate-300">${formatarDataBR(u.ultimo_dia_trabalho)}</td>
+                        <td class="py-3 px-4 text-xs text-slate-300">${u.motivo_inativacao || '-'}</td>
+                        <td class="py-3 px-4 text-right">
+                            <button onclick="window.reativarCarretaSeparada('${u.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                                <i class="fas fa-undo mr-1"></i> Reativar Carreta
+                            </button>
+                        </td>
                     </tr>`;
             }).join('');
         }
@@ -881,7 +1445,7 @@
 
         tbody.innerHTML = filtradas.map(c => {
             const emUso = unificadasUsadas.has(String(c.id));
-            const badge = emUso
+            const badgeEngate = emUso
                 ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">ENGATADA</span>`
                 : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">DISPONÍVEL</span>`;
 
@@ -891,13 +1455,16 @@
                     <td class="py-3 px-4">${linkPlaca(c.placa_1)}</td>
                     <td class="py-3 px-4">${linkPlaca(c.placa_2)}</td>
                     <td class="py-3 px-4">${linkPlaca(c.placa_3)}</td>
-                    <td class="py-3 px-4">${badge}</td>
-                    <td class="py-3 px-4 text-right space-x-2">
+                    <td class="py-3 px-4 space-x-1">${badgeEngate} ${c.status_operacional === 'RESERVA' ? renderizarBadgeStatusOperacional('RESERVA') : ''}</td>
+                    <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button onclick="window.alternarReservaCarreta('${c.id}')" class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs" title="Alternar Ativo / Reserva">
+                            <i class="fas fa-pause-circle"></i>
+                        </button>
                         <button onclick="window.abrirModalEditarCarretaUnificada('${c.id}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs" title="Editar ordem/placas">
                             <i class="fas fa-edit"></i>
                         </button>
-                        <button onclick="window.excluirCarretaUnificada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs" title="Remover">
-                            <i class="fas fa-trash"></i>
+                        <button onclick="window.inativarCarretaSeparada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs" title="Inativar Carreta Completa">
+                            <i class="fas fa-ban"></i>
                         </button>
                     </td>
                 </tr>
@@ -984,7 +1551,7 @@
         `).join('');
     }
 
-    // ==================== 6. PREENCHIMENTO DE SELECTS DOS MODAIS ====================
+    // ==================== 7. PREENCHIMENTO DE SELECTS DOS MODAIS ====================
     function atualizarPreviewCompartimentosModal(p1, p2, p3) {
         const el1 = document.getElementById('previewEngateComp1');
         const el2 = document.getElementById('previewEngateComp2');
@@ -1001,7 +1568,7 @@
         if (selCav) {
             const livres = cavalosCadastrados.filter(c => !cavalosUsados.has(c.placa) || c.placa === cavaloAtual);
             selCav.innerHTML = '<option value="">Selecione o Cavalo Mecânico...</option>' +
-                livres.map(c => `<option value="${c.placa}">${c.apelido ? c.apelido + ' - ' : ''}${c.placa}</option>`).join('');
+                livres.map(c => `<option value="${c.placa}">${c.apelido ? c.apelido + ' - ' : ''}${c.placa}${c.status_operacional === 'RESERVA' ? ' [RESERVA]' : ''}</option>`).join('');
         }
 
         const selUnif = document.getElementById('selectCarretaUnificadaEngate');
@@ -1010,7 +1577,7 @@
                 !unificadasUsadas.has(String(u.id)) || String(u.id) === String(carretaUnifAtualId)
             );
             selUnif.innerHTML = '<option value="">Selecione o GO / RMT...</option>' +
-                livresUnif.map(u => `<option value="${u.id}">GO / RMT: ${u.numero_go}</option>`).join('');
+                livresUnif.map(u => `<option value="${u.id}">GO / RMT: ${u.numero_go}${u.status_operacional === 'RESERVA' ? ' [RESERVA]' : ''}</option>`).join('');
         }
     }
 
@@ -1026,7 +1593,7 @@
         });
     }
 
-    // ==================== 7. ARRASTAR E SOLTAR (DRAG & DROP) NOS CARDS DE UNIFICAÇÃO ====================
+    // ==================== 8. ARRASTAR E SOLTAR (DRAG & DROP) NOS CARDS DE UNIFICAÇÃO ====================
     window.iniciarArrastoPlacaSugestao = function (event, cardIdx, slotNum) {
         dragOrigemSugestao = { cardIdx, slotNum };
         event.dataTransfer.effectAllowed = 'move';
@@ -1071,7 +1638,7 @@
         dragOrigemSugestao = null;
     };
 
-    // ==================== 8. FUNÇÕES GLOBAIS ====================
+    // ==================== 9. FUNÇÕES GLOBAIS ====================
     window.initFrotaEngateDesengate = async function () {
         await Promise.all([carregarFrotaDocumentos(), carregarAets()]);
         await carregarDadosModulo();
@@ -1083,6 +1650,7 @@
             ativos: { div: 'abaEngatesAtivos', btn: 'tabBtnEngatesAtivos' },
             disponiveis: { div: 'abaDisponiveis', btn: 'tabBtnDisponiveis' },
             unificar: { div: 'abaUnificarCarretas', btn: 'tabBtnUnificarCarretas' },
+            inativos: { div: 'abaInativos', btn: 'tabBtnInativos' },
             compartimento: { div: 'abaHistoricoCompartimento', btn: 'tabBtnHistoricoCompartimento' },
             historico: { div: 'abaEngatesHistorico', btn: 'tabBtnEngatesHistorico' }
         };
@@ -1111,6 +1679,7 @@
         renderizarCarretasReservasPrincipal();
         renderizarDisponiveisAet();
         renderizarTabelaCarretasUnificadas();
+        renderizarAbaInativos();
         renderizarHistoricoEngates();
     };
 
@@ -1208,6 +1777,7 @@
                     placa_2: sug.placa_2,
                     placa_3: sug.placa_3,
                     ativo: true,
+                    status_operacional: 'ATIVO',
                     usuario_responsavel: getUsuarioAtual()
                 }]);
                 if (error) throw error;
@@ -1251,6 +1821,7 @@
                     placa_2: sug.placa_2,
                     placa_3: sug.placa_3,
                     ativo: true,
+                    status_operacional: 'ATIVO',
                     usuario_responsavel: getUsuarioAtual()
                 }));
                 const { error } = await sb.from('frota_carretas_unificadas').insert(registros);
@@ -1290,7 +1861,7 @@
     window.abrirModalNovaCarretaUnificada = function () {
         popularSelectsUnificar();
         document.getElementById('unificarEditId').value = '';
-        document.getElementById('tituloModalUnificar').innerHTML = '<i class="fas fa-layer-group text-sky-400"></i> Unificar Carreta (3 Semirreboques)';
+        document.getElementById('tituloModalUnificar').innerHTML = '<i class="fas fa-layer-group text-sky-400"></i> Unificar Carreta (2 ou 3 Semirreboques)';
         document.getElementById('inputUnificarGO').value = '';
         document.getElementById('selectUnifPlaca1').value = '';
         document.getElementById('selectUnifPlaca2').value = '';
@@ -1339,7 +1910,9 @@
         const observacao = document.getElementById('inputUnificarObs').value.trim();
 
         if (!numero_go) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Informe o número do GO / RMT.', background: '#0f172a', color: '#f8fafc' });
-        if (!placa_1) return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione pelo menos a 1ª placa.', background: '#0f172a', color: '#f8fafc' });
+        if (!placa_1 || !placa_2) {
+            return Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione no mínimo 2 placas (Bitrem) ou 3 placas (Tritrem). Não trabalhamos com semirreboque avulso.', background: '#0f172a', color: '#f8fafc' });
+        }
 
         const placas = [placa_1, placa_2, placa_3].filter(Boolean);
         if (new Set(placas).size !== placas.length) {
@@ -1362,6 +1935,7 @@
                     filial_id: getFilialAtual(),
                     numero_go, placa_1, placa_2, placa_3, observacao,
                     ativo: true,
+                    status_operacional: 'ATIVO',
                     usuario_responsavel: getUsuarioAtual()
                 }]);
                 if (error) throw error;
@@ -1375,36 +1949,6 @@
         } finally {
             operacaoEmAndamento = false;
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> Salvar Carreta no Banco'; }
-        }
-    };
-
-    window.excluirCarretaUnificada = async function (id) {
-        if (operacaoEmAndamento) return;
-        const c = listaCarretasUnificadas.find(x => String(x.id) === String(id));
-        if (!c) return;
-
-        const { isConfirmed } = await Swal.fire({
-            title: `Remover carreta GO ${c.numero_go}?`,
-            icon: 'warning',
-            background: '#0f172a',
-            color: '#f8fafc',
-            showCancelButton: true,
-            confirmButtonText: 'Sim, Remover',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#dc2626'
-        });
-        if (!isConfirmed) return;
-
-        const sb = getSupabaseClient();
-        operacaoEmAndamento = true;
-        try {
-            const { error } = await sb.from('frota_carretas_unificadas').update({ ativo: false }).eq('id', id);
-            if (error) throw error;
-            await carregarDadosModulo();
-        } catch (err) {
-            Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
-        } finally {
-            operacaoEmAndamento = false;
         }
     };
 
@@ -1626,7 +2170,16 @@
         const frotaCav = obterFrotaCavalo(item.cavalo_placa);
         const labelCavalo = frotaCav ? `${frotaCav} - ${item.cavalo_placa}` : item.cavalo_placa;
         const qtdAntes = [item.compartimento_1, item.compartimento_2, item.compartimento_3].filter(Boolean).length;
-        const podeVirarBitrem = qtdAntes === 3;
+
+        if (qtdAntes <= 2) {
+            return Swal.fire({
+                icon: 'info',
+                title: 'Operação Bitrem (2 Compartimentos)',
+                text: 'Não trabalhamos com apenas 1 semirreboque sozinho. Para liberar esta carreta, use o botão "Desengatar Tudo".',
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
+        }
 
         const { value: formValues, isConfirmed } = await Swal.fire({
             title: `<span style="color:#f8fafc">Desengatar Compartimento ${numeroSlot}?</span>`,
@@ -1640,17 +2193,12 @@
                         <div style="color:#cbd5e1">Semirreboque: <strong style="color:#ffffff">${placaCarreta}</strong></div>
                     </div>
 
-                    ${podeVirarBitrem ? `
-                        <label style="background:#2e1065; border:1px solid #a855f7; border-radius:10px; padding:12px;" class="flex items-start gap-3 cursor-pointer">
-                            <input type="checkbox" id="swalVirarBitrem" checked class="mt-1 w-4 h-4 accent-purple-500">
-                            <div>
-                                <span style="color:#e9d5ff; font-weight:800; display:block;">Virar BITREM?</span>
-                                <span style="color:#cbd5e1; font-size:12px; display:block; margin-top:2px;">
-                                    O conjunto passará a operar como <strong style="color:#ffffff">BITREM</strong> (2 compartimentos). A placa <strong style="color:#fbbf24">${placaCarreta}</strong> ficará reservada e poderá voltar somente para este mesmo GO/RMT (${item.numero_go || '-'}).
-                                </span>
-                            </div>
-                        </label>
-                    ` : ''}
+                    <div style="background:#2e1065; border:1px solid #a855f7; border-radius:10px; padding:12px;">
+                        <span style="color:#e9d5ff; font-weight:800; display:block;">Conversão para BITREM (2 Compartimentos)</span>
+                        <span style="color:#cbd5e1; font-size:12px; display:block; margin-top:2px;">
+                            O conjunto passará a operar como <strong style="color:#ffffff">BITREM</strong>. A placa <strong style="color:#fbbf24">${placaCarreta}</strong> ficará vinculada ao GO/RMT (${item.numero_go || '-'}) para retorno posterior.
+                        </span>
+                    </div>
 
                     <div>
                         <label style="color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:4px;">Motivo do desengate (opcional)</label>
@@ -1660,20 +2208,16 @@
             `,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonText: 'Confirmar Desengate',
+            confirmButtonText: 'Confirmar e Virar BITREM',
             cancelButtonText: 'Cancelar',
             confirmButtonColor: '#dc2626',
             cancelButtonColor: '#475569',
-            preConfirm: () => {
-                return {
-                    virarBitrem: podeVirarBitrem ? !!document.getElementById('swalVirarBitrem')?.checked : false,
-                    motivo: (document.getElementById('swalMotivoDesengate')?.value || '').trim()
-                };
-            }
+            preConfirm: () => ({
+                motivo: (document.getElementById('swalMotivoDesengate')?.value || '').trim()
+            })
         });
         if (!isConfirmed) return;
 
-        const virarBitrem = formValues?.virarBitrem || false;
         const motivo = formValues?.motivo || '';
 
         const sb = getSupabaseClient();
@@ -1682,22 +2226,17 @@
             const novoComp1 = numeroSlot === 1 ? null : item.compartimento_1;
             const novoComp2 = numeroSlot === 2 ? null : item.compartimento_2;
             const novoComp3 = numeroSlot === 3 ? null : item.compartimento_3;
-            const qtdRestante = [novoComp1, novoComp2, novoComp3].filter(Boolean).length;
-            const ficouVazio = qtdRestante === 0;
-            const novaModalidade = virarBitrem || qtdRestante === 2 ? 'BITREM' : (qtdRestante >= 3 ? 'TRITREM' : 'SIMPLES');
 
             const { error } = await sb.from('frota_engates').update({
                 [campo]: null,
-                modalidade: novaModalidade,
-                status: ficouVazio ? 'DESENGATADO' : 'ENGATADO',
+                modalidade: 'BITREM',
+                status: 'ENGATADO',
                 observacao: limparTagModalidadeObs(item.observacao),
                 updated_at: new Date().toISOString()
             }).eq('id', id);
             if (error) throw error;
 
-            const motivoCompleto = virarBitrem
-                ? `Convertido para BITREM${motivo ? ' — ' + motivo : ''}`
-                : (motivo || `Desengate individual do ${numeroSlot}º compartimento`);
+            const motivoCompleto = `Convertido para BITREM${motivo ? ' — ' + motivo : ''}`;
 
             await registrarLogsCompartimentos([{
                 engate_id: id,
@@ -1710,10 +2249,10 @@
             }]);
 
             await registrarHistoricoGeral({
-                acao: ficouVazio ? 'DESENGATE_TOTAL' : 'DESENGATE_PARCIAL',
+                acao: 'DESENGATE_PARCIAL',
                 cavalo_placa: item.cavalo_placa,
                 numero_go: item.numero_go,
-                modalidade: novaModalidade,
+                modalidade: 'BITREM',
                 compartimento_1: novoComp1,
                 compartimento_2: novoComp2,
                 compartimento_3: novoComp3,
@@ -1722,7 +2261,7 @@
 
             Swal.fire({
                 icon: 'success',
-                title: virarBitrem ? 'Convertido para BITREM!' : 'Desengatado!',
+                title: 'Convertido para BITREM!',
                 text: `Semirreboque ${placaCarreta} liberado. Você pode retorná-lo ao GO ${item.numero_go || '-'} quando precisar.`,
                 background: '#0f172a',
                 color: '#f8fafc'
@@ -1735,7 +2274,6 @@
         }
     };
 
-    // REENGATAR PLACA ORIGINAL DE VOLTA AO CONJUNTO (MESMO GO / RMT -> VOLTAR PARA TRITREM)
     window.reengatarCompartimentoOriginal = async function (id, numeroSlot, placaOriginal) {
         if (operacaoEmAndamento) return;
         const item = listaEngatesAtivos.find(e => String(e.id) === String(id));
@@ -1798,7 +2336,7 @@
             const novoComp2 = numeroSlot === 2 ? placaNorm : item.compartimento_2;
             const novoComp3 = numeroSlot === 3 ? placaNorm : item.compartimento_3;
             const qtdNova = [novoComp1, novoComp2, novoComp3].filter(Boolean).length;
-            const novaModalidade = qtdNova >= 3 ? 'TRITREM' : (qtdNova === 2 ? 'BITREM' : 'SIMPLES');
+            const novaModalidade = qtdNova >= 3 ? 'TRITREM' : 'BITREM';
 
             const { error } = await sb.from('frota_engates').update({
                 [campo]: placaNorm,
@@ -1855,7 +2393,7 @@
 
         const { value: motivo, isConfirmed } = await Swal.fire({
             title: `Desengatar todo o conjunto ${item.cavalo_placa}?`,
-            text: 'O cavalo e os semirreboques acoplados ficarão disponíveis.',
+            text: 'O cavalo e a carreta (GO/RMT) ficarão disponíveis separadamente.',
             input: 'text',
             inputPlaceholder: 'Motivo do desengate total (opcional)',
             icon: 'warning',
@@ -1869,42 +2407,9 @@
         });
         if (!isConfirmed) return;
 
-        const sb = getSupabaseClient();
         operacaoEmAndamento = true;
         try {
-            const { error } = await sb.from('frota_engates').update({
-                status: 'DESENGATADO',
-                updated_at: new Date().toISOString()
-            }).eq('id', id);
-            if (error) throw error;
-
-            const logsComp = [];
-            [item.compartimento_1, item.compartimento_2, item.compartimento_3].forEach((placa, idx) => {
-                if (placa) {
-                    logsComp.push({
-                        engate_id: id,
-                        placa_compartimento: placa,
-                        posicao_compartimento: idx + 1,
-                        acao: 'DESENGATE',
-                        cavalo_placa: item.cavalo_placa,
-                        numero_go: item.numero_go,
-                        motivo: motivo || 'Desengate total do conjunto'
-                    });
-                }
-            });
-
-            await registrarLogsCompartimentos(logsComp);
-            await registrarHistoricoGeral({
-                acao: 'DESENGATE_TOTAL',
-                cavalo_placa: item.cavalo_placa,
-                numero_go: item.numero_go,
-                modalidade: detectarModalidadeConjunto(item),
-                compartimento_1: item.compartimento_1,
-                compartimento_2: item.compartimento_2,
-                compartimento_3: item.compartimento_3,
-                detalhe: motivo || 'Desengate total do conjunto'
-            });
-
+            await desengatarAutomaticamenteSeEngatado(item, motivo || 'Desengate total do conjunto');
             Swal.fire({ icon: 'success', title: 'Desengatado!', text: `Conjunto ${item.cavalo_placa} liberado.`, background: '#0f172a', color: '#f8fafc' });
             await carregarDadosModulo();
         } catch (err) {
@@ -1917,21 +2422,30 @@
     window.exportarEngatesExcel = function () {
         if (typeof XLSX === 'undefined') return Swal.fire({ icon: 'error', title: 'Erro', text: 'Biblioteca XLSX não carregada.', background: '#0f172a', color: '#f8fafc' });
 
-        const dadosAtivos = listaEngatesAtivos.map(i => ({
-            'Frota Cavalo': obterFrotaCavalo(i.cavalo_placa) || '',
-            'Cavalo Mecânico': i.cavalo_placa || '',
-            'Modalidade': detectarModalidadeConjunto(i),
-            'GO / RMT': i.numero_go || '',
-            '1º Compartimento': i.compartimento_1 || '',
-            '2º Compartimento': i.compartimento_2 || '',
-            '3º Compartimento': i.compartimento_3 || '',
-            'Data Engate': formatarDataHora(i.data_engate),
-            'Responsável': i.usuario_responsavel || '',
-            'Observação': limparTagModalidadeObs(i.observacao) || ''
-        }));
+        const dadosAtivos = listaEngatesAtivos.map(i => {
+            const infoCav = obterInfoCavalo(i.cavalo_placa);
+            const unifObj = obterCarretaUnificadaDoEngate(i);
+            return {
+                'Frota Cavalo': obterFrotaCavalo(i.cavalo_placa) || '',
+                'Cavalo Mecânico': i.cavalo_placa || '',
+                'Descrição': infoCav?.marca_modelo || '',
+                'Cor': infoCav?.cor || '',
+                'Status Cavalo': infoCav?.status_operacional || 'ATIVO',
+                'Modalidade': detectarModalidadeConjunto(i),
+                'GO / RMT': i.numero_go || '',
+                'Status Carreta': unifObj?.status_operacional || 'ATIVO',
+                '1º Compartimento': i.compartimento_1 || '',
+                '2º Compartimento': i.compartimento_2 || '',
+                '3º Compartimento': i.compartimento_3 || '',
+                'Data Engate': formatarDataHora(i.data_engate),
+                'Responsável': i.usuario_responsavel || '',
+                'Observação': limparTagModalidadeObs(i.observacao) || ''
+            };
+        });
 
         const dadosUnif = listaCarretasUnificadas.map(c => ({
             'GO / RMT': c.numero_go || '',
+            'Status': c.status_operacional || 'ATIVO',
             '1ª Placa': c.placa_1 || '',
             '2ª Placa': c.placa_2 || '',
             '3ª Placa': c.placa_3 || '',
