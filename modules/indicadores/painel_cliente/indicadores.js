@@ -14,7 +14,7 @@ window.carregarDadosDashboard = async function() {
         atualizarPonteiros();
         carregarStatusDash();
     }, 10000);
-}
+};
 
 window.atualizarRelogio = function() {
     const agora = new Date();
@@ -27,8 +27,39 @@ window.atualizarRelogio = function() {
     
     const elHora = document.getElementById('dash-hora');
     const elData = document.getElementById('dash-data');
-    if(elHora) elHora.textContent = `${horas}:${minutos}:${segundos}`;
-    if(elData) elData.textContent = `${dia}/${mes}/${ano}`;
+    if (elHora) elHora.textContent = `${horas}:${minutos}:${segundos}`;
+    if (elData) elData.textContent = `${dia}/${mes}/${ano}`;
+};
+
+function _normalizarPlacaCliente(placa) {
+    return String(placa || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+async function _carregarPlacasCavalosAtivosCliente() {
+    let queryFrota = supabaseClient
+        .from('frotas_documentos')
+        .select('placa, tipo_veiculo, ativo, status_operacional')
+        .eq('ativo', true)
+        .ilike('tipo_veiculo', '%CAVALO%');
+
+    if (typeof window.aplicarFiltroFilial === 'function') {
+        queryFrota = window.aplicarFiltroFilial(queryFrota);
+    }
+
+    const { data: frotaData, error } = await queryFrota;
+    if (error) throw error;
+
+    const placasSet = new Set();
+    (frotaData || []).forEach(f => {
+        if (f.ativo === false) return;
+        const stOp = String(f.status_operacional || 'ATIVO').trim().toUpperCase();
+        if (stOp !== 'ATIVO') return; // Ignora INATIVO e RESERVA
+
+        const placaNorm = _normalizarPlacaCliente(f.placa);
+        if (placaNorm) placasSet.add(placaNorm);
+    });
+
+    return Array.from(placasSet);
 }
 
 async function atualizarPonteiros() {
@@ -36,15 +67,8 @@ async function atualizarPonteiros() {
     let listaDeCavalos = [];
     
     try {
-        // FILTRO ADICIONADO: Pega apenas status Ativo E categoria TRITREM
-        let queryFrota = supabaseClient.from('frotas_manutencao').select('cavalo').eq('status', 'Ativo').eq('categoria', 'TRITREM');
-        if (typeof window.aplicarFiltroFilial === 'function') queryFrota = window.aplicarFiltroFilial(queryFrota);
-        const { data: frotaData, error } = await queryFrota;
-        
-        if (!error && frotaData) {
-            listaDeCavalos = frotaData.map(f => f.cavalo.trim().toUpperCase());
-            totalCavalos = listaDeCavalos.length;
-        }
+        listaDeCavalos = await _carregarPlacasCavalosAtivosCliente();
+        totalCavalos = listaDeCavalos.length;
     } catch (e) { console.error("Erro Placas:", e); }
 
     let contadorEmManutencaoGlobal = 0; 
@@ -64,7 +88,7 @@ async function atualizarPonteiros() {
 
             osData.forEach(os => {
                 if (!os.placa) return; // Segurança contra placas nulas
-                const placaLimpa = os.placa.trim().toUpperCase();
+                const placaLimpa = _normalizarPlacaCliente(os.placa);
                 
                 if (listaDeCavalos.includes(placaLimpa) && os.tipo !== 'Cavalo Disponível S/ Carreta') {
                     if (os.status === 'Sinistrado') {
@@ -87,7 +111,7 @@ async function atualizarPonteiros() {
     } catch (e) { console.error("Erro O.S.:", e); }
 
     let frotaDisponivel = totalCavalos - cavalosEmManutencao - cavalosSinistrados;
-    if(frotaDisponivel < 0) frotaDisponivel = 0;
+    if (frotaDisponivel < 0) frotaDisponivel = 0;
 
     const elGaugeFill = document.getElementById('gauge-fill-frota');
     const elPonteiro = document.getElementById('gauge-ponteiro-frota');
@@ -109,9 +133,9 @@ async function atualizarPonteiros() {
     const elFrotaTotal = document.getElementById('texto-frota-total');
     const elManut = document.getElementById('texto-manut-total');
 
-    if(elFrotaDisp) elFrotaDisp.textContent = frotaDisponivel;
-    if(elFrotaTotal) elFrotaTotal.textContent = totalCavalos;
-    if(elManut) elManut.textContent = contadorEmManutencaoGlobal;
+    if (elFrotaDisp) elFrotaDisp.textContent = frotaDisponivel;
+    if (elFrotaTotal) elFrotaTotal.textContent = totalCavalos;
+    if (elManut) elManut.textContent = contadorEmManutencaoGlobal;
 }
 
 // === CÁLCULO DE TURNO AUTOMÁTICO ===
@@ -138,7 +162,7 @@ async function carregarStatusDash() {
         let turnoAtivo = turnos[0]; 
         
         for (let t of turnos) {
-            if(!t.hora_inicio || !t.hora_fim) continue;
+            if (!t.hora_inicio || !t.hora_fim) continue;
             
             const [hIni, mIni] = t.hora_inicio.split(':').map(Number);
             const [hFim, mFim] = t.hora_fim.split(':').map(Number);
@@ -168,14 +192,14 @@ async function carregarStatusDash() {
     const elTurnoBarIcon = document.getElementById('dash-turno-icon');
     const elTurnoBarContainer = document.getElementById('container-barra-turno');
     
-    if(elTurnoBarText) elTurnoBarText.textContent = `TURNO: ${turnoTexto}`;
+    if (elTurnoBarText) elTurnoBarText.textContent = `TURNO: ${turnoTexto}`;
 
     if (turnoTipo === 'DIA') {
-        if(elTurnoBarIcon) elTurnoBarIcon.className = "fas fa-sun";
-        if(elTurnoBarContainer) elTurnoBarContainer.style.borderLeftColor = "#f59e0b";
+        if (elTurnoBarIcon) elTurnoBarIcon.className = "fas fa-sun";
+        if (elTurnoBarContainer) elTurnoBarContainer.style.borderLeftColor = "#f59e0b";
     } else {
-        if(elTurnoBarIcon) elTurnoBarIcon.className = "fas fa-moon";
-        if(elTurnoBarContainer) elTurnoBarContainer.style.borderLeftColor = "#38bdf8";
+        if (elTurnoBarIcon) elTurnoBarIcon.className = "fas fa-moon";
+        if (elTurnoBarContainer) elTurnoBarContainer.style.borderLeftColor = "#38bdf8";
     }
 
     aplicarLayoutFrentes(turnoTexto, turnoTipo);
@@ -206,10 +230,10 @@ async function carregarFrentesTv() {
     const elKpiFrentes = document.getElementById('kpi-frentes');
     
     if (data && data.length > 0) {
-        if(elKpiFrentes) elKpiFrentes.textContent = data.length;
-        if(container) container.innerHTML = ''; 
+        if (elKpiFrentes) elKpiFrentes.textContent = data.length;
+        if (container) container.innerHTML = ''; 
         data.forEach(f => {
-            if(container) {
+            if (container) {
                 container.innerHTML += `
                 <div class="frente-item-card">
                     <div class="frente-time-box">
@@ -224,19 +248,14 @@ async function carregarFrentesTv() {
         });
         carregarStatusDash();
     } else {
-        if(elKpiFrentes) elKpiFrentes.textContent = '0';
-        if(container) container.innerHTML = '<div class="empty-state">Nenhuma frente ativa.</div>';
+        if (elKpiFrentes) elKpiFrentes.textContent = '0';
+        if (container) container.innerHTML = '<div class="empty-state">Nenhuma frente ativa.</div>';
     }
 }
 
 async function carregarFrotasParadas() {
     try {
-        // FILTRO ADICIONADO: Pega apenas status Ativo E categoria TRITREM
-        let queryFrota = supabaseClient.from('frotas_manutencao').select('cavalo').eq('status', 'Ativo').eq('categoria', 'TRITREM');
-        if (typeof window.aplicarFiltroFilial === 'function') queryFrota = window.aplicarFiltroFilial(queryFrota);
-        const { data: frotaData } = await queryFrota;
-        
-        const listaCavalos = frotaData ? frotaData.map(f => f.cavalo.trim().toUpperCase()) : [];
+        const listaCavalos = await _carregarPlacasCavalosAtivosCliente();
 
         // Incluído filtro de inativa = 0
         let queryOS = supabaseClient.from('ordens_servico').select('placa, tipo, status').in('status', ['Aguardando Oficina', 'Em Manutenção', 'Sinistrado']).eq('inativa', 0); 
@@ -245,10 +264,10 @@ async function carregarFrotasParadas() {
 
         if (error) throw error;
         const container = document.getElementById('frotas-paradas-list');
-        if(!container) return;
+        if (!container) return;
         container.innerHTML = ''; 
         
-        const osFiltradas = data ? data.filter(os => os.placa && listaCavalos.includes(os.placa.trim().toUpperCase()) && os.tipo !== 'Cavalo Disponível S/ Carreta') : [];
+        const osFiltradas = data ? data.filter(os => os.placa && listaCavalos.includes(_normalizarPlacaCliente(os.placa)) && os.tipo !== 'Cavalo Disponível S/ Carreta') : [];
 
         if (!osFiltradas || osFiltradas.length === 0) {
             container.innerHTML = `
@@ -295,7 +314,7 @@ async function carregarFrotasParadas() {
     } catch (error) {
         console.error("Erro ao buscar frotas paradas:", error);
         const container = document.getElementById('frotas-paradas-list');
-        if(container) {
+        if (container) {
             container.innerHTML = `<div class="empty-state" style="color: #ef4444; text-align: center;">Erro ao carregar dados da oficina.</div>`;
         }
     }
@@ -320,4 +339,4 @@ window.exportarDashboardPNG = function() {
         
         botaoPrint.style.display = 'flex';
     });
-}
+};

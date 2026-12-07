@@ -32,7 +32,7 @@ function normalizarPlacaSerrana(placa) {
 }
 
 function normalizarCategoriaSerrana(categoria) {
-    return String(categoria || '').trim().toUpperCase();
+    return String(categoria || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 // GARANTE QUE A JANELA DE EQUIPAMENTOS EM MANUTENÇÃO SEMPRE EXISTA E FIQUE VISÍVEL
@@ -183,13 +183,13 @@ window.atualizarRelogioSerrana = function() {
     if (elData) elData.textContent = `${dia}/${mes}/${ano}`;
 };
 
-// CARREGA FROTAS (TRITREM + GRUA), O.S. ATIVAS, PARADAS E CÁLCULO DE DM 24H
+// CARREGA FROTAS (TRITREM + GRUA) DE frotas_documentos, O.S. ATIVAS, PARADAS E CÁLCULO DE DM 24H
 async function carregarIndicadoresFrotaEDMSerrana() {
     try {
         let queryFrota = supabaseClient
-            .from('frotas_manutencao')
-            .select('*')
-            .eq('status', 'Ativo');
+            .from('frotas_documentos')
+            .select('placa, tipo_veiculo, apelido, numero_go, ativo, status_operacional, filial_id')
+            .eq('ativo', true);
 
         if (typeof window.aplicarFiltroFilial === 'function') {
             queryFrota = window.aplicarFiltroFilial(queryFrota);
@@ -204,20 +204,24 @@ async function carregarIndicadoresFrotaEDMSerrana() {
         const setGrua = new Set();
 
         (frotaData || []).forEach(f => {
-            if (!f.cavalo) return;
-            const cat = normalizarCategoriaSerrana(f.categoria);
-            const placaNorm = normalizarPlacaSerrana(f.cavalo);
+            if (f.ativo === false) return;
+            const stOp = normalizarCategoriaSerrana(f.status_operacional || 'ATIVO');
+            if (stOp !== 'ATIVO') return; // Ignora INATIVO e RESERVA
+
+            const tipo = normalizarCategoriaSerrana(f.tipo_veiculo);
+            const identBruto = f.placa || f.numero_go || f.apelido || '';
+            const placaNorm = normalizarPlacaSerrana(identBruto);
             if (!placaNorm) return;
 
-            const numFrota = String(f.numero_frota || f.frota || '').trim();
+            const numFrota = String(f.apelido || f.numero_go || '').trim().toUpperCase();
             if (numFrota) {
                 mapaPlacaFrota.set(placaNorm, numFrota);
             }
 
-            if (cat === 'TRITREM') {
+            if (tipo.includes('CAVALO')) {
                 setTritrem.add(placaNorm);
                 mapaPlacaCategoria.set(placaNorm, 'TRITREM');
-            } else if (cat === 'GRUA') {
+            } else if (tipo.includes('GRUA')) {
                 setGrua.add(placaNorm);
                 mapaPlacaCategoria.set(placaNorm, 'GRUA');
             }
