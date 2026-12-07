@@ -165,6 +165,55 @@ if (!window._listenerDropdownOSRegistrado) {
     });
 }
 
+// ====== PREENCHIMENTO DINÂMICO DAS CATEGORIAS DE VEÍCULOS ======
+window.preencherSelectCategoriasOS = function() {
+    const selectCat = document.getElementById('osCategoriaFrota');
+    if (!selectCat) return;
+
+    const valorAtual = (selectCat.value || 'TRITREM').trim().toUpperCase();
+    const ordemBase = ['TRITREM', 'PRANCHA', 'COMBOIO', 'GRUA', 'CARRETA', 'FROTA LEVE', 'ÔNIBUS'];
+    const labelsBonitas = {
+        'TRITREM': 'Tritrem',
+        'PRANCHA': 'Prancha',
+        'COMBOIO': 'Comboio',
+        'GRUA': 'Grua',
+        'CARRETA': 'Carreta',
+        'FROTA LEVE': 'Frota Leve',
+        'ÔNIBUS': 'Ônibus'
+    };
+
+    const contagemPorCat = {};
+    if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao)) {
+        frotasManutencao.forEach(f => {
+            const cat = (f.categoria || '').trim().toUpperCase();
+            if (!cat) return;
+            contagemPorCat[cat] = (contagemPorCat[cat] || 0) + 1;
+        });
+    }
+
+    const extras = Object.keys(contagemPorCat)
+        .filter(c => !ordemBase.includes(c))
+        .sort((a, b) => a.localeCompare(b));
+
+    const todasCategorias = [
+        ...ordemBase.filter(c => contagemPorCat[c] > 0 || ['TRITREM', 'PRANCHA', 'COMBOIO', 'GRUA', 'CARRETA', 'FROTA LEVE'].includes(c)),
+        ...extras
+    ];
+
+    selectCat.innerHTML = todasCategorias.map(cat => {
+        const labelBase = labelsBonitas[cat] || cat;
+        const qtd = contagemPorCat[cat] || 0;
+        const texto = qtd > 0 ? `${labelBase} (${qtd})` : labelBase;
+        return `<option value="${cat}">${texto}</option>`;
+    }).join('');
+
+    if (todasCategorias.includes(valorAtual)) {
+        selectCat.value = valorAtual;
+    } else if (todasCategorias.length > 0) {
+        selectCat.value = todasCategorias[0];
+    }
+};
+
 // ====== VERIFICAÇÃO DE O.S. DUPLICADA E ÚLTIMO HODÔMETRO ======
 window.obterUltimoHodometroPlaca = function(placa) {
     if (!placa || typeof ordensServico === 'undefined' || !Array.isArray(ordensServico)) return null;
@@ -593,9 +642,9 @@ window.mudarTipoReferenciaOS = function() {
                 const numRmt = f.go ? String(f.go).trim().toUpperCase() : '';
 
                 const partes = [];
-                if (numFrota) partes.push(numFrota);
+                if (numFrota && numFrota !== placaCavalo) partes.push(numFrota);
                 partes.push(placaCavalo);
-                if (numRmt) partes.push(`RMT/GO: ${numRmt}`);
+                if (numRmt && numRmt !== placaCavalo && numRmt !== numFrota) partes.push(`RMT/GO: ${numRmt}`);
 
                 opcoes.push({
                     value: placaCavalo,
@@ -679,6 +728,10 @@ window.carregarTiposOS = async function(categoriaSelecionada) {
 };
 
 window.carregarSelectCavalosOS = async function() {
+    if (typeof window.preencherSelectCategoriasOS === 'function') {
+        window.preencherSelectCategoriasOS();
+    }
+
     if (typeof window.mudarTipoReferenciaOS === 'function') {
         window.mudarTipoReferenciaOS();
     }

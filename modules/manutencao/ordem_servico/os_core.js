@@ -27,6 +27,10 @@ function normalizarTextoOSCore(valor) {
     return (valor || '').toString().trim().toUpperCase();
 }
 
+function removerAcentosOSCore(valor) {
+    return normalizarTextoOSCore(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 function mapearStatusDocumentoOSCore(doc) {
     if (!doc) return 'Ativo';
     if (doc.ativo === false) return 'Inativo';
@@ -37,12 +41,18 @@ function mapearStatusDocumentoOSCore(doc) {
 }
 
 function mapearCategoriaDocumentoOSCore(tipoVeiculo) {
-    const t = normalizarTextoOSCore(tipoVeiculo);
+    const tOriginal = normalizarTextoOSCore(tipoVeiculo);
+    const t = removerAcentosOSCore(tipoVeiculo);
+
+    if (!t) return 'OUTROS';
     if (t.includes('CAVALO')) return 'CAVALO';
     if (t.includes('PRANCHA')) return 'PRANCHA';
     if (t.includes('COMBOIO')) return 'COMBOIO';
     if (t.includes('GRUA')) return 'GRUA';
-    if (t.includes('LEVE') || t.includes('ÔNIBUS') || t.includes('ONIBUS')) return 'FROTA LEVE';
+    if (t.includes('FROTA LEVE') || t.includes('LEVE') || t.includes('AUTOMOVEL') || t.includes('CAMINHONETE') || t.includes('PICKUP') || t.includes('UTILITARIO')) {
+        return 'FROTA LEVE';
+    }
+    if (t.includes('ONIBUS')) return 'ÔNIBUS';
     if (
         t.includes('SEMI') ||
         t.includes('REBOQUE') ||
@@ -53,7 +63,7 @@ function mapearCategoriaDocumentoOSCore(tipoVeiculo) {
     ) {
         return 'SEMIRREBOQUE';
     }
-    return t || 'OUTROS';
+    return tOriginal;
 }
 
 function montarFrotasAlocadasParaOS(docs, engatesAtivos, carretasUnificadas) {
@@ -101,7 +111,7 @@ function montarFrotasAlocadasParaOS(docs, engatesAtivos, carretasUnificadas) {
         });
     });
 
-    // 2. Cavalos livres (não engatados) e demais categorias (Prancha, Comboio, Grua, Frota Leve)
+    // 2. Cavalos livres (não engatados) e todas as demais categorias de frotas_documentos
     (docs || []).forEach(d => {
         const statusDoc = mapearStatusDocumentoOSCore(d);
         if (statusDoc === 'Inativo') return;
@@ -109,14 +119,16 @@ function montarFrotasAlocadasParaOS(docs, engatesAtivos, carretasUnificadas) {
         const catMapeada = mapearCategoriaDocumentoOSCore(d.tipo_veiculo);
         if (catMapeada === 'SEMIRREBOQUE') return; // Semirreboques entram via Carreta Unificada (GO/RMT)
 
-        const placa = normalizarPlacaOSCore(d.placa);
-        if (!placa) return;
+        const identPrincipal = normalizarPlacaOSCore(d.placa)
+            || normalizarTextoOSCore(d.numero_go)
+            || normalizarTextoOSCore(d.apelido);
+        if (!identPrincipal) return;
 
         if (catMapeada === 'CAVALO') {
-            if (cavalosEngatadosSet.has(placa)) return; // Já incluído no passo 1
+            if (cavalosEngatadosSet.has(identPrincipal)) return; // Já incluído no passo 1
             listaFinal.push({
                 id: d.id,
-                cavalo: placa,
+                cavalo: identPrincipal,
                 numero_frota: d.apelido ? normalizarTextoOSCore(d.apelido) : null,
                 descricao: d.marca_modelo || '',
                 cor: d.cor || '',
@@ -132,14 +144,14 @@ function montarFrotasAlocadasParaOS(docs, engatesAtivos, carretasUnificadas) {
             return;
         }
 
-        // PRANCHA, COMBOIO, GRUA, FROTA LEVE
+        // GRUA, PRANCHA, COMBOIO, FROTA LEVE, ÔNIBUS e demais categorias cadastradas
         const identGo = d.numero_go
             ? normalizarTextoOSCore(d.numero_go)
             : (d.apelido ? normalizarTextoOSCore(d.apelido) : null);
 
         listaFinal.push({
             id: d.id,
-            cavalo: placa,
+            cavalo: identPrincipal,
             numero_frota: d.apelido ? normalizarTextoOSCore(d.apelido) : null,
             descricao: d.marca_modelo || '',
             cor: d.cor || '',

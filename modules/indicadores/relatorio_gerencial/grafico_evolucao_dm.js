@@ -8,6 +8,20 @@ window.carregandoOperacaoFrota6 = false;
 window.historicoStatusFrota = null;
 window.carregandoHistoricoStatusFrota = false;
 
+window.normalizarPlacaDM = function(valor) {
+    return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+};
+
+window.obterOperacaoFrota6 = function(frota, mapaOp) {
+    if (!frota || !mapaOp) return '';
+    const placaNorm = window.normalizarPlacaDM(frota.cavalo || frota.placa);
+    if (placaNorm && mapaOp[placaNorm]) return mapaOp[placaNorm];
+    if (frota.id !== undefined && frota.id !== null && mapaOp[String(frota.id)]) {
+        return mapaOp[String(frota.id)];
+    }
+    return '';
+};
+
 window.isFilialEunapolis6 = function() {
     try {
         const lsFilial = localStorage.getItem('filial_ativa') || localStorage.getItem('ccol_filial_ativa') || localStorage.getItem('filialId');
@@ -32,7 +46,7 @@ window.ehVeiculoReserva = function(frota, mapaOp) {
     const tipo = String(frota.tipo || '').toUpperCase();
     const operacao = String(frota.operacao || '').toUpperCase();
     const reservaFlag = String(frota.reserva || '').toUpperCase();
-    const opMapa = mapaOp ? String(mapaOp[String(frota.id)] || '').toUpperCase() : '';
+    const opMapa = String(window.obterOperacaoFrota6(frota, mapaOp) || '').toUpperCase();
 
     return (
         status.includes('RESERVA') ||
@@ -83,7 +97,13 @@ window.obterStatusFrotaNoInstante = function(frota, instanteDate, mapaOp) {
 
     if (Array.isArray(historico) && historico.length > 0 && instanteDate) {
         const ts = instanteDate.getTime();
-        const registrosFrota = historico.filter(h => String(h.frota_id) === String(frota.id));
+        const placaFrota = window.normalizarPlacaDM(frota.cavalo || frota.placa);
+
+        const registrosFrota = historico.filter(h => {
+            if (String(h.frota_id) === String(frota.id)) return true;
+            if (placaFrota && h.placa && window.normalizarPlacaDM(h.placa) === placaFrota) return true;
+            return false;
+        });
 
         for (let i = registrosFrota.length - 1; i >= 0; i--) {
             const reg = registrosFrota[i];
@@ -107,13 +127,26 @@ window.carregarMapaOperacaoFilial6 = async function() {
 
     window.carregandoOperacaoFrota6 = true;
     try {
-        const [{ data: frentes, error: errFrentes }, { data: alocacoes, error: errAloc }] = await Promise.all([
+        const [
+            { data: frentes, error: errFrentes },
+            { data: alocacoes, error: errAloc },
+            resFrotasAntigas
+        ] = await Promise.all([
             window.supabaseClient.from('config_gruas').select('id, frente').eq('filial_id', '6'),
-            window.supabaseClient.from('alocacao_frotas').select('frota_id, frente_id').eq('filial_id', 6)
+            window.supabaseClient.from('alocacao_frotas').select('frota_id, frente_id').eq('filial_id', 6),
+            window.supabaseClient.from('frotas_manutencao').select('id, cavalo').eq('filial_id', 6)
         ]);
 
         if (errFrentes) throw errFrentes;
         if (errAloc) throw errAloc;
+
+        const mapaIdParaPlaca = {};
+        if (!resFrotasAntigas.error && Array.isArray(resFrotasAntigas.data)) {
+            resFrotasAntigas.data.forEach(f => {
+                const p = window.normalizarPlacaDM(f.cavalo);
+                if (p) mapaIdParaPlaca[String(f.id)] = p;
+            });
+        }
 
         const frentesMG = new Set();
         const frentesReserva = new Set();
@@ -129,12 +162,19 @@ window.carregarMapaOperacaoFilial6 = async function() {
         const mapa = {};
         (alocacoes || []).forEach(al => {
             const fId = String(al.frente_id);
+            const frotaIdStr = String(al.frota_id);
+            let operacao = 'BA';
+
             if (frentesReserva.has(fId)) {
-                mapa[String(al.frota_id)] = 'RESERVA';
+                operacao = 'RESERVA';
             } else if (frentesMG.has(fId)) {
-                mapa[String(al.frota_id)] = 'MG';
-            } else {
-                mapa[String(al.frota_id)] = 'BA';
+                operacao = 'MG';
+            }
+
+            mapa[frotaIdStr] = operacao;
+            const placaVinculada = mapaIdParaPlaca[frotaIdStr];
+            if (placaVinculada) {
+                mapa[placaVinculada] = operacao;
             }
         });
 

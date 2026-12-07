@@ -14,11 +14,59 @@ window.renderizarAlocacaoFrota = async function() {
 };
 
 // ============================================================================
-// 0. UTILITÁRIOS DE ESCALA 4x2 E RADAR DE TROCA DE TURNO
+// 0. UTILITÁRIOS DE ESCALA 4x2, FROTA NOVA E RADAR DE TROCA DE TURNO
 // ============================================================================
 function _normalizarPlaca(placa) {
     if (!placa) return '';
     return String(placa).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+async function _carregarFrotasTatico(filialId) {
+    let queryDocs = window.supabaseClient
+        .from('frotas_documentos')
+        .select('id, placa, apelido, tipo_veiculo, ativo, status_operacional, filial_id')
+        .ilike('tipo_veiculo', '%CAVALO%');
+    if (filialId) queryDocs = queryDocs.eq('filial_id', filialId);
+
+    let queryEngates = window.supabaseClient
+        .from('frota_engates')
+        .select('cavalo_placa, numero_go, compartimento_1, compartimento_2, compartimento_3, status, filial_id')
+        .eq('status', 'ENGATADO');
+    if (filialId) queryEngates = queryEngates.eq('filial_id', filialId);
+
+    const [resDocs, resEngates] = await Promise.all([queryDocs, queryEngates]);
+    if (resDocs.error) throw resDocs.error;
+    if (resEngates.error) throw resEngates.error;
+
+    const mapaEngatesPorPlaca = {};
+    (resEngates.data || []).forEach(eng => {
+        const p = _normalizarPlaca(eng.cavalo_placa);
+        if (p) mapaEngatesPorPlaca[p] = eng;
+    });
+
+    const frotas = [];
+    (resDocs.data || []).forEach(doc => {
+        if (doc.ativo === false) return;
+        const stOp = String(doc.status_operacional || 'ATIVO').trim().toUpperCase();
+        if (stOp === 'INATIVO') return;
+
+        const placaNorm = _normalizarPlaca(doc.placa);
+        if (!placaNorm) return;
+
+        const eng = mapaEngatesPorPlaca[placaNorm] || null;
+        frotas.push({
+            id: doc.id,
+            cavalo: placaNorm,
+            numero_frota: doc.apelido ? String(doc.apelido).trim().toUpperCase() : '',
+            go: eng && eng.numero_go ? String(eng.numero_go).trim().toUpperCase() : '',
+            carreta1: eng && eng.compartimento_1 ? _normalizarPlaca(eng.compartimento_1) : '',
+            carreta2: eng && eng.compartimento_2 ? _normalizarPlaca(eng.compartimento_2) : '',
+            carreta3: eng && eng.compartimento_3 ? _normalizarPlaca(eng.compartimento_3) : '',
+            status_operacional: stOp
+        });
+    });
+
+    return frotas;
 }
 
 function _iniciarRelogioRadarTrocas() {
@@ -339,9 +387,6 @@ window.carregarKanbanAlocacao = async function() {
         let queryFrentes = window.supabaseClient.from('config_gruas').select('id, frente, tipo_frente');
         if (filialId) queryFrentes = queryFrentes.eq('filial_id', filialId);
 
-        let queryFrotas = window.supabaseClient.from('frotas_manutencao').select('id, cavalo, numero_frota, go, carreta1, carreta2, carreta3').eq('status', 'Ativo').ilike('categoria', '%TRITREM%');
-        if (filialId) queryFrotas = queryFrotas.eq('filial_id', filialId);
-
         let queryAlocacoes = window.supabaseClient.from('alocacao_frotas').select('*');
         if (filialId) queryAlocacoes = queryAlocacoes.eq('filial_id', filialId);
 
@@ -354,12 +399,11 @@ window.carregarKanbanAlocacao = async function() {
         let queryColabs = window.supabaseClient.from('rh_colaboradores').select('*');
         if (filialId) queryColabs = queryColabs.eq('filial_id', filialId);
 
-        const [resFrentes, resFrotas, resAloc, resOS, resConj, resColabs] = await Promise.all([
-            queryFrentes, queryFrotas, queryAlocacoes, queryOS, queryConjuntos, queryColabs
+        const [resFrentes, frotas, resAloc, resOS, resConj, resColabs] = await Promise.all([
+            queryFrentes, _carregarFrotasTatico(filialId), queryAlocacoes, queryOS, queryConjuntos, queryColabs
         ]);
 
         if (resFrentes.error) throw resFrentes.error;
-        if (resFrotas.error) throw resFrotas.error;
         if (resAloc.error) throw resAloc.error;
         if (resOS.error) throw resOS.error;
 
@@ -367,7 +411,6 @@ window.carregarKanbanAlocacao = async function() {
         if (resColabs.error) console.warn('[Alocação Frota] Erro ao buscar colaboradores:', resColabs.error);
 
         const frentes = resFrentes.data || [];
-        const frotas = resFrotas.data || [];
         const alocacoes = resAloc.data || [];
         const ordensServico = resOS.data || [];
 
@@ -468,6 +511,7 @@ window.carregarKanbanAlocacao = async function() {
                 }
 
                 const badges = [];
+                if (f.status_operacional === 'RESERVA') badges.push(`<span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide">RESERVA</span>`);
                 if (f.go) badges.push(`<span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide" title="Código GO">${f.go}</span>`);
                 if (f.carreta1) badges.push(`<span class="bg-slate-700/60 text-slate-200 border border-slate-600/80 px-1.5 py-0.5 rounded text-[10px] font-semibold">${f.carreta1}</span>`);
                 if (f.carreta2) badges.push(`<span class="bg-slate-700/60 text-slate-200 border border-slate-600/80 px-1.5 py-0.5 rounded text-[10px] font-semibold">${f.carreta2}</span>`);
@@ -656,6 +700,7 @@ window.abrirModalPatio = function() {
                 : '<span class="bg-sky-500/20 text-sky-400 px-2.5 py-0.5 rounded text-[11px] uppercase font-bold tracking-wider border border-sky-500/30"><i class="fas fa-check"></i> Disponível</span>';
 
             const mBadges = [];
+            if (f.status_operacional === 'RESERVA') mBadges.push(`<span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded text-[10px] font-extrabold">RESERVA</span>`);
             if (f.go) mBadges.push(`<span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded text-[10px] font-bold"><i class="fas fa-barcode mr-1"></i>${f.go}</span>`);
             if (f.carreta1) mBadges.push(`<span class="bg-slate-700/60 text-slate-200 border border-slate-600 px-2 py-0.5 rounded text-[10px] font-bold">${f.carreta1}</span>`);
             if (f.carreta2) mBadges.push(`<span class="bg-slate-700/60 text-slate-200 border border-slate-600 px-2 py-0.5 rounded text-[10px] font-bold">${f.carreta2}</span>`);
@@ -733,19 +778,20 @@ window.exportarAlocacaoExcel = async function() {
 
         let queryFrentes = window.supabaseClient.from('config_gruas').select('id, frente');
         if (filialId) queryFrentes = queryFrentes.eq('filial_id', filialId);
-        const { data: frentes } = await queryFrentes;
-
-        let queryFrotas = window.supabaseClient.from('frotas_manutencao').select('id, cavalo, numero_frota, go, carreta1, carreta2, carreta3').eq('status', 'Ativo').ilike('categoria', '%TRITREM%');
-        if (filialId) queryFrotas = queryFrotas.eq('filial_id', filialId);
-        const { data: frotas } = await queryFrotas;
 
         let queryAlocacoes = window.supabaseClient.from('alocacao_frotas').select('*');
         if (filialId) queryAlocacoes = queryAlocacoes.eq('filial_id', filialId);
-        const { data: alocacoes } = await queryAlocacoes;
 
         let queryOS = window.supabaseClient.from('ordens_servico').select('placa, status').neq('status', 'Concluída').eq('inativa', 0);
         if (filialId) queryOS = queryOS.eq('filial_id', filialId);
-        const { data: ordensServico } = await queryOS;
+
+        const [resFrentes, frotas, resAloc, resOS] = await Promise.all([
+            queryFrentes, _carregarFrotasTatico(filialId), queryAlocacoes, queryOS
+        ]);
+
+        const frentes = resFrentes.data || [];
+        const alocacoes = resAloc.data || [];
+        const ordensServico = resOS.data || [];
 
         const mapFrentes = {};
         if (frentes) frentes.forEach(f => mapFrentes[f.id] = f.frente);
