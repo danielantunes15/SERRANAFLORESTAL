@@ -1,39 +1,46 @@
 <style>
 /* =========================================================
-   ESTILOS EXCLUSIVOS: COMBINAÇÕES AET
+   ESTILOS EXCLUSIVOS: COMBINAÇÕES AET (MODULAR + INTELIGENTE)
    ========================================================= */
 .aet-comb-kpis {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 15px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
     margin-bottom: 20px;
 }
 .aet-comb-kpi-card {
     background: #1e293b;
     border: 1px solid var(--border-dim);
     border-radius: 12px;
-    padding: 16px 20px;
+    padding: 15px 18px;
     display: flex;
     align-items: center;
-    gap: 15px;
+    gap: 14px;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+}
+.aet-comb-kpi-card:hover {
+    border-color: rgba(96, 165, 250, 0.55);
+    transform: translateY(-1px);
 }
 .aet-comb-kpi-icon {
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
     border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.35rem;
+    font-size: 1.25rem;
+    flex-shrink: 0;
 }
 .aet-comb-kpi-info h4 {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     color: var(--text-secondary);
     text-transform: uppercase;
     margin: 0 0 4px 0;
 }
 .aet-comb-kpi-info .val {
-    font-size: 1.55rem;
+    font-size: 1.5rem;
     font-weight: 800;
     color: #fff;
     line-height: 1;
@@ -51,9 +58,9 @@
     background: rgba(255,255,255,0.04);
     border: 1px solid var(--border-dim);
     color: #94a3b8;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 600;
-    padding: 10px 18px;
+    padding: 10px 16px;
     border-radius: 8px;
     cursor: pointer;
     transition: 0.2s;
@@ -66,6 +73,15 @@
     background: #1e293b;
     color: var(--ccol-blue-bright);
     border-color: var(--ccol-blue-bright);
+}
+.aet-tab-badge {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 800;
 }
 
 .aet-hidden { display: none !important; }
@@ -141,6 +157,62 @@
     font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
+}
+.aet-badge-critico {
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    padding: 3px 9px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.aet-badge-alerta {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    padding: 3px 9px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.aet-badge-ok {
+    background: rgba(16, 185, 129, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    padding: 3px 9px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.aet-chip-uf {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #0f172a;
+    border: 1px solid var(--border-dim);
+    color: #cbd5e1;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    transition: 0.15s;
+}
+.aet-chip-uf.ativo {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: #60a5fa;
+    color: #fff;
 }
 
 /* Formulário de Montagem */
@@ -274,17 +346,20 @@
             <i class="fas fa-link" style="color: var(--ccol-blue-bright); margin-right: 8px;"></i> Combinações AET
         </h2>
         <p style="color: var(--text-secondary); margin: 5px 0 0 0;">
-            Montagem de conjuntos principais e carretas complementares por cavalo, integrado ao Cadastro Frota e Licenças (AET).
+            Diagnóstico inteligente de AETs pendentes, carretas sem vínculo principal e montagem de conjuntos integrado ao Cadastro Frota, Engates e Licenças.
         </p>
     </div>
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-        <button class="btn-primary-blue" style="padding: 10px 18px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none; background: #7c3aed;" onclick="window.alternarAbaCombinacoesAET('simulador')">
-            <i class="fas fa-shuffle"></i> Simulador / Rascunho (GO)
+        <button class="btn-primary-blue" style="padding: 10px 16px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none; background: #0f766e;" onclick="window.exportarDiagnosticoAetExcel()">
+            <i class="fas fa-file-medical-alt"></i> Exportar Pendências AET
         </button>
-        <button class="btn-primary-blue" style="padding: 10px 18px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none;" onclick="window.exportarTodasCombinacoesExcel()">
+        <button class="btn-primary-blue" style="padding: 10px 16px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none; background: #7c3aed;" onclick="window.alternarAbaCombinacoesAET('simulador')">
+            <i class="fas fa-shuffle"></i> Simulador / Rascunho
+        </button>
+        <button class="btn-primary-blue" style="padding: 10px 16px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none;" onclick="window.exportarTodasCombinacoesExcel()">
             <i class="fas fa-file-excel"></i> Exportar Excel (Relação)
         </button>
-        <button class="btn-primary-green" style="padding: 10px 20px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none;" onclick="window.abrirNovaCombinacaoAET()">
+        <button class="btn-primary-green" style="padding: 10px 18px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none;" onclick="window.abrirNovaCombinacaoAET()">
             <i class="fas fa-plus"></i> Nova Combinação
         </button>
     </div>
@@ -292,7 +367,34 @@
 
 <!-- KPIs -->
 <div class="aet-comb-kpis">
-    <div class="aet-comb-kpi-card">
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('diagnostico')" title="Ver frotas sem nenhuma AET">
+        <div class="aet-comb-kpi-icon" style="background: rgba(239, 68, 68, 0.16); color: #f87171;">
+            <i class="fas fa-ban"></i>
+        </div>
+        <div class="aet-comb-kpi-info">
+            <h4>Frotas Sem AET Nenhuma</h4>
+            <div class="val" id="kpiAetSemNenhuma" style="color: #f87171;">0</div>
+        </div>
+    </div>
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('diagnostico')" title="Ver frotas com AET pendente ou vencida">
+        <div class="aet-comb-kpi-icon" style="background: rgba(245, 158, 11, 0.16); color: #fbbf24;">
+            <i class="fas fa-clock"></i>
+        </div>
+        <div class="aet-comb-kpi-info">
+            <h4>AETs a Solicitar / Renovar</h4>
+            <div class="val" id="kpiAetSolicitar" style="color: #fbbf24;">0</div>
+        </div>
+    </div>
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('diagnostico')" title="Ver carretas que não são principais em nenhuma frota">
+        <div class="aet-comb-kpi-icon" style="background: rgba(236, 72, 153, 0.16); color: #f472b6;">
+            <i class="fas fa-trailer"></i>
+        </div>
+        <div class="aet-comb-kpi-info">
+            <h4>Carretas Sem Principal</h4>
+            <div class="val" id="kpiCarretasSemPrincipal" style="color: #f472b6;">0</div>
+        </div>
+    </div>
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('lista')">
         <div class="aet-comb-kpi-icon" style="background: rgba(59, 130, 246, 0.15); color: #60a5fa;">
             <i class="fas fa-truck"></i>
         </div>
@@ -301,7 +403,7 @@
             <div class="val" id="kpiAetCavalos">0</div>
         </div>
     </div>
-    <div class="aet-comb-kpi-card">
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('lista')">
         <div class="aet-comb-kpi-icon" style="background: rgba(16, 185, 129, 0.15); color: #4ade80;">
             <i class="fas fa-star"></i>
         </div>
@@ -310,7 +412,7 @@
             <div class="val" id="kpiAetPrincipais" style="color: #4ade80;">0</div>
         </div>
     </div>
-    <div class="aet-comb-kpi-card">
+    <div class="aet-comb-kpi-card" onclick="window.alternarAbaCombinacoesAET('lista')">
         <div class="aet-comb-kpi-icon" style="background: rgba(168, 85, 247, 0.15); color: #c084fc;">
             <i class="fas fa-layer-group"></i>
         </div>
@@ -319,20 +421,15 @@
             <div class="val" id="kpiAetComplementares" style="color: #c084fc;">0</div>
         </div>
     </div>
-    <div class="aet-comb-kpi-card">
-        <div class="aet-comb-kpi-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">
-            <i class="fas fa-exclamation-triangle"></i>
-        </div>
-        <div class="aet-comb-kpi-info">
-            <h4>Cavalos sem Combinação</h4>
-            <div class="val" id="kpiAetSemComb" style="color: #fbbf24;">0</div>
-        </div>
-    </div>
 </div>
 
 <!-- ABAS -->
 <div class="aet-tabs">
-    <button class="aet-tab-btn active" id="btnTabAetLista" onclick="window.alternarAbaCombinacoesAET('lista')">
+    <button class="aet-tab-btn active" id="btnTabAetDiagnostico" onclick="window.alternarAbaCombinacoesAET('diagnostico')">
+        <i class="fas fa-brain" style="color: #38bdf8;"></i> Diagnóstico Inteligente
+        <span class="aet-tab-badge" id="badgeCountDiagPendencias">0</span>
+    </button>
+    <button class="aet-tab-btn" id="btnTabAetLista" onclick="window.alternarAbaCombinacoesAET('lista')">
         <i class="fas fa-list"></i> Combinações Cadastradas
     </button>
     <button class="aet-tab-btn" id="btnTabAetEditor" onclick="window.alternarAbaCombinacoesAET('editor')">
@@ -343,8 +440,113 @@
     </button>
 </div>
 
+<!-- ABA 0: DIAGNÓSTICO INTELIGENTE -->
+<div id="abaAetDiagnostico">
+    <div class="content-panel" style="padding: 18px; margin-bottom: 18px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <select id="diagFilialSelect" class="dark-select" style="width: auto; min-width: 190px;" onchange="window.onMudarFilialDiagnostico()">
+                    <option value="TODAS">Todas as Filiais</option>
+                </select>
+                <select id="diagStatusFiltro" class="dark-select" style="width: auto; min-width: 210px;" onchange="window.renderizarDiagnosticoAET()">
+                    <option value="PENDENTES">Apenas Pendentes / Sem AET</option>
+                    <option value="SEM_NENHUMA">Somente Sem AET Nenhuma</option>
+                    <option value="INCOMPLETA">Somente Incompletas / Vencidas</option>
+                    <option value="TODOS">Todos os Cavalos Ativos</option>
+                </select>
+            </div>
+            <div class="search-input-container">
+                <i class="fas fa-search"></i>
+                <input type="text" id="buscaDiagAet" placeholder="Buscar frota, placa, GO..." oninput="window.renderizarDiagnosticoAET()" />
+            </div>
+        </div>
+
+        <!-- REGRAS EXIGIDAS PARA A OPERAÇÃO (AUTO-DETECTADAS + EDITÁVEIS) -->
+        <div style="background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 10px; padding: 12px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+                <span style="color: #38bdf8; font-size: 0.84rem; font-weight: 700;">
+                    <i class="fas fa-sliders"></i> AETs Exigidas para Análise nesta Operação
+                    <span style="color: #94a3b8; font-weight: 400;">(detectadas automaticamente pelas licenças da filial — clique para ligar/desligar):</span>
+                </span>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                    <select id="diagAddUfSelect" class="dark-select" style="width: auto; padding: 4px 8px; font-size: 0.78rem;">
+                        <option value="">+ Adicionar UF...</option>
+                    </select>
+                    <button type="button" class="btn-secondary-dark" style="padding: 4px 10px; font-size: 0.76rem;" onclick="window.adicionarUfExigidaDiag()">
+                        Adicionar
+                    </button>
+                </div>
+            </div>
+            <div id="diagChipsExigidas" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+        </div>
+    </div>
+
+    <!-- PAINEL 1: FROTAS SEM AET / AETs A SOLICITAR -->
+    <div class="content-panel" style="padding: 20px; margin-bottom: 20px; border: 1px solid rgba(239, 68, 68, 0.3);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div>
+                <h3 style="margin: 0; color: #f8fafc; font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-shield-alt" style="color: #f87171;"></i> Situação de AET por Frota — Quais Solicitar / Renovar (<span id="diagCountCavalos">0</span>)
+                </h3>
+                <p style="margin: 4px 0 0 0; color: var(--text-secondary); font-size: 0.82rem;">
+                    Cruza todas as frotas ativas cadastradas com as Licenças AET válidas, engates ativos e documentação CRLV.
+                </p>
+            </div>
+            <button type="button" class="btn-primary-blue" style="padding: 7px 14px; font-size: 0.82rem; background: #7c3aed;" onclick="window.enviarPendentesParaSimulador()">
+                <i class="fas fa-shuffle"></i> Enviar Sem AET p/ Simulador
+            </button>
+        </div>
+        <div class="table-responsive" style="overflow-x: auto;">
+            <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 960px;">
+                <thead>
+                    <tr>
+                        <th>Filial</th>
+                        <th>Frota / Cavalo</th>
+                        <th>Situação</th>
+                        <th>AETs Ativas</th>
+                        <th>Quais AETs Solicitar / Renovar</th>
+                        <th>Engate Atual / CRLV</th>
+                        <th style="text-align: right;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyDiagCavalosAet"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- PAINEL 2: CARRETAS QUE NÃO ESTÃO COMO PRINCIPAIS EM NENHUMA FROTA -->
+    <div class="content-panel" style="padding: 20px; border: 1px solid rgba(236, 72, 153, 0.35);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div>
+                <h3 style="margin: 0; color: #f472b6; font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-trailer"></i> Carretas / Conjuntos (GO) que NÃO estão como Principal em Nenhuma Frota (<span id="diagCountCarretasOrfas">0</span>)
+                </h3>
+                <p style="margin: 4px 0 0 0; color: var(--text-secondary); font-size: 0.82rem;">
+                    Verifica todas as carretas unificadas cadastradas que não constam como composição Principal em nenhuma Combinação AET salva nem em nenhuma Licença AET vigente.
+                </p>
+            </div>
+        </div>
+        <div class="table-responsive" style="overflow-x: auto;">
+            <table class="data-table-modern" style="width: 100%; border-collapse: collapse; min-width: 900px;">
+                <thead>
+                    <tr>
+                        <th>Filial</th>
+                        <th>Nº GO</th>
+                        <th>Placas (1ª / 2ª / 3ª Carreta)</th>
+                        <th>Engate em Campo</th>
+                        <th>Uso em Complementares</th>
+                        <th>Sugestão Inteligente</th>
+                        <th style="text-align: right;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyDiagCarretasOrfas"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <!-- ABA 1: LISTAGEM -->
-<div id="abaAetLista">
+<div id="abaAetLista" class="aet-hidden">
     <div class="content-panel" style="padding: 18px; margin-bottom: 20px;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -480,7 +682,7 @@
 
             <div id="checklistComplementares" class="aet-comp-checklist"></div>
 
-            <!-- TABELA EDITÁVEL DAS COMPLEMENTARES SELECIONADAS (PARA AJUSTAR TARAS / CHASSIS) -->
+            <!-- TABELA EDITÁVEL DAS COMPLEMENTARES SELECIONADAS -->
             <div id="wrapperTabelaCompEdit" style="margin-top: 18px; display: none;">
                 <h5 style="color: #cbd5e1; margin: 0 0 10px 0; font-size: 0.88rem;">
                     <i class="fas fa-edit" style="color: #fbbf24;"></i> Conferência e Ajuste de Taras / Chassis das Complementares
@@ -550,7 +752,7 @@
             </label>
         </div>
 
-        <!-- PASSO 1: CONECTAR CAVALOS COM AS CARRETAS PRINCIPAIS -->
+        <!-- PASSO 1 -->
         <div class="sim-step-box" style="border-color: rgba(16, 185, 129, 0.35);">
             <div class="sim-step-header">
                 <div>
@@ -585,7 +787,7 @@
             </div>
         </div>
 
-        <!-- PASSO 2: SELECIONAR CARRETAS PARA MISTURAR COMO COMPLEMENTARES -->
+        <!-- PASSO 2 -->
         <div class="sim-step-box" style="border-color: rgba(168, 85, 247, 0.4);">
             <div class="sim-step-header">
                 <div>
