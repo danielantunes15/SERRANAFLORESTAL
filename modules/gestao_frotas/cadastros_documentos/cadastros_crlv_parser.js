@@ -216,11 +216,26 @@
         return isoDate;
     }
 
+    function isVeiculoInativo(veiculo) {
+        if (!veiculo) return false;
+        if (veiculo.ativo === false) return true;
+        if (veiculo.data_fim || veiculo.ultimo_dia_trabalho) return true;
+        const sit = (veiculo.status_situacao || "").toUpperCase().trim();
+        return sit === "INATIVO" || sit === "TRANSFERIDO" || sit === "DESMOBILIZADO";
+    }
+
     function isVeiculoTransferido(veiculo) {
-        if (!veiculo || veiculo.ativo !== false) return false;
-        const sit = (veiculo.status_situacao || "").toUpperCase();
+        if (!isVeiculoInativo(veiculo)) return false;
+        const sit = (veiculo.status_situacao || "").toUpperCase().trim();
         if (sit === "TRANSFERIDO") return true;
         return /^TRANSFERID/i.test((veiculo.motivo_inativacao || "").trim());
+    }
+
+    function isVeiculoDesmobilizado(veiculo) {
+        if (!isVeiculoInativo(veiculo)) return false;
+        const sit = (veiculo.status_situacao || "").toUpperCase().trim();
+        if (sit === "DESMOBILIZADO") return true;
+        return /DESMOBILIZ/i.test((veiculo.motivo_inativacao || "").trim());
     }
 
     function calcularVencimento(veiculo) {
@@ -251,11 +266,14 @@
     }
 
     function calcularStatus(veiculo) {
-        if (veiculo.ativo === false) {
+        if (isVeiculoInativo(veiculo)) {
             const dataFim = veiculo.data_fim || veiculo.ultimo_dia_trabalho;
             const sufixoData = dataFim ? ` (Fim: ${formatarDataBR(dataFim)})` : "";
             if (isVeiculoTransferido(veiculo)) {
                 return { tipo: "transferido", texto: `Transferido${sufixoData}` };
+            }
+            if (isVeiculoDesmobilizado(veiculo)) {
+                return { tipo: "desmobilizado", texto: `Desmobilizado${sufixoData}` };
             }
             return { tipo: "inativo", texto: `Inativo${sufixoData}` };
         }
@@ -501,7 +519,9 @@
         CALENDARIOS,
         tipoUsaGO,
         isCategoriaIsentaCRLV,
+        isVeiculoInativo,
         isVeiculoTransferido,
+        isVeiculoDesmobilizado,
         normalizarPlaca,
         formatarDataBR,
         calcularVencimento,

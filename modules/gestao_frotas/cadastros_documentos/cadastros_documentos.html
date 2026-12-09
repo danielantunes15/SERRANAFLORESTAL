@@ -483,12 +483,13 @@
                 <option value="Ônibus">Ônibus</option>
             </select>
             
-            <select id="filtroStatusTabela" class="dark-select" style="width: auto; min-width: 180px;" onchange="window.aplicarFiltrosTabelaCRLV()">
-                <option value="TODOS">Todos os Ativos</option>
+            <select id="filtroStatusTabela" class="dark-select" style="width: auto; min-width: 210px;" onchange="window.aplicarFiltrosTabelaCRLV()">
+                <option value="TODOS">Todos (Ativos + Inativos)</option>
+                <option value="ativos">Apenas Ativos</option>
                 <option value="ok">Em Dia</option>
                 <option value="warn">Vence em Breve</option>
                 <option value="danger">Vencidos</option>
-                <option value="inativo">Inativos / Transferidos (Histórico)</option>
+                <option value="inativo">Inativos / Desmobilizados / Transf.</option>
                 <option value="transferido">Apenas Transferidos</option>
             </select>
             

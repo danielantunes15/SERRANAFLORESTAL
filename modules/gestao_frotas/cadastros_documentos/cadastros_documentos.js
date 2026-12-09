@@ -207,12 +207,30 @@ window.initFrotaCadastros = function () {
     function adicionarOpcoesHistoricoNoFiltro() {
         const selStatus = document.getElementById("filtroStatusTabela");
         if (!selStatus) return;
+
+        const optTodos = selStatus.querySelector('option[value="TODOS"]');
+        if (optTodos) {
+            optTodos.textContent = "Todos (Ativos e Transferidos)";
+        }
+
+        if (!selStatus.querySelector('option[value="ativos"]')) {
+            const optAtivos = document.createElement("option");
+            optAtivos.value = "ativos";
+            optAtivos.textContent = "Apenas Ativos";
+            if (optTodos && optTodos.nextSibling) {
+                selStatus.insertBefore(optAtivos, optTodos.nextSibling);
+            } else {
+                selStatus.appendChild(optAtivos);
+            }
+        }
+
         if (!selStatus.querySelector('option[value="inativo"]')) {
             const optInat = document.createElement("option");
             optInat.value = "inativo";
             optInat.textContent = "Inativos / Transferidos (Histórico)";
             selStatus.appendChild(optInat);
         }
+
         if (!selStatus.querySelector('option[value="transferido"]')) {
             const optTransf = document.createElement("option");
             optTransf.value = "transferido";
@@ -667,6 +685,7 @@ window.initFrotaCadastros = function () {
     }
 
     function atualizarKPIs(lista) {
+        // KPIs contabilizam apenas veículos ativos (transferidos e inativos ficam de fora)
         const ativa = lista.filter(v => v.ativo !== false);
         let emDia = 0, vencendo = 0, vencidos = 0;
         let countCavalo = 0, countCarreta = 0, countGrua = 0, countComboio = 0, countPrancha = 0, countLeve = 0;
@@ -727,9 +746,14 @@ window.initFrotaCadastros = function () {
                 if (!isInativo) return false;
             } else if (filtroStatus === "transferido") {
                 if (!isTransf) return false;
+            } else if (filtroStatus === "ativos") {
+                if (isInativo) return false;
+            } else if (filtroStatus === "TODOS") {
+                // Exibe ativos e transferidos (preservando o histórico visível na filial)
+                if (isInativo && !isTransf) return false;
             } else {
                 if (isInativo) return false;
-                if (filtroStatus !== "TODOS" && P.calcularStatus(v).tipo !== filtroStatus) return false;
+                if (P.calcularStatus(v).tipo !== filtroStatus) return false;
             }
 
             if (termo) {
@@ -790,6 +814,11 @@ window.initFrotaCadastros = function () {
 
         Object.keys(grupos).sort().forEach(categoria => {
             const veiculos = grupos[categoria].sort((a, b) => {
+                // Ativos primeiro, transferidos/inativos por último
+                const aInat = a.ativo === false ? 1 : 0;
+                const bInat = b.ativo === false ? 1 : 0;
+                if (aInat !== bInat) return aInat - bInat;
+
                 const da = P.calcularVencimento(a), db = P.calcularVencimento(b);
                 if (!da) return 1;
                 if (!db) return -1;
@@ -837,7 +866,7 @@ window.initFrotaCadastros = function () {
                     : `<button class="tabela-acoes-btn btn-trash" title="Inativar" onclick="window.excluirVeiculoCRLV('${v.placa}', ${v.filial_id}, ${idArg})"><i class="fas fa-ban"></i></button>`;
 
                 return `
-                    <tr style="${isInativo ? "opacity: 0.8;" : ""}">
+                    <tr style="${isInativo ? "opacity: 0.78;" : ""}">
                         <td><span class="badge-filial">${nomeFilial}</span></td>
                         <td><strong style="color:#fff;">${v.placa}</strong>${badgeTransf}</td>
                         <td>${ident}</td>
@@ -896,7 +925,7 @@ window.initFrotaCadastros = function () {
         const v = encontrarVeiculo(placa, filialId, veiculoId);
         if (!v) return;
         const nomeFilial = mapaFiliais[v.filial_id] || v.filiais?.nome || "Matriz";
-        const situacaoTexto = P.isVeiculoTransferido(v) ? "TRANSFERIDO (INATIVO)" : (v.ativo === false ? "INATIVO" : "ATIVO");
+        const situacaoTexto = P.isVeiculoTransferido(v) ? "INATIVO - TRANSFERIDO" : (v.ativo === false ? "INATIVO" : "ATIVO");
 
         document.getElementById("modalDadosTitulo").innerHTML = `<i class="fas fa-truck"></i> Veículo ${v.placa} — ${v.marca_modelo || ""}`;
         const campos = [
