@@ -216,6 +216,13 @@
         return isoDate;
     }
 
+    function isVeiculoTransferido(veiculo) {
+        if (!veiculo || veiculo.ativo !== false) return false;
+        const sit = (veiculo.status_situacao || "").toUpperCase();
+        if (sit === "TRANSFERIDO") return true;
+        return /^TRANSFERID/i.test((veiculo.motivo_inativacao || "").trim());
+    }
+
     function calcularVencimento(veiculo) {
         const uf = veiculo.uf || "BA";
         let chaveCalendario = uf;
@@ -245,8 +252,12 @@
 
     function calcularStatus(veiculo) {
         if (veiculo.ativo === false) {
-            const ultDia = veiculo.ultimo_dia_trabalho ? ` (Últ. dia: ${formatarDataBR(veiculo.ultimo_dia_trabalho)})` : "";
-            return { tipo: "inativo", texto: `Inativo${ultDia}` };
+            const dataFim = veiculo.data_fim || veiculo.ultimo_dia_trabalho;
+            const sufixoData = dataFim ? ` (Fim: ${formatarDataBR(dataFim)})` : "";
+            if (isVeiculoTransferido(veiculo)) {
+                return { tipo: "transferido", texto: `Transferido${sufixoData}` };
+            }
+            return { tipo: "inativo", texto: `Inativo${sufixoData}` };
         }
         if (isCategoriaIsentaCRLV(veiculo.tipo_veiculo)) {
             return { tipo: "ok", texto: "Isento CRLV" };
@@ -490,6 +501,7 @@
         CALENDARIOS,
         tipoUsaGO,
         isCategoriaIsentaCRLV,
+        isVeiculoTransferido,
         normalizarPlaca,
         formatarDataBR,
         calcularVencimento,
