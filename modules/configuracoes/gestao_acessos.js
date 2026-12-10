@@ -299,6 +299,7 @@ window.carregarCheckboxesPermissoes = async function() {
     }
 
     const isSuperAdmin = window.isUsuarioGlobalAcessos();
+    const setoresRestritosSuperAdmin = ['Gerencial', 'Tecnologia'];
 
     let html = '';
     if (!alvo) {
@@ -317,8 +318,10 @@ window.carregarCheckboxesPermissoes = async function() {
     setores.forEach((setor, index) => {
         if (setor === 'Global') return; 
 
-        // Adiciona um checkbox master no header
-        const masterDisabled = (!alvo) ? 'disabled' : '';
+        const isSetorRestrito = setoresRestritosSuperAdmin.includes(setor);
+
+        // Bloqueia também o checkbox master no header para setores restritos (Gerencial e Tecnologia)
+        const masterDisabled = (!alvo || (isSetorRestrito && !isSuperAdmin)) ? 'disabled' : '';
         
         html += `
         <div class="permissao-card" id="card-setor-${index}">
@@ -335,7 +338,7 @@ window.carregarCheckboxesPermissoes = async function() {
             const isChecked = meusAcessos.includes(menu.id);
             const checkedAttr = isChecked ? 'checked' : '';
             
-            const disabledLogic = (!alvo || (menu.setor === 'Gerencial' && !isSuperAdmin));
+            const disabledLogic = (!alvo || (setoresRestritosSuperAdmin.includes(menu.setor) && !isSuperAdmin));
             const disabled = disabledLogic ? 'disabled' : '';
             const disabledClass = disabled ? 'disabled-item' : '';
             
@@ -362,7 +365,7 @@ window.carregarCheckboxesPermissoes = async function() {
 
             if (!alvo) {
                 extraInfo = ' title="Selecione um Cargo/Usuário primeiro"';
-            } else if (menu.setor === 'Gerencial' && !isSuperAdmin) {
+            } else if (setoresRestritosSuperAdmin.includes(menu.setor) && !isSuperAdmin) {
                 extraInfo = ' title="Apenas o Administrador Global pode alterar este acesso"';
             }
 
