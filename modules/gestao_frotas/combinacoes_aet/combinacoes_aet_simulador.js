@@ -2,17 +2,68 @@
    MÓDULO: COMBINAÇÕES AET — SIMULADOR / RASCUNHO (2 ETAPAS)
    - Passo 1: Conectar Cavalos às Carretas Principais (GO)
    - Passo 2: Selecionar Carretas e distribuir 10/15/20/30 complementares
+   - Reconhece AET Federal e AET Estadual + Combinações Salvas
+   - Compatível com modo Padrão (Tritrem/Bitrem) e modo Prancha
    - Salva na tabela isolada frotas_combinacoes_aet_rascunho
    ========================================================= */
 
 (function() {
+    function obterInfoAetsCavalo(placaCav, filialId) {
+        const A = window.CombAet;
+        const st = A.state;
+        const placa = A.normPlaca(placaCav);
+        const lista = (st.mapaAetsPorCavalo.get(placa) || []).filter(a =>
+            !filialId || !a.filial_id || String(a.filial_id) === String(filialId)
+        );
+
+        const federais = [];
+        const estaduais = [];
+
+        lista.forEach(a => {
+            const tipo = String(a.tipo || "").toUpperCase().trim();
+            if (tipo.includes("FEDERAL")) {
+                federais.push(a);
+            } else if (tipo.includes("ESTADUAL")) {
+                estaduais.push(a);
+            }
+        });
+
+        return {
+            todas: lista,
+            federais,
+            estaduais,
+            temFederal: federais.length > 0,
+            temEstadual: estaduais.length > 0,
+            temAlguma: lista.length > 0
+        };
+    }
+
+    function extrairChavePrincipalDeAet(aet) {
+        const A = window.CombAet;
+        if (!aet) return "";
+        const tipo = String(aet.tipo || "").toUpperCase().trim();
+        if (tipo.includes("FEDERAL")) {
+            const uComps = A.safeParseArray(aet.unidades_complementares)
+                .map(u => A.normPlaca(u?.placa))
+                .filter(Boolean)
+                .slice(0, 3);
+            if (uComps.length > 0) return A.chaveConjunto(uComps[0], uComps[1], uComps[2]);
+        } else {
+            const rebs = [aet.placa_reb1, aet.placa_reb2, aet.placa_reb3]
+                .map(A.normPlaca)
+                .filter(Boolean);
+            if (rebs.length > 0) return A.chaveConjunto(rebs[0], rebs[1], rebs[2]);
+        }
+        return "";
+    }
+
     function obterCatalogoCarretasPorGO(filialId, incluirJaCombinados) {
         const A = window.CombAet;
         const st = A.state;
         const conjuntosFilial = A.obterConjuntosDaFilial(filialId);
         const placasOficiais = new Set(
             st.combinacoesSalvas
-                .filter(c => !filialId || String(c.filial_id) === String(filialId))
+                .filter(c => (!filialId || String(c.filial_id) === String(filialId)) && A.combinacaoPertenceAoModoAtual(c))
                 .map(c => A.normPlaca(c.cavalo_placa))
         );
 
@@ -22,7 +73,9 @@
             if (!f.carreta1) return;
             const key = A.chaveConjunto(f.carreta1, f.carreta2, f.carreta3);
             if (vistos.has(key)) return;
-            const jaComb = placasOficiais.has(A.normPlaca(f.cavalo));
+            const placaCav = A.normPlaca(f.cavalo);
+            const infoAet = placaCav ? obterInfoAetsCavalo(placaCav, filialId) : { temAlguma: false };
+            const jaComb = placasOficiais.has(placaCav) || infoAet.temAlguma;
             if (!incluirJaCombinados && jaComb) return;
             vistos.add(key);
             lista.push({
@@ -39,6 +92,7 @@
 
     function coletarPrincipaisDefinidasPasso1(filialId) {
         const A = window.CombAet;
+        const compPadrao = A.ehModoPrancha() ? 18.60 : 28.20;
         const conjuntosFilial = A.obterConjuntosDaFilial(filialId);
         const mapaCarretasPorKey = new Map();
         conjuntosFilial.forEach(f => {
@@ -59,11 +113,11 @@
                 principalKey,
                 composicaoPrincipal: carretaObj ? {
                     go: carretaObj.go || "",
-                    comprimento: 28.20,
+                    comprimento: compPadrao,
                     carreta1: A.criarObjCarreta(carretaObj.carreta1),
                     carreta2: A.criarObjCarreta(carretaObj.carreta2),
                     carreta3: A.criarObjCarreta(carretaObj.carreta3)
-                } : { comprimento: 28.20, carreta1: {}, carreta2: {}, carreta3: {} }
+                } : { comprimento: compPadrao, carreta1: {}, carreta2: {}, carreta3: {} }
             });
         });
 
@@ -75,13 +129,19 @@
         const st = A.state;
         const container = document.getElementById("containerRascunhosAET");
         const elCount = document.getElementById("simCountRascunhosSalvos");
+        const badgeTab = document.getElementById("badgeCountRascunhos");
         if (!container) return;
 
-        const lista = st.rascunhosSalvos.filter(r => !filialId || String(r.filial_id) === String(filialId));
+        const lista = st.rascunhosSalvos.filter(r =>
+            (!filialId || String(r.filial_id) === String(filialId)) &&
+            A.combinacaoPertenceAoModoAtual(r)
+        );
+
         if (elCount) elCount.textContent = lista.length;
+        if (badgeTab) badgeTab.textContent = st.rascunhosSalvos.filter(A.combinacaoPertenceAoModoAtual).length;
 
         if (lista.length === 0) {
-            container.innerHTML = `<p style="text-align: center; color: var(--text-secondary); padding: 20px;">Nenhum rascunho salvo para esta operação. Defina as Principais no Passo 1 e clique em <strong>Misturar e Distribuir Complementares</strong> no Passo 2.</p>`;
+            container.innerHTML = `<p style="text-align: center; color: var(--text-secondary); padding: 20px;">Nenhum rascunho salvo para esta operação${A.ehModoPrancha() ? " no modo Prancha" : ""}. Defina as Principais no Passo 1 e clique em <strong>Misturar e Distribuir Complementares</strong> no Passo 2.</p>`;
             return;
         }
 
@@ -147,13 +207,13 @@
         const conjuntosFilial = A.obterConjuntosDaFilial(filialId);
         const placasOficiais = new Set(
             st.combinacoesSalvas
-                .filter(c => !filialId || String(c.filial_id) === String(filialId))
+                .filter(c => (!filialId || String(c.filial_id) === String(filialId)) && A.combinacaoPertenceAoModoAtual(c))
                 .map(c => A.normPlaca(c.cavalo_placa))
         );
 
         const mapaRascunhoPorPlaca = new Map();
         st.rascunhosSalvos
-            .filter(r => !filialId || String(r.filial_id) === String(filialId))
+            .filter(r => (!filialId || String(r.filial_id) === String(filialId)) && A.combinacaoPertenceAoModoAtual(r))
             .forEach(r => mapaRascunhoPorPlaca.set(A.normPlaca(r.cavalo_placa), r));
 
         const todasCarretasGO = obterCatalogoCarretasPorGO(filialId, true);
@@ -162,14 +222,17 @@
         const cavalosPool = conjuntosFilial.filter(f => {
             if (!A.ehCavaloElegivel(f)) return false;
             const placa = A.normPlaca(f.cavalo);
-            if (!incluirJaCombinados && placasOficiais.has(placa)) return false;
+            const infoAet = obterInfoAetsCavalo(placa, filialId);
+            const jaTemCombinacaoCompleta = placasOficiais.has(placa) || (infoAet.temFederal && infoAet.temEstadual);
+            if (!incluirJaCombinados && jaTemCombinacaoCompleta) return false;
             return true;
         });
 
         if (st.simCavalosMarcados === null) {
+            const rascModo = st.rascunhosSalvos.filter(A.combinacaoPertenceAoModoAtual);
             st.simCavalosMarcados = new Set(
-                st.rascunhosSalvos.length > 0
-                    ? st.rascunhosSalvos.map(r => A.normPlaca(r.cavalo_placa))
+                rascModo.length > 0
+                    ? rascModo.map(r => A.normPlaca(r.cavalo_placa))
                     : cavalosPool.map(f => A.normPlaca(f.cavalo))
             );
         }
@@ -183,18 +246,31 @@
 
         if (tbodyCav) {
             if (cavalosPool.length === 0) {
-                tbodyCav.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">Nenhum cavalo disponível. Marque "Misturar cavalos e carretas já combinadas" para incluir todos.</td></tr>`;
+                tbodyCav.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:16px;">Nenhum cavalo disponível${A.ehModoPrancha() ? " na categoria Prancha" : ""}. Marque "Misturar cavalos e carretas já combinadas" para incluir todos.</td></tr>`;
             } else {
-                const optionsBase = '<option value="">-- Selecione a Carreta Principal (GO) --</option>' +
+                const optionsBase = `<option value="">-- Selecione a Carreta Principal${A.ehModoPrancha() ? " (Prancha)" : " (GO)"} --</option>` +
                     todasCarretasGO.map(c => `<option value="${c._key}">${c._label}</option>`).join("");
 
                 tbodyCav.innerHTML = cavalosPool.map(f => {
                     const placa = A.normPlaca(f.cavalo);
-                    const jaComb = placasOficiais.has(placa);
+                    const jaCombSalva = placasOficiais.has(placa);
+                    const infoAet = obterInfoAetsCavalo(placa, filialId);
                     const isChecked = st.simCavalosMarcados.has(placa);
-                    const badge = jaComb
-                        ? '<span class="aet-badge-licenca">Já Combinado</span>'
-                        : '<span class="aet-badge-rascunho">Sem Combinação</span>';
+
+                    const badges = [];
+                    if (jaCombSalva) {
+                        badges.push('<span class="aet-badge-licenca">Comb. Salva</span>');
+                    }
+                    if (infoAet.temFederal) {
+                        badges.push('<span class="aet-badge-ok"><i class="fas fa-id-card"></i> AET Federal</span>');
+                    }
+                    if (infoAet.temEstadual) {
+                        const ufs = [...new Set(infoAet.estaduais.map(a => String(a.uf || "EST").toUpperCase().trim()))].join("/");
+                        badges.push(`<span class="aet-badge-comp"><i class="fas fa-id-card"></i> AET Est. (${ufs})</span>`);
+                    }
+                    if (!jaCombSalva && !infoAet.temAlguma) {
+                        badges.push('<span class="aet-badge-rascunho">Sem Combinação / Sem AET</span>');
+                    }
 
                     return `
                         <tr>
@@ -204,7 +280,7 @@
                             <td><strong>${f.numero_frota || f.frota || "-"}</strong></td>
                             <td>
                                 <strong style="color:#fff;">${placa}</strong>
-                                <div style="margin-top:3px;">${badge}</div>
+                                <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">${badges.join("")}</div>
                             </td>
                             <td>
                                 <select class="dark-select sim-select-principal" data-cavalo="${placa}" style="width:100%; font-size:0.84rem; padding:8px;">
@@ -227,6 +303,10 @@
                         );
                     } else if (f.carreta1) {
                         keySel = A.chaveConjunto(f.carreta1, f.carreta2, f.carreta3);
+                    } else {
+                        const infoAet = obterInfoAetsCavalo(placa, filialId);
+                        const aetRef = infoAet.federais[0] || infoAet.estaduais[0];
+                        if (aetRef) keySel = extrairChavePrincipalDeAet(aetRef);
                     }
                     const sel = tbodyCav.querySelector(`select[data-cavalo="${placa}"]`);
                     if (sel && keySel) sel.value = keySel;
@@ -240,11 +320,14 @@
 
         if (elCarList) {
             if (carretasPoolPasso2.length === 0) {
-                elCarList.innerHTML = `<div style="grid-column:1/-1; color:#64748b; padding:12px; text-align:center;">Nenhum conjunto de carretas disponível. Marque "Misturar cavalos e carretas já combinadas" para ampliar o pool.</div>`;
+                elCarList.innerHTML = `<div style="grid-column:1/-1; color:#64748b; padding:12px; text-align:center;">Nenhum conjunto de carretas disponível${A.ehModoPrancha() ? " na categoria Prancha" : ""}. Marque "Misturar cavalos e carretas já combinadas" para ampliar o pool.</div>`;
             } else {
                 elCarList.innerHTML = carretasPoolPasso2.map(f => {
                     const placas = [f.carreta1, f.carreta2, f.carreta3].filter(Boolean).join(" • ");
                     const isChecked = st.simCarretasMarcadas.has(f._key);
+                    const origemTxt = A.ehModoPrancha()
+                        ? "Carreta Prancha"
+                        : ((f.categoria || "").toUpperCase() === "CARRETA" ? "Carreta Unificada" : `Cavalo ${f.cavalo}`);
                     return `
                         <label class="aet-comp-item ${isChecked ? "selecionado" : ""}">
                             <input type="checkbox" class="sim-chk-carreta" value="${f._key}" ${isChecked ? "checked" : ""} onchange="window.onToggleSimCarreta('${f._key}', this.checked); this.closest('label').classList.toggle('selecionado', this.checked);" />
@@ -253,7 +336,7 @@
                                     <span style="color:#60a5fa;">${f.go || "S/GO"}</span> — ${placas}
                                 </div>
                                 <div style="color:#94a3b8; font-size:0.74rem; margin-top:2px;">
-                                    Origem: ${(f.categoria || "").toUpperCase() === "CARRETA" ? "Carreta Unificada" : `Cavalo ${f.cavalo}`}
+                                    Origem: ${origemTxt}
                                 </div>
                             </div>
                         </label>
@@ -292,6 +375,7 @@
         const st = A.state;
         const filialId = parseInt(document.getElementById("simFilialSelect")?.value, 10);
         const nomeOp = A.obterNomeOperacaoFilial(filialId);
+        const compPadrao = A.ehModoPrancha() ? 18.60 : 28.20;
         const cavalosDefinidos = coletarPrincipaisDefinidasPasso1(filialId);
 
         if (cavalosDefinidos.length === 0) {
@@ -319,7 +403,7 @@
                 cavalo_placa: item.placaCav,
                 cavalo_chassi: docCav ? (docCav.chassi || null) : null,
                 cavalo_tara: st.mapaTaraConhecida.has(item.placaCav) ? st.mapaTaraConhecida.get(item.placaCav) : null,
-                comprimento: 28.20,
+                comprimento: compPadrao,
                 composicao_principal: item.composicaoPrincipal,
                 composicoes_complementares: compsMantidas,
                 qtd_complementares_alvo: rascExist?.qtd_complementares_alvo || 10,
@@ -357,6 +441,7 @@
         const filialId = parseInt(document.getElementById("simFilialSelect")?.value, 10);
         const qtdAlvo = parseInt(document.getElementById("simQtdComplementares")?.value, 10) || 10;
         const nomeOp = A.obterNomeOperacaoFilial(filialId);
+        const compPadrao = A.ehModoPrancha() ? 18.60 : 28.20;
 
         const cavalosDefinidos = coletarPrincipaisDefinidasPasso1(filialId);
         const carretasMarcadasKeys = new Set(Array.from(document.querySelectorAll(".sim-chk-carreta:checked")).map(el => el.value));
@@ -377,7 +462,7 @@
             poolCarretas.push({
                 key,
                 go: f.go || "",
-                comprimento: 28.20,
+                comprimento: compPadrao,
                 carreta1: A.criarObjCarreta(f.carreta1),
                 carreta2: A.criarObjCarreta(f.carreta2),
                 carreta3: A.criarObjCarreta(f.carreta3),
@@ -407,7 +492,7 @@
                 cavalo_placa: item.placaCav,
                 cavalo_chassi: docCav ? (docCav.chassi || null) : null,
                 cavalo_tara: st.mapaTaraConhecida.has(item.placaCav) ? st.mapaTaraConhecida.get(item.placaCav) : null,
-                comprimento: 28.20,
+                comprimento: compPadrao,
                 composicao_principal: item.composicaoPrincipal,
                 composicoes_complementares: escolhidas.map(e => ({
                     go: e.go,
@@ -457,7 +542,7 @@
                 cavalo_placa: r.cavalo_placa,
                 cavalo_chassi: r.cavalo_chassi,
                 cavalo_tara: r.cavalo_tara,
-                comprimento: r.comprimento || 28.20,
+                comprimento: r.comprimento || (A.ehModoPrancha() ? 18.60 : 28.20),
                 composicao_principal: r.composicao_principal,
                 composicoes_complementares: r.composicoes_complementares,
                 status: "Ativo"
@@ -475,7 +560,10 @@
         const A = window.CombAet;
         const st = A.state;
         const filialId = document.getElementById("simFilialSelect")?.value;
-        const lista = st.rascunhosSalvos.filter(r => !filialId || String(r.filial_id) === String(filialId));
+        const lista = st.rascunhosSalvos.filter(r =>
+            (!filialId || String(r.filial_id) === String(filialId)) &&
+            A.combinacaoPertenceAoModoAtual(r)
+        );
         if (lista.length === 0) { alert("Não há rascunhos para confirmar."); return; }
 
         if (!confirm(`Confirmar todos os ${lista.length} rascunho(s) e gravar na tabela oficial de Combinações AET?`)) return;
@@ -489,7 +577,7 @@
                     cavalo_placa: r.cavalo_placa,
                     cavalo_chassi: r.cavalo_chassi,
                     cavalo_tara: r.cavalo_tara,
-                    comprimento: r.comprimento || 28.20,
+                    comprimento: r.comprimento || (A.ehModoPrancha() ? 18.60 : 28.20),
                     composicao_principal: r.composicao_principal,
                     composicoes_complementares: r.composicoes_complementares,
                     status: "Ativo"

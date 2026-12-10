@@ -1,6 +1,7 @@
 /* =========================================================
    MÓDULO: COMBINAÇÕES AET — CORE (ESTADO, CARGA UNIFICADA E HELPERS)
    - Consolida frotas_documentos + frota_carretas_unificadas + frota_engates
+   - Suporte a modo PADRAO (Tritrem/Bitrem) e modo PRANCHA (somente categoria Prancha)
    - Fallback para frotas_manutencao (legado)
    - Integra aet_licencas, frotas_combinacoes_aet e frotas_combinacoes_aet_rascunho
    ========================================================= */
@@ -8,10 +9,15 @@
 window.CombAet = window.CombAet || {};
 
 window.CombAet.state = {
+    modoOperacao: "PADRAO",  // "PADRAO" | "PRANCHA"
     combinacoesSalvas: [],
     rascunhosSalvos: [],
-    frotasBase: [],          // Base unificada (cavalos + carretas/GOs)
-    carretasUnificadas: [],  // Registros brutos de frota_carretas_unificadas
+    frotasBase: [],          // Base unificada padrão (Tritrem/Bitrem)
+    pranchasBase: [],        // Base exclusiva da categoria Prancha (cavalos + carretas)
+    placasPranchaSet: new Set(),
+    carretasUnificadasPadrao: [],
+    carretasUnificadasPrancha: [],
+    carretasUnificadas: [],  // Aponta para Padrao ou Prancha conforme modoOperacao
     engatesAtivos: [],       // Registros brutos de frota_engates (ENGATADO)
     documentosCRLV: [],
     licencasAET: [],
@@ -33,6 +39,10 @@ window.CombAet.state = {
     // Estado do diagnóstico inteligente
     regrasExigidasPorFilial: new Map(), // filialKey -> { FEDERAL: true, UFS: Set(['BA', ...]) }
     ultimoDiagnostico: { cavalos: [], carretasOrfas: [], resumo: {} }
+};
+
+window.CombAet.ehModoPrancha = function() {
+    return window.CombAet.state.modoOperacao === "PRANCHA";
 };
 
 window.CombAet.normPlaca = function(p) {
@@ -62,9 +72,9 @@ window.CombAet.parseTaraKg = function(valor) {
 };
 
 window.CombAet.parseComprimentoNum = function(valor) {
-    if (!valor) return 28.20;
+    if (!valor) return window.CombAet.ehModoPrancha() ? 18.60 : 28.20;
     const num = parseFloat(String(valor).replace(",", "."));
-    return isNaN(num) ? 28.20 : num;
+    return isNaN(num) ? (window.CombAet.ehModoPrancha() ? 18.60 : 28.20) : num;
 };
 
 window.CombAet.chaveConjunto = function(c1, c2, c3) {
@@ -116,10 +126,16 @@ window.CombAet.categoriaEhNaoCavalo = function(catBruta) {
 window.CombAet.ehCavaloElegivel = function(f) {
     if (!f) return false;
     if (window.CombAet.statusEhInativo(f)) return false;
+    const p = window.CombAet.normPlaca(f.cavalo);
+    if (p.length < 7) return false;
+
+    if (window.CombAet.ehModoPrancha()) {
+        return !!f.eh_prancha;
+    }
+
     const cat = String(f.tipo_veiculo || f.categoria || "").toUpperCase();
     if (cat && !cat.includes("CAVALO") && window.CombAet.categoriaEhNaoCavalo(cat)) return false;
-    const p = window.CombAet.normPlaca(f.cavalo);
-    return p.length >= 7;
+    return true;
 };
 
 window.CombAet.getSupabaseClient = function() {
@@ -162,22 +178,40 @@ window.CombAet.criarObjCarreta = function(placaBruta, chassiInformado, taraInfor
 
 window.CombAet.obterConjuntosDaFilial = function(filialId) {
     const st = window.CombAet.state;
-    if (!filialId || filialId === "TODAS") return st.frotasBase;
-    return st.frotasBase.filter(f => !f.filial_id || String(f.filial_id) === String(filialId));
+    const base = window.CombAet.ehModoPrancha() ? st.pranchasBase : st.frotasBase;
+    if (!filialId || filialId === "TODAS") return base;
+    return base.filter(f => !f.filial_id || String(f.filial_id) === String(filialId));
 };
+
+function classificarVeiculoCategoriaPrancha(doc) {
+    const esp = String(doc.especie_tipo || "").toUpperCase();
+    const mod = String(doc.marca_modelo || "").toUpperCase();
+    const temGo = !!(doc.numero_go && String(doc.numero_go).trim());
+
+    const ehReboque = /(REBOQUE|SEMI[\s-]?REBOQUE|CARRETA|PRANCHA|RANDON|FACCHINI|GUERRA|LIBRELATO|NOMA|RODOFORT|RODOLINEA|KRONE|SCHIFFER)/.test(esp + " " + mod);
+    const ehTrator = /(TRATOR|TRACAO|TRAÇÃO|CAMINHAO|CAMINHÃO|CAVALO|VOLVO|SCANIA|MERCEDES|M\.BENZ|IVECO|DAF|MAN|VOLKSWAGEN|\bVW\b|FORD)/.test(esp + " " + mod);
+
+    if (ehReboque && !ehTrator) return "CARRETA";
+    if (ehTrator && !ehReboque) return "CAVALO";
+    if (temGo && !ehTrator) return "CARRETA";
+    return "AMBOS";
+}
 
 // Consolida frotas_documentos + frota_carretas_unificadas + frota_engates + fallback legado
 window.CombAet.construirBaseFrotasUnificada = function(manut, docs, carretasUnif, engates) {
     const A = window.CombAet;
     const st = A.state;
     const resultado = [];
+    const resultadoPrancha = [];
+    const carretasPranchaUnif = [];
     const cavalosRegistrados = new Set();
     const conjuntosRegistrados = new Set();
 
+    st.placasPranchaSet = new Set();
     st.mapaEngatePorCavalo = new Map();
     st.mapaEngatePorCarretaKey = new Map();
 
-    // 1. Mapa de carretas unificadas ativas
+    // 1. Mapa de carretas unificadas ativas (padrão)
     const mapaCarretaPorId = new Map();
     const listaCarretasUnif = (carretasUnif || []).filter(u => !A.statusEhInativo(u)).map(u => {
         const c1 = A.normPlaca(u.placa_1 || u.carreta1 || u.placa_carreta1 || u.placa1);
@@ -197,7 +231,7 @@ window.CombAet.construirBaseFrotasUnificada = function(manut, docs, carretasUnif
         return obj;
     }).filter(u => u.carreta1);
 
-    st.carretasUnificadas = listaCarretasUnif;
+    st.carretasUnificadasPadrao = listaCarretasUnif;
 
     // 2. Mapa de engates ativos (frota_engates com status ENGATADO)
     (engates || []).forEach(e => {
@@ -239,26 +273,98 @@ window.CombAet.construirBaseFrotasUnificada = function(manut, docs, carretasUnif
         }
     });
 
-    // 3. Cavalos cadastrados em frotas_documentos
+    // 3. Cavalos e Pranchas cadastrados em frotas_documentos
+    const pranchasCavaloRegistradas = new Set();
+    const pranchasCarretaRegistradas = new Set();
+
     (docs || []).forEach(d => {
         if (A.statusEhInativo(d)) return;
         const placa = A.normPlaca(d.placa);
         if (placa.length < 7) return;
 
         const tipo = String(d.tipo_veiculo || d.categoria || d.tipo || "").toUpperCase();
+        const fid = d.filial_id || 1;
+
+        // 3A. Categoria PRANCHA (isolada exclusivamente para o modo Prancha)
+        if (tipo.includes("PRANCHA")) {
+            st.placasPranchaSet.add(placa);
+            const papel = classificarVeiculoCategoriaPrancha(d);
+            const numFrota = d.apelido || d.numero_frota || d.frota || "";
+            const numGo = d.numero_go || d.apelido || "";
+
+            if (papel === "CAVALO" || papel === "AMBOS") {
+                const chaveCavP = `${fid}_${placa}`;
+                if (!pranchasCavaloRegistradas.has(chaveCavP)) {
+                    pranchasCavaloRegistradas.add(chaveCavP);
+                    const eng = st.mapaEngatePorCavalo.get(placa);
+                    resultadoPrancha.push({
+                        filial_id: fid,
+                        numero_frota: numFrota || numGo || "",
+                        frota: numFrota || numGo || "",
+                        categoria: "PRANCHA",
+                        tipo_veiculo: "Prancha",
+                        marca_modelo: d.marca_modelo || "",
+                        status: d.status_operacional || d.status || "Ativo",
+                        ativo: d.ativo !== false,
+                        eh_prancha: true,
+                        cavalo: placa,
+                        go: eng?.go || "",
+                        carreta1: eng?.carreta1 || "",
+                        carreta2: "",
+                        carreta3: ""
+                    });
+                }
+            }
+
+            if (papel === "CARRETA" || papel === "AMBOS") {
+                const chaveCarP = `${fid}_${placa}`;
+                if (!pranchasCarretaRegistradas.has(chaveCarP)) {
+                    pranchasCarretaRegistradas.add(chaveCarP);
+                    resultadoPrancha.push({
+                        filial_id: fid,
+                        numero_frota: numGo || numFrota || "",
+                        frota: numGo || numFrota || "",
+                        categoria: "PRANCHA",
+                        tipo_veiculo: "Prancha",
+                        marca_modelo: d.marca_modelo || "",
+                        status: d.status_operacional || d.status || "Ativo",
+                        ativo: d.ativo !== false,
+                        eh_prancha: true,
+                        cavalo: "",
+                        go: numGo || placa,
+                        carreta1: placa,
+                        carreta2: "",
+                        carreta3: ""
+                    });
+                    carretasPranchaUnif.push({
+                        id: d.id,
+                        filial_id: fid,
+                        go: numGo || placa,
+                        carreta1: placa,
+                        carreta2: "",
+                        carreta3: "",
+                        status: d.status_operacional || d.status || "Ativo",
+                        ativo: d.ativo !== false
+                    });
+                }
+            }
+            return;
+        }
+
+        // 3B. Modo Padrão (Tritrem / Bitrem)
         const ehCavaloExplicito = tipo.includes("CAVALO") || tipo.includes("TRATOR") || tipo.includes("CAMINH");
         if (!ehCavaloExplicito && A.categoriaEhNaoCavalo(tipo)) return;
-        if (!ehCavaloExplicito && !tipo) return; // Evita misturar registros sem tipo definido se não forem cavalos
+        if (!ehCavaloExplicito && !tipo) return;
 
         const eng = st.mapaEngatePorCavalo.get(placa);
-        const fid = d.filial_id || eng?.filial_id || 1;
-        const chaveCav = `${fid}_${placa}`;
+        const fidCav = d.filial_id || eng?.filial_id || 1;
+        const chaveCav = `${fidCav}_${placa}`;
         if (cavalosRegistrados.has(chaveCav)) return;
         cavalosRegistrados.add(chaveCav);
 
         const numFrota = d.apelido || d.numero_frota || d.frota || "";
         const item = {
-            filial_id: fid,
+            filial_id: fidCav,
             numero_frota: numFrota,
             frota: numFrota,
             categoria: tipo || "CAVALO MECANICO",
@@ -274,12 +380,16 @@ window.CombAet.construirBaseFrotasUnificada = function(manut, docs, carretasUnif
         };
 
         if (item.carreta1) {
-            conjuntosRegistrados.add(`${fid}_${A.chaveConjunto(item.carreta1, item.carreta2, item.carreta3)}`);
+            conjuntosRegistrados.add(`${fidCav}_${A.chaveConjunto(item.carreta1, item.carreta2, item.carreta3)}`);
         }
         resultado.push(item);
     });
 
-    // 4. Conjuntos de carretas de frota_carretas_unificadas
+    st.pranchasBase = resultadoPrancha;
+    st.carretasUnificadasPrancha = carretasPranchaUnif;
+    st.carretasUnificadas = A.ehModoPrancha() ? st.carretasUnificadasPrancha : st.carretasUnificadasPadrao;
+
+    // 4. Conjuntos de carretas de frota_carretas_unificadas (modo Padrão)
     listaCarretasUnif.forEach(u => {
         const fid = u.filial_id || 1;
         const chaveConj = `${fid}_${A.chaveConjunto(u.carreta1, u.carreta2, u.carreta3)}`;
@@ -455,11 +565,21 @@ window.CombAet.popularSelectsFilial = function(filiais) {
     preencherSelectUnico(selSim);
 };
 
+window.CombAet.combinacaoPertenceAoModoAtual = function(c) {
+    const A = window.CombAet;
+    const st = A.state;
+    const placaCav = A.normPlaca(c?.cavalo_placa);
+    const ehPrancha = st.placasPranchaSet.has(placaCav);
+    return A.ehModoPrancha() ? ehPrancha : !ehPrancha;
+};
+
 window.CombAet.atualizarKPIs = function() {
-    const st = window.CombAet.state;
-    const totalCavalos = st.combinacoesSalvas.length;
-    const totalPrincipais = st.combinacoesSalvas.filter(c => c.composicao_principal && c.composicao_principal.carreta1?.placa).length;
-    const totalComp = st.combinacoesSalvas.reduce((acc, c) => acc + (Array.isArray(c.composicoes_complementares) ? c.composicoes_complementares.length : 0), 0);
+    const A = window.CombAet;
+    const st = A.state;
+    const combsModo = st.combinacoesSalvas.filter(A.combinacaoPertenceAoModoAtual);
+    const totalCavalos = combsModo.length;
+    const totalPrincipais = combsModo.filter(c => c.composicao_principal && c.composicao_principal.carreta1?.placa).length;
+    const totalComp = combsModo.reduce((acc, c) => acc + (Array.isArray(c.composicoes_complementares) ? c.composicoes_complementares.length : 0), 0);
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setTxt("kpiAetCavalos", totalCavalos);
@@ -474,6 +594,30 @@ window.CombAet.atualizarKPIs = function() {
         setTxt("kpiCarretasSemPrincipal", r.carretasOrfas ?? 0);
         setTxt("badgeCountDiagPendencias", (r.comAetSolicitar ?? 0) + (r.carretasOrfas ?? 0));
     }
+};
+
+window.alternarModoCombinacoesAET = function(modo) {
+    const A = window.CombAet;
+    const st = A.state;
+    st.modoOperacao = modo === "PRANCHA" ? "PRANCHA" : "PADRAO";
+    st.carretasUnificadas = A.ehModoPrancha() ? st.carretasUnificadasPrancha : st.carretasUnificadasPadrao;
+    st.complementaresSelecionadas = [];
+    st.simCavalosMarcados = null;
+    st.simCarretasMarcadas = null;
+
+    const btnPadrao = document.getElementById("btnModoAetPadrao");
+    const btnPrancha = document.getElementById("btnModoAetPrancha");
+    const badgeAviso = document.getElementById("badgeAvisoModoPrancha");
+
+    if (btnPadrao) btnPadrao.classList.toggle("active", !A.ehModoPrancha());
+    if (btnPrancha) btnPrancha.classList.toggle("active-prancha", A.ehModoPrancha());
+    if (badgeAviso) badgeAviso.style.display = A.ehModoPrancha() ? "inline-flex" : "none";
+
+    if (typeof window.onMudarFilialCombAET === "function") window.onMudarFilialCombAET();
+    if (typeof window.renderizarDiagnosticoAET === "function") window.renderizarDiagnosticoAET();
+    if (typeof window.renderizarListaCombinacoesAET === "function") window.renderizarListaCombinacoesAET();
+    if (typeof window.renderizarSimuladorAET === "function") window.renderizarSimuladorAET();
+    A.atualizarKPIs();
 };
 
 window.CombAet.carregarTudo = async function() {

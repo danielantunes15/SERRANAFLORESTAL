@@ -46,6 +46,42 @@
     line-height: 1;
 }
 
+.aet-modo-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #0f172a;
+    border: 1px solid var(--border-dim);
+    padding: 5px;
+    border-radius: 10px;
+    margin-bottom: 18px;
+}
+.aet-modo-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #94a3b8;
+    font-size: 0.88rem;
+    font-weight: 700;
+    padding: 8px 16px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.aet-modo-btn:hover { color: #fff; }
+.aet-modo-btn.active {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: #60a5fa;
+    color: #fff;
+}
+.aet-modo-btn.active-prancha {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: #fbbf24;
+    color: #fde68a;
+}
+
 .aet-tabs {
     display: flex;
     gap: 10px;
@@ -340,7 +376,7 @@
 }
 </style>
 
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 15px;">
     <div class="content-header" style="margin-bottom: 0;">
         <h2 style="margin: 0;">
             <i class="fas fa-link" style="color: var(--ccol-blue-bright); margin-right: 8px;"></i> Combinações AET
@@ -363,6 +399,21 @@
             <i class="fas fa-plus"></i> Nova Combinação
         </button>
     </div>
+</div>
+
+<!-- SELETOR DE MODALIDADE: TRITREM/BITREM vs PRANCHA -->
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+    <div class="aet-modo-bar" style="margin-bottom: 0;">
+        <button type="button" id="btnModoAetPadrao" class="aet-modo-btn active" onclick="window.alternarModoCombinacoesAET('PADRAO')">
+            <i class="fas fa-truck-moving" style="color: #60a5fa;"></i> Tritrem / Bitrem (Padrão)
+        </button>
+        <button type="button" id="btnModoAetPrancha" class="aet-modo-btn" onclick="window.alternarModoCombinacoesAET('PRANCHA')">
+            <i class="fas fa-truck-ramp-box" style="color: #fbbf24;"></i> Prancha (Somente Categoria Prancha)
+        </button>
+    </div>
+    <span id="badgeAvisoModoPrancha" style="display: none; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; padding: 7px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 600;">
+        <i class="fas fa-filter" style="margin-right: 6px; color: #fbbf24;"></i> Modo Prancha ativo: exibindo apenas cavalos e carretas cadastrados na categoria <strong>Prancha</strong>.
+    </span>
 </div>
 
 <!-- KPIs -->
@@ -522,7 +573,7 @@
                     <i class="fas fa-trailer"></i> Carretas / Conjuntos (GO) que NÃO estão como Principal em Nenhuma Frota (<span id="diagCountCarretasOrfas">0</span>)
                 </h3>
                 <p style="margin: 4px 0 0 0; color: var(--text-secondary); font-size: 0.82rem;">
-                    Verifica todas as carretas unificadas cadastradas que não constam como composição Principal em nenhuma Combinação AET salva nem em nenhuma Licença AET vigente.
+                    Verifica todas as carretas cadastradas que não constam como composição Principal em nenhuma Combinação AET salva nem em nenhuma Licença AET vigente.
                 </p>
             </div>
         </div>
