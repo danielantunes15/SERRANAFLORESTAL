@@ -922,6 +922,191 @@ window.initFrotaCadastros = function () {
     }
 
     // =====================================================
+    // EXPORTAÇÃO DE TODOS OS CRLVs EM ZIP (PASTA ÚNICA)
+    // =====================================================
+    function garantirJSZip() {
+        return new Promise((resolve) => {
+            if (typeof window.JSZip !== "undefined") return resolve(window.JSZip);
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+            script.onload = () => resolve(window.JSZip || null);
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
+    }
+
+    function sanitizarNomeArquivoZip(texto) {
+        return String(texto || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9_-]+/g, "_")
+            .replace(/^_+|_+$/g, "")
+            .toUpperCase();
+    }
+
+    window.exportarTodosCRLVZip = async function () {
+        if (!listaVeiculosMemoria || listaVeiculosMemoria.length === 0) {
+            return Swal.fire({
+                icon: "info",
+                title: "Sem dados",
+                text: "Nenhum veículo cadastrado para exportar.",
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        const escolha = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.2rem;">Exportar CRLVs em ZIP</span>',
+            html: `
+                <p style="color:#cbd5e1; font-size:0.9rem; margin:8px 0 0 0;">
+                    Todos os PDFs de CRLV serão agrupados em uma única pasta (<strong>CRLVs_Frota/</strong>) dentro do arquivo <strong>.zip</strong>.
+                </p>
+            `,
+            icon: "question",
+            showCancelButton: true,
+            showDenyButton: true,
+            confirmButtonText: '<i class="fas fa-truck"></i> Toda a Frota Ativa',
+            denyButtonText: '<i class="fas fa-filter"></i> Apenas Filtro Atual',
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#2563eb",
+            denyButtonColor: "#0ea5e9",
+            background: "#1e293b",
+            color: "#f8fafc"
+        });
+
+        if (escolha.isDismissed) return;
+
+        const isGlobal = isUsuarioGlobal();
+        const minhaFilial = window.currentUser?.filial_id ? String(window.currentUser.filial_id) : null;
+
+        let baseExport = [];
+        if (escolha.isConfirmed) {
+            baseExport = listaVeiculosMemoria.filter(v => {
+                if (v.ativo === false) return false;
+                if (!isGlobal && minhaFilial && String(v.filial_id) !== minhaFilial) return false;
+                return true;
+            });
+        } else {
+            baseExport = [...listaVeiculosFiltradosMemoria];
+        }
+
+        const comPdf = baseExport.filter(v => !!v.pdf_url);
+        const semPdfCount = baseExport.length - comPdf.length;
+
+        if (comPdf.length === 0) {
+            return Swal.fire({
+                icon: "warning",
+                title: "Nenhum CRLV encontrado",
+                text: "Nenhum veículo selecionado possui PDF de CRLV anexado.",
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+
+        Swal.fire({
+            title: "Preparando ZIP de CRLVs...",
+            html: `<div id="progressoZipCRLV" style="color:#cbd5e1; font-size:0.9rem;">Carregando compactador...</div>`,
+            allowOutsideClick: false,
+            didOpen: () => Swal.showLoading(),
+            background: "#1e293b",
+            color: "#f8fafc"
+        });
+
+        try {
+            const JSZipLib = await garantirJSZip();
+            if (!JSZipLib) {
+                throw new Error("Não foi possível carregar a biblioteca JSZip. Verifique sua conexão com a internet.");
+            }
+
+            const zip = new JSZipLib();
+            const pasta = zip.folder("CRLVs_Frota");
+            const nomesUsados = new Set();
+            const ordenados = ordenarVeiculosParaRelatorio(comPdf);
+
+            let baixados = 0;
+            const falhas = [];
+
+            for (let i = 0; i < ordenados.length; i++) {
+                const v = ordenados[i];
+                const elProg = document.getElementById("progressoZipCRLV");
+                if (elProg) {
+                    elProg.textContent = `Baixando ${i + 1} de ${ordenados.length} (${v.placa})...`;
+                }
+
+                try {
+                    const resp = await fetch(v.pdf_url);
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const blob = await resp.blob();
+
+                    const partesNome = [sanitizarNomeArquivoZip(v.placa || "SEM_PLACA")];
+                    const identLimpa = sanitizarNomeArquivoZip(v.numero_go || v.apelido || "");
+                    if (identLimpa) partesNome.push(identLimpa);
+                    if (v.exercicio) partesNome.push(String(v.exercicio));
+
+                    const baseNome = partesNome.join("_");
+                    let nomeFinal = `${baseNome}.pdf`;
+                    let contador = 2;
+                    while (nomesUsados.has(nomeFinal)) {
+                        nomeFinal = `${baseNome}_${contador}.pdf`;
+                        contador++;
+                    }
+                    nomesUsados.add(nomeFinal);
+
+                    pasta.file(nomeFinal, blob);
+                    baixados++;
+                } catch (errFetch) {
+                    console.warn(`Falha ao baixar CRLV da placa ${v.placa}:`, errFetch);
+                    falhas.push(v.placa || "Sem Placa");
+                }
+            }
+
+            if (baixados === 0) {
+                throw new Error("Não foi possível baixar nenhum PDF de CRLV. Verifique as permissões de acesso aos arquivos.");
+            }
+
+            const elProg = document.getElementById("progressoZipCRLV");
+            if (elProg) {
+                elProg.textContent = `Compactando ${baixados} arquivo(s) em ZIP...`;
+            }
+
+            const zipBlob = await zip.generateAsync({ type: "blob" });
+            const dataHojeArquivo = new Date().toISOString().slice(0, 10);
+            const nomeZip = `CRLVs_Frota_${dataHojeArquivo}.zip`;
+
+            const url = URL.createObjectURL(zipBlob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = nomeZip;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            const detalhes = [];
+            if (semPdfCount > 0) detalhes.push(`${semPdfCount} veículo(s) sem PDF anexado foram ignorados.`);
+            if (falhas.length > 0) detalhes.push(`Falha ao baixar ${falhas.length} placa(s): ${falhas.slice(0, 10).join(", ")}${falhas.length > 10 ? "..." : ""}.`);
+
+            Swal.fire({
+                icon: falhas.length === 0 ? "success" : "warning",
+                title: "ZIP Gerado!",
+                html: `<p style="margin:0 0 6px 0;"><strong>${baixados}</strong> CRLV(s) exportado(s) em <strong>${nomeZip}</strong>.</p>` +
+                    (detalhes.length > 0 ? `<p style="margin:0; font-size:0.85rem; color:#fbbf24;">${detalhes.join("<br>")}</p>` : ""),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (err) {
+            console.error("Erro ao exportar CRLVs em ZIP:", err);
+            Swal.fire({
+                icon: "error",
+                title: "Erro ao Exportar ZIP",
+                text: err.message || String(err),
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        }
+    };
+
+    // =====================================================
     // EXPORTAÇÃO EXCEL TABULADO, CENTRALIZADO E ORGANIZADO
     // =====================================================
     function garantirExcelJS() {
