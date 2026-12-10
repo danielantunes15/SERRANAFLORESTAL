@@ -24,7 +24,6 @@ window.MAPA_MENUS = [
     { id: 'painel_tv', label: 'Painel TV (Tempo Real)', setor: 'Manutenção', icon: 'fas fa-tv' },
     { id: 'servicos', label: 'Serviços (Mecânicos)', setor: 'Manutenção', icon: 'fas fa-toolbox' },
     { id: 'borracharia', label: 'Borracharia', setor: 'Manutenção', icon: 'fas fa-life-ring' },
-    { id: 'cadastro_os_classificacoes', label: 'Cadastro Básico (Tipos)', setor: 'Manutenção', icon: 'fas fa-list' },
     { id: 'relatorios_manutencao', label: 'Painel de Relatórios', setor: 'Manutenção', icon: 'fas fa-chart-line' },
     
     // --- MÓDULO: SSMA ---
@@ -83,6 +82,9 @@ window.MAPA_MENUS = [
     { id: 'sla', label: 'SLA', setor: 'Gerencial', icon: 'fas fa-chart-line' },
     { id: 'qdp_dif', label: 'QDP - DIF', setor: 'Gerencial', icon: 'fas fa-chart-bar' },
     
+    // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
+    { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
+    
     // --- MÓDULO GLOBAL ---
     { id: 'gestao_filiais', label: 'Gestão de Filiais', setor: 'Global', icon: 'fas fa-network-wired' },
     { id: 'auditoria_logs', label: 'Auditoria de Sistema', setor: 'Global', icon: 'fas fa-shield-alt' },
@@ -110,7 +112,7 @@ const ROTAS = {
     'painel_tv': 'modules/manutencao/painel_tv/painel_tv.html',
     'servicos': 'modules/manutencao/servicos/servicos.html',
     'borracharia': 'modules/manutencao/borracharia/borracharia.html',
-    'cadastro_os_classificacoes': 'modules/manutencao/cadastros/classificacoes.html',
+    'cadastro_os_classificacoes': 'modules/tecnologia/cadastros_servicos/classificacoes.html',
     'relatorios_manutencao': 'modules/manutencao/relatorios/relatorios.html',
     
     // --- ROTAS: SSMA ---
@@ -272,6 +274,7 @@ window.renderizarMenu = async function() {
         meusMenus = permissoesAtuais[userKey];
     }
          
+    const isSuperAdmin = (currentUser && currentUser.role === 'SuperAdmin');
     const isGlobalAdmin = (currentUser && (currentUser.role === 'SuperAdmin' || currentUser.filial_id === null || currentUser.is_global_session === true));
     const isAdmin = isGlobalAdmin || userRole === 'Admin';
     const isSessaoCentral = (currentUser.filial_id === null || currentUser.filial_id === 'CENTRAL');
@@ -330,14 +333,19 @@ window.renderizarMenu = async function() {
     setores.forEach(setor => {
         if (setoresTopo.includes(setor)) return;
 
+        // Módulo Tecnologia: exclusivo para usuários SuperAdmin
+        if (setor === 'Tecnologia' && !isSuperAdmin) return;
+
         if (isSessaoCentral) {
-            if (setor !== 'Controladoria' && setor !== 'Logística' && setor !== 'Gestão de Frotas' && setor !== 'Manutenção' && setor !== 'SSMA' && setor !== 'Almoxarifado' && setor !== 'RH' && setor !== 'Indicadores' && setor !== 'Monitoramento' && setor !== 'Gerencial') {
+            if (setor !== 'Controladoria' && setor !== 'Logística' && setor !== 'Gestão de Frotas' && setor !== 'Manutenção' && setor !== 'SSMA' && setor !== 'Almoxarifado' && setor !== 'RH' && setor !== 'Indicadores' && setor !== 'Monitoramento' && setor !== 'Gerencial' && setor !== 'Tecnologia') {
                // Apenas permite os setores desejados na visão central
             }
         }
         
         let menusDoSetor = window.MAPA_MENUS.filter(m => m.setor === setor);
-        const temAcessoAoSetor = isAdmin || menusDoSetor.some(m => meusMenus.includes(m.id));
+        const temAcessoAoSetor = (setor === 'Tecnologia')
+            ? isSuperAdmin
+            : (isAdmin || menusDoSetor.some(m => meusMenus.includes(m.id)));
         
         if (temAcessoAoSetor) {
             navHtml += `<div class="nav-dropdown" onmouseleave="fecharDropdown(this)">
@@ -347,7 +355,10 @@ window.renderizarMenu = async function() {
                 <div class="dropdown-menu">`;
                          
             menusDoSetor.forEach(menu => {
-                if (meusMenus.includes(menu.id) || isAdmin) {
+                const podeVerMenu = (setor === 'Tecnologia')
+                    ? isSuperAdmin
+                    : (meusMenus.includes(menu.id) || isAdmin);
+                if (podeVerMenu) {
                     navHtml += `<button class="dropdown-item" onclick="navegarPara('${menu.id}', this)">
                         <i class="${menu.icon}"></i> ${menu.label}
                     </button>`;
@@ -404,6 +415,7 @@ window.getIconSetor = function(setor) {
         'Indicadores': 'fas fa-chart-line',
         'Monitoramento': 'fas fa-desktop',
         'Gerencial': 'fas fa-briefcase',
+        'Tecnologia': 'fas fa-microchip',
         'Global': 'fas fa-globe',
         'Configurações': 'fas fa-cog',
         'SSMA': 'fas fa-hard-hat'
@@ -456,6 +468,16 @@ document.addEventListener('click', function(e) {
 // =========================================================
 
 window.navegarPara = async function(pagina, elementoClicado) {
+    // Bloqueio de segurança para o módulo Tecnologia (exclusivo SuperAdmin)
+    const menuDestino = window.MAPA_MENUS.find(m => m.id === pagina);
+    if (menuDestino && menuDestino.setor === 'Tecnologia') {
+        const isSuperAdmin = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'SuperAdmin');
+        if (!isSuperAdmin) {
+            alert('Acesso restrito apenas para usuários SuperAdmin.');
+            return;
+        }
+    }
+
     if (typeof window.destruirRelatorioGerencial === 'function') {
         window.destruirRelatorioGerencial();
     }

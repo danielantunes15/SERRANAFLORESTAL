@@ -463,20 +463,20 @@ const db = {
         if (error) throw error;
     },
 
-    // --- CLASSIFICAÇÕES DE O.S. (CADASTRO BÁSICO) ---
+    // --- CLASSIFICAÇÕES DE O.S. (GLOBAL — TODAS AS FILIAIS) ---
     async getClassificacoesOS(incluirInativos = false) {
         try {
             let query = supabaseClient.from('os_classificacoes').select('*').order('nome', { ascending: true });
             if (!incluirInativos) {
                 query = query.eq('status', 'Ativo');
             }
-            const { data, error } = await aplicarFiltroFilial(query);
+            const { data, error } = await query;
             if(error) throw error;
             return data || [];
         } catch(e) { console.error("Erro getClassificacoesOS:", e); return []; }
     },
     async addClassificacaoOS(obj) {
-        const { error } = await supabaseClient.from('os_classificacoes').insert([injetarFilial(obj)]);
+        const { error } = await supabaseClient.from('os_classificacoes').insert([{ ...obj, filial_id: null }]);
         if(error) throw error;
     },
     async updateClassificacaoOS(id, obj) {
