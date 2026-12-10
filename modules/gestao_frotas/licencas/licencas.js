@@ -4,6 +4,7 @@
    - Agrupamento visual por Turno de Operação
    - Importação em Lote (Federal e Estadual) com pré-visualização
    - Proteção contra duplicados (só aceita se validade for mais recente)
+   - Exportação em ZIP de todas as licenças (Federal + Estadual)
    ========================================================= */
 
 // =====================================================
@@ -111,6 +112,215 @@ window.initFrotaLicencas = function() {
         if (diffDias <= 30) return { texto: `Vence em ${diffDias} dias`, classe: "badge-yellow" };
         return { texto: "Válida", classe: "badge-green" };
     }
+
+    // =====================================================
+    // EXPORTAÇÃO EM ZIP (AET FEDERAL + AET ESTADUAL DE UMA VEZ)
+    // =====================================================
+    function garantirJSZip() {
+        return new Promise((resolve) => {
+            if (typeof window.JSZip !== 'undefined') return resolve(window.JSZip);
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+            script.onload = () => resolve(window.JSZip || null);
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
+    }
+
+    function sanitizarNomeArquivoZip(texto) {
+        return String(texto || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .toUpperCase();
+    }
+
+    window.exportarTodasLicencasAetZip = async function() {
+        const totalCadastradas = listaAetFed.length + listaAetEst.length;
+        if (totalCadastradas === 0) {
+            if (typeof Swal !== 'undefined') {
+                return Swal.fire({
+                    icon: 'info',
+                    title: 'Sem licenças',
+                    text: 'Nenhuma AET Federal ou Estadual cadastrada para exportar.',
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            }
+            return alert('Nenhuma AET Federal ou Estadual cadastrada para exportar.');
+        }
+
+        const fedComPdf = listaAetFed.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'FEDERAL' }));
+        const estComPdf = listaAetEst.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'ESTADUAL' }));
+        const todasComPdf = [...fedComPdf, ...estComPdf];
+        const semPdfCount = totalCadastradas - todasComPdf.length;
+
+        if (todasComPdf.length === 0) {
+            if (typeof Swal !== 'undefined') {
+                return Swal.fire({
+                    icon: 'warning',
+                    title: 'Nenhum PDF anexado',
+                    text: 'As licenças cadastradas ainda não possuem arquivos PDF vinculados.',
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            }
+            return alert('As licenças cadastradas ainda não possuem arquivos PDF vinculados.');
+        }
+
+        if (typeof Swal !== 'undefined') {
+            const confirmacao = await Swal.fire({
+                title: '<span style="color:#f8fafc; font-size:1.2rem;">Exportar Todas as Licenças (ZIP)</span>',
+                html: `
+                    <p style="color:#cbd5e1; font-size:0.92rem; margin:8px 0 0 0;">
+                        Serão exportadas <strong>${todasComPdf.length}</strong> licença(s) de uma vez em um único arquivo <strong>.zip</strong>:<br>
+                        <span style="color:#60a5fa;">• AET Federal: <strong>${fedComPdf.length}</strong> arquivo(s)</span><br>
+                        <span style="color:#34d399;">• AET Estadual: <strong>${estComPdf.length}</strong> arquivo(s)</span>
+                    </p>
+                `,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-file-archive"></i> Exportar Tudo em ZIP',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#2563eb',
+                background: '#1e293b',
+                color: '#f8fafc'
+            });
+            if (!confirmacao.isConfirmed) return;
+
+            Swal.fire({
+                title: 'Gerando ZIP de Licenças...',
+                html: `<div id="progressoZipAet" style="color:#cbd5e1; font-size:0.9rem;">Carregando compactador...</div>`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+                background: '#1e293b',
+                color: '#f8fafc'
+            });
+        }
+
+        try {
+            const JSZipLib = await garantirJSZip();
+            if (!JSZipLib) {
+                throw new Error('Não foi possível carregar a biblioteca JSZip. Verifique sua conexão com a internet.');
+            }
+
+            const zip = new JSZipLib();
+            const pastaFed = fedComPdf.length > 0 ? zip.folder('AET_Federal') : null;
+            const pastaEst = estComPdf.length > 0 ? zip.folder('AET_Estadual') : null;
+            const nomesUsadosFed = new Set();
+            const nomesUsadosEst = new Set();
+
+            let baixadosFed = 0;
+            let baixadosEst = 0;
+            const falhas = [];
+
+            for (let i = 0; i < todasComPdf.length; i++) {
+                const a = todasComPdf[i];
+                const isFed = a._tipoExport === 'FEDERAL';
+                const placa = normPlaca(isFed ? a.u1_placa : a.placasCavalo) || 'SEM_PLACA';
+                const numLimpo = sanitizarNomeArquivoZip(a.numero_aet || 'SEM_NUMERO');
+                const turnoLimpo = sanitizarNomeArquivoZip(a.turnoOperacao || a.turno_operacao || '');
+
+                const elProg = document.getElementById('progressoZipAet');
+                if (elProg) {
+                    elProg.textContent = `Baixando ${i + 1} de ${todasComPdf.length} (${isFed ? 'Federal' : 'Estadual'} — ${placa})...`;
+                }
+
+                try {
+                    const resp = await fetch(a.pdf_url);
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const blob = await resp.blob();
+
+                    const partesNome = [isFed ? 'AET_FEDERAL' : 'AET_ESTADUAL'];
+                    if (!isFed && a.uf) partesNome.push(sanitizarNomeArquivoZip(a.uf));
+                    partesNome.push(placa);
+                    if (numLimpo) partesNome.push(numLimpo);
+                    if (turnoLimpo) partesNome.push(turnoLimpo);
+
+                    const baseNome = partesNome.join('_');
+                    const setUsados = isFed ? nomesUsadosFed : nomesUsadosEst;
+                    let nomeFinal = `${baseNome}.pdf`;
+                    let contador = 2;
+                    while (setUsados.has(nomeFinal)) {
+                        nomeFinal = `${baseNome}_${contador}.pdf`;
+                        contador++;
+                    }
+                    setUsados.add(nomeFinal);
+
+                    if (isFed && pastaFed) {
+                        pastaFed.file(nomeFinal, blob);
+                        baixadosFed++;
+                    } else if (!isFed && pastaEst) {
+                        pastaEst.file(nomeFinal, blob);
+                        baixadosEst++;
+                    }
+                } catch (errFetch) {
+                    console.warn(`Falha ao baixar PDF da AET ${a.numero_aet} (${placa}):`, errFetch);
+                    falhas.push(`${isFed ? 'FED' : 'EST'} ${placa} (${a.numero_aet || '-'})`);
+                }
+            }
+
+            const totalBaixados = baixadosFed + baixadosEst;
+            if (totalBaixados === 0) {
+                throw new Error('Não foi possível baixar nenhum PDF de licença. Verifique as permissões de acesso aos arquivos.');
+            }
+
+            const elProg = document.getElementById('progressoZipAet');
+            if (elProg) {
+                elProg.textContent = `Compactando ${totalBaixados} arquivo(s) em ZIP...`;
+            }
+
+            const zipBlob = await zip.generateAsync({ type: 'blob' });
+            const dataHoje = new Date().toISOString().slice(0, 10);
+            const nomeZip = `Licencas_AET_${dataHoje}.zip`;
+
+            const url = URL.createObjectURL(zipBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = nomeZip;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            const detalhes = [];
+            if (semPdfCount > 0) detalhes.push(`${semPdfCount} licença(s) sem PDF anexado foram ignoradas.`);
+            if (falhas.length > 0) detalhes.push(`Falha ao baixar ${falhas.length} arquivo(s): ${falhas.slice(0, 8).join(', ')}${falhas.length > 8 ? '...' : ''}.`);
+
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: falhas.length === 0 ? 'success' : 'warning',
+                    title: 'ZIP Gerado!',
+                    html: `
+                        <p style="margin:0 0 8px 0;">
+                            <strong>${totalBaixados}</strong> licença(s) exportada(s) em <strong>${nomeZip}</strong>.<br>
+                            <span style="color:#60a5fa;">Federal: <strong>${baixadosFed}</strong></span> &nbsp;|&nbsp;
+                            <span style="color:#34d399;">Estadual: <strong>${baixadosEst}</strong></span>
+                        </p>
+                        ${detalhes.length > 0 ? `<p style="margin:0; font-size:0.85rem; color:#fbbf24;">${detalhes.join('<br>')}</p>` : ''}
+                    `,
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            } else {
+                alert(`ZIP gerado com ${totalBaixados} licença(s) (${baixadosFed} Federal e ${baixadosEst} Estadual).`);
+            }
+        } catch (err) {
+            console.error('Erro ao exportar licenças em ZIP:', err);
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Erro ao Exportar ZIP',
+                    text: err.message || String(err),
+                    background: '#1e293b',
+                    color: '#f8fafc'
+                });
+            } else {
+                alert('Erro ao exportar ZIP: ' + (err.message || String(err)));
+            }
+        }
+    };
 
     // =====================================================
     // PROTEÇÃO CONTRA DUPLICADOS E VALIDAÇÃO DE RECÊNCIA
