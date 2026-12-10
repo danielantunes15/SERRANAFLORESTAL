@@ -84,10 +84,8 @@ window.MAPA_MENUS = [
     
     // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
     { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
-    
-    // --- MÓDULO GLOBAL ---
-    { id: 'gestao_filiais', label: 'Gestão de Filiais', setor: 'Global', icon: 'fas fa-network-wired' },
-    { id: 'auditoria_logs', label: 'Auditoria de Sistema', setor: 'Global', icon: 'fas fa-shield-alt' },
+    { id: 'gestao_filiais', label: 'Gestão de Filiais', setor: 'Tecnologia', icon: 'fas fa-network-wired' },
+    { id: 'auditoria_logs', label: 'Auditoria de Sistema', setor: 'Tecnologia', icon: 'fas fa-shield-alt' },
     
     // --- MÓDULOS DE CONFIGURAÇÕES INDEPENDENTES ---
     { id: 'gestao_usuarios', label: 'Gestão de Usuários', setor: 'Configurações', icon: 'fas fa-users' },
@@ -147,8 +145,8 @@ const ROTAS = {
     'indicadores_serrana': 'modules/indicadores/painel_serrana/indicadores_serrana.html',
     'cadastro_indicadores': 'modules/indicadores/configuracoes/cadastro_indicadores.html',
     
-    'gestao_filiais': 'modules/global/gestao_filiais.html',
-    'auditoria_logs': 'modules/global/auditoria_logs.html',
+    'gestao_filiais': 'modules/tecnologia/gestao_filiais/gestao_filiais.html',
+    'auditoria_logs': 'modules/tecnologia/auditoria_logs/auditoria_logs.html',
     
     'visao_geral': 'modules/monitoramento/visao_geral/visao_geral.html',
     'desempenho_grua': 'modules/monitoramento/desempenho_grua/desempenho_grua.html',
@@ -289,13 +287,13 @@ window.renderizarMenu = async function() {
     // =========================================================
     let topSettingsHtml = '';
     let hasTopSettings = false;
-    const setoresTopo = ['Global', 'Configurações'];
+    const setoresTopo = ['Configurações'];
     
     setoresTopo.forEach(setor => {
         let menusDoSetor = window.MAPA_MENUS.filter(m => m.setor === setor);
         const temAcessoAoSetor = isAdmin || menusDoSetor.some(m => meusMenus.includes(m.id));
 
-        if (temAcessoAoSetor && (isSessaoCentral || setor !== 'Global')) {
+        if (temAcessoAoSetor) {
             let itensDesteSetor = '';
             menusDoSetor.forEach(menu => {
                 if (meusMenus.includes(menu.id) || isAdmin) {
@@ -333,7 +331,7 @@ window.renderizarMenu = async function() {
     setores.forEach(setor => {
         if (setoresTopo.includes(setor)) return;
 
-        // Módulo Tecnologia: exclusivo para usuários SuperAdmin
+        // Módulo Tecnologia: invisível e exclusivo para usuários SuperAdmin
         if (setor === 'Tecnologia' && !isSuperAdmin) return;
 
         if (isSessaoCentral) {
