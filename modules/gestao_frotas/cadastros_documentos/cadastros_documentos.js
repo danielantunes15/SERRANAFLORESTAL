@@ -20,6 +20,7 @@ window.initFrotaCadastros = function () {
     const DATA_ENTRADA_PADRAO = "2026-04-01";
 
     let listaVeiculosMemoria = [];
+    let listaVeiculosFiltradosMemoria = [];
     let listaManutencaoMemoria = [];
     let listaPendenciasMemoria = [];
     let listaPendenciasFiltradasMemoria = [];
@@ -769,6 +770,8 @@ window.initFrotaCadastros = function () {
             return true;
         });
 
+        listaVeiculosFiltradosMemoria = filtrados;
+
         const pendenciasFiltradas = listaPendenciasMemoria.filter(p => {
             if (filtroFilial !== "TODAS" && String(p.filial_id) !== String(filtroFilial)) return false;
             if (filtroCategoria !== "TODAS") {
@@ -917,6 +920,400 @@ window.initFrotaCadastros = function () {
             container.appendChild(divGrupo);
         });
     }
+
+    // =====================================================
+    // EXPORTAÇÃO EXCEL TABULADO, CENTRALIZADO E ORGANIZADO
+    // =====================================================
+    function garantirExcelJS() {
+        return new Promise((resolve) => {
+            if (typeof window.ExcelJS !== "undefined") return resolve(window.ExcelJS);
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+            script.onload = () => resolve(window.ExcelJS || null);
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
+    }
+
+    function sanitizarNomeAbaExcel(nome) {
+        return String(nome || "Outros")
+            .replace(/[\\/*?:[\]]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 31) || "Aba";
+    }
+
+    function ordenarVeiculosParaRelatorio(lista) {
+        return [...lista].sort((a, b) => {
+            const catA = (a.tipo_veiculo || "ZZZ").toUpperCase();
+            const catB = (b.tipo_veiculo || "ZZZ").toUpperCase();
+            if (catA !== catB) return catA.localeCompare(catB, "pt-BR");
+
+            const refA = (a.apelido || a.numero_go || a.placa || "").toString();
+            const refB = (b.apelido || b.numero_go || b.placa || "").toString();
+            return refA.localeCompare(refB, "pt-BR", { numeric: true, sensitivity: "base" });
+        });
+    }
+
+    function montarLinhaExportacao(v) {
+        const venc = P.calcularVencimento(v);
+        const st = P.calcularStatus(v);
+        const nomeFilial = mapaFiliais[v.filial_id] || v.filiais?.nome || "Filial Padrão";
+        const situacao = P.isVeiculoTransferido(v) ? "TRANSFERIDO" : (v.ativo === false ? "INATIVO" : "ATIVO");
+        const anoFabMod = (v.ano_fabricacao || v.ano_modelo)
+            ? `${v.ano_fabricacao || "-"} / ${v.ano_modelo || "-"}`
+            : "-";
+
+        return {
+            filial: nomeFilial,
+            categoria: v.tipo_veiculo || "Sem Categoria",
+            ident: v.numero_go || v.apelido || "-",
+            placa: v.placa || "-",
+            marcaModelo: v.marca_modelo || "-",
+            anoFabMod,
+            cor: v.cor || "-",
+            chassi: v.chassi || "-",
+            renavam: v.renavam || "-",
+            exercicio: v.exercicio ? String(v.exercicio) : "-",
+            validoAte: venc ? window.formatarData(venc) : "-",
+            statusCrlv: st.texto || "-",
+            statusTipo: st.tipo,
+            situacao,
+            dataEntrada: P.formatarDataBR(v.data_entrada || DATA_ENTRADA_PADRAO),
+            dataFim: (v.data_fim || v.ultimo_dia_trabalho) ? P.formatarDataBR(v.data_fim || v.ultimo_dia_trabalho) : "-",
+            proprietario: v.proprietario_nome || "-",
+            cpfCnpj: v.cpf_cnpj || "-",
+            municipioUf: v.local_registro || v.municipio_registro
+                ? `${v.local_registro || v.municipio_registro}${v.uf ? " (" + v.uf + ")" : ""}`
+                : (v.uf || "-")
+        };
+    }
+
+    window.exportarFrotaExcelCRLV = async function () {
+        if (!listaVeiculosMemoria || listaVeiculosMemoria.length === 0) {
+            return Swal.fire({ icon: "info", title: "Sem dados", text: "Nenhum veículo cadastrado para exportar.", background: "#1e293b", color: "#f8fafc" });
+        }
+
+        const escolha = await Swal.fire({
+            title: '<span style="color:#f8fafc; font-size:1.2rem;">Exportar Relatório da Frota (Excel)</span>',
+            html: `
+                <p style="color:#cbd5e1; font-size:0.9rem; margin:8px 0 0 0;">
+                    O arquivo será gerado em <strong>.xlsx</strong> tabulado, centralizado e organizado com aba de Resumo, Frota Completa e abas por Categoria.
+                </p>
+            `,
+            icon: "question",
+            showCancelButton: true,
+            showDenyButton: true,
+            confirmButtonText: '<i class="fas fa-truck"></i> Toda a Frota Ativa',
+            denyButtonText: '<i class="fas fa-filter"></i> Apenas Filtro Atual',
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#16a34a",
+            denyButtonColor: "#2563eb",
+            background: "#1e293b",
+            color: "#f8fafc"
+        });
+
+        if (escolha.isDismissed) return;
+
+        const isGlobal = isUsuarioGlobal();
+        const minhaFilial = window.currentUser?.filial_id ? String(window.currentUser.filial_id) : null;
+
+        let baseExport = [];
+        let tituloEscopo = "";
+
+        if (escolha.isConfirmed) {
+            baseExport = listaVeiculosMemoria.filter(v => {
+                if (v.ativo === false) return false;
+                if (!isGlobal && minhaFilial && String(v.filial_id) !== minhaFilial) return false;
+                return true;
+            });
+            tituloEscopo = "FROTA ATIVA COMPLETA";
+        } else {
+            baseExport = [...listaVeiculosFiltradosMemoria];
+            tituloEscopo = "FROTA FILTRADA";
+        }
+
+        if (baseExport.length === 0) {
+            return Swal.fire({ icon: "warning", title: "Lista vazia", text: "Nenhum veículo encontrado para os critérios escolhidos.", background: "#1e293b", color: "#f8fafc" });
+        }
+
+        Swal.fire({
+            title: "Gerando Excel...",
+            text: "Formatando tabelas, colunas e estilos.",
+            allowOutsideClick: false,
+            didOpen: () => Swal.showLoading(),
+            background: "#1e293b",
+            color: "#f8fafc"
+        });
+
+        try {
+            const ordenados = ordenarVeiculosParaRelatorio(baseExport);
+            const linhas = ordenados.map(montarLinhaExportacao);
+            const dataHojeArquivo = new Date().toISOString().slice(0, 10);
+            const dataHoraEmissao = formatarDataHoraBR(new Date().toISOString());
+            const nomeArquivo = `Relatorio_Frota_${dataHojeArquivo}.xlsx`;
+
+            const ExcelJS = await garantirExcelJS();
+
+            if (ExcelJS) {
+                const wb = new ExcelJS.Workbook();
+                wb.creator = getUsuarioAtualNome();
+                wb.created = new Date();
+
+                const bordaFina = {
+                    top: { style: "thin", color: { argb: "FFD1D5DB" } },
+                    left: { style: "thin", color: { argb: "FFD1D5DB" } },
+                    bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+                    right: { style: "thin", color: { argb: "FFD1D5DB" } }
+                };
+
+                const colunasPadrao = [
+                    { header: "FILIAL", key: "filial", width: 18 },
+                    { header: "CATEGORIA", key: "categoria", width: 18 },
+                    { header: "FROTA / GO / RMT", key: "ident", width: 18 },
+                    { header: "PLACA", key: "placa", width: 13 },
+                    { header: "MARCA / MODELO", key: "marcaModelo", width: 28 },
+                    { header: "ANO FAB / MOD", key: "anoFabMod", width: 15 },
+                    { header: "COR", key: "cor", width: 13 },
+                    { header: "CHASSI", key: "chassi", width: 22 },
+                    { header: "RENAVAM", key: "renavam", width: 16 },
+                    { header: "EXERCÍCIO", key: "exercicio", width: 12 },
+                    { header: "VÁLIDO ATÉ", key: "validoAte", width: 14 },
+                    { header: "STATUS CRLV", key: "statusCrlv", width: 18 },
+                    { header: "SITUAÇÃO", key: "situacao", width: 14 },
+                    { header: "DATA ENTRADA", key: "dataEntrada", width: 14 },
+                    { header: "DATA FIM", key: "dataFim", width: 14 },
+                    { header: "PROPRIETÁRIO", key: "proprietario", width: 30 },
+                    { header: "CPF / CNPJ", key: "cpfCnpj", width: 20 },
+                    { header: "MUNICÍPIO / UF", key: "municipioUf", width: 22 }
+                ];
+
+                const criarAbaTabela = (nomeAba, tituloSecao, dadosLinhas) => {
+                    const ws = wb.addWorksheet(sanitizarNomeAbaExcel(nomeAba), {
+                        views: [{ state: "frozen", ySplit: 4 }]
+                    });
+
+                    const totalCols = colunasPadrao.length;
+
+                    // Linha 1: Título Principal
+                    ws.mergeCells(1, 1, 1, totalCols);
+                    const celTitulo = ws.getCell(1, 1);
+                    celTitulo.value = `RELATÓRIO DE FROTA — ${tituloSecao}`;
+                    celTitulo.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+                    celTitulo.alignment = { horizontal: "center", vertical: "middle" };
+                    celTitulo.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
+                    ws.getRow(1).height = 28;
+
+                    // Linha 2: Subtítulo com data e total
+                    ws.mergeCells(2, 1, 2, totalCols);
+                    const celSub = ws.getCell(2, 1);
+                    celSub.value = `Gerado em: ${dataHoraEmissao}  |  Total de Veículos: ${dadosLinhas.length}  |  Emitido por: ${getUsuarioAtualNome()}`;
+                    celSub.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
+                    celSub.alignment = { horizontal: "center", vertical: "middle" };
+                    celSub.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+                    ws.getRow(2).height = 20;
+
+                    ws.getRow(3).height = 8;
+
+                    // Linha 4: Cabeçalho da Tabela
+                    const headerRow = ws.getRow(4);
+                    headerRow.height = 24;
+                    colunasPadrao.forEach((col, i) => {
+                        const cell = headerRow.getCell(i + 1);
+                        cell.value = col.header;
+                        cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+                        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+                        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
+                        cell.border = bordaFina;
+                    });
+
+                    // Dados
+                    dadosLinhas.forEach((item, idx) => {
+                        const row = ws.getRow(5 + idx);
+                        row.height = 21;
+                        const isZebra = idx % 2 === 1;
+
+                        colunasPadrao.forEach((col, cIdx) => {
+                            const cell = row.getCell(cIdx + 1);
+                            cell.value = item[col.key];
+                            cell.font = {
+                                name: "Calibri",
+                                size: 10,
+                                bold: col.key === "placa" || col.key === "ident",
+                                color: { argb: "FF0F172A" }
+                            };
+                            cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+                            cell.border = bordaFina;
+
+                            if (isZebra) {
+                                cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+                            }
+
+                            if (col.key === "statusCrlv") {
+                                if (item.statusTipo === "ok") {
+                                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCFCE7" } };
+                                    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF166534" } };
+                                } else if (item.statusTipo === "warn") {
+                                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+                                    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF92400E" } };
+                                } else if (item.statusTipo === "danger") {
+                                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEE2E2" } };
+                                    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF991B1B" } };
+                                }
+                            }
+                        });
+                    });
+
+                    // Largura automática das colunas respeitando mínimo padrão
+                    colunasPadrao.forEach((col, i) => {
+                        let maxLen = col.header.length;
+                        dadosLinhas.forEach(item => {
+                            const valLen = String(item[col.key] || "").length;
+                            if (valLen > maxLen) maxLen = valLen;
+                        });
+                        ws.getColumn(i + 1).width = Math.min(Math.max(maxLen + 4, col.width), 42);
+                    });
+
+                    ws.autoFilter = {
+                        from: { row: 4, column: 1 },
+                        to: { row: 4 + dadosLinhas.length, column: totalCols }
+                    };
+                };
+
+                // 1. ABA RESUMO
+                const wsResumo = wb.addWorksheet("Resumo");
+                wsResumo.mergeCells("A1:E1");
+                const rTit = wsResumo.getCell("A1");
+                rTit.value = `RESUMO DA FROTA — ${tituloEscopo}`;
+                rTit.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+                rTit.alignment = { horizontal: "center", vertical: "middle" };
+                rTit.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
+                wsResumo.getRow(1).height = 28;
+
+                wsResumo.mergeCells("A2:E2");
+                const rSub = wsResumo.getCell("A2");
+                rSub.value = `Gerado em: ${dataHoraEmissao}  |  Total: ${linhas.length} veículo(s)`;
+                rSub.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
+                rSub.alignment = { horizontal: "center", vertical: "middle" };
+                rSub.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+                wsResumo.getRow(2).height = 20;
+
+                const cabResumo = ["CATEGORIA", "TOTAL", "EM DIA / ISENTO", "VENCE EM BREVE", "VENCIDOS"];
+                const rowCabRes = wsResumo.getRow(4);
+                rowCabRes.height = 24;
+                cabResumo.forEach((h, i) => {
+                    const c = rowCabRes.getCell(i + 1);
+                    c.value = h;
+                    c.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+                    c.alignment = { horizontal: "center", vertical: "middle" };
+                    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
+                    c.border = bordaFina;
+                });
+
+                const mapaCat = {};
+                linhas.forEach(l => {
+                    if (!mapaCat[l.categoria]) mapaCat[l.categoria] = { total: 0, ok: 0, warn: 0, danger: 0 };
+                    mapaCat[l.categoria].total++;
+                    if (l.statusTipo === "ok") mapaCat[l.categoria].ok++;
+                    else if (l.statusTipo === "warn") mapaCat[l.categoria].warn++;
+                    else if (l.statusTipo === "danger") mapaCat[l.categoria].danger++;
+                });
+
+                let rowIdxRes = 5;
+                let totGeral = 0, totOk = 0, totWarn = 0, totDanger = 0;
+                Object.keys(mapaCat).sort((a, b) => a.localeCompare(b, "pt-BR")).forEach((cat, idx) => {
+                    const info = mapaCat[cat];
+                    totGeral += info.total; totOk += info.ok; totWarn += info.warn; totDanger += info.danger;
+                    const row = wsResumo.getRow(rowIdxRes++);
+                    row.height = 21;
+                    [cat, info.total, info.ok, info.warn, info.danger].forEach((val, i) => {
+                        const c = row.getCell(i + 1);
+                        c.value = val;
+                        c.font = { name: "Calibri", size: 10, bold: i === 0, color: { argb: "FF0F172A" } };
+                        c.alignment = { horizontal: "center", vertical: "middle" };
+                        c.border = bordaFina;
+                        if (idx % 2 === 1) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+                    });
+                });
+
+                const rowTot = wsResumo.getRow(rowIdxRes);
+                rowTot.height = 24;
+                ["TOTAL GERAL", totGeral, totOk, totWarn, totDanger].forEach((val, i) => {
+                    const c = rowTot.getCell(i + 1);
+                    c.value = val;
+                    c.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF0F172A" } };
+                    c.alignment = { horizontal: "center", vertical: "middle" };
+                    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+                    c.border = bordaFina;
+                });
+
+                [26, 14, 18, 18, 14].forEach((w, i) => { wsResumo.getColumn(i + 1).width = w; });
+
+                // 2. ABA FROTA COMPLETA
+                criarAbaTabela("Frota Completa", tituloEscopo, linhas);
+
+                // 3. ABAS POR CATEGORIA
+                const gruposExport = {};
+                linhas.forEach(l => {
+                    if (!gruposExport[l.categoria]) gruposExport[l.categoria] = [];
+                    gruposExport[l.categoria].push(l);
+                });
+                Object.keys(gruposExport).sort((a, b) => a.localeCompare(b, "pt-BR")).forEach(cat => {
+                    criarAbaTabela(cat, cat.toUpperCase(), gruposExport[cat]);
+                });
+
+                const buffer = await wb.xlsx.writeBuffer();
+                const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = nomeArquivo;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } else if (typeof XLSX !== "undefined") {
+                const wb = XLSX.utils.book_new();
+                const mapearObj = (arr) => arr.map(l => ({
+                    "Filial": l.filial,
+                    "Categoria": l.categoria,
+                    "Frota / GO / RMT": l.ident,
+                    "Placa": l.placa,
+                    "Marca / Modelo": l.marcaModelo,
+                    "Ano Fab / Mod": l.anoFabMod,
+                    "Cor": l.cor,
+                    "Chassi": l.chassi,
+                    "Renavam": l.renavam,
+                    "Exercício": l.exercicio,
+                    "Válido Até": l.validoAte,
+                    "Status CRLV": l.statusCrlv,
+                    "Situação": l.situacao,
+                    "Data Entrada": l.dataEntrada,
+                    "Data Fim": l.dataFim,
+                    "Proprietário": l.proprietario,
+                    "CPF / CNPJ": l.cpfCnpj,
+                    "Município / UF": l.municipioUf
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mapearObj(linhas)), "Frota Completa");
+                XLSX.writeFile(wb, nomeArquivo);
+            } else {
+                throw new Error("Nenhuma biblioteca de exportação Excel disponível.");
+            }
+
+            Swal.fire({
+                icon: "success",
+                title: "Excel Gerado!",
+                text: `${linhas.length} veículo(s) exportado(s) em "${nomeArquivo}".`,
+                timer: 2200,
+                showConfirmButton: false,
+                background: "#1e293b",
+                color: "#f8fafc"
+            });
+        } catch (err) {
+            console.error("Erro ao exportar Excel da frota:", err);
+            Swal.fire({ icon: "error", title: "Erro ao Exportar", text: err.message || String(err), background: "#1e293b", color: "#f8fafc" });
+        }
+    };
 
     // =====================================================
     // DETALHES (+ HISTÓRICO), PDF, INATIVAÇÃO E REATIVAÇÃO

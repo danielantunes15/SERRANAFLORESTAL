@@ -14,6 +14,7 @@
     let abaAtual = 'ativos';
     let operacaoEmAndamento = false;
     let dragOrigemSugestao = null;
+    let dragOrigemModalUnificar = null;
 
     function getSupabaseClient() {
         if (window.supabaseClient) return window.supabaseClient;
@@ -243,8 +244,17 @@
             }
         });
 
-        cavalosCadastrados.sort((a, b) => a.placa.localeCompare(b.placa));
-        cavalosInativos.sort((a, b) => a.placa.localeCompare(b.placa));
+        // Ordenação numérica por Nº Frota (apelido) e depois Placa
+        cavalosCadastrados.sort((a, b) => {
+            const refA = (a.apelido || a.placa || '').toString();
+            const refB = (b.apelido || b.placa || '').toString();
+            return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        cavalosInativos.sort((a, b) => {
+            const refA = (a.apelido || a.placa || '').toString();
+            const refB = (b.apelido || b.placa || '').toString();
+            return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+        });
         semirreboquesCadastrados.sort((a, b) => a.placa.localeCompare(b.placa));
     }
 
@@ -338,6 +348,10 @@
                 }
             });
 
+            // Ordenação numérica por GO/RMT
+            listaCarretasUnificadas.sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
+            listaCarretasUnificadasInativas.sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
+
             let qEng = sb.from('frota_engates').select('*').eq('status', 'ENGATADO').order('data_engate', { ascending: false });
             if (filial) qEng = qEng.eq('filial_id', filial);
             const { data: eng, error: errEng } = await qEng;
@@ -412,7 +426,7 @@
             }
         });
 
-        sugestoesCarretas.sort((a, b) => b.total_encontrado - a.total_encontrado || a.numero_go.localeCompare(b.numero_go));
+        sugestoesCarretas.sort((a, b) => b.total_encontrado - a.total_encontrado || a.numero_go.localeCompare(b.numero_go, undefined, { numeric: true, sensitivity: 'base' }));
     }
 
     function obterPlacasEmUso(ignorarEngateId = null) {
@@ -939,7 +953,7 @@
                 }
             }
 
-            Swal.fire({ icon: 'success', title: 'Carreta Inativada!', text: `GO/RMT ${u.numero_go} e suas placas movidas para Inativos.`, background: '#0f172a', color: '#f8fafc' });
+            Swal.fire({ icon: 'success', title: 'Carreta Inativada!', text: `GO/RMT ${u.numero_go} inativada. Você pode reativá-la a qualquer momento na lista ou na aba Inativos.`, background: '#0f172a', color: '#f8fafc' });
             await window.initFrotaEngateDesengate();
         } catch (err) {
             Swal.fire({ icon: 'error', title: 'Erro', text: tratarErroBanco(err), background: '#0f172a', color: '#f8fafc' });
@@ -1424,7 +1438,10 @@
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const { unificadasUsadas } = obterPlacasEmUso();
 
-        const filtradas = listaCarretasUnificadas.filter(c => {
+        // Exibe ativas/reserva e também as inativas (para permitir reativar direto da tabela)
+        const todas = [...listaCarretasUnificadas, ...listaCarretasUnificadasInativas];
+
+        const filtradas = todas.filter(c => {
             if (!termo) return true;
             return (
                 normalizarTexto(c.numero_go).includes(termo) ||
@@ -1444,28 +1461,46 @@
             : '-';
 
         tbody.innerHTML = filtradas.map(c => {
-            const emUso = unificadasUsadas.has(String(c.id));
-            const badgeEngate = emUso
-                ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">ENGATADA</span>`
-                : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">DISPONÍVEL</span>`;
+            const isInativa = c.status_operacional === 'INATIVO';
+            const emUso = !isInativa && unificadasUsadas.has(String(c.id));
+
+            let badgeSituacao = '';
+            if (isInativa) {
+                badgeSituacao = renderizarBadgeStatusOperacional('INATIVO');
+            } else {
+                const badgeEngate = emUso
+                    ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">ENGATADA</span>`
+                    : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">DISPONÍVEL</span>`;
+                badgeSituacao = `${badgeEngate} ${c.status_operacional === 'RESERVA' ? renderizarBadgeStatusOperacional('RESERVA') : ''}`;
+            }
+
+            const botoesAcao = isInativa
+                ? `
+                    <button onclick="window.reativarCarretaSeparada('${c.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition" title="Reativar Carreta Completa">
+                        <i class="fas fa-undo mr-1"></i> Ativar Novamente
+                    </button>
+                  `
+                : `
+                    <button onclick="window.alternarReservaCarreta('${c.id}')" class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs" title="Alternar Ativo / Reserva">
+                        <i class="fas fa-pause-circle"></i>
+                    </button>
+                    <button onclick="window.abrirModalEditarCarretaUnificada('${c.id}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs" title="Editar ordem/placas">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button onclick="window.inativarCarretaSeparada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs" title="Inativar Carreta Completa">
+                        <i class="fas fa-ban"></i>
+                    </button>
+                  `;
 
             return `
-                <tr class="hover:bg-slate-800/60 transition">
-                    <td class="py-3 px-4 font-extrabold text-amber-300">${c.numero_go}</td>
+                <tr class="hover:bg-slate-800/60 transition ${isInativa ? 'bg-red-950/20 opacity-85' : ''}">
+                    <td class="py-3 px-4 font-extrabold ${isInativa ? 'text-red-300' : 'text-amber-300'}">${c.numero_go}</td>
                     <td class="py-3 px-4">${linkPlaca(c.placa_1)}</td>
                     <td class="py-3 px-4">${linkPlaca(c.placa_2)}</td>
                     <td class="py-3 px-4">${linkPlaca(c.placa_3)}</td>
-                    <td class="py-3 px-4 space-x-1">${badgeEngate} ${c.status_operacional === 'RESERVA' ? renderizarBadgeStatusOperacional('RESERVA') : ''}</td>
+                    <td class="py-3 px-4 space-x-1">${badgeSituacao}</td>
                     <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                        <button onclick="window.alternarReservaCarreta('${c.id}')" class="px-2.5 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs" title="Alternar Ativo / Reserva">
-                            <i class="fas fa-pause-circle"></i>
-                        </button>
-                        <button onclick="window.abrirModalEditarCarretaUnificada('${c.id}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs" title="Editar ordem/placas">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        <button onclick="window.inativarCarretaSeparada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs" title="Inativar Carreta Completa">
-                            <i class="fas fa-ban"></i>
-                        </button>
+                        ${botoesAcao}
                     </td>
                 </tr>
             `;
@@ -1566,16 +1601,24 @@
 
         const selCav = document.getElementById('selectCavaloEngate');
         if (selCav) {
-            const livres = cavalosCadastrados.filter(c => !cavalosUsados.has(c.placa) || c.placa === cavaloAtual);
+            const livres = cavalosCadastrados
+                .filter(c => !cavalosUsados.has(c.placa) || c.placa === cavaloAtual)
+                .sort((a, b) => {
+                    const refA = (a.apelido || a.placa || '').toString();
+                    const refB = (b.apelido || b.placa || '').toString();
+                    return refA.localeCompare(refB, undefined, { numeric: true, sensitivity: 'base' });
+                });
+
             selCav.innerHTML = '<option value="">Selecione o Cavalo Mecânico...</option>' +
                 livres.map(c => `<option value="${c.placa}">${c.apelido ? c.apelido + ' - ' : ''}${c.placa}${c.status_operacional === 'RESERVA' ? ' [RESERVA]' : ''}</option>`).join('');
         }
 
         const selUnif = document.getElementById('selectCarretaUnificadaEngate');
         if (selUnif) {
-            const livresUnif = listaCarretasUnificadas.filter(u =>
-                !unificadasUsadas.has(String(u.id)) || String(u.id) === String(carretaUnifAtualId)
-            );
+            const livresUnif = listaCarretasUnificadas
+                .filter(u => !unificadasUsadas.has(String(u.id)) || String(u.id) === String(carretaUnifAtualId))
+                .sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
+
             selUnif.innerHTML = '<option value="">Selecione o GO / RMT...</option>' +
                 livresUnif.map(u => `<option value="${u.id}">GO / RMT: ${u.numero_go}${u.status_operacional === 'RESERVA' ? ' [RESERVA]' : ''}</option>`).join('');
         }
@@ -1593,7 +1636,8 @@
         });
     }
 
-    // ==================== 8. ARRASTAR E SOLTAR (DRAG & DROP) NOS CARDS DE UNIFICAÇÃO ====================
+    // ==================== 8. ARRASTAR E SOLTAR (DRAG & DROP) ====================
+    // 8A. Nos cards de Reconhecimento Automático
     window.iniciarArrastoPlacaSugestao = function (event, cardIdx, slotNum) {
         dragOrigemSugestao = { cardIdx, slotNum };
         event.dataTransfer.effectAllowed = 'move';
@@ -1636,6 +1680,78 @@
     window.finalizarArrastoPlacaSugestao = function (event) {
         event.currentTarget.classList.remove('opacity-50', 'scale-95');
         dragOrigemSugestao = null;
+    };
+
+    // 8B. No Modal de Unificar / Editar Carreta Unificada
+    window.renderizarSlotsDragModalUnificar = function () {
+        const container = document.getElementById('containerDragModalUnificar');
+        if (!container) return;
+
+        const p1 = document.getElementById('selectUnifPlaca1')?.value || '';
+        const p2 = document.getElementById('selectUnifPlaca2')?.value || '';
+        const p3 = document.getElementById('selectUnifPlaca3')?.value || '';
+        const placas = [p1, p2, p3];
+
+        container.innerHTML = [1, 2, 3].map((slotNum, idx) => {
+            const placa = placas[idx];
+            return `
+                <div draggable="true"
+                     ondragstart="window.iniciarArrastoPlacaModalUnificar(event, ${slotNum})"
+                     ondragover="window.permitirSoltarPlacaModalUnificar(event)"
+                     ondragleave="window.sairAreaSoltarPlacaModalUnificar(event)"
+                     ondrop="window.soltarPlacaModalUnificar(event, ${slotNum})"
+                     ondragend="window.finalizarArrastoPlacaModalUnificar(event)"
+                     title="Arraste para trocar de compartimento"
+                     class="bg-slate-900 hover:bg-slate-800 rounded-lg p-3 border border-slate-700 hover:border-purple-400/70 cursor-grab active:cursor-grabbing transition select-none">
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 uppercase font-bold">
+                        <span>${slotNum}º Comp.</span>
+                        <i class="fas fa-grip-vertical text-slate-500"></i>
+                    </div>
+                    <div class="text-sm font-extrabold ${placa ? 'text-white' : 'text-slate-500'} mt-1 tracking-wide">${placa || '—'}</div>
+                </div>
+            `;
+        }).join('');
+    };
+
+    window.iniciarArrastoPlacaModalUnificar = function (event, slotNum) {
+        dragOrigemModalUnificar = slotNum;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(slotNum));
+        event.currentTarget.classList.add('opacity-50', 'scale-95');
+    };
+
+    window.permitirSoltarPlacaModalUnificar = function (event) {
+        if (!dragOrigemModalUnificar) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        event.currentTarget.classList.add('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+    };
+
+    window.sairAreaSoltarPlacaModalUnificar = function (event) {
+        event.currentTarget.classList.remove('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+    };
+
+    window.soltarPlacaModalUnificar = function (event, slotDestino) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('border-emerald-400', 'bg-emerald-500/20', 'ring-2', 'ring-emerald-400/50');
+
+        if (!dragOrigemModalUnificar || dragOrigemModalUnificar === slotDestino) return;
+
+        const selOrigem = document.getElementById(`selectUnifPlaca${dragOrigemModalUnificar}`);
+        const selDestino = document.getElementById(`selectUnifPlaca${slotDestino}`);
+        if (!selOrigem || !selDestino) return;
+
+        const temp = selOrigem.value;
+        selOrigem.value = selDestino.value;
+        selDestino.value = temp;
+
+        dragOrigemModalUnificar = null;
+        window.renderizarSlotsDragModalUnificar();
+    };
+
+    window.finalizarArrastoPlacaModalUnificar = function (event) {
+        event.currentTarget.classList.remove('opacity-50', 'scale-95');
+        dragOrigemModalUnificar = null;
     };
 
     // ==================== 9. FUNÇÕES GLOBAIS ====================
@@ -1867,6 +1983,7 @@
         document.getElementById('selectUnifPlaca2').value = '';
         document.getElementById('selectUnifPlaca3').value = '';
         document.getElementById('inputUnificarObs').value = '';
+        window.renderizarSlotsDragModalUnificar();
 
         const modal = document.getElementById('modalCarretaUnificada');
         modal.classList.remove('hidden');
@@ -1885,6 +2002,7 @@
         document.getElementById('selectUnifPlaca2').value = c.placa_2 || '';
         document.getElementById('selectUnifPlaca3').value = c.placa_3 || '';
         document.getElementById('inputUnificarObs').value = c.observacao || '';
+        window.renderizarSlotsDragModalUnificar();
 
         const modal = document.getElementById('modalCarretaUnificada');
         modal.classList.remove('hidden');
