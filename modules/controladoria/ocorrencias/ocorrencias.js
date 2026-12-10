@@ -5,6 +5,7 @@
 
 window.listaFrotasOcorrencia = [];
 window.todasFrotasCache = [];
+window.listaCategoriasFrota = [];
 window.listaColaboradoresRH = [];
 window.listaSetoresOcorrencia = [];
 window.listaGestoresOcorrencia = []; // Armazena a lista de responsáveis para o Auto-Fill
@@ -175,8 +176,8 @@ window.calcularTempoEmpresa = function(dataAdmissaoStr) {
 
     let resultado = [];
     if (anos > 0) resultado.push(anos + (anos === 1 ? " ano" : " anos"));
-    if (meses > 0) push(meses + (meses === 1 ? " mês" : " meses"));
-    if (dias > 0) push(dias + (dias === 1 ? " dia" : " dias"));
+    if (meses > 0) resultado.push(meses + (meses === 1 ? " mês" : " meses"));
+    if (dias > 0) resultado.push(dias + (dias === 1 ? " dia" : " dias"));
 
     return resultado.length > 0 ? resultado.join(', ') : "Menos de 1 dia";
 };
@@ -204,11 +205,18 @@ window.preencherDadosColaborador = function(idColaborador, idCampoFuncao, idCamp
     }
 };
 
+window.formatarLabelFrotaOcorrencia = function(veiculo) {
+    if (!veiculo) return '';
+    return veiculo.numero_frota
+        ? `${veiculo.numero_frota} - ${veiculo.placa}`
+        : veiculo.placa;
+};
+
 window.carregarTodasFrotas = async function() {
     try {
-        let query = supabaseClient.from('frotas_manutencao')
-            .select('cavalo, numero_frota, descricao, categoria')
-            .order('cavalo');
+        let query = supabaseClient.from('frotas_documentos')
+            .select('placa, tipo_veiculo, apelido, numero_go, marca_modelo, ativo, filial_id')
+            .order('placa');
             
         if (typeof window.aplicarFiltroFilial === 'function') {
             query = window.aplicarFiltroFilial(query);
@@ -216,9 +224,45 @@ window.carregarTodasFrotas = async function() {
         
         const { data, error } = await query;
         if(error) throw error;
-        window.todasFrotasCache = data || [];
+
+        // Mantém apenas veículos ativos, normaliza os campos e ordena por "Número da Frota - Placa" de A a Z
+        window.todasFrotasCache = (data || [])
+            .filter(v => v.ativo !== false && v.placa && v.placa.trim() !== '')
+            .map(v => ({
+                placa: v.placa.trim().toUpperCase(),
+                categoria: (v.tipo_veiculo || 'Sem Categoria').trim(),
+                numero_frota: (v.numero_go || v.apelido || '').trim().toUpperCase(),
+                modelo: (v.marca_modelo || '').trim()
+            }))
+            .sort((a, b) => {
+                const labelA = window.formatarLabelFrotaOcorrencia(a);
+                const labelB = window.formatarLabelFrotaOcorrencia(b);
+                return labelA.localeCompare(labelB, 'pt-BR', { numeric: true, sensitivity: 'base' });
+            });
+
+        // Extrai todas as categorias únicas cadastradas em frotas_documentos
+        const categoriasMap = new Map();
+        window.todasFrotasCache.forEach(f => {
+            if (f.categoria) {
+                const chave = f.categoria.toUpperCase();
+                if (!categoriasMap.has(chave)) {
+                    categoriasMap.set(chave, f.categoria);
+                }
+            }
+        });
+
+        window.listaCategoriasFrota = Array.from(categoriasMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+        // Popula dinamicamente o select de Categoria da Frota
+        const selCategoria = document.getElementById('categoria_frota');
+        if (selCategoria) {
+            selCategoria.innerHTML = '<option value="">Todas as Categorias</option>';
+            window.listaCategoriasFrota.forEach(cat => {
+                selCategoria.innerHTML += `<option value="${cat}">${cat}</option>`;
+            });
+        }
     } catch (error) {
-        console.error("Erro ao carregar todas as frotas:", error);
+        console.error("Erro ao carregar todas as frotas (frotas_documentos):", error);
     }
 };
 
@@ -228,14 +272,29 @@ window.carregarFrotasOcorrencia = function() {
 
     if (!selPlaca) return;
 
-    const categoriaSelecionada = selCategoria ? selCategoria.value : 'TRITREM';
-    window.listaFrotasOcorrencia = window.todasFrotasCache.filter(f => f.categoria === categoriaSelecionada);
+    const categoriaSelecionada = selCategoria ? selCategoria.value.trim() : '';
+
+    if (!categoriaSelecionada) {
+        window.listaFrotasOcorrencia = [...window.todasFrotasCache];
+    } else {
+        const catNormalizada = categoriaSelecionada.toUpperCase();
+        window.listaFrotasOcorrencia = window.todasFrotasCache.filter(f => 
+            (f.categoria || '').trim().toUpperCase() === catNormalizada
+        );
+    }
+
+    window.listaFrotasOcorrencia.sort((a, b) => {
+        const labelA = window.formatarLabelFrotaOcorrencia(a);
+        const labelB = window.formatarLabelFrotaOcorrencia(b);
+        return labelA.localeCompare(labelB, 'pt-BR', { numeric: true, sensitivity: 'base' });
+    });
     
-    selPlaca.innerHTML = '<option value="">Selecione a Placa...</option>';
+    selPlaca.innerHTML = '<option value="">Selecione a Frota / Placa...</option>';
 
     window.listaFrotasOcorrencia.forEach(f => {
-        if (f.cavalo && f.cavalo.trim() !== '') {
-            selPlaca.innerHTML += `<option value="${f.cavalo}">${f.cavalo}</option>`;
+        if (f.placa) {
+            const label = window.formatarLabelFrotaOcorrencia(f);
+            selPlaca.innerHTML += `<option value="${f.placa}">${label}</option>`;
         }
     });
     
@@ -286,7 +345,7 @@ window.carregarFrotasOutro = function(id) {
     const divPlacaTerceiro = document.getElementById(`div_outro_placa_terceiro_${id}`);
     const selPlaca = document.getElementById(`outro_placa_${id}`);
     
-    const cat = selCat.value;
+    const cat = selCat.value.trim();
     
     if (cat === 'TERCEIRO') {
         divPlacaInterna.style.display = 'none';
@@ -302,12 +361,21 @@ window.carregarFrotasOutro = function(id) {
         return;
     }
 
-    const filtradas = window.todasFrotasCache.filter(f => f.categoria === cat);
-    selPlaca.innerHTML = '<option value="">Selecione a Placa...</option>';
+    const catNormalizada = cat.toUpperCase();
+    const filtradas = window.todasFrotasCache
+        .filter(f => (f.categoria || '').trim().toUpperCase() === catNormalizada)
+        .sort((a, b) => {
+            const labelA = window.formatarLabelFrotaOcorrencia(a);
+            const labelB = window.formatarLabelFrotaOcorrencia(b);
+            return labelA.localeCompare(labelB, 'pt-BR', { numeric: true, sensitivity: 'base' });
+        });
+
+    selPlaca.innerHTML = '<option value="">Selecione a Frota / Placa...</option>';
 
     filtradas.forEach(f => {
-        if (f.cavalo && f.cavalo.trim() !== '') {
-            selPlaca.innerHTML += `<option value="${f.cavalo}">${f.cavalo}</option>`;
+        if (f.placa) {
+            const label = window.formatarLabelFrotaOcorrencia(f);
+            selPlaca.innerHTML += `<option value="${f.placa}">${label}</option>`;
         }
     });
 };
@@ -322,10 +390,13 @@ window.preencherDadosVeiculo = function(placaSelecionada) {
         return;
     }
 
-    const veiculo = window.listaFrotasOcorrencia.find(f => f.cavalo === placaSelecionada);
+    const placaLimpa = placaSelecionada.trim().toUpperCase();
+    const veiculo = window.listaFrotasOcorrencia.find(f => f.placa === placaLimpa)
+        || window.todasFrotasCache.find(f => f.placa === placaLimpa);
+
     if (veiculo) {
         if(inputFrota) inputFrota.value = veiculo.numero_frota || '';
-        if(inputModelo) inputModelo.value = veiculo.descricao || ''; 
+        if(inputModelo) inputModelo.value = veiculo.modelo || ''; 
     } else {
         if(inputFrota) inputFrota.value = '';
         if(inputModelo) inputModelo.value = '';
@@ -361,6 +432,12 @@ window.adicionarOutroEnvolvido = function() {
         });
     }
     setorOptions += '<option value="Outras empresas">Outras empresas</option>';
+
+    let catOptions = '<option value="">Sem Equipamento / Não se aplica</option>';
+    window.listaCategoriasFrota.forEach(cat => {
+        catOptions += `<option value="${cat}">${cat}</option>`;
+    });
+    catOptions += '<option value="TERCEIRO">VEÍCULO DE TERCEIRO</option>';
 
     div.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
@@ -408,14 +485,7 @@ window.adicionarOutroEnvolvido = function() {
             <div class="form-group-dark">
                 <label>Equipamento (Categoria)</label>
                 <select id="outro_cat_${id}" class="dark-select" onchange="window.carregarFrotasOutro(${id})">
-                    <option value="">Sem Equipamento / Não se aplica</option>
-                    <option value="TRITREM">TRITREM</option>
-                    <option value="PRANCHA">PRANCHA</option>
-                    <option value="GRUA">GRUA</option>
-                    <option value="COMBOIO">COMBOIO</option>
-                    <option value="CARRETA">CARRETA</option>
-                    <option value="Frota Leve">Frota Leve</option>
-                    <option value="TERCEIRO">VEÍCULO DE TERCEIRO</option>
+                    ${catOptions}
                 </select>
             </div>
             <div class="form-group-dark" id="div_outro_placa_interna_${id}">
