@@ -50,6 +50,17 @@
             && parseFloat(estilo.opacity || '1') > 0;
     }
 
+    function estaNoPainelTVOuTelaCheia() {
+        // Bloqueia reload se estiver em tela cheia (botão Tela Cheia)
+        if (document.fullscreenElement) return true;
+
+        // Bloqueia reload se o Painel TV estiver aberto na tela
+        const painelTV = document.getElementById('painelTvFundo');
+        if (painelTV && elementoVisivel(painelTV)) return true;
+
+        return false;
+    }
+
     function usuarioEstaEmModalOuDigitando() {
         // 1. Verifica se algum campo está com foco ativo
         const ativo = document.activeElement;
@@ -91,7 +102,7 @@
     }
 
     async function recarregarSilenciosamente() {
-        if (recarregando) return;
+        if (recarregando || estaNoPainelTVOuTelaCheia()) return;
         recarregando = true;
 
         try {
@@ -108,6 +119,7 @@
 
     function tentarAplicarAtualizacaoSilenciosa() {
         if (!atualizacaoPendente || recarregando) return;
+        if (estaNoPainelTVOuTelaCheia()) return;
 
         const bloqueado = usuarioEstaEmModalOuDigitando();
         if (bloqueado || digitouRecentemente()) return;
@@ -149,7 +161,7 @@
     // Se o colaborador trocou de aba e voltou sem nenhum modal/formulário ativo, atualiza na hora sem aviso
     document.addEventListener('visibilitychange', () => {
         if (atualizacaoPendente && document.visibilityState === 'visible') {
-            if (!usuarioEstaEmModalOuDigitando() && !digitouRecentemente()) {
+            if (!estaNoPainelTVOuTelaCheia() && !usuarioEstaEmModalOuDigitando() && !digitouRecentemente()) {
                 recarregarSilenciosamente();
             }
         }
