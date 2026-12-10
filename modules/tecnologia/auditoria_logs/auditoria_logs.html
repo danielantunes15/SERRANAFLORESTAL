@@ -1,110 +1,368 @@
 <style>
-    .log-container { padding: 20px; font-family: 'Segoe UI', system-ui, sans-serif; animation: fadeIn 0.4s ease-in-out; }
+    .log-container { padding: 20px; font-family: 'Segoe UI', system-ui, sans-serif; animation: fadeIn 0.3s ease-in-out; color: #e2e8f0; }
     .log-header { margin-bottom: 20px; border-bottom: 1px solid #334155; padding-bottom: 15px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 15px; }
-    .log-header h2 { margin: 0; color: #fff; font-size: 1.8rem; display: flex; align-items: center; gap: 10px; }
+    .log-header h2 { margin: 0; color: #fff; font-size: 1.75rem; display: flex; align-items: center; gap: 10px; }
     .log-header h2 i { color: #a855f7; }
-    
-    .btn-export { padding: 8px 15px; border-radius: 6px; font-weight: bold; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; color: #fff; font-size: 0.85rem; }
-    .btn-export-excel { background: #10b981; } .btn-export-excel:hover { background: #059669; }
-    .btn-export-pdf { background: #ef4444; } .btn-export-pdf:hover { background: #dc2626; }
 
-    .filter-bar { display: flex; gap: 15px; background: #1e293b; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; flex-wrap: wrap; align-items: flex-end; }
-    .filter-group { display: flex; flex-direction: column; flex: 1; min-width: 150px; }
-    .filter-group label { font-size: 0.85rem; color: #cbd5e1; margin-bottom: 5px; font-weight: 600; }
-    .filter-group input, .filter-group select { padding: 10px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #fff; outline: none; transition: 0.2s; font-family: inherit; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-export { padding: 9px 14px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; color: #fff; font-size: 0.84rem; }
+    .btn-export-excel { background: #10b981; } .btn-export-excel:hover { background: #059669; }
+    .btn-export-excel-all { background: #0d9488; } .btn-export-excel-all:hover { background: #0f766e; }
+    .btn-export-pdf { background: #ef4444; } .btn-export-pdf:hover { background: #dc2626; }
+    .btn-refresh { background: #334155; color: #e2e8f0; } .btn-refresh:hover { background: #475569; }
+    .btn-export:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* KPIs */
+    .audit-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 15px; display: flex; align-items: center; justify-content: space-between; transition: transform 0.2s, border-color 0.2s; }
+    .kpi-card:hover { transform: translateY(-2px); border-color: #475569; }
+    .kpi-info span { display: block; font-size: 0.74rem; color: #94a3b8; text-transform: uppercase; font-weight: 700; letter-spacing: 0.4px; }
+    .kpi-info strong { display: block; font-size: 1.6rem; color: #fff; margin-top: 4px; line-height: 1; }
+    .kpi-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
+    .kpi-total .kpi-icon { background: rgba(168, 85, 247, 0.15); color: #a855f7; }
+    .kpi-info-c .kpi-icon { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+    .kpi-alerta .kpi-icon { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .kpi-critico .kpi-icon { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+    .kpi-users .kpi-icon { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .kpi-geo .kpi-icon { background: rgba(6, 182, 212, 0.15); color: #22d3ee; }
+
+    /* Abas */
+    .audit-tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid #334155; padding-bottom: 10px; flex-wrap: wrap; }
+    .audit-tab-btn { background: transparent; color: #94a3b8; border: 1px solid transparent; padding: 9px 15px; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
+    .audit-tab-btn:hover { background: #1e293b; color: #fff; }
+    .audit-tab-btn.active { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: #a855f7; }
+    .tab-badge { background: #ef4444; color: #fff; font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; font-weight: 700; }
+    .tab-badge-warn { background: #f59e0b; color: #0f172a; font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; font-weight: 800; }
+
+    /* Banner Linha do Tempo */
+    .timeline-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: rgba(168, 85, 247, 0.15); border: 1px solid #a855f7; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; flex-wrap: wrap; }
+    .timeline-banner strong { color: #e9d5ff; }
+    .btn-close-timeline { background: #a855f7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+    .btn-close-timeline:hover { background: #9333ea; }
+
+    /* Períodos Rápidos */
+    .quick-periods { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+    .quick-periods span { font-size: 0.8rem; color: #94a3b8; font-weight: 600; margin-right: 4px; }
+    .chip-period { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 6px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .chip-period:hover { border-color: #a855f7; color: #fff; }
+    .chip-period.active { background: #a855f7; color: #fff; border-color: #a855f7; }
+
+    /* Filtros */
+    .filter-panel { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 18px; border: 1px solid #334155; }
+    .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+    .filter-group { display: flex; flex-direction: column; }
+    .filter-group label { font-size: 0.75rem; color: #94a3b8; margin-bottom: 5px; font-weight: 700; text-transform: uppercase; }
+    .filter-group input, .filter-group select { padding: 9px 10px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #fff; outline: none; transition: 0.2s; font-family: inherit; font-size: 0.86rem; }
     .filter-group input:focus, .filter-group select:focus { border-color: #a855f7; box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.2); }
 
-    .btn-search-logs { background: #a855f7; color: #fff; border: none; padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: 0.2s; height: 40px; white-space: nowrap; }
+    .filter-actions { display: flex; gap: 8px; }
+    .btn-search-logs { background: #a855f7; color: #fff; border: none; padding: 9px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: 0.2s; height: 38px; flex: 1; }
     .btn-search-logs:hover { background: #9333ea; }
     .btn-search-logs:disabled { background: #475569; cursor: not-allowed; }
+    .btn-clear-logs { background: #334155; color: #cbd5e1; border: none; padding: 9px 12px; border-radius: 6px; cursor: pointer; height: 38px; transition: 0.2s; }
+    .btn-clear-logs:hover { background: #475569; color: #fff; }
 
-    .dark-table-container { background: #1e293b; border-radius: 12px; overflow-x: auto; border: 1px solid #334155; max-height: 60vh; }
+    /* Tabela */
+    .dark-table-container { background: #1e293b; border-radius: 12px; overflow-x: auto; border: 1px solid #334155; max-height: 58vh; }
     .dark-table { width: 100%; border-collapse: collapse; text-align: left; }
-    .dark-table th { background-color: #0f172a; padding: 14px 20px; font-size: 0.85rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 10; }
-    .dark-table td { padding: 12px 20px; border-bottom: 1px solid #334155; color: #e2e8f0; font-size: 0.9rem; vertical-align: middle; }
-    .dark-table tbody tr:hover { background-color: rgba(255, 255, 255, 0.05); }
+    .dark-table th { background-color: #0f172a; padding: 13px 14px; font-size: 0.76rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 10; white-space: nowrap; }
+    .dark-table td { padding: 11px 14px; border-bottom: 1px solid #334155; color: #e2e8f0; font-size: 0.86rem; vertical-align: middle; }
+    .dark-table tbody tr:hover { background-color: rgba(255, 255, 255, 0.04); }
 
-    .sev-info { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid #3b82f6; }
-    .sev-alerta { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
-    .sev-critico { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
+    .badge-mod { display: inline-block; background: rgba(168, 85, 247, 0.15); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; margin-bottom: 3px; }
+    .badge-geo { display: inline-flex; align-items: center; gap: 5px; background: rgba(6, 182, 212, 0.12); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.3); padding: 2px 7px; border-radius: 4px; font-size: 0.73rem; font-weight: 600; text-decoration: none; }
+    .badge-geo:hover { background: rgba(6, 182, 212, 0.25); color: #fff; }
+    .sev-badge { padding: 4px 8px; border-radius: 4px; font-size: 0.73rem; font-weight: 700; display: inline-block; }
+    .sev-info { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .sev-alerta { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .sev-critico { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
 
-    .btn-snapshot { background: #334155; color: #fff; border: none; padding: 5px 10px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; transition: 0.2s; }
+    .btn-snapshot { background: #334155; color: #fff; border: none; padding: 6px 10px; border-radius: 5px; font-size: 0.75rem; cursor: pointer; transition: 0.2s; font-weight: 600; }
     .btn-snapshot:hover { background: #475569; }
-    .btn-undo { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; padding: 5px 10px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; transition: 0.2s; font-weight: bold; }
+    .btn-undo { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid #10b981; padding: 5px 10px; border-radius: 5px; font-size: 0.75rem; cursor: pointer; transition: 0.2s; font-weight: 700; margin-left: 4px; }
     .btn-undo:hover { background: #10b981; color: #fff; }
 
-    /* Modal Snapshot */
-    .modal-snap-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; }
-    .modal-snap-content { background: #1e293b; width: 95%; max-width: 900px; border-radius: 12px; border: 1px solid #334155; padding: 20px; position: relative; max-height: 90vh; overflow-y: auto; }
-    .snap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px; }
+    /* Paginação */
+    .pagination-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; background: #1e293b; padding: 12px 16px; border-radius: 10px; border: 1px solid #334155; flex-wrap: wrap; gap: 10px; }
+    .pagination-info { font-size: 0.84rem; color: #94a3b8; }
+    .pagination-controls { display: flex; align-items: center; gap: 8px; }
+    .btn-page { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.82rem; transition: 0.2s; }
+    .btn-page:hover:not(:disabled) { border-color: #a855f7; color: #fff; }
+    .btn-page:disabled { opacity: 0.4; cursor: not-allowed; }
+    .select-page-size { background: #0f172a; color: #fff; border: 1px solid #334155; padding: 6px 8px; border-radius: 6px; font-size: 0.82rem; }
+
+    /* Aba Resumo e Localização */
+    .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .analytics-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; }
+    .analytics-card h3 { margin: 0 0 14px 0; font-size: 0.98rem; color: #fff; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+    .rank-item { margin-bottom: 11px; cursor: pointer; }
+    .rank-item:hover .rank-head span { color: #fff; text-decoration: underline; }
+    .rank-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; }
+    .rank-bar-bg { background: #0f172a; height: 8px; border-radius: 99px; overflow: hidden; }
+    .rank-bar-fill { height: 100%; border-radius: 99px; transition: width 0.4s ease; }
+
+    /* Aba Anomalias */
+    .anomaly-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+    .anomaly-card { background: #1e293b; border: 1px solid #334155; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .anomaly-card.critica { border-left-color: #ef4444; }
+    .anomaly-card.geo { border-left-color: #22d3ee; }
+    .anomaly-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .anomaly-type { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #fbbf24; }
+    .anomaly-card.critica .anomaly-type { color: #f87171; }
+    .anomaly-card.geo .anomaly-type { color: #22d3ee; }
+    .btn-investigar { align-self: flex-start; background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin-top: 4px; }
+    .btn-investigar:hover { border-color: #a855f7; color: #fff; }
+
+    /* Modal Snapshot & Diff */
+    .modal-snap-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; padding: 15px; }
+    .modal-snap-content { background: #1e293b; width: 100%; max-width: 1000px; border-radius: 12px; border: 1px solid #334155; padding: 22px; position: relative; max-height: 90vh; overflow-y: auto; }
+    .snap-meta { display: flex; flex-wrap: wrap; gap: 12px 18px; background: #0f172a; padding: 12px 14px; border-radius: 8px; margin: 12px 0; font-size: 0.82rem; border: 1px solid #334155; align-items: center; }
+    .snap-actions-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .btn-timeline-item { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; border: 1px solid #a855f7; padding: 7px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-timeline-item:hover { background: #a855f7; color: #fff; }
+    .btn-map-link { background: rgba(6, 182, 212, 0.2); color: #67e8f9; border: 1px solid #06b6d4; padding: 7px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-map-link:hover { background: #06b6d4; color: #0f172a; }
+    .diff-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.82rem; }
+    .diff-table th, .diff-table td { border: 1px solid #334155; padding: 8px 10px; text-align: left; }
+    .diff-table th { background: #0f172a; color: #94a3b8; }
+    .diff-old { color: #fca5a5; background: rgba(239, 68, 68, 0.1); font-family: monospace; }
+    .diff-new { color: #86efac; background: rgba(16, 185, 129, 0.1); font-family: monospace; }
+    .snap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
     @media (max-width: 768px) { .snap-grid { grid-template-columns: 1fr; } }
-    .snap-box { background: #0f172a; padding: 15px; border-radius: 8px; border: 1px solid #334155; }
-    .snap-box h4 { margin-top: 0; color: #cbd5e1; border-bottom: 1px solid #334155; padding-bottom: 10px; }
-    .snap-pre { color: #34d399; font-family: monospace; font-size: 0.85rem; white-space: pre-wrap; word-wrap: break-word; }
+    .snap-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155; }
+    .snap-box h4 { margin: 0 0 10px 0; color: #cbd5e1; border-bottom: 1px solid #334155; padding-bottom: 8px; font-size: 0.88rem; }
+    .snap-pre { font-family: monospace; font-size: 0.79rem; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow-y: auto; margin: 0; }
 </style>
 
 <div class="log-container">
     <div class="log-header">
         <div>
-            <h2><i class="fas fa-shield-alt"></i> Auditoria e Segurança de Acessos</h2>
-            <p style="color: #94a3b8; margin-top: 5px;">Rastreamento avançado de logins, edições e exclusões com lixeira inteligente.</p>
+            <h2><i class="fas fa-shield-alt"></i> Central de Auditoria e Rastreabilidade</h2>
+            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">Rastreamento de atividades, geolocalização de acessos, anomalias e restauração de dados.</p>
         </div>
-        <div style="display: flex; gap: 10px;">
-            <button class="btn-export btn-export-excel" onclick="exportarAuditoriaExcel()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
-            <button class="btn-export btn-export-pdf" onclick="exportarAuditoriaPDF()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+        <div class="header-actions">
+            <button class="btn-export btn-refresh" onclick="buscarLogsAvancados(1)"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            <button class="btn-export btn-export-excel" onclick="exportarAuditoriaExcel()"><i class="fas fa-file-excel"></i> Excel (Página)</button>
+            <button class="btn-export btn-export-excel-all" id="btnExportarTudo" onclick="exportarAuditoriaExcelTudo()"><i class="fas fa-download"></i> Excel (Tudo)</button>
+            <button class="btn-export btn-export-pdf" onclick="exportarAuditoriaPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
         </div>
     </div>
 
-    <div class="filter-bar">
-        <div class="filter-group"><label>Data Início</label><input type="date" id="filtroLogDataInicio"></div>
-        <div class="filter-group"><label>Data Fim</label><input type="date" id="filtroLogDataFim"></div>
-        <div class="filter-group"><label>Filial</label><select id="filtroLogFilial"><option value="">Todas</option></select></div>
-        <div class="filter-group">
-            <label>Nível de Alerta</label>
-            <select id="filtroLogSeveridade">
-                <option value="">Todos os Níveis</option>
-                <option value="Info">🟢 Informação (Logins)</option>
-                <option value="Alerta">🟡 Alertas (Edições)</option>
-                <option value="Crítico">🔴 Críticos (Exclusões)</option>
-            </select>
+    <!-- KPIs -->
+    <div class="audit-kpis">
+        <div class="kpi-card kpi-total">
+            <div class="kpi-info"><span>Total de Eventos</span><strong id="kpiTotalEventos">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-list-ul"></i></div>
         </div>
-        <div class="filter-group"><label>Usuário</label><input type="text" id="filtroLogUsuario" placeholder="Ex: joao" onkeydown="if(event.key==='Enter') buscarLogsAvancados()"></div>
-        <div class="filter-group"><label>Termo</label><input type="text" id="filtroLogDetalhe" placeholder="Pesquisar..." onkeydown="if(event.key==='Enter') buscarLogsAvancados()"></div>
-        <button class="btn-search-logs" id="btnBuscarLogs" onclick="buscarLogsAvancados()"><i class="fas fa-search"></i> Buscar</button>
+        <div class="kpi-card kpi-info-c">
+            <div class="kpi-info"><span>Acessos / Info</span><strong id="kpiTotalInfo">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-info-circle"></i></div>
+        </div>
+        <div class="kpi-card kpi-alerta">
+            <div class="kpi-info"><span>Edições / Alertas</span><strong id="kpiTotalAlertas">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-edit"></i></div>
+        </div>
+        <div class="kpi-card kpi-critico">
+            <div class="kpi-info"><span>Exclusões / Críticos</span><strong id="kpiTotalCriticos">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
+        </div>
+        <div class="kpi-card kpi-users">
+            <div class="kpi-info"><span>Usuários Ativos</span><strong id="kpiUsuariosAtivos">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-users"></i></div>
+        </div>
+        <div class="kpi-card kpi-geo">
+            <div class="kpi-info"><span>Origens / Cidades</span><strong id="kpiLocaisUnicos">0</strong></div>
+            <div class="kpi-icon"><i class="fas fa-map-marker-alt"></i></div>
+        </div>
     </div>
 
-    <div class="dark-table-container">
-        <table class="dark-table" id="tabelaAuditoriaHtml">
-            <thead>
-                <tr>
-                    <th style="width: 160px;">Data e IP</th>
-                    <th style="width: 150px;">Filial</th>
-                    <th style="width: 150px;">Usuário</th>
-                    <th style="width: 120px;">Severidade</th>
-                    <th>Ação / Detalhes Técnicos</th>
-                    <th style="text-align: right; width: 140px;">Ferramentas</th>
-                </tr>
-            </thead>
-            <tbody id="tabelaLogsBody">
-                <tr><td colspan="6" style="text-align: center; padding: 20px;">Carregando sistema de auditoria...</td></tr>
-            </tbody>
-        </table>
+    <!-- Abas -->
+    <div class="audit-tabs">
+        <button class="audit-tab-btn active" id="tabBtnFeed" onclick="mudarAbaAuditoria('feed')">
+            <i class="fas fa-stream"></i> Feed de Atividades
+        </button>
+        <button class="audit-tab-btn" id="tabBtnResumo" onclick="mudarAbaAuditoria('resumo')">
+            <i class="fas fa-chart-bar"></i> Resumo & Localização
+        </button>
+        <button class="audit-tab-btn" id="tabBtnAnomalias" onclick="mudarAbaAuditoria('anomalias')">
+            <i class="fas fa-radar"></i> Radar de Anomalias <span class="tab-badge-warn" id="badgeAnomaliasCount" style="display:none;">0</span>
+        </button>
+        <button class="audit-tab-btn" id="tabBtnLixeira" onclick="mudarAbaAuditoria('lixeira')">
+            <i class="fas fa-trash-restore"></i> Lixeira & Críticos <span class="tab-badge" id="badgeLixeiraCount" style="display:none;">0</span>
+        </button>
+    </div>
+
+    <!-- Banner de Linha do Tempo de Registro Específico -->
+    <div id="bannerLinhaTempo" class="timeline-banner">
+        <div>
+            <i class="fas fa-project-diagram" style="color:#d8b4fe; margin-right:6px;"></i>
+            Exibindo linha do tempo completa do registro: <strong id="textoLinhaTempo">-</strong>
+        </div>
+        <button class="btn-close-timeline" onclick="limparLinhaTempoRegistro()"><i class="fas fa-times"></i> Sair da Linha do Tempo</button>
+    </div>
+
+    <!-- Painel de Filtros -->
+    <div class="filter-panel">
+        <div class="quick-periods">
+            <span><i class="fas fa-clock"></i> Período Rápido:</span>
+            <button class="chip-period active" data-periodo="hoje" onclick="aplicarPeriodoRapido('hoje', this)">Hoje</button>
+            <button class="chip-period" data-periodo="24h" onclick="aplicarPeriodoRapido('24h', this)">Últimas 24h</button>
+            <button class="chip-period" data-periodo="7d" onclick="aplicarPeriodoRapido('7d', this)">Últimos 7 dias</button>
+            <button class="chip-period" data-periodo="30d" onclick="aplicarPeriodoRapido('30d', this)">Últimos 30 dias</button>
+            <button class="chip-period" data-periodo="todos" onclick="aplicarPeriodoRapido('todos', this)">Todos (Mais Recentes)</button>
+        </div>
+
+        <div class="filter-grid">
+            <div class="filter-group">
+                <label>Data Início</label>
+                <input type="date" id="filtroLogDataInicio" onchange="desmarcarChipsPeriodo()">
+            </div>
+            <div class="filter-group">
+                <label>Data Fim</label>
+                <input type="date" id="filtroLogDataFim" onchange="desmarcarChipsPeriodo()">
+            </div>
+            <div class="filter-group" id="grupoFiltroFilial">
+                <label>Filial</label>
+                <select id="filtroLogFilial"><option value="">Todas as Filiais</option></select>
+            </div>
+            <div class="filter-group">
+                <label>Módulo</label>
+                <select id="filtroLogModulo">
+                    <option value="">Todos os Módulos</option>
+                    <option value="Sistema">Sistema / Login</option>
+                    <option value="Gestão de Frotas">Gestão de Frotas</option>
+                    <option value="Manutenção">Manutenção / O.S</option>
+                    <option value="Logística">Logística / Escala</option>
+                    <option value="Almoxarifado">Almoxarifado</option>
+                    <option value="RH">RH / Colaboradores</option>
+                    <option value="SSMA">SSMA</option>
+                    <option value="Controladoria">Controladoria</option>
+                    <option value="Monitoramento">Monitoramento</option>
+                    <option value="Gerencial">Gerencial</option>
+                    <option value="Configurações">Configurações</option>
+                    <option value="Banco (Trigger)">Banco (Trigger)</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Severidade</label>
+                <select id="filtroLogSeveridade">
+                    <option value="">Todos os Níveis</option>
+                    <option value="Info">🟢 Informação</option>
+                    <option value="Alerta">🟡 Alerta (Edições)</option>
+                    <option value="Crítico">🔴 Crítico (Exclusões)</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Usuário</label>
+                <input type="text" id="filtroLogUsuario" list="listaUsuariosSugestao" placeholder="Buscar usuário..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
+                <datalist id="listaUsuariosSugestao"></datalist>
+            </div>
+            <div class="filter-group">
+                <label>Cidade / UF</label>
+                <input type="text" id="filtroLogLocalizacao" placeholder="Ex: Itabatã, BA..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
+            </div>
+            <div class="filter-group">
+                <label>Termo / ID / IP</label>
+                <input type="text" id="filtroLogDetalhe" placeholder="Placa, O.S, tabela, IP..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
+            </div>
+            <div class="filter-actions">
+                <button class="btn-search-logs" id="btnBuscarLogs" onclick="buscarLogsAvancados(1)"><i class="fas fa-search"></i> Filtrar</button>
+                <button class="btn-clear-logs" title="Limpar Filtros" onclick="limparFiltrosAuditoria()"><i class="fas fa-eraser"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 1 e 4: Tabela de Logs -->
+    <div id="visaoTabelaLogs">
+        <div class="dark-table-container">
+            <table class="dark-table" id="tabelaAuditoriaHtml">
+                <thead>
+                    <tr>
+                        <th style="width: 150px;">Data / Hora</th>
+                        <th style="width: 175px;">Localização & IP</th>
+                        <th style="width: 120px;">Filial</th>
+                        <th style="width: 135px;">Usuário</th>
+                        <th style="width: 95px;">Nível</th>
+                        <th>Módulo / Ação / Detalhes</th>
+                        <th style="text-align: right; width: 150px;">Rastreio</th>
+                    </tr>
+                </thead>
+                <tbody id="tabelaLogsBody">
+                    <tr><td colspan="7" style="text-align: center; padding: 25px; color: #94a3b8;">Carregando central de auditoria...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Paginação -->
+        <div class="pagination-bar">
+            <div class="pagination-info" id="paginacaoInfo">Exibindo 0 de 0 registros</div>
+            <div class="pagination-controls">
+                <select id="selectLimitePagina" class="select-page-size" onchange="buscarLogsAvancados(1)">
+                    <option value="50" selected>50 / página</option>
+                    <option value="100">100 / página</option>
+                    <option value="200">200 / página</option>
+                </select>
+                <button class="btn-page" id="btnPagAnterior" onclick="mudarPaginaLogs(-1)"><i class="fas fa-chevron-left"></i> Anterior</button>
+                <span id="paginacaoAtual" style="font-size: 0.84rem; font-weight: 700; color: #fff; padding: 0 6px;">Página 1</span>
+                <button class="btn-page" id="btnPagProxima" onclick="mudarPaginaLogs(1)">Próxima <i class="fas fa-chevron-right"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 2: Resumo & Localização -->
+    <div id="visaoResumoAuditoria" style="display: none;">
+        <div class="analytics-grid">
+            <div class="analytics-card">
+                <h3><i class="fas fa-cubes" style="color: #a855f7;"></i> Atividades por Módulo (Top 10)</h3>
+                <div id="rankingModulosContainer">Carregando...</div>
+            </div>
+            <div class="analytics-card">
+                <h3><i class="fas fa-user-check" style="color: #38bdf8;"></i> Usuários Mais Ativos (Top 10)</h3>
+                <div id="rankingUsuariosContainer">Carregando...</div>
+            </div>
+            <div class="analytics-card">
+                <h3><i class="fas fa-map-marked-alt" style="color: #22d3ee;"></i> Origens / Localizações (Top 10)</h3>
+                <div id="rankingLocalizacoesContainer">Carregando...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 3: Radar de Anomalias -->
+    <div id="visaoAnomaliasAuditoria" style="display: none;">
+        <div style="margin-bottom: 14px; color: #94a3b8; font-size: 0.88rem;">
+            <i class="fas fa-info-circle" style="color:#fbbf24;"></i>
+            Alertas gerados automaticamente para o período filtrado: <strong>exclusões em volume (5+)</strong>, <strong>acessos de múltiplas cidades</strong> pelo mesmo usuário e <strong>movimentações de madrugada (00h às 05h)</strong>.
+        </div>
+        <div id="listaAnomaliasContainer" class="anomaly-list">
+            <p style="color:#94a3b8;">Analisando comportamento do período...</p>
+        </div>
     </div>
 </div>
 
-<div id="modalSnapshot" class="modal-snap-overlay">
+<!-- Modal Snapshot, Diff e Linha do Tempo -->
+<div id="modalSnapshot" class="modal-snap-overlay" onclick="if(event.target===this) this.style.display='none'">
     <div class="modal-snap-content">
-        <span onclick="document.getElementById('modalSnapshot').style.display='none'" style="position: absolute; top: 15px; right: 20px; font-size: 1.5rem; cursor: pointer; color: #94a3b8;">&times;</span>
-        <h3 style="margin-top: 0; color: #fff;"><i class="fas fa-camera"></i> Snapshot (Antes e Depois)</h3>
-        <p style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 0;">Visualize os dados exatos do banco de dados no momento da ação.</p>
-        
+        <span onclick="document.getElementById('modalSnapshot').style.display='none'" style="position: absolute; top: 15px; right: 20px; font-size: 1.6rem; cursor: pointer; color: #94a3b8;">&times;</span>
+        <h3 style="margin: 0; color: #fff;"><i class="fas fa-microscope" style="color:#a855f7;"></i> Raio-X da Alteração (Snapshot)</h3>
+
+        <div class="snap-meta" id="snapMetaInfo"></div>
+        <div class="snap-actions-bar" id="snapActionsBar"></div>
+
+        <div id="snapDiffContainer" style="display: none;">
+            <h4 style="margin: 8px 0 8px 0; color: #f8fafc; font-size: 0.9rem;"><i class="fas fa-exchange-alt" style="color:#fbbf24;"></i> Campos Alterados</h4>
+            <table class="diff-table">
+                <thead><tr><th>Campo</th><th>Valor Anterior</th><th>Valor Novo</th></tr></thead>
+                <tbody id="snapDiffBody"></tbody>
+            </table>
+        </div>
+
         <div class="snap-grid">
             <div class="snap-box">
-                <h4><i class="fas fa-history"></i> Dados Anteriores (Como era)</h4>
+                <h4><i class="fas fa-history" style="color:#fbbf24;"></i> Dados Anteriores (JSON)</h4>
                 <pre class="snap-pre" id="snapAntes" style="color: #fbbf24;"></pre>
             </div>
             <div class="snap-box">
-                <h4><i class="fas fa-bolt"></i> Dados Novos (Como ficou)</h4>
+                <h4><i class="fas fa-bolt" style="color:#38bdf8;"></i> Dados Novos (JSON)</h4>
                 <pre class="snap-pre" id="snapDepois" style="color: #38bdf8;"></pre>
             </div>
         </div>
