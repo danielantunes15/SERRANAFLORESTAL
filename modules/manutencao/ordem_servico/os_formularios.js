@@ -165,6 +165,67 @@ if (!window._listenerDropdownOSRegistrado) {
     });
 }
 
+// ====== PAINEL DE COMPOSIÇÃO TRITREM (FROTA + CAVALO + GO/RMT + CARRETAS 1, 2, 3) ======
+window.atualizarPainelComposicaoTritremOS = function(valorSelecionado) {
+    const painel = document.getElementById('painelComposicaoTritremOS');
+    if (!painel) return;
+
+    const categoria = (document.getElementById('osCategoriaFrota')?.value || '').trim().toUpperCase();
+    const tipoRef = document.getElementById('osTipoReferencia')?.value || 'cavalo';
+
+    if (categoria !== 'TRITREM' || !valorSelecionado) {
+        painel.style.display = 'none';
+        return;
+    }
+
+    const chave = valorSelecionado.trim().toUpperCase();
+    const lista = typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao) ? frotasManutencao : [];
+
+    const frota = tipoRef === 'go'
+        ? lista.find(f => f.go && f.go.trim().toUpperCase() === chave && (f.categoria || '').trim().toUpperCase() === 'TRITREM')
+        : lista.find(f => f.cavalo && f.cavalo.trim().toUpperCase() === chave && (f.categoria || '').trim().toUpperCase() === 'TRITREM');
+
+    if (!frota) {
+        painel.style.display = 'none';
+        return;
+    }
+
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || '-';
+    };
+
+    setVal('osTritremFrota', frota.numero_frota || 'Sem Nº Frota');
+    setVal('osTritremCavalo', frota.cavalo || '-');
+    setVal('osTritremGo', frota.go || 'Desengatado');
+    setVal('osTritremCarreta1', frota.carreta1 || '-');
+    setVal('osTritremCarreta2', frota.carreta2 || '-');
+    setVal('osTritremCarreta3', frota.carreta3 || '-');
+
+    const badge = document.getElementById('osTritremModalidadeBadge');
+    if (badge) {
+        const qtdCarretas = [frota.carreta1, frota.carreta2, frota.carreta3].filter(c => c && c.trim() !== '').length;
+        if (!frota.go && qtdCarretas === 0) {
+            badge.textContent = 'CAVALO SOLTO';
+            badge.style.background = 'rgba(245, 158, 11, 0.15)';
+            badge.style.color = '#fbbf24';
+            badge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+        } else if (qtdCarretas === 2 || (frota.modalidade || '').toUpperCase() === 'BITREM') {
+            badge.textContent = 'BITREM';
+            badge.style.background = 'rgba(168, 85, 247, 0.15)';
+            badge.style.color = '#c084fc';
+            badge.style.borderColor = 'rgba(168, 85, 247, 0.35)';
+        } else {
+            badge.textContent = 'TRITREM';
+            badge.style.background = 'rgba(16, 185, 129, 0.15)';
+            badge.style.color = '#34d399';
+            badge.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+        }
+    }
+
+    painel.style.display = 'block';
+};
+
 // ====== PREENCHIMENTO DINÂMICO DAS CATEGORIAS DE VEÍCULOS ======
 window.preencherSelectCategoriasOS = function() {
     const selectCat = document.getElementById('osCategoriaFrota');
@@ -244,6 +305,8 @@ window.aoSelecionarPlacaOS = function() {
 
     window._ultimoHodometroPlacaAtual = null;
     window._osAbertasPlacaAtual = [];
+
+    window.atualizarPainelComposicaoTritremOS(placa);
 
     if (alertaDiv) {
         alertaDiv.style.display = 'none';
@@ -630,7 +693,7 @@ window.mudarTipoReferenciaOS = function() {
 
     if (tipoRef === 'cavalo') {
         labelPlaca.innerText = 'Selecione o Veículo Principal (Cavalo / Placa Única)';
-        if (inputPlaca) inputPlaca.placeholder = 'Clique ou digite placa, frota ou RMT...';
+        if (inputPlaca) inputPlaca.placeholder = 'Clique ou digite frota, cavalo, GO/RMT ou carreta...';
         if(wrapperMotorista) wrapperMotorista.style.display = 'block';
         if(wrapperHodometro) wrapperHodometro.style.display = 'block';
         
@@ -640,11 +703,17 @@ window.mudarTipoReferenciaOS = function() {
                 const placaCavalo = f.cavalo.trim().toUpperCase();
                 const numFrota = f.numero_frota ? String(f.numero_frota).trim().toUpperCase() : '';
                 const numRmt = f.go ? String(f.go).trim().toUpperCase() : '';
+                const carretas = [f.carreta1, f.carreta2, f.carreta3]
+                    .filter(c => c && c.trim() !== '')
+                    .map(c => c.trim().toUpperCase());
 
                 const partes = [];
                 if (numFrota && numFrota !== placaCavalo) partes.push(numFrota);
                 partes.push(placaCavalo);
-                if (numRmt && numRmt !== placaCavalo && numRmt !== numFrota) partes.push(`RMT/GO: ${numRmt}`);
+                if (numRmt && numRmt !== placaCavalo && numRmt !== numFrota) partes.push(`GO/RMT: ${numRmt}`);
+                if (categoriaSelecionada === 'TRITREM' && carretas.length > 0) {
+                    partes.push(`Carretas: ${carretas.join(' / ')}`);
+                }
 
                 opcoes.push({
                     value: placaCavalo,

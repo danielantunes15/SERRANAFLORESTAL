@@ -167,6 +167,42 @@
                 </div>
             </div>
 
+            <!-- PAINEL DE COMPOSIÇÃO DO TRITREM (CAVALO + GO/RMT + TODAS AS PLACAS ATRELADAS) -->
+            <div id="painelComposicaoTritremOS" style="display: none; margin-top: 20px; padding: 18px; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
+                    <span style="color: #38bdf8; font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-link"></i> Composição Atrelada (Engate Atual)
+                    </span>
+                    <span id="osTritremModalidadeBadge" style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">TRITREM</span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #94a3b8;">Nº da Frota</label>
+                        <input type="text" id="osTritremFrota" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #f8fafc; font-weight: 700; cursor: default;">
+                    </div>
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #38bdf8;">Placa (Cavalo)</label>
+                        <input type="text" id="osTritremCavalo" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; color: #38bdf8; font-weight: 800; cursor: default;">
+                    </div>
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #fbbf24;">GO / RMT Atrelado</label>
+                        <input type="text" id="osTritremGo" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 8px; color: #fbbf24; font-weight: 800; cursor: default;">
+                    </div>
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #cbd5e1;">1ª Carreta (Comp. 1)</label>
+                        <input type="text" id="osTritremCarreta1" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #ffffff; font-weight: 700; cursor: default;">
+                    </div>
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #cbd5e1;">2ª Carreta (Comp. 2)</label>
+                        <input type="text" id="osTritremCarreta2" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #ffffff; font-weight: 700; cursor: default;">
+                    </div>
+                    <div class="form-group-dark" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; color: #cbd5e1;">3ª Carreta (Comp. 3)</label>
+                        <input type="text" id="osTritremCarreta3" readonly value="-" style="width: 100%; padding: 10px 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #ffffff; font-weight: 700; cursor: default;">
+                    </div>
+                </div>
+            </div>
+
             <div id="alertaOSDuplicada" style="display: none; margin-top: 18px; padding: 14px 18px; background: rgba(245, 158, 11, 0.12); border: 1px solid #f59e0b; border-left: 5px solid #f59e0b; border-radius: 8px; color: #fef3c7;"></div>
         </div>
 
