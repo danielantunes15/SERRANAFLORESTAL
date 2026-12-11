@@ -1,26 +1,251 @@
-<div class="action-bar" style="animation: terminalFadeIn 0.3s ease-out; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: space-between;">
-    
-    <!-- Título -->
+<style>
+    .abs-filter-bar {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid var(--border-dim);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        animation: terminalFadeIn 0.35s ease-out;
+    }
+    .abs-filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+    .abs-quick-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+    .abs-pill-btn {
+        background: rgba(30, 41, 59, 0.9);
+        color: #cbd5e1;
+        border: 1px solid #334155;
+        padding: 5px 11px;
+        border-radius: 20px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .abs-pill-btn:hover {
+        border-color: var(--ccol-blue-bright);
+        color: #fff;
+    }
+    .abs-pill-btn.active {
+        background: rgba(59, 130, 246, 0.22);
+        border-color: var(--ccol-blue-bright);
+        color: #93c5fd;
+    }
+    .abs-date-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 4px 10px;
+        height: 38px;
+    }
+    .abs-date-group label {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        text-transform: uppercase;
+        font-weight: 700;
+        margin: 0;
+        white-space: nowrap;
+    }
+    .abs-date-group input[type="date"] {
+        background: transparent;
+        border: none;
+        color: #fff;
+        font-size: 0.82rem;
+        outline: none;
+        padding: 2px;
+    }
+    .abs-kpi-clickable {
+        cursor: pointer;
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .abs-kpi-clickable:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+    .abs-row-duplicado {
+        background: rgba(239, 68, 68, 0.08) !important;
+        box-shadow: inset 4px 0 0 #ef4444;
+    }
+    .abs-row-sobreposto {
+        background: rgba(245, 158, 11, 0.08) !important;
+        box-shadow: inset 4px 0 0 #f59e0b;
+    }
+    .abs-badge-conflito {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 0.7rem;
+        font-weight: 800;
+        margin-top: 4px;
+        white-space: nowrap;
+    }
+    .abs-badge-conflito.exato {
+        background: rgba(239, 68, 68, 0.22);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.55);
+    }
+    .abs-badge-conflito.sobreposto {
+        background: rgba(245, 158, 11, 0.22);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.55);
+    }
+    .abs-banner-duplicidade {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(245, 158, 11, 0.12));
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 18px;
+        color: #fecaca;
+    }
+    .abs-view-switch {
+        display: inline-flex;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 3px;
+        gap: 3px;
+    }
+    .abs-view-btn {
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .abs-view-btn.active {
+        background: var(--ccol-blue-bright);
+        color: #fff;
+    }
+    .abs-group-card {
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid var(--border-dim);
+        border-radius: 10px;
+        margin-bottom: 12px;
+        overflow: hidden;
+    }
+    .abs-group-card.tem-conflito {
+        border-color: rgba(239, 68, 68, 0.55);
+    }
+    .abs-group-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 16px;
+        background: rgba(30, 41, 59, 0.65);
+        cursor: pointer;
+        user-select: none;
+    }
+    .abs-group-header:hover {
+        background: rgba(30, 41, 59, 0.9);
+    }
+    .abs-group-stats {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .abs-stat-chip {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        padding: 3px 10px;
+        border-radius: 14px;
+        font-size: 0.75rem;
+        color: #e2e8f0;
+        font-weight: 700;
+    }
+    .abs-date-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(30, 41, 59, 0.9);
+        border: 1px solid #334155;
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        color: #f8fafc;
+        font-weight: 700;
+    }
+    .abs-weekday {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    .abs-periodo-box {
+        background: rgba(59, 130, 246, 0.12);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 14px;
+    }
+    .abs-periodo-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.65);
+        margin-bottom: 5px;
+        font-size: 0.8rem;
+        color: #e2e8f0;
+    }
+    .abs-periodo-item:hover {
+        background: rgba(30, 41, 59, 0.9);
+    }
+    .abs-btn-anexar-periodo {
+        background: rgba(59, 130, 246, 0.18);
+        color: #93c5fd;
+        border: 1px solid rgba(59, 130, 246, 0.55);
+        padding: 4px 9px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        border-radius: 4px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.2s ease;
+    }
+    .abs-btn-anexar-periodo:hover {
+        background: var(--ccol-blue-bright);
+        color: #fff;
+    }
+</style>
+
+<!-- Cabeçalho e Ações Principais -->
+<div class="action-bar" style="animation: terminalFadeIn 0.3s ease-out; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
     <h2 style="color: #fff; margin: 0; white-space: nowrap; font-size: 1.6rem;">
         <i class="fas fa-user-clock" style="color: var(--ccol-blue-bright);"></i> Absenteísmo
     </h2>
-    
-    <!-- Grupo de Filtros na Mesma Linha -->
-    <div class="filter-group" style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 350px;">
-        
-        <select id="filtroRapidoSetor" class="search-input-dark" style="flex: 1; min-width: 120px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;" onchange="window.filtrarAbsenteismo()">
-            <option value="" style="background: #1e293b; color: #fff;">Todos os Setores</option>
-        </select>
 
-        <select id="filtroRapidoColab" class="search-input-dark" style="flex: 1.5; min-width: 150px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;" onchange="window.filtrarAbsenteismo()">
-            <option value="" style="background: #1e293b; color: #fff;">Todos os Colaboradores</option>
-        </select>
-        
-        <input type="text" id="buscaAbsenteismo" class="search-input-dark" placeholder="Buscar motivo ou CID..." onkeyup="window.filtrarAbsenteismo()" style="flex: 1.5; min-width: 150px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;">
-        
-    </div>
-
-    <!-- Botões Menores e Alinhados -->
     <div class="button-group" style="display: flex; gap: 8px; flex-wrap: wrap;">
         <button class="btn-primary-blue" onclick="window.abrirModalAbsenteismo('ATESTADO')" style="padding: 8px 12px; font-size: 0.85rem;"><i class="fas fa-notes-medical"></i> Lançar Atestado</button>
         <button class="btn-secondary-dark" onclick="window.abrirModalAbsenteismo('LICENCA')" style="padding: 8px 12px; font-size: 0.85rem; border-color: #a855f7 !important; color: #d8b4fe;"><i class="fas fa-calendar-check"></i> Lançar Licença</button>
@@ -29,42 +254,117 @@
     </div>
 </div>
 
-<!-- KPIs (Indicadores Principais do Dashboard) -->
-<div class="config-grid" style="margin-bottom: 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; animation: terminalFadeIn 0.4s ease-out;">
-    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid var(--ccol-blue-bright);">
-        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">Total de Registros</h4>
-        <div id="kpiTotalAbsenteismo" style="font-size: 2.2rem; font-weight: 900; color: #fff;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
+<!-- Barra Completa de Filtros (Período, Setor, Colaborador, Busca e Ordenação) -->
+<div class="abs-filter-bar">
+    <div class="abs-filter-row" style="justify-content: space-between;">
+        <div class="abs-quick-pills">
+            <span style="font-size: 0.74rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; margin-right: 4px;">
+                <i class="fas fa-calendar-alt"></i> Período:
+            </span>
+            <button id="pillPeriodo_TODOS" class="abs-pill-btn active" onclick="window.aplicarAtalhoPeriodoAbs('TODOS')">Tudo</button>
+            <button id="pillPeriodo_HOJE" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('HOJE')">Hoje</button>
+            <button id="pillPeriodo_MES_ATUAL" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('MES_ATUAL')">Este Mês</button>
+            <button id="pillPeriodo_MES_ANTERIOR" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('MES_ANTERIOR')">Mês Anterior</button>
+            <button id="pillPeriodo_ULTIMOS_30" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('ULTIMOS_30')">Últimos 30 dias</button>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <div class="abs-date-group">
+                <label for="filtroDataInicioAbs">De</label>
+                <input type="date" id="filtroDataInicioAbs" onchange="window.onMudarDataManualAbs()">
+            </div>
+            <div class="abs-date-group">
+                <label for="filtroDataFimAbs">Até</label>
+                <input type="date" id="filtroDataFimAbs" onchange="window.onMudarDataManualAbs()">
+            </div>
+            <button class="btn-secondary-dark" onclick="window.limparFiltrosAbsenteismo()" style="padding: 0 12px; height: 38px; font-size: 0.8rem;" title="Limpar todos os filtros">
+                <i class="fas fa-eraser"></i> Limpar
+            </button>
+        </div>
     </div>
-    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid #ef4444;">
-        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">Total de Dias/Horas Perdidas</h4>
-        <div id="kpiDiasPerdidos" style="font-size: 2.2rem; font-weight: 900; color: #ef4444;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
-    </div>
-    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid #f59e0b;">
-        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">Ocorrências (Mês Atual)</h4>
-        <div id="kpiAbsenteismoMes" style="font-size: 2.2rem; font-weight: 900; color: #f59e0b;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
-    </div>
-    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid var(--ccol-green-bright);">
-        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">CID / Motivo Frequente</h4>
-        <div id="kpiTopCid" style="font-size: 1.2rem; font-weight: 900; color: var(--ccol-green-bright); margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
+
+    <div class="abs-filter-row">
+        <select id="filtroRapidoSetor" class="search-input-dark" style="flex: 1; min-width: 150px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;" onchange="window.filtrarAbsenteismo()">
+            <option value="" style="background: #1e293b; color: #fff;">Todos os Setores</option>
+        </select>
+
+        <select id="filtroRapidoColab" class="search-input-dark" style="flex: 1.4; min-width: 190px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;" onchange="window.filtrarAbsenteismo()">
+            <option value="" style="background: #1e293b; color: #fff;">Todos os Colaboradores</option>
+        </select>
+
+        <input type="text" id="buscaAbsenteismo" class="search-input-dark" placeholder="Buscar colaborador, motivo, médico ou CID..." onkeyup="window.filtrarAbsenteismo()" style="flex: 1.5; min-width: 200px; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; height: 38px; border-color: #334155;">
+
+        <select id="filtroOrdenacaoAbs" class="search-input-dark" style="flex: 0.9; min-width: 175px; padding: 8px 12px; border-radius: 6px; font-size: 0.82rem; height: 38px; border-color: #334155;" onchange="window.filtrarAbsenteismo()">
+            <option value="DATA_DESC" style="background: #1e293b; color: #fff;">Ordenar: Data (Mais recente)</option>
+            <option value="DATA_ASC" style="background: #1e293b; color: #fff;">Ordenar: Data (Mais antiga)</option>
+            <option value="LANCAMENTO_DESC" style="background: #1e293b; color: #fff;">Ordenar: Lançado recentemente</option>
+            <option value="COLAB_ASC" style="background: #1e293b; color: #fff;">Ordenar: Colaborador (A-Z)</option>
+        </select>
+
+        <button id="btnToggleAnaliticosAbs" class="btn-secondary-dark" onclick="window.alternarPainelAnaliticosAbs()" style="height: 38px; padding: 0 12px; font-size: 0.8rem; white-space: nowrap;" title="Mostrar ou recolher gráficos e painéis superiores">
+            <i class="fas fa-chart-pie"></i> Gráficos
+        </button>
     </div>
 </div>
 
-<!-- Gráficos do Dashboard -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 25px; animation: terminalFadeIn 0.5s ease-out;">
+<!-- Banner de Alerta de Duplicidades -->
+<div id="bannerAlertaDuplicidade" class="abs-banner-duplicidade">
+    <div style="display: flex; align-items: center; gap: 12px;">
+        <i class="fas fa-exclamation-triangle" style="font-size: 1.4rem; color: #f87171;"></i>
+        <div>
+            <strong style="color: #fff; font-size: 0.92rem;" id="textoAlertaDuplicidade">Foram detectados registros duplicados ou com datas sobrepostas.</strong>
+            <div style="font-size: 0.78rem; color: #fca5a5;">Revise os lançamentos conflitantes para evitar distorções nos indicadores e na folha.</div>
+        </div>
+    </div>
+    <button class="btn-danger-outline" onclick="window.mudarAbaAbsenteismo('DUPLICIDADES')" style="padding: 7px 14px; font-size: 0.8rem; font-weight: 700;">
+        <i class="fas fa-clone"></i> Revisar Duplicidades
+    </button>
+</div>
+
+<!-- KPIs (Indicadores Principais do Dashboard) -->
+<div class="config-grid" style="margin-bottom: 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; animation: terminalFadeIn 0.4s ease-out;">
+    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid var(--ccol-blue-bright);">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Total de Registros</h4>
+        <div id="kpiTotalAbsenteismo" style="font-size: 2rem; font-weight: 900; color: #fff;"><i class="fas fa-spinner fa-spin" style="font-size: 1.4rem;"></i></div>
+        <div id="kpiSubTotalAbs" style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Base filtrada</div>
+    </div>
+    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid #ef4444;">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Dias/Horas Perdidas</h4>
+        <div id="kpiDiasPerdidos" style="font-size: 2rem; font-weight: 900; color: #ef4444;"><i class="fas fa-spinner fa-spin" style="font-size: 1.4rem;"></i></div>
+        <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Equivalente em dias</div>
+    </div>
+    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid #f59e0b;">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Ocorrências (Mês Atual)</h4>
+        <div id="kpiAbsenteismoMes" style="font-size: 2rem; font-weight: 900; color: #f59e0b;"><i class="fas fa-spinner fa-spin" style="font-size: 1.4rem;"></i></div>
+        <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">No mês corrente</div>
+    </div>
+    <div class="config-card-dark abs-kpi-clickable" onclick="window.mudarAbaAbsenteismo('DUPLICIDADES')" style="text-align: center; border-bottom: 3px solid #ec4899;" title="Clique para visualizar os registros duplicados ou sobrepostos">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Duplicidades / Conflitos</h4>
+        <div id="kpiDuplicidadesAbs" style="font-size: 2rem; font-weight: 900; color: #f472b6;"><i class="fas fa-spinner fa-spin" style="font-size: 1.4rem;"></i></div>
+        <div id="kpiSubDuplicidadesAbs" style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Clique para conferir</div>
+    </div>
+    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid var(--ccol-green-bright);">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">CID / Motivo Frequente</h4>
+        <div id="kpiTopCid" style="font-size: 1.05rem; font-weight: 900; color: var(--ccol-green-bright); margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><i class="fas fa-spinner fa-spin" style="font-size: 1.4rem;"></i></div>
+    </div>
+</div>
+
+<!-- Gráficos do Dashboard (recolhível) -->
+<div id="containerGraficosAbs" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 25px; animation: terminalFadeIn 0.5s ease-out;">
     <div class="content-panel" style="padding: 20px; margin-bottom: 0;">
         <h4 style="color: #fff; margin-top: 0; margin-bottom: 5px; font-size: 1rem;"><i class="fas fa-chart-bar" style="color: var(--ccol-blue-bright);"></i> Evolução de Absenteísmo</h4>
         <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Dias perdidos x Volume de ocorrências nos últimos 6 meses</p>
-        <div id="chartAbsenteismoEvolucao" style="width: 100%; height: 300px;"></div>
+        <div id="chartAbsenteismoEvolucao" style="width: 100%; height: 280px;"></div>
     </div>
     <div class="content-panel" style="padding: 20px; margin-bottom: 0;">
         <h4 style="color: #fff; margin-top: 0; margin-bottom: 5px; font-size: 1rem;"><i class="fas fa-viruses" style="color: #ef4444;"></i> Incidência por CID / Motivo</h4>
-        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Proporção das causas de afastamento na base total</p>
-        <div id="chartAbsenteismoCid" style="width: 100%; height: 300px;"></div>
+        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Proporção das causas de afastamento no filtro atual</p>
+        <div id="chartAbsenteismoCid" style="width: 100%; height: 280px;"></div>
     </div>
 </div>
 
 <!-- Painel de Acompanhamento INSS: Atestados com 15 dias ou mais -->
-<div id="painelAcompanhamentoINSS" class="content-panel" style="margin-bottom: 25px; border: 1px solid rgba(168, 85, 247, 0.5); animation: terminalFadeIn 0.52s ease-out;">
+<div id="painelAcompanhamentoINSS" class="content-panel" style="margin-bottom: 20px; border: 1px solid rgba(168, 85, 247, 0.5); animation: terminalFadeIn 0.52s ease-out;">
     <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(168, 85, 247, 0.1);">
         <div>
             <h3 style="margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
@@ -82,10 +382,13 @@
             <button id="btnFiltroInssTodos" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarFiltroINSS('TODOS')">
                 <i class="fas fa-list-check"></i> Todos INSS (&ge; 15 dias)
             </button>
+            <button class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.75rem;" onclick="window.alternarSecaoAbs('wrapTabelaINSS', this)" title="Recolher/Expandir">
+                <i class="fas fa-chevron-up"></i>
+            </button>
         </div>
     </div>
 
-    <div class="table-modern-wrapper">
+    <div id="wrapTabelaINSS" class="table-modern-wrapper">
         <table class="data-table-modern">
             <thead>
                 <tr>
@@ -107,7 +410,7 @@
 </div>
 
 <!-- Painel de Acompanhamento RH: Atestados com mais de 7 dias -->
-<div id="painelAcompanhamentoLongos" class="content-panel" style="margin-bottom: 25px; border: 1px solid rgba(245, 158, 11, 0.45); animation: terminalFadeIn 0.55s ease-out;">
+<div id="painelAcompanhamentoLongos" class="content-panel" style="margin-bottom: 20px; border: 1px solid rgba(245, 158, 11, 0.45); animation: terminalFadeIn 0.55s ease-out;">
     <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(245, 158, 11, 0.08);">
         <div>
             <h3 style="margin: 0; color: #fbbf24; display: flex; align-items: center; gap: 8px;">
@@ -125,10 +428,13 @@
             <button id="btnFiltroAcompTodos" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarFiltroAcompanhamentoRH('TODOS')">
                 <i class="fas fa-list-check"></i> Todos (&gt; 7 dias)
             </button>
+            <button class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.75rem;" onclick="window.alternarSecaoAbs('wrapTabelaLongosRH', this)" title="Recolher/Expandir">
+                <i class="fas fa-chevron-up"></i>
+            </button>
         </div>
     </div>
 
-    <div class="table-modern-wrapper">
+    <div id="wrapTabelaLongosRH" class="table-modern-wrapper">
         <table class="data-table-modern">
             <thead>
                 <tr>
@@ -151,18 +457,34 @@
 
 <!-- Submenus / Abas para Acompanhamento Completo -->
 <div class="content-panel" style="animation: terminalFadeIn 0.6s ease-out;">
-    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <h3><i class="fas fa-list"></i> Gestão de Absenteísmo</h3>
+    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <h3 style="margin: 0;"><i class="fas fa-list"></i> Gestão de Absenteísmo</h3>
+            <span id="contadorRegistrosTabelaAbs" style="background: rgba(59, 130, 246, 0.16); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); padding: 2px 10px; border-radius: 12px; font-size: 0.76rem; font-weight: 700;">0 registros</span>
+
+            <div class="abs-view-switch" id="switchModoVisualizacaoAbs">
+                <button id="btnViewListaAbs" class="abs-view-btn active" onclick="window.mudarModoVisualizacaoAbs('LISTA')" title="Visualização em tabela detalhada">
+                    <i class="fas fa-table"></i> Lista
+                </button>
+                <button id="btnViewAgrupadoAbs" class="abs-view-btn" onclick="window.mudarModoVisualizacaoAbs('AGRUPADO')" title="Agrupar ocorrências por colaborador">
+                    <i class="fas fa-layer-group"></i> Por Colaborador
+                </button>
+            </div>
+        </div>
+
         <div style="display: flex; gap: 5px; flex-wrap: wrap;">
             <button id="tabBtn_todos" class="btn-primary-blue" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('todos')">Geral</button>
             <button id="tabBtn_ATESTADO" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('ATESTADO')">Atestados</button>
             <button id="tabBtn_LICENCA" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem; border-color: #a855f7 !important; color: #d8b4fe;" onclick="window.mudarAbaAbsenteismo('LICENCA')">Licenças</button>
             <button id="tabBtn_FALTA" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('FALTA')">Faltas</button>
             <button id="tabBtn_BANCO_HORAS" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarAbaAbsenteismo('BANCO_HORAS')">Banco Horas</button>
+            <button id="tabBtn_DUPLICIDADES" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem; border-color: #ef4444 !important; color: #fca5a5;" onclick="window.mudarAbaAbsenteismo('DUPLICIDADES')">
+                <i class="fas fa-clone"></i> Duplicidades <span id="badgeTabDuplicidades" style="background: rgba(239,68,68,0.25); padding: 1px 6px; border-radius: 10px; margin-left: 3px;">0</span>
+            </button>
             <button id="tabBtn_relatorio" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem; border-color: var(--ccol-rust-bright) !important; color: var(--ccol-rust-bright);" onclick="window.mudarAbaAbsenteismo('relatorio')"><i class="fas fa-print"></i> Relatórios</button>
         </div>
     </div>
-    
+
     <!-- Painel de Filtros para Relatório -->
     <div id="painelFiltrosRelatorio" style="display: none; background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border-dim); padding: 15px 20px; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
         <div class="form-group-dark" style="flex: 1; min-width: 250px; margin: 0;">
@@ -194,7 +516,8 @@
         </div>
     </div>
 
-    <div class="table-modern-wrapper">
+    <!-- Container Tabela Padrão -->
+    <div id="wrapperTabelaPadraoAbs" class="table-modern-wrapper">
         <table class="data-table-modern">
             <thead>
                 <tr id="headerAbsenteismo">
@@ -211,6 +534,9 @@
             </tbody>
         </table>
     </div>
+
+    <!-- Container Visualização Agrupada / Duplicidades -->
+    <div id="wrapperAgrupadoAbs" style="display: none; padding: 16px;"></div>
 </div>
 
 <!-- Modal Unificado de Lançamento / Edição -->
@@ -220,33 +546,36 @@
             <h3 id="absModalTitulo"><i class="fas fa-file-medical"></i> Lançar Registro</h3>
             <button class="close-modal" onclick="window.fecharModalAbsenteismo()">&times;</button>
         </div>
-        
+
         <div class="modal-body">
             <input type="hidden" id="absTipoRegistro">
             <input type="hidden" id="absEditId">
-            
+
             <div class="form-grid-conjunto" style="grid-template-columns: 1fr 1fr; gap: 15px;">
-                
+
                 <div class="form-group-dark" style="grid-column: 1 / -1;">
                     <label>Colaborador *</label>
-                    <select id="absColaborador" class="dark-select">
+                    <select id="absColaborador" class="dark-select" onchange="window.verificarConflitoNoModalAbs()">
                         <option value="" style="background: #1e293b; color: #fff;">Selecione um colaborador do RH...</option>
                     </select>
                 </div>
-                
+
                 <div class="form-group-dark" id="grupoDataInicio">
                     <label id="labelDataInicio">Data de Início / Ocorrência *</label>
                     <div style="display: flex; gap: 10px;">
-                        <input type="date" id="absDataInicio" class="dark-select" onchange="window.calcularDataRetornoAbs()" style="flex: 1;">
+                        <input type="date" id="absDataInicio" class="dark-select" onchange="window.calcularDataRetornoAbs(); window.verificarConflitoNoModalAbs();" style="flex: 1;">
                         <button id="btnAdicionarMultiData" class="btn-primary-blue" style="display: none; padding: 0 15px; border-radius: 4px;" onclick="window.adicionarDataFalta()" title="Adicionar data à lista"><i class="fas fa-plus"></i></button>
                     </div>
                     <div id="containerMultiDatas" style="display: none; margin-top: 10px; gap: 8px; flex-wrap: wrap;"></div>
                 </div>
-                
+
                 <div class="form-group-dark" id="grupoDiasAtestado">
                     <label>Quantidade de Dias *</label>
-                    <input type="number" id="absDias" min="1" placeholder="Ex: 5" onkeyup="window.calcularDataRetornoAbs()" onchange="window.calcularDataRetornoAbs()">
+                    <input type="number" id="absDias" min="1" placeholder="Ex: 5" onkeyup="window.calcularDataRetornoAbs(); window.verificarConflitoNoModalAbs();" onchange="window.calcularDataRetornoAbs(); window.verificarConflitoNoModalAbs();">
                 </div>
+
+                <!-- Alerta preventivo de duplicidade / sobreposição no modal -->
+                <div id="alertaConflitoModalAbs" style="display: none; grid-column: 1 / -1; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.6); color: #fecaca; padding: 10px 14px; border-radius: 8px; font-size: 0.83rem; line-height: 1.45;"></div>
 
                 <!-- Aviso automático para atestado de 15 dias ou mais (INSS) -->
                 <div id="alertaAtestadoINSS" style="display: none; grid-column: 1 / -1; background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(168, 85, 247, 0.55); color: #e9d5ff; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.4;">
@@ -274,7 +603,7 @@
                     <label>Nome do Médico</label>
                     <input type="text" id="absMedicoNome" placeholder="Ex: Dr. João Silva">
                 </div>
-                
+
                 <div class="form-group-dark" id="grupoMedicoCrm">
                     <label>CRM do Médico</label>
                     <input type="text" id="absMedicoCrm" placeholder="Ex: 12345-BA">
@@ -300,7 +629,7 @@
                         <option value="Outros" style="background: #1e293b; color: #fff;">Outros</option>
                     </select>
                 </div>
-                
+
                 <div class="form-group-dark" id="grupoClassificacao" style="display: none;">
                     <label>Classificação da Ausência *</label>
                     <select id="absClassificacaoSelect" class="dark-select" onchange="window.verificarClassificacaoOutros()">
@@ -321,15 +650,15 @@
                     <label id="labelAnexoDinamico">Anexar Atestado / Documento (PDF ou Imagem)</label>
                     <input type="file" id="absAnexo" accept=".pdf,image/png,image/jpeg,image/jpg" class="search-input-dark" style="background: rgba(0,0,0,0.3); padding: 10px; border: 1px dashed var(--ccol-blue-bright); width: 100%; cursor: pointer;">
                 </div>
-                
+
                 <div class="form-group-dark" style="grid-column: 1 / -1;">
                     <label>Observações / Anotações do RH</label>
                     <textarea id="absObservacoes" rows="2" placeholder="Informações adicionais..." style="width: 100%;"></textarea>
                 </div>
-                
+
             </div>
         </div>
-        
+
         <div class="modal-footer">
             <button class="btn-secondary-dark" onclick="window.fecharModalAbsenteismo()">Cancelar</button>
             <button id="btnSalvarAbsenteismo" class="btn-primary-green" onclick="window.salvarAbsenteismo()">Gravar Registro</button>
@@ -337,19 +666,59 @@
     </div>
 </div>
 
-<!-- Modal para Anexar Comprovante Existente Absenteísmo -->
+<!-- Modal Inteligente para Anexar Comprovante (com detecção de período consecutivo) -->
 <div id="modalAnexoAbs" class="modal-overlay">
-    <div class="custom-modal" style="max-width: 400px;">
+    <div class="custom-modal" style="max-width: 540px;">
         <div class="modal-header">
             <h3><i class="fas fa-paperclip" style="color: var(--ccol-blue-bright);"></i> Adicionar Anexo</h3>
             <button class="close-modal" onclick="window.fecharModalAnexoAbs()">&times;</button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="absAnexoId">
-            <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 15px;">Selecione um arquivo (PDF ou Imagem) para anexar a este registro de absenteísmo.</p>
-            
-            <div class="form-group-dark">
-                <label>Selecionar Arquivo</label>
+            <p id="subtituloModalAnexoAbs" style="font-size: 0.85rem; color: #94a3b8; margin-top: 0; margin-bottom: 14px;">Selecione um arquivo (PDF ou Imagem) para anexar a este registro de absenteísmo.</p>
+
+            <!-- Bloco exibido automaticamente quando há dias consecutivos do mesmo colaborador -->
+            <div id="blocoPeriodoDetectadoAnexo" class="abs-periodo-box" style="display: none;">
+                <div style="display: flex; align-items: center; gap: 8px; color: #93c5fd; font-weight: 800; font-size: 0.86rem;">
+                    <i class="fas fa-calendar-week"></i>
+                    <span id="tituloPeriodoDetectadoAnexo">Período consecutivo detectado!</span>
+                </div>
+                <p style="margin: 4px 0 8px 0; font-size: 0.78rem; color: #cbd5e1;">
+                    Selecione os dias que este único atestado/documento cobre para evitar anexar um por vez:
+                </p>
+
+                <div id="listaDiasPeriodoAnexo" style="max-height: 170px; overflow-y: auto; margin-bottom: 10px;"></div>
+
+                <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.25);">
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #e2e8f0; cursor: pointer;">
+                        <input type="radio" name="modoAnexoPeriodoAbs" value="ANEXAR_TODOS" checked onchange="window.alternarModoAnexoPeriodoAbs()">
+                        <span><strong>Aplicar este anexo em todos os dias marcados</strong> (mantém os registros separados)</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #e2e8f0; cursor: pointer;">
+                        <input type="radio" name="modoAnexoPeriodoAbs" value="UNIFICAR_ATESTADO" onchange="window.alternarModoAnexoPeriodoAbs()">
+                        <span><strong>Unificar em 1 único Atestado</strong> (consolida o período e remove os dias soltos)</span>
+                    </label>
+                </div>
+
+                <!-- Campos opcionais ao unificar em 1 único Atestado -->
+                <div id="camposUnificarAtestadoAnexo" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(148, 163, 184, 0.3); grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div class="form-group-dark" style="margin: 0;">
+                        <label style="font-size: 0.74rem;">Médico (Opcional)</label>
+                        <input type="text" id="anexoUnifMedico" placeholder="Ex: Dr. João Silva" style="padding: 6px 8px; font-size: 0.8rem;">
+                    </div>
+                    <div class="form-group-dark" style="margin: 0;">
+                        <label style="font-size: 0.74rem;">CID (Opcional)</label>
+                        <input type="text" id="anexoUnifCid" placeholder="Ex: J00, M54" style="padding: 6px 8px; font-size: 0.8rem; text-transform: uppercase;">
+                    </div>
+                    <div class="form-group-dark" style="margin: 0; grid-column: 1 / -1;">
+                        <label style="font-size: 0.74rem;">Motivo / Resumo (Opcional)</label>
+                        <input type="text" id="anexoUnifMotivo" placeholder="Deixe vazio para manter o motivo atual" style="padding: 6px 8px; font-size: 0.8rem;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group-dark" style="margin-bottom: 0;">
+                <label>Selecionar Arquivo (PDF ou Imagem) *</label>
                 <input type="file" id="fileAnexoAbs" accept=".pdf,image/png,image/jpeg,image/jpg" class="search-input-dark" style="background: rgba(0,0,0,0.3); padding: 10px; border: 1px dashed var(--ccol-blue-bright); width: 100%; cursor: pointer;">
             </div>
         </div>
