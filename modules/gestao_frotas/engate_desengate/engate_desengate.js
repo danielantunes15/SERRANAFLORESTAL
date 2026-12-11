@@ -244,7 +244,6 @@
             }
         });
 
-        // Ordenação numérica por Nº Frota (apelido) e depois Placa
         cavalosCadastrados.sort((a, b) => {
             const refA = (a.apelido || a.placa || '').toString();
             const refB = (b.apelido || b.placa || '').toString();
@@ -271,8 +270,29 @@
         }
     }
 
+    function aetEstaVencida(aet) {
+        if (!aet || !aet.validade_fim) return false;
+        const dataFim = new Date(String(aet.validade_fim).split('T')[0] + 'T23:59:59');
+        if (Number.isNaN(dataFim.getTime())) return false;
+        return dataFim.getTime() < Date.now();
+    }
+
+    function extrairComplementaresAet(aet) {
+        const raw = safeParseArray(aet?.unidades_complementares);
+        return raw.map(u => {
+            if (typeof u === 'string') {
+                return { placa: normalizarPlaca(u), papel: 'COMPLEMENTAR' };
+            }
+            return {
+                placa: normalizarPlaca(u?.placa || u?.numero_placa || u?.veiculo_placa),
+                papel: normalizarTexto(u?.tipo || u?.papel || u?.categoria || 'COMPLEMENTAR')
+            };
+        }).filter(x => !!x.placa);
+    }
+
     function verificarAetCavalo(placaCavalo, tipoAet) {
         const placa = normalizarPlaca(placaCavalo);
+        if (!placa) return null;
         const encontrada = listaAetsMemoria.find(a =>
             normalizarTexto(a.tipo) === tipoAet &&
             !!a.pdf_url &&
@@ -282,6 +302,7 @@
     }
 
     function verificarAetCarreta(carretaUnificada, tipoAet) {
+        if (!carretaUnificada) return null;
         const placasCarreta = [carretaUnificada.placa_1, carretaUnificada.placa_2, carretaUnificada.placa_3]
             .map(normalizarPlaca)
             .filter(Boolean);
@@ -305,6 +326,333 @@
 
         return encontrada || null;
     }
+
+    // Diagnóstico detalhado por placa (Federal / Estadual, Principal / Complementar, Validade / PDF)
+    function avaliarPlacaNaAet(placa, papelEsperado = 'UNIDADE', cavaloReferencia = '') {
+        const p = normalizarPlaca(placa);
+        const cavRef = normalizarPlaca(cavaloReferencia);
+
+        if (!p) {
+            return {
+                placa: '',
+                vazio: true,
+                federal: { status: 'AUSENTE', rotulo: 'Sem placa', detalhe: '' },
+                estadual: { status: 'AUSENTE', rotulo: 'Sem placa', detalhe: '' }
+            };
+        }
+
+        function avaliarPorTipo(tipo) {
+            const candidatas = listaAetsMemoria.filter(a => normalizarTexto(a.tipo) === tipo);
+            let matchPrincipal = null;
+            let matchComplementar = null;
+
+            for (const a of candidatas) {
+                const pCav = normalizarPlaca(a.placa_cavalo);
+                const reb1 = normalizarPlaca(a.placa_reb1);
+                const reb2 = normalizarPlaca(a.placa_reb2);
+                const reb3 = normalizarPlaca(a.placa_reb3);
+                const comps = extrairComplementaresAet(a);
+
+                if (papelEsperado === 'CAVALO') {
+                    if (pCav === p) {
+                        matchPrincipal = matchPrincipal || a;
+                    } else if (comps.some(c => c.placa === p)) {
+                        matchComplementar = matchComplementar || a;
+                    }
+                } else {
+                    const ehPrincipalEst = [reb1, reb2, reb3].includes(p);
+                    const compMatch = comps.find(c => c.placa === p);
+                    if (ehPrincipalEst) {
+                        matchPrincipal = matchPrincipal || a;
+                    } else if (compMatch) {
+                        const papelItem = compMatch.papel.includes('PRINC') ? 'PRINCIPAL' : 'COMPLEMENTAR';
+                        if (papelItem === 'PRINCIPAL') {
+                            matchPrincipal = matchPrincipal || a;
+                        } else {
+                            matchComplementar = matchComplementar || a;
+                        }
+                    } else if (tipo === 'FEDERAL' && pCav && cavRef && pCav === cavRef) {
+                        // Caso federal onde a placa não constou explicitamente nos arrays, mantém checagem conservadora
+                    }
+                }
+            }
+
+            const escolhida = matchPrincipal || matchComplementar;
+            const vinculo = matchPrincipal ? 'Principal' : (matchComplementar ? 'Complementar' : null);
+
+            if (!escolhida) {
+                return {
+                    status: 'PENDENTE',
+                    vinculo: null,
+                    rotulo: 'Sem AET',
+                    detalhe: `${tipo === 'FEDERAL' ? 'Federal' : 'Estadual'}: não encontrada`
+                };
+            }
+
+            const temPdf = !!escolhida.pdf_url;
+            const vencida = aetEstaVencida(escolhida);
+            const num = escolhida.numero_aet ? `Nº ${escolhida.numero_aet}` : '';
+            const val = escolhida.validade_fim ? `Val: ${formatarDataBR(escolhida.validade_fim)}` : '';
+            const infoExtra = [vinculo, num, val].filter(Boolean).join(' • ');
+
+            if (!temPdf) {
+                return {
+                    status: 'PENDENTE',
+                    vinculo,
+                    rotulo: `${vinculo} (Sem PDF)`,
+                    detalhe: `${tipo === 'FEDERAL' ? 'Federal' : 'Estadual'} ${infoExtra} — PDF pendente`
+                };
+            }
+
+            if (vencida) {
+                return {
+                    status: 'VENCIDA',
+                    vinculo,
+                    rotulo: `${vinculo} (Vencida)`,
+                    detalhe: `${tipo === 'FEDERAL' ? 'Federal' : 'Estadual'} ${infoExtra}`
+                };
+            }
+
+            return {
+                status: 'OK',
+                vinculo,
+                rotulo: vinculo,
+                detalhe: `${tipo === 'FEDERAL' ? 'Federal' : 'Estadual'} ${infoExtra}`
+            };
+        }
+
+        return {
+            placa: p,
+            vazio: false,
+            federal: avaliarPorTipo('FEDERAL'),
+            estadual: avaliarPorTipo('ESTADUAL')
+        };
+    }
+
+    function avaliarCompatibilidadeEngate(cavaloPlaca, carretaUnifObj) {
+        const cavNorm = normalizarPlaca(cavaloPlaca);
+        const infoCav = obterInfoCavalo(cavNorm);
+        const placasCarreta = carretaUnifObj
+            ? [
+                { slot: 1, placa: normalizarPlaca(carretaUnifObj.placa_1) },
+                { slot: 2, placa: normalizarPlaca(carretaUnifObj.placa_2) },
+                { slot: 3, placa: normalizarPlaca(carretaUnifObj.placa_3) }
+            ].filter(x => !!x.placa)
+            : [];
+
+        if (!cavNorm && placasCarreta.length === 0) {
+            return {
+                nivel: 'NEUTRO',
+                titulo: 'Selecione Cavalo e Carreta (GO / RMT)',
+                resumo: 'O sistema verificará automaticamente AET Federal/Estadual (Principal ou Complementar) e compatibilidade do conjunto.',
+                cavaloEval: null,
+                compsEval: []
+            };
+        }
+
+        const cavaloEval = cavNorm ? avaliarPlacaNaAet(cavNorm, 'CAVALO', cavNorm) : null;
+        const compsEval = placasCarreta.map(item => ({
+            slot: item.slot,
+            evalData: avaliarPlacaNaAet(item.placa, 'UNIDADE', cavNorm)
+        }));
+
+        const pendenciasCriticas = [];
+        const avisos = [];
+
+        if (cavNorm) {
+            if (infoCav && infoCav.status_operacional === 'INATIVO') {
+                pendenciasCriticas.push(`Cavalo ${cavNorm} está INATIVO.`);
+            } else if (infoCav && infoCav.status_operacional === 'RESERVA') {
+                avisos.push(`Cavalo ${cavNorm} está em RESERVA.`);
+            }
+
+            if (cavaloEval.federal.status === 'PENDENTE' && cavaloEval.estadual.status === 'PENDENTE') {
+                pendenciasCriticas.push(`Cavalo ${cavNorm} sem AET Federal e Estadual.`);
+            } else {
+                if (cavaloEval.federal.status === 'VENCIDA') pendenciasCriticas.push(`Cavalo ${cavNorm}: AET Federal vencida.`);
+                else if (cavaloEval.federal.status === 'PENDENTE') avisos.push(`Cavalo ${cavNorm}: sem AET Federal.`);
+
+                if (cavaloEval.estadual.status === 'VENCIDA') pendenciasCriticas.push(`Cavalo ${cavNorm}: AET Estadual vencida.`);
+                else if (cavaloEval.estadual.status === 'PENDENTE') avisos.push(`Cavalo ${cavNorm}: sem AET Estadual.`);
+            }
+        }
+
+        if (carretaUnifObj) {
+            if (carretaUnifObj.status_operacional === 'INATIVO') {
+                pendenciasCriticas.push(`Carreta GO ${carretaUnifObj.numero_go} está INATIVA.`);
+            } else if (carretaUnifObj.status_operacional === 'RESERVA') {
+                avisos.push(`Carreta GO ${carretaUnifObj.numero_go} está em RESERVA.`);
+            }
+        }
+
+        compsEval.forEach(({ slot, evalData }) => {
+            const semAmbas = evalData.federal.status === 'PENDENTE' && evalData.estadual.status === 'PENDENTE';
+            if (semAmbas) {
+                pendenciasCriticas.push(`${slot}º Comp. (${evalData.placa}) sem AET Federal e Estadual.`);
+                return;
+            }
+            if (evalData.federal.status === 'VENCIDA') {
+                pendenciasCriticas.push(`${slot}º Comp. (${evalData.placa}): AET Federal vencida.`);
+            } else if (evalData.federal.status === 'PENDENTE') {
+                avisos.push(`${slot}º Comp. (${evalData.placa}): sem AET Federal.`);
+            }
+
+            if (evalData.estadual.status === 'VENCIDA') {
+                pendenciasCriticas.push(`${slot}º Comp. (${evalData.placa}): AET Estadual vencida.`);
+            } else if (evalData.estadual.status === 'PENDENTE') {
+                avisos.push(`${slot}º Comp. (${evalData.placa}): sem AET Estadual.`);
+            }
+        });
+
+        let nivel = 'COMPATIVEL';
+        let titulo = 'Conjunto Compatível (AETs Verificadas)';
+        let resumo = 'Todas as placas selecionadas possuem documentação de AET válida na base.';
+
+        if (pendenciasCriticas.length > 0) {
+            nivel = 'INCOMPATIVEL';
+            titulo = 'Atenção: Incompatibilidade / Pendência Crítica de AET';
+            resumo = pendenciasCriticas.join(' ');
+        } else if (avisos.length > 0) {
+            nivel = 'ALERTA';
+            titulo = 'Compatível com Ressalvas de AET / Status';
+            resumo = avisos.join(' ');
+        }
+
+        return {
+            nivel,
+            titulo,
+            resumo,
+            cavaloEval,
+            compsEval
+        };
+    }
+
+    function renderizarChipAetDetalhe(prefixo, itemAet) {
+        if (!itemAet) return '';
+        let corClasses = 'bg-slate-900/80 text-slate-400 border-slate-700';
+        let icone = 'fa-minus-circle';
+
+        if (itemAet.status === 'OK') {
+            corClasses = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+            icone = 'fa-check-circle';
+        } else if (itemAet.status === 'VENCIDA') {
+            corClasses = 'bg-red-500/20 text-red-300 border-red-500/50';
+            icone = 'fa-exclamation-circle';
+        } else if (itemAet.status === 'PENDENTE') {
+            corClasses = 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+            icone = 'fa-exclamation-triangle';
+        }
+
+        return `
+            <span title="${itemAet.detalhe}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold ${corClasses}">
+                <i class="fas ${icone}"></i> ${prefixo}: ${itemAet.rotulo}
+            </span>`;
+    }
+
+    function garantirPainelCompatibilidadeNoModal() {
+        const modal = document.getElementById('modalEngateConjunto');
+        if (!modal) return null;
+
+        let painel = document.getElementById('painelCompatibilidadeEngate');
+        if (!painel) {
+            painel = document.createElement('div');
+            painel.id = 'painelCompatibilidadeEngate';
+            painel.className = 'rounded-xl p-4 border transition space-y-3';
+
+            const inputObs = document.getElementById('inputEngateObs');
+            const blocoObs = inputObs ? inputObs.parentElement : null;
+            if (blocoObs && blocoObs.parentElement) {
+                blocoObs.parentElement.insertBefore(painel, blocoObs);
+            } else {
+                const corpo = modal.querySelector('.p-6.space-y-5');
+                if (corpo) corpo.appendChild(painel);
+            }
+        }
+
+        const selCav = document.getElementById('selectCavaloEngate');
+        if (selCav && !selCav.dataset.compatBound) {
+            selCav.dataset.compatBound = '1';
+            selCav.addEventListener('change', window.atualizarSinalCompatibilidadeEngate);
+        }
+
+        return painel;
+    }
+
+    window.atualizarSinalCompatibilidadeEngate = function () {
+        const painel = garantirPainelCompatibilidadeNoModal();
+        if (!painel) return;
+
+        const cavalo = normalizarPlaca(document.getElementById('selectCavaloEngate')?.value);
+        const idUnif = document.getElementById('selectCarretaUnificadaEngate')?.value;
+        const unifObj = idUnif
+            ? listaCarretasUnificadas.find(u => String(u.id) === String(idUnif))
+            : null;
+
+        const diag = avaliarCompatibilidadeEngate(cavalo, unifObj);
+
+        const estiloContainer = {
+            NEUTRO: 'bg-slate-800/70 border-slate-700 text-slate-200',
+            COMPATIVEL: 'bg-emerald-950/40 border-emerald-500/50 text-emerald-100',
+            ALERTA: 'bg-amber-950/40 border-amber-500/50 text-amber-100',
+            INCOMPATIVEL: 'bg-red-950/45 border-red-500/50 text-red-100'
+        }[diag.nivel] || 'bg-slate-800/70 border-slate-700 text-slate-200';
+
+        const badgeSinal = {
+            NEUTRO: `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-700 text-slate-200 border border-slate-600"><i class="fas fa-info-circle mr-1"></i> AGUARDANDO</span>`,
+            COMPATIVEL: `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><i class="fas fa-check-circle mr-1"></i> COMPATÍVEL</span>`,
+            ALERTA: `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40"><i class="fas fa-exclamation-triangle mr-1"></i> RESSALVA AET</span>`,
+            INCOMPATIVEL: `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-500/20 text-red-300 border border-red-500/40"><i class="fas fa-times-circle mr-1"></i> INCOMPATÍVEL</span>`
+        }[diag.nivel];
+
+        painel.className = `rounded-xl p-4 border transition space-y-3 ${estiloContainer}`;
+
+        let htmlPlacas = '';
+        if (diag.cavaloEval || diag.compsEval.length > 0) {
+            const cards = [];
+            if (diag.cavaloEval) {
+                cards.push(`
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-lg p-2.5 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase text-sky-400">Cavalo</span>
+                            <span class="text-xs font-extrabold text-white">${diag.cavaloEval.placa}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                            ${renderizarChipAetDetalhe('FED', diag.cavaloEval.federal)}
+                            ${renderizarChipAetDetalhe('EST', diag.cavaloEval.estadual)}
+                        </div>
+                    </div>
+                `);
+            }
+            diag.compsEval.forEach(({ slot, evalData }) => {
+                cards.push(`
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-lg p-2.5 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase text-amber-400">${slot}º Comp.</span>
+                            <span class="text-xs font-extrabold text-white">${evalData.placa}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                            ${renderizarChipAetDetalhe('FED', evalData.federal)}
+                            ${renderizarChipAetDetalhe('EST', evalData.estadual)}
+                        </div>
+                    </div>
+                `);
+            });
+
+            htmlPlacas = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">${cards.join('')}</div>`;
+        }
+
+        painel.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-2">
+                    <i class="fas fa-shield-alt"></i>
+                    <span>${diag.titulo}</span>
+                </div>
+                ${badgeSinal}
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${diag.resumo}</p>
+            ${htmlPlacas}
+        `;
+    };
 
     function renderizarSeloAet(aetEncontrada) {
         if (aetEncontrada) {
@@ -348,7 +696,6 @@
                 }
             });
 
-            // Ordenação numérica por GO/RMT
             listaCarretasUnificadas.sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
             listaCarretasUnificadasInativas.sort((a, b) => (a.numero_go || '').localeCompare(b.numero_go || '', undefined, { numeric: true, sensitivity: 'base' }));
 
@@ -1066,7 +1413,6 @@
             );
         });
 
-        // Ordenação numérica por Nº Frota (igual ao menu antigo)
         filtrados.sort((a, b) => {
             const refA = obterFrotaCavalo(a.cavalo_placa) || a.cavalo_placa || '';
             const refB = obterFrotaCavalo(b.cavalo_placa) || b.cavalo_placa || '';
@@ -1133,7 +1479,6 @@
         }).join('');
     }
 
-    // TABELA DE CARRETAS UNIFICADAS LIVRES / RESERVAS NA TELA PRINCIPAL
     function renderizarCarretasReservasPrincipal() {
         const tbodyUnif = document.getElementById('listaCarretasReservasUnificadas');
         const contUnif = document.getElementById('contadorCarretasReservasUnif');
@@ -1200,7 +1545,6 @@
         }).join('');
     }
 
-    // ABA: DISPONÍVEIS (CAVALOS E CARRETAS) COM AET + STATUS RESERVA / INATIVAR
     function renderizarDisponiveisAet() {
         const tbodyCav = document.getElementById('tabelaCavalosDisponiveis');
         const tbodyCar = document.getElementById('tabelaCarretasDisponiveis');
@@ -1292,7 +1636,6 @@
         }
     }
 
-    // ABA: INATIVOS (CAVALOS E CARRETAS SEPARADOS)
     function renderizarAbaInativos() {
         const tbodyCav = document.getElementById('tabelaCavalosInativos');
         const tbodyCar = document.getElementById('tabelaCarretasInativas');
@@ -1438,7 +1781,6 @@
         const termo = normalizarTexto(document.getElementById('filtroBuscaEngate')?.value);
         const { unificadasUsadas } = obterPlacasEmUso();
 
-        // Exibe ativas/reserva e também as inativas (para permitir reativar direto da tabela)
         const todas = [...listaCarretasUnificadas, ...listaCarretasUnificadasInativas];
 
         const filtradas = todas.filter(c => {
@@ -1487,7 +1829,7 @@
                     <button onclick="window.abrirModalEditarCarretaUnificada('${c.id}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs" title="Editar ordem/placas">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button onclick="window.inativarCarretaSeparada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs" title="Inativar Carreta Completa">
+                    <button onclick="window.inativarCarretaSeparada('${c.id}')" class="px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs" title="Inativar Carreta Completa">
                         <i class="fas fa-ban"></i>
                     </button>
                   `;
@@ -1637,7 +1979,6 @@
     }
 
     // ==================== 8. ARRASTAR E SOLTAR (DRAG & DROP) ====================
-    // 8A. Nos cards de Reconhecimento Automático
     window.iniciarArrastoPlacaSugestao = function (event, cardIdx, slotNum) {
         dragOrigemSugestao = { cardIdx, slotNum };
         event.dataTransfer.effectAllowed = 'move';
@@ -1682,7 +2023,6 @@
         dragOrigemSugestao = null;
     };
 
-    // 8B. No Modal de Unificar / Editar Carreta Unificada
     window.renderizarSlotsDragModalUnificar = function () {
         const container = document.getElementById('containerDragModalUnificar');
         if (!container) return;
@@ -2082,6 +2422,9 @@
         atualizarPreviewCompartimentosModal('', '', '');
         document.getElementById('inputEngateObs').value = '';
 
+        garantirPainelCompatibilidadeNoModal();
+        window.atualizarSinalCompatibilidadeEngate();
+
         const modal = document.getElementById('modalEngateConjunto');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -2110,6 +2453,9 @@
         atualizarPreviewCompartimentosModal(item.compartimento_1, item.compartimento_2, item.compartimento_3);
         document.getElementById('inputEngateObs').value = limparTagModalidadeObs(item.observacao || '');
 
+        garantirPainelCompatibilidadeNoModal();
+        window.atualizarSinalCompatibilidadeEngate();
+
         const modal = document.getElementById('modalEngateConjunto');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -2125,14 +2471,17 @@
         const idUnif = document.getElementById('selectCarretaUnificadaEngate').value;
         if (!idUnif) {
             atualizarPreviewCompartimentosModal('', '', '');
+            window.atualizarSinalCompatibilidadeEngate();
             return;
         }
         const unif = listaCarretasUnificadas.find(u => String(u.id) === String(idUnif));
         if (!unif) {
             atualizarPreviewCompartimentosModal('', '', '');
+            window.atualizarSinalCompatibilidadeEngate();
             return;
         }
         atualizarPreviewCompartimentosModal(unif.placa_1, unif.placa_2, unif.placa_3);
+        window.atualizarSinalCompatibilidadeEngate();
     };
 
     window.salvarEngateConjunto = async function () {

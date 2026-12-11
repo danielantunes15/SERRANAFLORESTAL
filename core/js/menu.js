@@ -14,7 +14,6 @@ window.MAPA_MENUS = [
     // --- MÓDULO: GESTÃO DE FROTAS ---
     { id: 'frota_cadastros', label: 'Cadastros e Documentos', setor: 'Gestão de Frotas', icon: 'fas fa-folder-open' },
     { id: 'frota_licencas', label: 'Licenças', setor: 'Gestão de Frotas', icon: 'fas fa-id-card' },
-    { id: 'frota_compatibilidade', label: 'Compatibilidade', setor: 'Gestão de Frotas', icon: 'fas fa-check-double' },
     { id: 'frota_combinacoes_aet', label: 'Combinações AET', setor: 'Gestão de Frotas', icon: 'fas fa-link' },
     { id: 'frota_engate_desengate', label: 'Engate e Desengates', setor: 'Gestão de Frotas', icon: 'fas fa-exchange-alt' },
     
@@ -178,7 +177,6 @@ const ROTAS = {
     // --- ROTAS: GESTÃO DE FROTAS ---
     'frota_cadastros': 'modules/gestao_frotas/cadastros_documentos/cadastros_documentos.html',
     'frota_licencas': 'modules/gestao_frotas/licencas/licencas.html',
-    'frota_compatibilidade': 'modules/gestao_frotas/compatibilidade/compatibilidade.html',
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html',
     'frota_engate_desengate': 'modules/gestao_frotas/engate_desengate/engate_desengate.html'
 };
@@ -630,9 +628,6 @@ window.navegarPara = async function(pagina, elementoClicado) {
         }
         if (pagina === 'frota_licencas') {
             if (typeof window.initFrotaLicencas === 'function') window.initFrotaLicencas();
-        }
-        if (pagina === 'frota_compatibilidade') {
-            if (typeof window.initFrotaCompatibilidade === 'function') window.initFrotaCompatibilidade();
         }
         if (pagina === 'frota_combinacoes_aet') {
             if (typeof window.initFrotaCombinacoesAET === 'function') window.initFrotaCombinacoesAET();
