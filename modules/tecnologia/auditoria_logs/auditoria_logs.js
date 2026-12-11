@@ -1,11 +1,19 @@
 // ==================== modules/tecnologia/auditoria_logs/auditoria_logs.js ====================
 
 let todosLogsCarregados = [];
+let pontosMapaAuditoria = [];
+let topModulosCache = [];
 let paginaAtualLogs = 1;
 let totalRegistrosLogs = 0;
 let abaAtualAuditoria = 'feed';
 let modoPeriodoRapido = 'hoje';
 let filtroLinhaTempo = { tabela: null, registroId: null };
+
+let mapaLeafletAuditoria = null;
+let camadaMarcadoresAuditoria = null;
+let camadaBaseAtual = null;
+let camadaRotulosAtual = null;
+let tipoCamadaMapaAtual = 'satelite';
 
 const GEO_CACHE_KEY = 'serrana_audit_geo_v1';
 let promessaGeoSessao = null;
@@ -27,7 +35,6 @@ async function obterGeoLocalizacaoSessao() {
             return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
         };
 
-        // Provedor 1: ipwho.is (gratuito, HTTPS, sem chave)
         try {
             const resp = await fetchComTimeout('https://ipwho.is/');
             if (resp.ok) {
@@ -44,7 +51,6 @@ async function obterGeoLocalizacaoSessao() {
             }
         } catch (e) {}
 
-        // Provedor 2 (Fallback): ipapi.co
         try {
             const resp2 = await fetchComTimeout('https://ipapi.co/json/');
             if (resp2.ok) {
@@ -67,14 +73,15 @@ async function obterGeoLocalizacaoSessao() {
     return promessaGeoSessao;
 }
 
-// Pré-aquece a geolocalização em segundo plano ao carregar o script
 obterGeoLocalizacaoSessao();
 
 // ----------------- INICIALIZAÇÃO DA TELA -----------------
 window.renderizarAuditoriaLogs = async function() {
     filtroLinhaTempo = { tabela: null, registroId: null };
     atualizarBannerLinhaTempo();
+    destruirMapaAuditoria();
 
+    popularSelectModulosDoMenu();
     await Promise.all([
         carregarFiltroFiliais(),
         carregarSugestoesUsuarios()
@@ -83,6 +90,23 @@ window.renderizarAuditoriaLogs = async function() {
     aplicarPeriodoRapido('hoje', document.querySelector('.chip-period[data-periodo="hoje"]'), false);
     await buscarLogsAvancados(1);
 };
+
+function popularSelectModulosDoMenu() {
+    const selectMod = document.getElementById('filtroLogModulo');
+    if (!selectMod) return;
+
+    const setoresPadrao = ['Sistema', 'Gestão de Frotas', 'Manutenção', 'Logística', 'Almoxarifado', 'RH', 'SSMA', 'Controladoria', 'Indicadores', 'Monitoramento', 'Gerencial', 'Tecnologia', 'Configurações'];
+    let setores = [...setoresPadrao];
+
+    if (Array.isArray(window.MAPA_MENUS) && window.MAPA_MENUS.length > 0) {
+        const doMenu = [...new Set(window.MAPA_MENUS.map(m => m.setor).filter(Boolean))];
+        setores = ['Sistema', ...doMenu];
+    }
+
+    const unicos = [...new Set(setores)];
+    selectMod.innerHTML = '<option value="">Todos os Módulos</option>' +
+        unicos.map(s => `<option value="${s}">${s}</option>`).join('');
+}
 
 async function carregarFiltroFiliais() {
     const selectFilial = document.getElementById('filtroLogFilial');
@@ -131,9 +155,7 @@ window.registrarLogAuditoria = async function(
 ) {
     if (!window.supabaseClient) return;
     const usuarioLogado = window.currentUser ? window.currentUser.username : 'Sistema';
-    const moduloLimpo = modulo || 'Geral';
-
-    // Busca dados de geolocalização em cache (instantâneo após 1ª chamada)
+    const moduloLimpo = modulo || 'Sistema';
     const geo = await obterGeoLocalizacaoSessao();
 
     const logData = {
@@ -161,7 +183,6 @@ window.registrarLogAuditoria = async function(
 
     try {
         const { error } = await window.supabaseClient.from('logs_exclusao').insert([logData]);
-        // Fallback caso o banco ainda não tenha as colunas novas
         if (error && (error.message.includes('column') || error.code === '42703')) {
             delete logData.modulo;
             delete logData.dispositivo;
@@ -175,13 +196,14 @@ window.registrarLogAuditoria = async function(
     }
 };
 
-// ----------------- ABAS, PERÍODOS E LINHA DO TEMPO -----------------
+// ----------------- ABAS, PERÍODOS, ATALHOS E LINHA DO TEMPO -----------------
 window.mudarAbaAuditoria = function(aba) {
     abaAtualAuditoria = aba;
 
     document.querySelectorAll('.audit-tab-btn').forEach(b => b.classList.remove('active'));
     const mapBtns = {
         feed: 'tabBtnFeed',
+        mapa: 'tabBtnMapa',
         resumo: 'tabBtnResumo',
         anomalias: 'tabBtnAnomalias',
         lixeira: 'tabBtnLixeira'
@@ -190,15 +212,21 @@ window.mudarAbaAuditoria = function(aba) {
     if (btnAtivo) btnAtivo.classList.add('active');
 
     const visaoTabela = document.getElementById('visaoTabelaLogs');
+    const visaoMapa = document.getElementById('visaoMapaAuditoria');
     const visaoResumo = document.getElementById('visaoResumoAuditoria');
     const visaoAnomalias = document.getElementById('visaoAnomaliasAuditoria');
     const selectSev = document.getElementById('filtroLogSeveridade');
 
     visaoTabela.style.display = 'none';
+    visaoMapa.style.display = 'none';
     visaoResumo.style.display = 'none';
     visaoAnomalias.style.display = 'none';
 
-    if (aba === 'resumo') {
+    if (aba === 'mapa') {
+        visaoMapa.style.display = 'block';
+        renderizarRelacoesMapa();
+        setTimeout(() => renderizarMapaAuditoria(), 100);
+    } else if (aba === 'resumo') {
         visaoResumo.style.display = 'block';
     } else if (aba === 'anomalias') {
         visaoAnomalias.style.display = 'block';
@@ -251,6 +279,15 @@ window.desmarcarChipsPeriodo = function() {
     document.querySelectorAll('.chip-period').forEach(c => c.classList.remove('active'));
 };
 
+window.filtrarAtalhoTabela = function(tabela, moduloNome) {
+    filtroLinhaTempo = { tabela: tabela, registroId: null };
+    atualizarBannerLinhaTempo();
+    const selMod = document.getElementById('filtroLogModulo');
+    if (selMod && moduloNome) selMod.value = moduloNome;
+    aplicarPeriodoRapido('30d', document.querySelector('.chip-period[data-periodo="30d"]'), false);
+    mudarAbaAuditoria('feed');
+};
+
 window.limparFiltrosAuditoria = function() {
     document.getElementById('filtroLogFilial').value = '';
     document.getElementById('filtroLogModulo').value = '';
@@ -268,8 +305,6 @@ window.abrirLinhaTempoRegistro = function(tabela, registroId) {
     document.getElementById('modalSnapshot').style.display = 'none';
     filtroLinhaTempo = { tabela, registroId };
     atualizarBannerLinhaTempo();
-
-    // Expande o período para "Todos" para enxergar toda a vida útil do registro
     aplicarPeriodoRapido('todos', document.querySelector('.chip-period[data-periodo="todos"]'), false);
     mudarAbaAuditoria('feed');
 };
@@ -284,8 +319,10 @@ function atualizarBannerLinhaTempo() {
     const banner = document.getElementById('bannerLinhaTempo');
     const texto = document.getElementById('textoLinhaTempo');
     if (!banner || !texto) return;
-    if (filtroLinhaTempo.tabela && filtroLinhaTempo.registroId) {
-        texto.innerText = `${filtroLinhaTempo.tabela} #${filtroLinhaTempo.registroId}`;
+    if (filtroLinhaTempo.tabela) {
+        texto.innerText = filtroLinhaTempo.registroId
+            ? `${filtroLinhaTempo.tabela} #${filtroLinhaTempo.registroId}`
+            : `Tabela ${filtroLinhaTempo.tabela} (todos os registros)`;
         banner.style.display = 'flex';
     } else {
         banner.style.display = 'none';
@@ -299,7 +336,231 @@ window.filtrarRapidoPor = function(tipo, valor) {
     mudarAbaAuditoria('feed');
 };
 
-// ----------------- CONSTRUÇÃO DE FILTROS E BUSCA PRINCIPAL -----------------
+// ----------------- MAPA SATÉLITE / HÍBRIDO / NORMAL + RELAÇÕES -----------------
+function destruirMapaAuditoria() {
+    if (mapaLeafletAuditoria) {
+        try { mapaLeafletAuditoria.remove(); } catch (e) {}
+        mapaLeafletAuditoria = null;
+        camadaMarcadoresAuditoria = null;
+        camadaBaseAtual = null;
+        camadaRotulosAtual = null;
+    }
+}
+
+function garantirLeaflet() {
+    return new Promise((resolve) => {
+        if (typeof window.L !== 'undefined') return resolve(window.L);
+        if (!document.querySelector('link[href*="leaflet.css"]')) {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(link);
+        }
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.onload = () => resolve(window.L || null);
+        script.onerror = () => resolve(null);
+        document.head.appendChild(script);
+    });
+}
+
+function aplicarCamadaBaseLeaflet(L, tipo) {
+    if (!mapaLeafletAuditoria) return;
+    if (camadaBaseAtual) {
+        mapaLeafletAuditoria.removeLayer(camadaBaseAtual);
+        camadaBaseAtual = null;
+    }
+    if (camadaRotulosAtual) {
+        mapaLeafletAuditoria.removeLayer(camadaRotulosAtual);
+        camadaRotulosAtual = null;
+    }
+
+    if (tipo === 'normal') {
+        camadaBaseAtual = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap',
+            maxZoom: 19
+        }).addTo(mapaLeafletAuditoria);
+    } else if (tipo === 'hibrido') {
+        camadaBaseAtual = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '&copy; Esri',
+            maxZoom: 19
+        }).addTo(mapaLeafletAuditoria);
+        camadaRotulosAtual = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '&copy; Esri',
+            maxZoom: 19
+        }).addTo(mapaLeafletAuditoria);
+    } else {
+        // Satélite padrão
+        camadaBaseAtual = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '&copy; Esri',
+            maxZoom: 19
+        }).addTo(mapaLeafletAuditoria);
+    }
+
+    if (camadaMarcadoresAuditoria && typeof camadaMarcadoresAuditoria.bringToFront === 'function') {
+        camadaMarcadoresAuditoria.bringToFront();
+    }
+}
+
+window.trocarCamadaMapa = async function(tipo, btnEl) {
+    tipoCamadaMapaAtual = tipo;
+    document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+
+    const L = await garantirLeaflet();
+    if (L && mapaLeafletAuditoria) {
+        aplicarCamadaBaseLeaflet(L, tipo);
+    }
+};
+
+window.focarPontoMapa = async function(coordenadas) {
+    if (!coordenadas || !coordenadas.includes(',')) return;
+    const [lat, lng] = coordenadas.split(',').map(Number);
+    if (isNaN(lat) || isNaN(lng)) return;
+
+    if (abaAtualAuditoria !== 'mapa') {
+        mudarAbaAuditoria('mapa');
+        await new Promise(r => setTimeout(r, 150));
+    }
+    if (mapaLeafletAuditoria) {
+        mapaLeafletAuditoria.setView([lat, lng], 12);
+    }
+};
+
+function renderizarRelacoesMapa() {
+    const elLoc = document.getElementById('relacaoLocalUsuariosContainer');
+    const elMod = document.getElementById('relacaoModulosNumerosContainer');
+
+    if (elLoc) {
+        if (!pontosMapaAuditoria || pontosMapaAuditoria.length === 0) {
+            elLoc.innerHTML = '<p style="color:#94a3b8; font-size:0.82rem; margin:0;">Nenhuma localização com coordenadas no período selecionado.</p>';
+        } else {
+            elLoc.innerHTML = pontosMapaAuditoria.slice(0, 8).map(p => {
+                const usuariosStr = Array.isArray(p.usuarios) && p.usuarios.length > 0 ? p.usuarios.join(', ') : 'Sistema';
+                const coordEsc = String(p.coordenadas || '').replace(/'/g, "\\'");
+                return `
+                    <div class="rel-row" onclick="focarPontoMapa('${coordEsc}')" title="Centralizar no mapa">
+                        <div class="rel-main">
+                            <span class="rel-title">📍 ${p.localizacao || 'Localização'}</span>
+                            <span class="rel-sub"><i class="fas fa-user"></i> ${usuariosStr}</span>
+                        </div>
+                        <span class="rel-count">${Number(p.qtd || 0).toLocaleString('pt-BR')}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    if (elMod) {
+        const totalInfo = Number(document.getElementById('kpiTotalInfo')?.innerText.replace(/\D/g, '') || 0);
+        const totalAlerta = Number(document.getElementById('kpiTotalAlertas')?.innerText.replace(/\D/g, '') || 0);
+        const totalCritico = Number(document.getElementById('kpiTotalCriticos')?.innerText.replace(/\D/g, '') || 0);
+
+        const resumoNiveis = `
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; text-align:center;">
+                <div style="background:#0f172a; padding:8px; border-radius:8px; border:1px solid rgba(59,130,246,0.35);">
+                    <div style="font-size:0.7rem; color:#60a5fa; font-weight:700;">INFO</div>
+                    <strong style="font-size:1.05rem; color:#fff;">${totalInfo.toLocaleString('pt-BR')}</strong>
+                </div>
+                <div style="background:#0f172a; padding:8px; border-radius:8px; border:1px solid rgba(245,158,11,0.35);">
+                    <div style="font-size:0.7rem; color:#fbbf24; font-weight:700;">ALERTAS</div>
+                    <strong style="font-size:1.05rem; color:#fff;">${totalAlerta.toLocaleString('pt-BR')}</strong>
+                </div>
+                <div style="background:#0f172a; padding:8px; border-radius:8px; border:1px solid rgba(239,68,68,0.35);">
+                    <div style="font-size:0.7rem; color:#f87171; font-weight:700;">CRÍTICOS</div>
+                    <strong style="font-size:1.05rem; color:#fff;">${totalCritico.toLocaleString('pt-BR')}</strong>
+                </div>
+            </div>
+        `;
+
+        const modsHtml = (topModulosCache || []).slice(0, 6).map(m => {
+            const modEsc = String(m.nome || '').replace(/'/g, "\\'");
+            return `
+                <div class="rel-row" onclick="filtrarRapidoPor('modulo', '${modEsc}')" title="Filtrar logs deste módulo">
+                    <div class="rel-main">
+                        <span class="rel-title">${m.nome}</span>
+                        <span class="rel-sub">Eventos registrados no período</span>
+                    </div>
+                    <span class="rel-count" style="background:rgba(168,85,247,0.18); color:#e9d5ff; border-color:rgba(168,85,247,0.4);">${Number(m.qtd || 0).toLocaleString('pt-BR')}</span>
+                </div>
+            `;
+        }).join('');
+
+        elMod.innerHTML = resumoNiveis + (modsHtml || '<p style="color:#94a3b8; font-size:0.82rem; margin:0;">Sem eventos por módulo no período.</p>');
+    }
+}
+
+async function renderizarMapaAuditoria() {
+    const container = document.getElementById('mapaAuditoriaLocalizacoes');
+    const contadorEl = document.getElementById('contadorPontosMapa');
+    if (!container) return;
+
+    renderizarRelacoesMapa();
+
+    const L = await garantirLeaflet();
+    if (!L) {
+        container.innerHTML = '<div style="padding:30px; text-align:center; color:#f87171;">Não foi possível carregar o mapa Leaflet.</div>';
+        return;
+    }
+
+    if (!mapaLeafletAuditoria) {
+        mapaLeafletAuditoria = L.map('mapaAuditoriaLocalizacoes', { zoomControl: true }).setView([-17.8, -39.9], 7);
+        aplicarCamadaBaseLeaflet(L, tipoCamadaMapaAtual);
+        camadaMarcadoresAuditoria = L.layerGroup().addTo(mapaLeafletAuditoria);
+    } else {
+        mapaLeafletAuditoria.invalidateSize();
+        camadaMarcadoresAuditoria.clearLayers();
+    }
+
+    const pontosValidos = (pontosMapaAuditoria || []).filter(p => p.coordenadas && p.coordenadas.includes(','));
+    if (contadorEl) contadorEl.innerText = `${pontosValidos.length} local(is) geolocalizado(s)`;
+
+    if (pontosValidos.length === 0) return;
+
+    const bounds = [];
+    pontosValidos.forEach(p => {
+        const partes = p.coordenadas.split(',').map(Number);
+        if (partes.length < 2 || isNaN(partes[0]) || isNaN(partes[1])) return;
+        const [lat, lng] = partes;
+        bounds.push([lat, lng]);
+
+        const raio = Math.min(28, Math.max(10, 8 + Math.sqrt(p.qtd || 1) * 3));
+        const usuariosLista = Array.isArray(p.usuarios) ? p.usuarios.join(', ') : '-';
+        const ultimo = p.ultimo_acesso ? new Date(p.ultimo_acesso).toLocaleString('pt-BR') : '-';
+        const locEsc = String(p.localizacao || '').replace(/'/g, "\\'");
+
+        const circle = L.circleMarker([lat, lng], {
+            radius: raio,
+            fillColor: '#22d3ee',
+            color: '#ffffff',
+            weight: 2.5,
+            opacity: 1,
+            fillOpacity: 0.65
+        }).addTo(camadaMarcadoresAuditoria);
+
+        circle.bindPopup(`
+            <div style="font-family: 'Segoe UI', sans-serif; min-width: 205px; color: #0f172a;">
+                <strong style="font-size: 0.95rem;">📍 ${p.localizacao || 'Localização'}</strong><br>
+                <div style="margin: 6px 0; font-size: 0.82rem;">
+                    <strong>Eventos:</strong> ${p.qtd}<br>
+                    <strong>Usuários:</strong> ${usuariosLista}<br>
+                    <strong>Último acesso:</strong> ${ultimo}
+                </div>
+                <button onclick="filtrarRapidoPor('localizacao', '${locEsc}')" style="width:100%; background:#a855f7; color:#fff; border:none; padding:6px; border-radius:5px; font-weight:bold; cursor:pointer; font-size:0.78rem;">
+                    Ver logs desta cidade
+                </button>
+            </div>
+        `);
+    });
+
+    if (bounds.length === 1) {
+        mapaLeafletAuditoria.setView(bounds[0], 11);
+    } else if (bounds.length > 1) {
+        mapaLeafletAuditoria.fitBounds(bounds, { padding: [40, 40] });
+    }
+}
+
+// ----------------- FILTROS E BUSCA PRINCIPAL -----------------
 function obterParametrosFiltro() {
     const dataInicio = document.getElementById('filtroLogDataInicio')?.value || '';
     const dataFim = document.getElementById('filtroLogDataFim')?.value || '';
@@ -385,11 +646,12 @@ window.buscarLogsAvancados = async function(pagina = 1) {
         renderizarTabelaLogs(todosLogsCarregados);
         atualizarPaginacaoUI(limite);
 
-        carregarIndicadoresERankings(filtros);
+        await carregarIndicadoresERankings(filtros);
+        if (abaAtualAuditoria === 'mapa') renderizarMapaAuditoria();
 
     } catch (e) {
         console.error("Erro ao consultar logs:", e);
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #ef4444; padding: 20px;">Erro ao consultar registros. Verifique se o script SQL de atualização foi executado no Supabase.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #ef4444; padding: 20px;">Erro ao consultar registros. Verifique se o script SQL foi executado no Supabase.</td></tr>';
     } finally {
         if (btn) {
             btn.disabled = false;
@@ -398,7 +660,7 @@ window.buscarLogsAvancados = async function(pagina = 1) {
     }
 };
 
-// ----------------- INDICADORES, RANKINGS E ANOMALIAS -----------------
+// ----------------- INDICADORES, RANKINGS, ANOMALIAS E MAPA -----------------
 async function carregarIndicadoresERankings(filtros) {
     try {
         const { data, error } = await window.supabaseClient.rpc('get_auditoria_resumo', {
@@ -416,7 +678,9 @@ async function carregarIndicadoresERankings(filtros) {
 
         if (!error && data && data.kpis) {
             atualizarKPIsDOM(data.kpis);
-            renderizarRanking('rankingModulosContainer', data.top_modulos || [], '#a855f7', 'modulo');
+            pontosMapaAuditoria = data.pontos_mapa || [];
+            topModulosCache = data.top_modulos || [];
+            renderizarRanking('rankingModulosContainer', topModulosCache, '#a855f7', 'modulo');
             renderizarRanking('rankingUsuariosContainer', data.top_usuarios || [], '#38bdf8', 'usuario');
             renderizarRanking('rankingLocalizacoesContainer', data.top_localizacoes || [], '#22d3ee', 'localizacao');
             renderizarAnomalias(data.anomalias || []);
@@ -424,7 +688,6 @@ async function carregarIndicadoresERankings(filtros) {
         }
     } catch (e) {}
 
-    // Fallback local caso a RPC ainda não esteja criada
     const locaisSet = new Set(todosLogsCarregados.map(l => l.localizacao).filter(Boolean));
     atualizarKPIsDOM({
         total: totalRegistrosLogs,
@@ -435,7 +698,7 @@ async function carregarIndicadoresERankings(filtros) {
         locais_unicos: locaisSet.size
     });
 
-    const mapMod = {}, mapUsr = {}, mapLoc = {};
+    const mapMod = {}, mapUsr = {}, mapLoc = {}, mapPontos = {};
     todosLogsCarregados.forEach(l => {
         const mod = extrairModulo(l);
         const usr = l.usuario || 'Sistema';
@@ -443,10 +706,20 @@ async function carregarIndicadoresERankings(filtros) {
         mapMod[mod] = (mapMod[mod] || 0) + 1;
         mapUsr[usr] = (mapUsr[usr] || 0) + 1;
         mapLoc[loc] = (mapLoc[loc] || 0) + 1;
+
+        if (l.coordenadas && l.coordenadas.includes(',')) {
+            if (!mapPontos[l.coordenadas]) {
+                mapPontos[l.coordenadas] = { localizacao: loc, coordenadas: l.coordenadas, qtd: 0, usuarios: new Set(), ultimo_acesso: l.data_hora };
+            }
+            mapPontos[l.coordenadas].qtd++;
+            mapPontos[l.coordenadas].usuarios.add(usr);
+        }
     });
 
+    pontosMapaAuditoria = Object.values(mapPontos).map(p => ({ ...p, usuarios: Array.from(p.usuarios) }));
     const toList = obj => Object.entries(obj).map(([nome, qtd]) => ({ nome, qtd })).sort((a, b) => b.qtd - a.qtd).slice(0, 10);
-    renderizarRanking('rankingModulosContainer', toList(mapMod), '#a855f7', 'modulo');
+    topModulosCache = toList(mapMod);
+    renderizarRanking('rankingModulosContainer', topModulosCache, '#a855f7', 'modulo');
     renderizarRanking('rankingUsuariosContainer', toList(mapUsr), '#38bdf8', 'usuario');
     renderizarRanking('rankingLocalizacoesContainer', toList(mapLoc), '#22d3ee', 'localizacao');
     renderizarAnomalias([]);
@@ -548,7 +821,7 @@ function renderizarAnomalias(lista) {
 function extrairModulo(log) {
     if (log.modulo) return log.modulo;
     const match = (log.acao || '').match(/^\[([^\]]+)\]/);
-    return match ? match[1] : 'Geral';
+    return match ? match[1] : 'Sistema';
 }
 
 function renderizarTabelaLogs(lista) {
@@ -564,7 +837,7 @@ function renderizarTabelaLogs(lista) {
         let geoHtml = '<span style="color:#64748b; font-size:0.78rem;">Não identificada</span>';
         if (log.localizacao) {
             if (log.coordenadas) {
-                geoHtml = `<a class="badge-geo" href="https://www.google.com/maps?q=${encodeURIComponent(log.coordenadas)}" target="_blank" rel="noopener" title="Abrir localização aproximada no Google Maps"><i class="fas fa-map-marker-alt"></i> ${log.localizacao}</a>`;
+                geoHtml = `<a class="badge-geo" href="https://www.google.com/maps?q=${encodeURIComponent(log.coordenadas)}" target="_blank" rel="noopener" title="Abrir no Google Maps"><i class="fas fa-map-marker-alt"></i> ${log.localizacao}</a>`;
             } else {
                 geoHtml = `<span class="badge-geo"><i class="fas fa-map-marker-alt"></i> ${log.localizacao}</span>`;
             }

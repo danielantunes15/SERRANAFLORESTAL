@@ -40,18 +40,21 @@
     .btn-close-timeline { background: #a855f7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
     .btn-close-timeline:hover { background: #9333ea; }
 
-    /* Períodos Rápidos */
-    .quick-periods { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
-    .quick-periods span { font-size: 0.8rem; color: #94a3b8; font-weight: 600; margin-right: 4px; }
-    .chip-period { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 6px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    /* Períodos Rápidos e Atalhos de Módulos */
+    .quick-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .quick-periods { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .quick-periods span { font-size: 0.78rem; color: #94a3b8; font-weight: 700; margin-right: 4px; }
+    .chip-period { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 11px; border-radius: 20px; font-size: 0.77rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
     .chip-period:hover { border-color: #a855f7; color: #fff; }
     .chip-period.active { background: #a855f7; color: #fff; border-color: #a855f7; }
+    .chip-shortcut { background: rgba(56, 189, 248, 0.1); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 5px 11px; border-radius: 20px; font-size: 0.76rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .chip-shortcut:hover { background: rgba(56, 189, 248, 0.25); color: #fff; }
 
     /* Filtros */
     .filter-panel { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 18px; border: 1px solid #334155; }
     .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
     .filter-group { display: flex; flex-direction: column; }
-    .filter-group label { font-size: 0.75rem; color: #94a3b8; margin-bottom: 5px; font-weight: 700; text-transform: uppercase; }
+    .filter-group label { font-size: 0.74rem; color: #94a3b8; margin-bottom: 5px; font-weight: 700; text-transform: uppercase; }
     .filter-group input, .filter-group select { padding: 9px 10px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #fff; outline: none; transition: 0.2s; font-family: inherit; font-size: 0.86rem; }
     .filter-group input:focus, .filter-group select:focus { border-color: #a855f7; box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.2); }
 
@@ -91,7 +94,28 @@
     .btn-page:disabled { opacity: 0.4; cursor: not-allowed; }
     .select-page-size { background: #0f172a; color: #fff; border: 1px solid #334155; padding: 6px 8px; border-radius: 6px; font-size: 0.82rem; }
 
-    /* Aba Resumo e Localização */
+    /* Mapa + Relações e Números */
+    .mapa-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 1024px) { .mapa-layout { grid-template-columns: 1fr; } }
+    .mapa-wrapper { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+    .mapa-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .layer-switch { display: inline-flex; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 3px; gap: 3px; }
+    .layer-btn { background: transparent; color: #94a3b8; border: none; padding: 6px 11px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .layer-btn.active { background: #06b6d4; color: #0f172a; }
+    #mapaAuditoriaLocalizacoes { height: 470px; width: 100%; border-radius: 10px; border: 1px solid #334155; z-index: 1; background: #0f172a; }
+
+    .relacoes-col { display: flex; flex-direction: column; gap: 14px; }
+    .relacao-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 15px; }
+    .relacao-card h4 { margin: 0 0 12px 0; font-size: 0.92rem; color: #fff; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+    .rel-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 8px; background: #0f172a; margin-bottom: 7px; cursor: pointer; border: 1px solid transparent; transition: 0.15s; }
+    .rel-row:last-child { margin-bottom: 0; }
+    .rel-row:hover { border-color: #22d3ee; background: rgba(34, 211, 238, 0.06); }
+    .rel-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .rel-title { font-size: 0.85rem; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rel-sub { font-size: 0.74rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rel-count { background: rgba(34, 211, 238, 0.15); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35); padding: 3px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; flex-shrink: 0; margin-left: 8px; }
+
+    /* Aba Resumo */
     .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
     .analytics-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; }
     .analytics-card h3 { margin: 0 0 14px 0; font-size: 0.98rem; color: #fff; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #334155; padding-bottom: 10px; }
@@ -113,7 +137,7 @@
     .btn-investigar { align-self: flex-start; background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin-top: 4px; }
     .btn-investigar:hover { border-color: #a855f7; color: #fff; }
 
-    /* Modal Snapshot & Diff */
+    /* Modal Snapshot */
     .modal-snap-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; padding: 15px; }
     .modal-snap-content { background: #1e293b; width: 100%; max-width: 1000px; border-radius: 12px; border: 1px solid #334155; padding: 22px; position: relative; max-height: 90vh; overflow-y: auto; }
     .snap-meta { display: flex; flex-wrap: wrap; gap: 12px 18px; background: #0f172a; padding: 12px 14px; border-radius: 8px; margin: 12px 0; font-size: 0.82rem; border: 1px solid #334155; align-items: center; }
@@ -138,7 +162,7 @@
     <div class="log-header">
         <div>
             <h2><i class="fas fa-shield-alt"></i> Central de Auditoria e Rastreabilidade</h2>
-            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">Rastreamento de atividades, geolocalização de acessos, anomalias e restauração de dados.</p>
+            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">Rastreamento unificado de acessos, O.S., cadastros de frotas, engates/desengates e mapa de localizações.</p>
         </div>
         <div class="header-actions">
             <button class="btn-export btn-refresh" onclick="buscarLogsAvancados(1)"><i class="fas fa-sync-alt"></i> Atualizar</button>
@@ -170,7 +194,7 @@
             <div class="kpi-info"><span>Usuários Ativos</span><strong id="kpiUsuariosAtivos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-users"></i></div>
         </div>
-        <div class="kpi-card kpi-geo">
+        <div class="kpi-card kpi-geo" style="cursor:pointer;" onclick="mudarAbaAuditoria('mapa')" title="Abrir Mapa e Relações de Localização">
             <div class="kpi-info"><span>Origens / Cidades</span><strong id="kpiLocaisUnicos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-map-marker-alt"></i></div>
         </div>
@@ -181,18 +205,21 @@
         <button class="audit-tab-btn active" id="tabBtnFeed" onclick="mudarAbaAuditoria('feed')">
             <i class="fas fa-stream"></i> Feed de Atividades
         </button>
+        <button class="audit-tab-btn" id="tabBtnMapa" onclick="mudarAbaAuditoria('mapa')">
+            <i class="fas fa-map-marked-alt"></i> Mapa & Indicadores Geo
+        </button>
         <button class="audit-tab-btn" id="tabBtnResumo" onclick="mudarAbaAuditoria('resumo')">
-            <i class="fas fa-chart-bar"></i> Resumo & Localização
+            <i class="fas fa-chart-bar"></i> Resumo & Rankings
         </button>
         <button class="audit-tab-btn" id="tabBtnAnomalias" onclick="mudarAbaAuditoria('anomalias')">
-            <i class="fas fa-radar"></i> Radar de Anomalias <span class="tab-badge-warn" id="badgeAnomaliasCount" style="display:none;">0</span>
+            <i class="fas fa-exclamation-circle"></i> Radar de Anomalias <span class="tab-badge-warn" id="badgeAnomaliasCount" style="display:none;">0</span>
         </button>
         <button class="audit-tab-btn" id="tabBtnLixeira" onclick="mudarAbaAuditoria('lixeira')">
             <i class="fas fa-trash-restore"></i> Lixeira & Críticos <span class="tab-badge" id="badgeLixeiraCount" style="display:none;">0</span>
         </button>
     </div>
 
-    <!-- Banner de Linha do Tempo de Registro Específico -->
+    <!-- Banner de Linha do Tempo -->
     <div id="bannerLinhaTempo" class="timeline-banner">
         <div>
             <i class="fas fa-project-diagram" style="color:#d8b4fe; margin-right:6px;"></i>
@@ -203,13 +230,21 @@
 
     <!-- Painel de Filtros -->
     <div class="filter-panel">
-        <div class="quick-periods">
-            <span><i class="fas fa-clock"></i> Período Rápido:</span>
-            <button class="chip-period active" data-periodo="hoje" onclick="aplicarPeriodoRapido('hoje', this)">Hoje</button>
-            <button class="chip-period" data-periodo="24h" onclick="aplicarPeriodoRapido('24h', this)">Últimas 24h</button>
-            <button class="chip-period" data-periodo="7d" onclick="aplicarPeriodoRapido('7d', this)">Últimos 7 dias</button>
-            <button class="chip-period" data-periodo="30d" onclick="aplicarPeriodoRapido('30d', this)">Últimos 30 dias</button>
-            <button class="chip-period" data-periodo="todos" onclick="aplicarPeriodoRapido('todos', this)">Todos (Mais Recentes)</button>
+        <div class="quick-row">
+            <div class="quick-periods">
+                <span><i class="fas fa-clock"></i> Período:</span>
+                <button class="chip-period active" data-periodo="hoje" onclick="aplicarPeriodoRapido('hoje', this)">Hoje</button>
+                <button class="chip-period" data-periodo="24h" onclick="aplicarPeriodoRapido('24h', this)">24h</button>
+                <button class="chip-period" data-periodo="7d" onclick="aplicarPeriodoRapido('7d', this)">7 dias</button>
+                <button class="chip-period" data-periodo="30d" onclick="aplicarPeriodoRapido('30d', this)">30 dias</button>
+                <button class="chip-period" data-periodo="todos" onclick="aplicarPeriodoRapido('todos', this)">Todos (Recentes)</button>
+            </div>
+            <div class="quick-periods">
+                <span><i class="fas fa-bolt"></i> Atalhos:</span>
+                <button class="chip-shortcut" onclick="filtrarAtalhoTabela('ordens_servico', 'Manutenção')"><i class="fas fa-tools"></i> O.S. Manutenção</button>
+                <button class="chip-shortcut" onclick="filtrarAtalhoTabela('frota_engates', 'Gestão de Frotas')"><i class="fas fa-exchange-alt"></i> Engates/Desengates</button>
+                <button class="chip-shortcut" onclick="filtrarAtalhoTabela('frotas_documentos', 'Gestão de Frotas')"><i class="fas fa-folder-open"></i> Cadastros Frotas</button>
+            </div>
         </div>
 
         <div class="filter-grid">
@@ -226,21 +261,9 @@
                 <select id="filtroLogFilial"><option value="">Todas as Filiais</option></select>
             </div>
             <div class="filter-group">
-                <label>Módulo</label>
+                <label>Módulo (Menu)</label>
                 <select id="filtroLogModulo">
                     <option value="">Todos os Módulos</option>
-                    <option value="Sistema">Sistema / Login</option>
-                    <option value="Gestão de Frotas">Gestão de Frotas</option>
-                    <option value="Manutenção">Manutenção / O.S</option>
-                    <option value="Logística">Logística / Escala</option>
-                    <option value="Almoxarifado">Almoxarifado</option>
-                    <option value="RH">RH / Colaboradores</option>
-                    <option value="SSMA">SSMA</option>
-                    <option value="Controladoria">Controladoria</option>
-                    <option value="Monitoramento">Monitoramento</option>
-                    <option value="Gerencial">Gerencial</option>
-                    <option value="Configurações">Configurações</option>
-                    <option value="Banco (Trigger)">Banco (Trigger)</option>
                 </select>
             </div>
             <div class="filter-group">
@@ -262,8 +285,8 @@
                 <input type="text" id="filtroLogLocalizacao" placeholder="Ex: Itabatã, BA..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
             </div>
             <div class="filter-group">
-                <label>Termo / ID / IP</label>
-                <input type="text" id="filtroLogDetalhe" placeholder="Placa, O.S, tabela, IP..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
+                <label>Termo / Placa / O.S.</label>
+                <input type="text" id="filtroLogDetalhe" placeholder="Placa, O.S., GO, IP..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
             </div>
             <div class="filter-actions">
                 <button class="btn-search-logs" id="btnBuscarLogs" onclick="buscarLogsAvancados(1)"><i class="fas fa-search"></i> Filtrar</button>
@@ -272,7 +295,7 @@
         </div>
     </div>
 
-    <!-- ABA 1 e 4: Tabela de Logs -->
+    <!-- ABA 1 e 5: Tabela de Logs -->
     <div id="visaoTabelaLogs">
         <div class="dark-table-container">
             <table class="dark-table" id="tabelaAuditoriaHtml">
@@ -293,7 +316,6 @@
             </table>
         </div>
 
-        <!-- Paginação -->
         <div class="pagination-bar">
             <div class="pagination-info" id="paginacaoInfo">Exibindo 0 de 0 registros</div>
             <div class="pagination-controls">
@@ -309,7 +331,44 @@
         </div>
     </div>
 
-    <!-- ABA 2: Resumo & Localização -->
+    <!-- ABA 2: Mapa + Relações e Números -->
+    <div id="visaoMapaAuditoria" style="display: none;">
+        <div class="mapa-layout">
+            <div class="mapa-wrapper">
+                <div class="mapa-toolbar">
+                    <div>
+                        <h3 style="margin: 0; color: #fff; font-size: 1.02rem;"><i class="fas fa-globe-americas" style="color:#22d3ee;"></i> Mapa de Localização dos Usuários</h3>
+                        <span id="contadorPontosMapa" style="font-size: 0.78rem; color: #67e8f9; font-weight: 700;">0 local(is) geolocalizado(s)</span>
+                    </div>
+                    <div class="layer-switch">
+                        <button type="button" class="layer-btn active" data-camada="satelite" onclick="trocarCamadaMapa('satelite', this)"><i class="fas fa-satellite"></i> Satélite</button>
+                        <button type="button" class="layer-btn" data-camada="hibrido" onclick="trocarCamadaMapa('hibrido', this)"><i class="fas fa-layer-group"></i> Híbrido</button>
+                        <button type="button" class="layer-btn" data-camada="normal" onclick="trocarCamadaMapa('normal', this)"><i class="fas fa-road"></i> Normal</button>
+                    </div>
+                </div>
+                <div id="mapaAuditoriaLocalizacoes"></div>
+            </div>
+
+            <div class="relacoes-col">
+                <div class="relacao-card">
+                    <h4>
+                        <span><i class="fas fa-map-pin" style="color:#22d3ee;"></i> Origens & Usuários (Números)</span>
+                        <small style="color:#94a3b8; font-weight:600;">Clique p/ filtrar</small>
+                    </h4>
+                    <div id="relacaoLocalUsuariosContainer">Carregando...</div>
+                </div>
+
+                <div class="relacao-card">
+                    <h4>
+                        <span><i class="fas fa-project-diagram" style="color:#a855f7;"></i> Relação por Módulo & Nível</span>
+                    </h4>
+                    <div id="relacaoModulosNumerosContainer">Carregando...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 3: Resumo & Rankings -->
     <div id="visaoResumoAuditoria" style="display: none;">
         <div class="analytics-grid">
             <div class="analytics-card">
@@ -327,7 +386,7 @@
         </div>
     </div>
 
-    <!-- ABA 3: Radar de Anomalias -->
+    <!-- ABA 4: Radar de Anomalias -->
     <div id="visaoAnomaliasAuditoria" style="display: none;">
         <div style="margin-bottom: 14px; color: #94a3b8; font-size: 0.88rem;">
             <i class="fas fa-info-circle" style="color:#fbbf24;"></i>
