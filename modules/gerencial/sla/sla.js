@@ -1,15 +1,19 @@
 window.initSLA = async function() {
-    console.log("[SLA] Módulo iniciado (Modo Alta Performance com DM, Indicadores Visuais e Exportação Excel Executiva).");
+    console.log("[SLA] Módulo iniciado (Performance Logística com Tempos Reais + DM + Exportação Excel Executiva).");
     const client = window.getSupabaseClient ? window.getSupabaseClient() : (window.db && window.db.supabase ? window.db.supabase : supabaseClient);
     if (!client) return;
 
     let chartSlaObj = null;
+    let chartGaugeEpObj = null;
     const nomeMeses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const nomeMesesExtenso = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     
     let tarifadorAtivoGlobal = null;
     let gruasPropriasCache = new Map();
     let tarifaCache = new Map();
+    let dadosViagensAnuaisCache = [];
+    let dadosTemposViagensCache = [];
+    let metaCicloHorasGlobal = 8;
     
     let metasSlaAtuais = {
         id: null,
@@ -18,7 +22,17 @@ window.initSLA = async function() {
         meta_viagens_diaria_grua: 0,
         peso_medio_transportado: 0,
         custo_hora_improdutiva: 0,
-        faturamento_previsto_mensal: 0
+        faturamento_previsto_mensal: 0,
+        meta_viagens_planejadas_mensal: 3000,
+        meta_iu: 72,
+        meta_aderencia_ciclo: 100,
+        meta_dm: 90,
+        meta_eo: 80,
+        meta_tempo_campo_min: 90,
+        meta_tempo_fabrica_min: 60,
+        frota_contratada: 45,
+        meta_vel_vazio: 45.48,
+        meta_vel_carregado: 30.60
     };
 
     // Estado consolidado para exportação gerencial em Excel
@@ -69,14 +83,87 @@ window.initSLA = async function() {
         return chaves;
     }
 
+    function formatarMinutosHHMM(minutos) {
+        if (minutos === null || minutos === undefined || isNaN(minutos) || minutos <= 0) return '--:--';
+        const h = Math.floor(minutos / 60);
+        const m = Math.round(minutos % 60);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function formatarDataInputLocal(dt) {
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatarDataCurtaBR(dt) {
+        return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function parseDataViagemSLA(dataStr) {
+        if (!dataStr || dataStr === '-' || dataStr === 'null' || dataStr === 'Desconhecida') return null;
+        const str = String(dataStr).trim();
+        if (str.includes('/')) {
+            const p = str.split(' ')[0].split('/');
+            if (p.length === 3) {
+                let y = parseInt(p[2], 10);
+                if (y < 100) y += 2000;
+                const d = new Date(y, parseInt(p[1], 10) - 1, parseInt(p[0], 10), 12, 0, 0);
+                return isNaN(d.getTime()) ? null : d;
+            }
+        }
+        return corrigirDataSupabaseLocal(str);
+    }
+
+    // Inicializa período padrão do painel de Performance Logística (Mês Atual)
+    function inicializarDatasPerformanceSLA() {
+        const inpIni = document.getElementById('slaPerfDataInicio');
+        const inpFim = document.getElementById('slaPerfDataFim');
+        if (!inpIni || !inpFim) return;
+
+        if (!inpIni.value || !inpFim.value) {
+            const hoje = new Date();
+            const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+            inpIni.value = formatarDataInputLocal(primeiroDiaMes);
+            inpFim.value = formatarDataInputLocal(hoje);
+        }
+
+        inpIni.onchange = () => renderizarPainelPerformanceSLA();
+        inpFim.onchange = () => renderizarPainelPerformanceSLA();
+    }
+    inicializarDatasPerformanceSLA();
+
+    window.aplicarPeriodoRapidoSLA = function(tipo) {
+        const inpIni = document.getElementById('slaPerfDataInicio');
+        const inpFim = document.getElementById('slaPerfDataFim');
+        if (!inpIni || !inpFim) return;
+
+        const anoSel = parseInt(document.getElementById('slaAnoSelect')?.value || new Date().getFullYear(), 10);
+        const hoje = new Date();
+        let dtIni, dtFim;
+
+        if (tipo === '7d') {
+            dtFim = hoje;
+            dtIni = new Date(hoje.getTime() - 6 * 86400000);
+        } else if (tipo === 'ano') {
+            dtIni = new Date(anoSel, 0, 1);
+            dtFim = (anoSel === hoje.getFullYear()) ? hoje : new Date(anoSel, 11, 31);
+        } else {
+            dtIni = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+            dtFim = hoje;
+        }
+
+        inpIni.value = formatarDataInputLocal(dtIni);
+        inpFim.value = formatarDataInputLocal(dtFim);
+        renderizarPainelPerformanceSLA();
+    };
+
     const btnProcessar = document.getElementById('btnProcessarSLA');
     if (btnProcessar) {
-        // Passa true para forçar o recarregamento dos dados de OS do banco quando clica em Atualizar
         btnProcessar.addEventListener('click', () => carregarDadosSLA(true));
     }
     
     window.addEventListener('resize', () => {
         if (chartSlaObj) chartSlaObj.resize();
+        if (chartGaugeEpObj) chartGaugeEpObj.resize();
     });
 
     function setupFormatadoresModal() {
@@ -117,6 +204,18 @@ window.initSLA = async function() {
         document.getElementById('inpSlaPesoMedio').value = metasSlaAtuais.peso_medio_transportado || '';
         document.getElementById('inpSlaHoraImprodutiva').value = metasSlaAtuais.custo_hora_improdutiva || '';
 
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+        setVal('inpSlaViagensPlanejadas', metasSlaAtuais.meta_viagens_planejadas_mensal || 3000);
+        setVal('inpSlaFrotaContratada', metasSlaAtuais.frota_contratada || 45);
+        setVal('inpSlaMetaIU', metasSlaAtuais.meta_iu || 72);
+        setVal('inpSlaMetaDM', metasSlaAtuais.meta_dm || 90);
+        setVal('inpSlaMetaEO', metasSlaAtuais.meta_eo || 80);
+        setVal('inpSlaMetaAderencia', metasSlaAtuais.meta_aderencia_ciclo || 100);
+        setVal('inpSlaMetaTempoCampo', metasSlaAtuais.meta_tempo_campo_min || 90);
+        setVal('inpSlaMetaTempoFabrica', metasSlaAtuais.meta_tempo_fabrica_min || 60);
+        setVal('inpSlaMetaVelVazio', metasSlaAtuais.meta_vel_vazio || 45.48);
+        setVal('inpSlaMetaVelCarreg', metasSlaAtuais.meta_vel_carregado || 30.60);
+
         ['inpSlaFaturamentoPrevisto', 'inpSlaGarantia', 'inpSlaViagensMensal', 'inpSlaViagensDiaria', 'inpSlaPesoMedio', 'inpSlaHoraImprodutiva'].forEach(id => {
             const el = document.getElementById(id);
             if(el) el.dispatchEvent(new Event('input'));
@@ -148,7 +247,17 @@ window.initSLA = async function() {
             meta_viagens_mensal_grua: parseFloat(document.getElementById('inpSlaViagensMensal').value) || 0,
             meta_viagens_diaria_grua: parseFloat(document.getElementById('inpSlaViagensDiaria').value) || 0,
             peso_medio_transportado: parseFloat(document.getElementById('inpSlaPesoMedio').value) || 0,
-            custo_hora_improdutiva: parseFloat(document.getElementById('inpSlaHoraImprodutiva').value) || 0
+            custo_hora_improdutiva: parseFloat(document.getElementById('inpSlaHoraImprodutiva').value) || 0,
+            meta_viagens_planejadas_mensal: parseFloat(document.getElementById('inpSlaViagensPlanejadas')?.value) || 3000,
+            frota_contratada: parseInt(document.getElementById('inpSlaFrotaContratada')?.value, 10) || 45,
+            meta_iu: parseFloat(document.getElementById('inpSlaMetaIU')?.value) || 72,
+            meta_dm: parseFloat(document.getElementById('inpSlaMetaDM')?.value) || 90,
+            meta_eo: parseFloat(document.getElementById('inpSlaMetaEO')?.value) || 80,
+            meta_aderencia_ciclo: parseFloat(document.getElementById('inpSlaMetaAderencia')?.value) || 100,
+            meta_tempo_campo_min: parseInt(document.getElementById('inpSlaMetaTempoCampo')?.value, 10) || 90,
+            meta_tempo_fabrica_min: parseInt(document.getElementById('inpSlaMetaTempoFabrica')?.value, 10) || 60,
+            meta_vel_vazio: parseFloat(document.getElementById('inpSlaMetaVelVazio')?.value) || 45.48,
+            meta_vel_carregado: parseFloat(document.getElementById('inpSlaMetaVelCarreg')?.value) || 30.60
         };
 
         const metaId = document.getElementById('slaMetaId').value;
@@ -168,7 +277,7 @@ window.initSLA = async function() {
             carregarDadosSLA(true); 
         } catch (e) {
             console.error("Erro ao salvar metas SLA", e);
-            Swal.fire('Erro', 'Não foi possível salvar as metas.', 'error');
+            Swal.fire('Erro', 'Não foi possível salvar as metas. Verifique se executou o SQL das novas colunas em metas_sla.', 'error');
         }
     };
 
@@ -219,15 +328,333 @@ window.initSLA = async function() {
     function corrigirDataSupabaseLocal(dateStr) {
         if (!dateStr || dateStr === 'null' || dateStr === 'undefined') return null;
         let str = String(dateStr).trim();
-        // Remove a letra T se houver, e trunca no ponto de milissegundos ou fuso (+ ou Z)
         if (str.includes('T')) {
             str = str.split('.')[0].split('+')[0].split('Z')[0]; 
         } else {
             str = str.replace(' ', 'T').split('.')[0].split('+')[0].split('Z')[0];
         }
-        // Retorna a data no fuso local exato ignorando a conversão UTC (-3h)
         const d = new Date(str);
         return isNaN(d.getTime()) ? null : d;
+    }
+
+    function calcularDMPeriodoFrota(dtIni, dtFim) {
+        if (!window.ordensServico || !window.frotasManutencao) return 100;
+        const hoje = new Date();
+        const fimReal = dtFim > hoje ? hoje : dtFim;
+        if (dtIni >= fimReal) return 100;
+
+        const frotasAtivas = window.frotasManutencao.filter(f => f.status === 'Ativo' && f.categoria === 'TRITREM');
+        if (frotasAtivas.length === 0) return 100;
+
+        let somaHorasBase = 0;
+        let somaHorasManut = 0;
+
+        frotasAtivas.forEach(frota => {
+            const chaves = obterChavesNormFrotaSLA(frota, frota.cavalo);
+            let dtEntrada = new Date((frota.data_inicial || '2026-04-01') + 'T00:00:00');
+            if (isNaN(dtEntrada.getTime())) dtEntrada = new Date('2026-04-01T00:00:00');
+
+            const inicioValido = dtEntrada > dtIni ? dtEntrada : dtIni;
+            if (inicioValido >= fimReal) return;
+
+            const horasBase = (fimReal - inicioValido) / 3600000;
+            somaHorasBase += horasBase;
+
+            const osList = window.ordensServico.filter(o => {
+                if (o.status === 'Agendada' || o.tipo === 'Cavalo Disponível S/ Carreta') return false;
+                const pN = normalizarChaveSLA(o.placa);
+                const gN = normalizarChaveSLA(o.go);
+                return (pN && chaves.has(pN)) || (gN && chaves.has(gN));
+            });
+
+            const intervalos = [];
+            osList.forEach(os => {
+                const oIni = corrigirDataSupabaseLocal(os.data_abertura);
+                if (!oIni) return;
+                const oFim = os.data_conclusao ? corrigirDataSupabaseLocal(os.data_conclusao) : hoje;
+                const ovIni = oIni > inicioValido ? oIni : inicioValido;
+                const ovFim = oFim < fimReal ? oFim : fimReal;
+                if (ovIni < ovFim) intervalos.push([ovIni.getTime(), ovFim.getTime()]);
+            });
+
+            if (intervalos.length > 0) {
+                intervalos.sort((a, b) => a[0] - b[0]);
+                const merged = [intervalos[0]];
+                for (let i = 1; i < intervalos.length; i++) {
+                    const last = merged[merged.length - 1];
+                    if (intervalos[i][0] <= last[1]) last[1] = Math.max(last[1], intervalos[i][1]);
+                    else merged.push(intervalos[i]);
+                }
+                let hManut = 0;
+                merged.forEach(iv => hManut += (iv[1] - iv[0]) / 3600000);
+                somaHorasManut += Math.min(hManut, horasBase);
+            }
+        });
+
+        if (somaHorasBase <= 0) return 100;
+        return Math.max(0, ((somaHorasBase - somaHorasManut) / somaHorasBase) * 100);
+    }
+
+    function calcularMetricasTemposPeriodo(dtIni, dtFim) {
+        let somaCampoHoras = 0, qtdCampo = 0;
+        let somaFabricaHoras = 0, qtdFabrica = 0;
+        let somaCicloHoras = 0, qtdCiclo = 0, qtdDentroMetaCiclo = 0;
+        let somaFilasHoras = 0;
+
+        dadosTemposViagensCache.forEach(v => {
+            if (!v.dtObj || v.dtObj < dtIni || v.dtObj > dtFim) return;
+
+            const filaCpo = v.filaCampoHoras > 0 ? v.filaCampoHoras : 0;
+            const tempoCarreg = v.tempoCarregamentoHoras > 0 ? v.tempoCarregamentoHoras : 0;
+            const filaFab = v.filaFabricaHoras > 0 ? v.filaFabricaHoras : 0;
+            const ciclo = (v.cicloHoras > 0 && v.cicloHoras <= 12) ? v.cicloHoras : 0;
+
+            if (filaCpo > 0 || tempoCarreg > 0) {
+                somaCampoHoras += (filaCpo + tempoCarreg);
+                qtdCampo++;
+            }
+            if (filaFab > 0) {
+                somaFabricaHoras += filaFab;
+                qtdFabrica++;
+            }
+            if (ciclo > 0) {
+                somaCicloHoras += ciclo;
+                qtdCiclo++;
+                somaFilasHoras += (filaCpo + filaFab);
+                if (ciclo <= metaCicloHorasGlobal) qtdDentroMetaCiclo++;
+            }
+        });
+
+        const mediaCampoMin = qtdCampo > 0 ? (somaCampoHoras / qtdCampo) * 60 : null;
+        const mediaFabricaMin = qtdFabrica > 0 ? (somaFabricaHoras / qtdFabrica) * 60 : null;
+        const aderenciaCiclo = qtdCiclo > 0 ? (qtdDentroMetaCiclo / qtdCiclo) * 100 : null;
+        const eoReal = somaCicloHoras > 0 ? Math.max(0, Math.min(100, (1 - (somaFilasHoras / somaCicloHoras)) * 100)) : null;
+
+        return { mediaCampoMin, mediaFabricaMin, aderenciaCiclo, eoReal, qtdCiclo };
+    }
+
+    function renderizarGaugeEficienciaProdutiva(valorPercent) {
+        const dom = document.getElementById('chartSlaEficienciaGauge');
+        if (!dom || typeof echarts === 'undefined') return;
+
+        if (chartGaugeEpObj && !chartGaugeEpObj.isDisposed()) {
+            chartGaugeEpObj.dispose();
+        }
+        chartGaugeEpObj = echarts.init(dom);
+
+        const valorClamp = Math.max(0, Math.min(120, valorPercent));
+
+        chartGaugeEpObj.setOption({
+            backgroundColor: 'transparent',
+            series: [
+                {
+                    type: 'gauge',
+                    startAngle: 210,
+                    endAngle: -30,
+                    min: 0,
+                    max: 120,
+                    radius: '92%',
+                    center: ['50%', '58%'],
+                    progress: { show: false },
+                    axisLine: {
+                        lineStyle: {
+                            width: 18,
+                            color: [
+                                [0.583, '#ef4444'],
+                                [0.833, '#f59e0b'],
+                                [1, '#10b981']
+                            ]
+                        }
+                    },
+                    pointer: {
+                        length: '68%',
+                        width: 5,
+                        itemStyle: { color: '#f8fafc' }
+                    },
+                    anchor: {
+                        show: true,
+                        showAbove: true,
+                        size: 14,
+                        itemStyle: { borderWidth: 3, borderColor: '#38bdf8', color: '#0f172a' }
+                    },
+                    axisTick: { show: false },
+                    splitLine: {
+                        length: 10,
+                        lineStyle: { color: '#94a3b8', width: 1.5 }
+                    },
+                    axisLabel: {
+                        distance: 22,
+                        color: '#94a3b8',
+                        fontSize: 10,
+                        formatter: (v) => (v === 0 || v === 60 || v === 100 || v === 120) ? `${v}%` : ''
+                    },
+                    detail: { show: false },
+                    data: [{ value: valorClamp }]
+                }
+            ]
+        });
+    }
+
+    function renderizarPainelPerformanceSLA() {
+        const inpIni = document.getElementById('slaPerfDataInicio');
+        const inpFim = document.getElementById('slaPerfDataFim');
+        if (!inpIni || !inpFim || !inpIni.value || !inpFim.value) return;
+
+        const dtIni = new Date(inpIni.value + 'T00:00:00');
+        const dtFim = new Date(inpFim.value + 'T23:59:59');
+        if (isNaN(dtIni.getTime()) || isNaN(dtFim.getTime()) || dtFim < dtIni) return;
+
+        const qtdDias = Math.max(1, Math.round((dtFim - dtIni) / 86400000));
+        const dtIniAnt = new Date(dtIni.getTime() - qtdDias * 86400000);
+        const dtFimAnt = new Date(dtIni.getTime() - 1000);
+
+        const lblComp = document.getElementById('perfPeriodoComparativoLabel');
+        if (lblComp) {
+            lblComp.innerText = `${formatarDataCurtaBR(dtIni)} – ${formatarDataCurtaBR(dtFim)} (${qtdDias} dias) vs ${formatarDataCurtaBR(dtIniAnt)} – ${formatarDataCurtaBR(dtFimAnt)}`;
+        }
+
+        // Conta viagens de transporte no período atual e anterior
+        let viagensAtual = 0;
+        let viagensAnterior = 0;
+
+        dadosViagensAnuaisCache.forEach(r => {
+            const tr = (r.transportadora || '').toUpperCase().trim();
+            const isSerrana = tr.includes('SERRANALOG') || tr.includes('SERRANA LOG') || tr.includes('SERRANA');
+            if (!isSerrana) return;
+
+            const dtObj = parseDataViagemSLA(r.dataReferencia);
+            if (!dtObj) return;
+
+            if (dtObj >= dtIni && dtObj <= dtFim) viagensAtual += r.qtdViagens;
+            else if (dtObj >= dtIniAnt && dtObj <= dtFimAnt) viagensAnterior += r.qtdViagens;
+        });
+
+        const metaMensalPlan = parseFloat(metasSlaAtuais.meta_viagens_planejadas_mensal) || 3000;
+        const viagensPlanejadasPeriodo = Math.max(1, Math.round((metaMensalPlan / 30) * qtdDias));
+
+        const epAtual = (viagensAtual / viagensPlanejadasPeriodo) * 100;
+        const epAnterior = (viagensAnterior / viagensPlanejadasPeriodo) * 100;
+        const diffEp = epAtual - epAnterior;
+
+        const dmAtual = calcularDMPeriodoFrota(dtIni, dtFim);
+        const dmAnterior = calcularDMPeriodoFrota(dtIniAnt, dtFimAnt);
+
+        // Métricas reais de tempos da tabela historico_viagens
+        const temposAtual = calcularMetricasTemposPeriodo(dtIni, dtFim);
+        const temposAnt = calcularMetricasTemposPeriodo(dtIniAnt, dtFimAnt);
+
+        const eoAtual = temposAtual.eoReal !== null
+            ? temposAtual.eoReal
+            : (dmAtual > 0 ? Math.min(100, (epAtual / (dmAtual / 100)) * 0.85) : 0);
+        const eoAnterior = temposAnt.eoReal !== null
+            ? temposAnt.eoReal
+            : (dmAnterior > 0 ? Math.min(100, (epAnterior / (dmAnterior / 100)) * 0.85) : 0);
+
+        const iuAtual = (dmAtual * eoAtual) / 100;
+        const iuAnterior = (dmAnterior * eoAnterior) / 100;
+        const diffIu = iuAtual - iuAnterior;
+
+        // Frota Contratada vs Disponível
+        const frotaContratada = parseInt(metasSlaAtuais.frota_contratada, 10) || 45;
+        const frotasAtivas = (window.frotasManutencao || []).filter(f => f.status === 'Ativo' && f.categoria === 'TRITREM').length;
+
+        // Metas
+        const goalIu = parseFloat(metasSlaAtuais.meta_iu) || 72;
+        const goalDm = parseFloat(metasSlaAtuais.meta_dm) || 90;
+        const goalEo = parseFloat(metasSlaAtuais.meta_eo) || 80;
+        const goalAderencia = parseFloat(metasSlaAtuais.meta_aderencia_ciclo) || 100;
+        const goalCampoMin = parseInt(metasSlaAtuais.meta_tempo_campo_min, 10) || 90;
+        const goalFabricaMin = parseInt(metasSlaAtuais.meta_tempo_fabrica_min, 10) || 60;
+        const goalVelVazio = parseFloat(metasSlaAtuais.meta_vel_vazio) || 45.48;
+        const goalVelCarreg = parseFloat(metasSlaAtuais.meta_vel_carregado) || 30.60;
+
+        const fmtPct = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+        const fmtPP = (v) => `${v >= 0 ? '+' : ''}${v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} p.p. vs ${formatarDataCurtaBR(dtIniAnt)}–${formatarDataCurtaBR(dtFimAnt)}`;
+
+        // Atualiza Eficiência Produtiva
+        document.getElementById('perfEpViagensInfo').innerText = `${viagensAtual.toLocaleString('pt-BR')} de ${viagensPlanejadasPeriodo.toLocaleString('pt-BR')} viagens`;
+        const elEpVal = document.getElementById('perfEpValor');
+        elEpVal.innerText = fmtPct(epAtual);
+        elEpVal.className = `text-4xl font-black font-mono tracking-tight ${epAtual >= 100 ? 'text-emerald-400' : (epAtual >= 85 ? 'text-amber-400' : 'text-rose-400')}`;
+        const elEpVar = document.getElementById('perfEpVariacao');
+        elEpVar.innerText = fmtPP(diffEp);
+        elEpVar.className = `text-xs font-bold ${diffEp >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        renderizarGaugeEficienciaProdutiva(epAtual);
+
+        // Atualiza IU
+        const elIuVal = document.getElementById('perfIuValor');
+        elIuVal.innerText = fmtPct(iuAtual);
+        elIuVal.className = `text-4xl font-black font-mono ${iuAtual >= goalIu ? 'text-emerald-400' : 'text-rose-400'}`;
+        document.getElementById('perfIuGoal').innerText = `Goal: ${fmtPct(goalIu)}`;
+        const elIuVar = document.getElementById('perfIuVariacao');
+        elIuVar.innerText = fmtPP(diffIu);
+        elIuVar.className = `text-xs font-bold ${diffIu >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        // Atualiza Aderência ao Ciclo (com cicloHoras real)
+        const elAderVal = document.getElementById('perfAderenciaValor');
+        const elAderVar = document.getElementById('perfAderenciaVariacao');
+        document.getElementById('perfAderenciaGoal').innerText = `Goal: ${fmtPct(goalAderencia)} • Ciclo ≤ ${metaCicloHorasGlobal}h`;
+        if (temposAtual.aderenciaCiclo !== null) {
+            elAderVal.innerText = fmtPct(temposAtual.aderenciaCiclo);
+            elAderVal.className = `text-4xl font-black font-mono ${temposAtual.aderenciaCiclo >= goalAderencia ? 'text-emerald-400' : 'text-rose-400'}`;
+            if (temposAnt.aderenciaCiclo !== null) {
+                const diffAder = temposAtual.aderenciaCiclo - temposAnt.aderenciaCiclo;
+                elAderVar.innerText = fmtPP(diffAder);
+                elAderVar.className = `text-xs font-bold ${diffAder >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            } else {
+                elAderVar.innerText = `${temposAtual.qtdCiclo} viagens com ciclo válido`;
+                elAderVar.className = 'text-xs font-bold text-slate-400';
+            }
+        } else {
+            elAderVal.innerText = '--';
+            elAderVal.className = 'text-4xl font-black font-mono text-slate-500';
+            elAderVar.innerText = 'Sem dados de ciclo no período';
+            elAderVar.className = 'text-xs font-bold text-slate-500';
+        }
+
+        // Atualiza DM
+        const elDmVal = document.getElementById('perfDmValor');
+        elDmVal.innerText = fmtPct(dmAtual);
+        elDmVal.className = `text-2xl font-black font-mono mt-2 ${dmAtual >= goalDm ? 'text-emerald-400' : 'text-rose-400'}`;
+        document.getElementById('perfDmGoal').innerText = `Goal: ${fmtPct(goalDm)}`;
+
+        // Atualiza EO
+        const elEoVal = document.getElementById('perfEoValor');
+        elEoVal.innerText = fmtPct(eoAtual);
+        elEoVal.className = `text-2xl font-black font-mono mt-2 ${eoAtual >= goalEo ? 'text-emerald-400' : 'text-rose-400'}`;
+        document.getElementById('perfEoGoal').innerText = `Goal: ${fmtPct(goalEo)}`;
+
+        // Atualiza Tempo de Campo (filaCampoHoras + tempoCarregamentoHoras)
+        const elCampoVal = document.getElementById('perfTempoCampoValor');
+        document.getElementById('perfTempoCampoGoal').innerText = `Goal: ${formatarMinutosHHMM(goalCampoMin)}`;
+        if (temposAtual.mediaCampoMin !== null) {
+            elCampoVal.innerText = formatarMinutosHHMM(temposAtual.mediaCampoMin);
+            elCampoVal.className = `text-2xl font-black font-mono mt-2 ${temposAtual.mediaCampoMin <= goalCampoMin ? 'text-emerald-400' : 'text-rose-400'}`;
+        } else {
+            elCampoVal.innerText = '--:--';
+            elCampoVal.className = 'text-2xl font-black font-mono mt-2 text-slate-500';
+        }
+
+        // Atualiza Tempo de Fábrica (filaFabricaHoras)
+        const elFabVal = document.getElementById('perfTempoFabricaValor');
+        document.getElementById('perfTempoFabricaGoal').innerText = `Goal: ${formatarMinutosHHMM(goalFabricaMin)}`;
+        if (temposAtual.mediaFabricaMin !== null) {
+            elFabVal.innerText = formatarMinutosHHMM(temposAtual.mediaFabricaMin);
+            elFabVal.className = `text-2xl font-black font-mono mt-2 ${temposAtual.mediaFabricaMin <= goalFabricaMin ? 'text-emerald-400' : 'text-rose-400'}`;
+        } else {
+            elFabVal.innerText = '--:--';
+            elFabVal.className = 'text-2xl font-black font-mono mt-2 text-slate-500';
+        }
+
+        // Atualiza Frota
+        document.getElementById('perfFrotaContratadaValor').innerText = frotaContratada;
+        const elFrotaDisp = document.getElementById('perfFrotaDisponivelValor');
+        elFrotaDisp.innerText = frotasAtivas;
+        elFrotaDisp.className = `text-2xl font-black font-mono mt-2 ${frotasAtivas >= frotaContratada ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        // Atualiza Metas de Velocidade
+        document.getElementById('perfVelVazioGoal').innerText = `Goal: ${goalVelVazio.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        document.getElementById('perfVelCarregGoal').innerText = `Goal: ${goalVelCarreg.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
 
     function calcularDMMensal(placa, mes, ano) {
@@ -476,7 +903,6 @@ window.initSLA = async function() {
         document.body.insertAdjacentHTML('beforeend', modalHtml);
     };
 
-    // Adicionado parâmetro 'force' para obrigar a recarregar as OSs e frotas_documentos atualizadas do Supabase
     async function garantirDadosManutencaoSLA(filialId, force = false) {
         if (force || !window.ordensServico || window.ordensServico.length === 0 || !window.frotasManutencao || window.frotasManutencao.length === 0) {
             try {
@@ -539,8 +965,90 @@ window.initSLA = async function() {
         }
     }
 
+    async function buscarTemposViagensSLA(ano, filialId) {
+        dadosTemposViagensCache = [];
+        try {
+            const strMinISO = `${ano}-01-01T00:00:00`;
+            const strMaxISO = `${ano}-12-31T23:59:59`;
+
+            // Busca meta_ciclo em metas_globais para o cálculo de Aderência ao Ciclo
+            if (filialId) {
+                const { data: mg } = await client.from('metas_globais').select('meta_ciclo').eq('id', filialId).maybeSingle();
+                if (mg && parseFloat(mg.meta_ciclo) > 0) {
+                    metaCicloHorasGlobal = parseFloat(mg.meta_ciclo);
+                }
+            }
+
+            let inicio = 0;
+            const step = 1000;
+            let buscarMais = true;
+
+            while (buscarMais) {
+                let q = client.from('historico_viagens')
+                    .select('transportadora, created_at, dtFimDescarFabrica, dataDaBaseExcel, cicloHoras, filaCampoHoras, tempoCarregamentoHoras, filaFabricaHoras')
+                    .gte('created_at', strMinISO)
+                    .lte('created_at', strMaxISO)
+                    .range(inicio, inicio + step - 1);
+
+                if (filialId && filialId !== 'CENTRAL') q = q.eq('filial_id', filialId);
+
+                const { data, error } = await q;
+                if (error) {
+                    console.warn("[SLA] Aviso ao buscar tempos de viagem:", error);
+                    break;
+                }
+
+                if (data && data.length > 0) {
+                    data.forEach(r => {
+                        const tr = (r.transportadora || '').toUpperCase().trim();
+                        const isSerrana = tr.includes('SERRANALOG') || tr.includes('SERRANA LOG') || tr.includes('SERRANA');
+                        if (!isSerrana && filialId !== 5 && filialId !== 6) return;
+
+                        const dtFim = r.dtFimDescarFabrica && r.dtFimDescarFabrica !== '-' ? r.dtFimDescarFabrica : null;
+                        const dtBase = r.dataDaBaseExcel && r.dataDaBaseExcel !== '-' ? r.dataDaBaseExcel : null;
+                        const dtObj = parseDataViagemSLA(dtFim || dtBase || r.created_at);
+                        if (!dtObj) return;
+
+                        dadosTemposViagensCache.push({
+                            dtObj,
+                            cicloHoras: parseFloat(r.cicloHoras) || 0,
+                            filaCampoHoras: parseFloat(r.filaCampoHoras) || 0,
+                            tempoCarregamentoHoras: parseFloat(r.tempoCarregamentoHoras) || 0,
+                            filaFabricaHoras: parseFloat(r.filaFabricaHoras) || 0
+                        });
+                    });
+
+                    if (data.length < step) buscarMais = false;
+                    else inicio += step;
+                } else {
+                    buscarMais = false;
+                }
+            }
+        } catch (e) {
+            console.error("[SLA] Erro ao buscar tempos de historico_viagens:", e);
+        }
+    }
+
     async function buscarMetasSLA(ano, filialId) {
-        metasSlaAtuais = { id: null, garantia_minima_volume_mensal: 0, meta_viagens_mensal_grua: 0, meta_viagens_diaria_grua: 0, peso_medio_transportado: 0, custo_hora_improdutiva: 0, faturamento_previsto_mensal: 0 };
+        metasSlaAtuais = {
+            id: null,
+            garantia_minima_volume_mensal: 0,
+            meta_viagens_mensal_grua: 0,
+            meta_viagens_diaria_grua: 0,
+            peso_medio_transportado: 0,
+            custo_hora_improdutiva: 0,
+            faturamento_previsto_mensal: 0,
+            meta_viagens_planejadas_mensal: 3000,
+            meta_iu: 72,
+            meta_aderencia_ciclo: 100,
+            meta_dm: 90,
+            meta_eo: 80,
+            meta_tempo_campo_min: 90,
+            meta_tempo_fabrica_min: 60,
+            frota_contratada: 45,
+            meta_vel_vazio: 45.48,
+            meta_vel_carregado: 30.60
+        };
         if (!filialId) return;
 
         try {
@@ -551,7 +1059,7 @@ window.initSLA = async function() {
                 .maybeSingle();
 
             if (data) {
-                metasSlaAtuais = data;
+                metasSlaAtuais = { ...metasSlaAtuais, ...data };
             }
         } catch (e) { console.error("[SLA] Erro metas:", e); }
     }
@@ -706,9 +1214,10 @@ window.initSLA = async function() {
         await buscarMetasSLA(ano, filialId);
         await buscarTarifadorAtivoSLA();
         await buscarGruasConfigSLA();
-        
-        // Passa o parâmetro 'forceRefreshOS' para obrigar a recarregar as OS se o usuário clicou no botão "Atualizar"
-        await garantirDadosManutencaoSLA(filialId, forceRefreshOS);
+        await Promise.all([
+            garantirDadosManutencaoSLA(filialId, forceRefreshOS),
+            buscarTemposViagensSLA(ano, filialId)
+        ]);
 
         const fm = v => v > 0 ? v.toLocaleString('pt-BR') : '0';
         const fmR = v => v > 0 ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'R$ 0,00';
@@ -780,8 +1289,10 @@ window.initSLA = async function() {
                 }
             }
 
+            dadosViagensAnuaisCache = dadosFinais;
             processarSLA(dadosFinais, ano);
-            window.consultarDMDiariaSLA(); // Recalcula a tabela de consulta diária caso exista data selecionada
+            renderizarPainelPerformanceSLA();
+            window.consultarDMDiariaSLA();
 
         } catch (e) {
             console.error("[SLA] Erro ao buscar dados:", e);
@@ -799,7 +1310,7 @@ window.initSLA = async function() {
         }
     }
 
-    // NOVA FUNÇÃO: CONSULTA DIÁRIA DE DM
+    // CONSULTA DIÁRIA DE DM
     window.consultarDMDiariaSLA = async function() {
         const inputData = document.getElementById('inputSlaDataDiaria').value;
         const tbody = document.getElementById('tbodyDMDiariaSLA');
@@ -1021,7 +1532,6 @@ window.initSLA = async function() {
             }
         });
 
-        // Armazena no estado global do módulo para exportação Excel instantânea
         estadoExportacaoSLA.ano = ano;
         estadoExportacaoSLA.mesesDados = mesesDados;
         estadoExportacaoSLA.gruasDict = gruasDict;
@@ -1310,7 +1820,7 @@ window.initSLA = async function() {
     }
 
     // =========================================================================
-    // EXPORTAÇÃO EXECUTIVA PARA EXCEL (ExcelJS - FORMATADO, TABULADO E CENTRALIZADO)
+    // EXPORTAÇÃO EXECUTIVA PARA EXCEL (ExcelJS)
     // =========================================================================
     function carregarExcelJS() {
         return new Promise((resolve, reject) => {
@@ -1363,7 +1873,6 @@ window.initSLA = async function() {
                 : 'Filial: Geral';
             const dataEmissao = new Date().toLocaleString('pt-BR');
 
-            // Paleta Executiva
             const CORES = {
                 navyEscuro: 'FF0F172A',
                 navyMedio: 'FF1E293B',
@@ -1457,10 +1966,7 @@ window.initSLA = async function() {
                 }
             };
 
-            // Pré-cálculo consolidado de Gruas, DM mensal e lista de O.S.
             const dmMedioPorMes = Array(12).fill(null);
-            const resumoAnualGruas = {};
-            const todasOSAnuais = [];
 
             for (let mes = 0; mes < 12; mes++) {
                 let somaDM = 0;
@@ -1472,49 +1978,13 @@ window.initSLA = async function() {
                         const dadosDM = calcularDMMensal(grua, mes, ano);
                         somaDM += dadosDM.percentDM;
                         qtdGruasMes++;
-
-                        if (!resumoAnualGruas[grua]) {
-                            resumoAnualGruas[grua] = {
-                                mesesAtivos: 0,
-                                dias: 0,
-                                viagens: 0,
-                                volume: 0,
-                                horasBase: 0,
-                                horasManut: 0,
-                                horasDisp: 0,
-                                somaDM: 0
-                            };
-                        }
-                        resumoAnualGruas[grua].mesesAtivos++;
-                        resumoAnualGruas[grua].dias += stats.diasOperados.size;
-                        resumoAnualGruas[grua].viagens += stats.viagens;
-                        resumoAnualGruas[grua].volume += stats.volume;
-                        resumoAnualGruas[grua].horasBase += dadosDM.horasBase;
-                        resumoAnualGruas[grua].horasManut += dadosDM.horasManut;
-                        resumoAnualGruas[grua].horasDisp += dadosDM.horasDisp;
-                        resumoAnualGruas[grua].somaDM += dadosDM.percentDM;
-
-                        if (dadosDM.listaOS && dadosDM.listaOS.length > 0) {
-                            dadosDM.listaOS.forEach(os => {
-                                todasOSAnuais.push({
-                                    mesIdx: mes,
-                                    periodo: `${nomeMeses[mes]}/${ano}`,
-                                    grua,
-                                    ...os
-                                });
-                            });
-                        }
                     }
                 });
 
-                if (qtdGruasMes > 0) {
-                    dmMedioPorMes[mes] = somaDM / qtdGruasMes;
-                }
+                if (qtdGruasMes > 0) dmMedioPorMes[mes] = somaDM / qtdGruasMes;
             }
 
-            // =================================================================
-            // ABA 1: RESUMO EXECUTIVO & EVOLUÇÃO ANUAL (MÊS A MÊS)
-            // =================================================================
+            // ABA 1: RESUMO EXECUTIVO & EVOLUÇÃO ANUAL
             const ws1 = wb.addWorksheet('Resumo e Evolução Anual', {
                 views: [{ state: 'frozen', ySplit: 12 }],
                 pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
@@ -1527,7 +1997,6 @@ window.initSLA = async function() {
                 `Evolução Anual Mês a Mês, Metas Contratuais, Produção e DM | ${filialLabel} | Emitido em: ${dataEmissao}`
             );
 
-            // Totais para bloco de KPIs
             let totFatTransp = 0, totFatCarreg = 0, totFat = 0, totVol = 0, totVT = 0, totVC = 0;
             mesesDados.forEach(m => {
                 totFatTransp += m.faturamentoTransp;
@@ -1540,8 +2009,6 @@ window.initSLA = async function() {
             const pesoMedioAnual = totVT > 0 ? (totVol / totVT) : 0;
 
             ws1.getRow(3).height = 10;
-
-            // Bloco Superior: KPIs Consolidados (Linha 4 a 6) + Metas Contratuais (Linha 7 a 9)
             ws1.mergeCells('A4:M4');
             const secKpi = ws1.getCell('A4');
             secKpi.value = 'INDICADORES CONSOLIDADOS DO EXERCÍCIO & PARÂMETROS DE CONTRATO SLA';
@@ -1581,7 +2048,6 @@ window.initSLA = async function() {
                 cVal.border = bordaPadrao;
             });
 
-            // Linha 7 e 8: Parâmetros SLA
             const metaLabels = [
                 { range: 'A7:B7', valRange: 'A8:B8', label: 'META FATURAMENTO / MÊS', val: metaFatMensal, fmt: '"R$ "#,##0.00' },
                 { range: 'C7:D7', valRange: 'C8:D8', label: 'GARANTIA VOL. / MÊS', val: metaGarantiaVol, fmt: '#,##0.0" m³"' },
@@ -1613,8 +2079,6 @@ window.initSLA = async function() {
             });
 
             ws1.getRow(9).height = 12;
-
-            // Título da Tabela de Evolução Anual
             ws1.mergeCells('A10:M10');
             const secEvol = ws1.getCell('A10');
             secEvol.value = `EVOLUÇÃO ANUAL — MÊS A MÊS (${ano})`;
@@ -1622,24 +2086,12 @@ window.initSLA = async function() {
             secEvol.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.navyMedio } };
             secEvol.alignment = alinharCentro;
             ws1.getRow(10).height = 24;
-
             ws1.getRow(11).height = 6;
 
-            // Cabeçalho da Tabela (Linha 12)
             const headersEvol = [
-                'Mês / Ano',
-                'Fat. Transporte (R$)',
-                'Fat. Carregamento (R$)',
-                'Faturamento Total (R$)',
-                'Meta Faturamento (R$)',
-                'Ating. Fat. (%)',
-                'Volume Real (m³)',
-                'Garantia Mín. (m³)',
-                'Ating. Vol. (%)',
-                'Viagens Transp.',
-                'Peso Médio (m³/v)',
-                'Viagens Carreg.',
-                'DM Médio Gruas (%)'
+                'Mês / Ano', 'Fat. Transporte (R$)', 'Fat. Carregamento (R$)', 'Faturamento Total (R$)',
+                'Meta Faturamento (R$)', 'Ating. Fat. (%)', 'Volume Real (m³)', 'Garantia Mín. (m³)',
+                'Ating. Vol. (%)', 'Viagens Transp.', 'Peso Médio (m³/v)', 'Viagens Carreg.', 'DM Médio Gruas (%)'
             ];
             const rowHeaderEvol = ws1.getRow(12);
             headersEvol.forEach((h, idx) => rowHeaderEvol.getCell(idx + 1).value = h);
@@ -1680,7 +2132,6 @@ window.initSLA = async function() {
                     cell.border = bordaPadrao;
                 }
 
-                // Formatos numéricos
                 [2, 3, 4, 5].forEach(c => row.getCell(c).numFmt = '"R$ "#,##0.00');
                 [6, 9].forEach(c => row.getCell(c).numFmt = '0.0%');
                 [7, 8].forEach(c => row.getCell(c).numFmt = '#,##0.0');
@@ -1691,16 +2142,10 @@ window.initSLA = async function() {
                     aplicarCorDM(row.getCell(13), dmMes);
                 }
 
-                // Destaques condicionais em Atingimento (quando há operação no mês)
-                if (m.faturamentoTotal > 0 && metaFatMensal > 0) {
-                    aplicarCorMeta(row.getCell(6), m.faturamentoTotal >= metaFatMensal);
-                }
-                if (m.volume > 0 && metaGarantiaVol > 0) {
-                    aplicarCorMeta(row.getCell(9), m.volume >= metaGarantiaVol);
-                }
+                if (m.faturamentoTotal > 0 && metaFatMensal > 0) aplicarCorMeta(row.getCell(6), m.faturamentoTotal >= metaFatMensal);
+                if (m.volume > 0 && metaGarantiaVol > 0) aplicarCorMeta(row.getCell(9), m.volume >= metaGarantiaVol);
             }
 
-            // Linha TOTAL ANUAL (Linha 25)
             const rTotal = 25;
             const rowTot = ws1.getRow(rTotal);
             rowTot.height = 26;
@@ -1738,489 +2183,11 @@ window.initSLA = async function() {
                 aplicarCorDM(rowTot.getCell(13), mediaDMAnual);
             }
 
-            // Linha MÉDIA MENSAL (somente meses com movimento)
-            const mesesComFat = mesesDados.filter(m => m.faturamentoTotal > 0).length || 1;
-            const rMedia = 26;
-            const rowMed = ws1.getRow(rMedia);
-            rowMed.height = 24;
-            rowMed.getCell(1).value = `MÉDIA MENSAL (${mesesComFat}m ativos)`;
-            rowMed.getCell(2).value = totFatTransp / mesesComFat;
-            rowMed.getCell(3).value = totFatCarreg / mesesComFat;
-            rowMed.getCell(4).value = totFat / mesesComFat;
-            rowMed.getCell(5).value = metaFatMensal;
-            rowMed.getCell(6).value = metaFatMensal > 0 ? ((totFat / mesesComFat) / metaFatMensal) : 0;
-            rowMed.getCell(7).value = totVol / mesesComFat;
-            rowMed.getCell(8).value = metaGarantiaVol;
-            rowMed.getCell(9).value = metaGarantiaVol > 0 ? ((totVol / mesesComFat) / metaGarantiaVol) : 0;
-            rowMed.getCell(10).value = totVT / mesesComFat;
-            rowMed.getCell(11).value = pesoMedioAnual;
-            rowMed.getCell(12).value = totVC / mesesComFat;
-            rowMed.getCell(13).value = mediaDMAnual !== null ? (mediaDMAnual / 100) : '-';
-
-            for (let c = 1; c <= 13; c++) {
-                const cell = rowMed.getCell(c);
-                cell.font = { name: 'Calibri', size: 10, italic: true, bold: true, color: { argb: CORES.textoSuave } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.cinzaZebra } };
-                cell.alignment = alinharCentro;
-                cell.border = bordaPadrao;
-            }
-            [2, 3, 4, 5].forEach(c => rowMed.getCell(c).numFmt = '"R$ "#,##0.00');
-            [6, 9].forEach(c => rowMed.getCell(c).numFmt = '0.0%');
-            [7, 8, 10, 12].forEach(c => rowMed.getCell(c).numFmt = '#,##0.0');
-            rowMed.getCell(11).numFmt = '#,##0.00';
-            if (mediaDMAnual !== null) rowMed.getCell(13).numFmt = '0.0%';
-
             ws1.columns = [
                 { width: 20 }, { width: 20 }, { width: 21 }, { width: 21 }, { width: 20 },
                 { width: 15 }, { width: 17 }, { width: 17 }, { width: 15 }, { width: 16 },
                 { width: 17 }, { width: 16 }, { width: 18 }
             ];
-
-            // =================================================================
-            // ABA 2: RESUMO ANUAL CONSOLIDADO POR GRUA
-            // =================================================================
-            const ws2 = wb.addWorksheet('Resumo Anual por Grua', {
-                views: [{ state: 'frozen', ySplit: 4 }],
-                pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-            });
-
-            aplicarEstiloBanner(
-                ws2,
-                11,
-                `RESUMO ANUAL CONSOLIDADO POR GRUA — ${ano}`,
-                `Produtividade Acumulada, Médias Diárias e Disponibilidade Mecânica (DM) | ${filialLabel}`
-            );
-            ws2.getRow(3).height = 10;
-
-            const headersResumoGrua = [
-                'Grua / Máquina',
-                'Meses Ativos',
-                'Total Dias Operados',
-                'Total Viagens',
-                'Média Viagens/Dia',
-                'Meta V/Dia',
-                'Status V/Dia',
-                'Volume Total (m³)',
-                'Média Vol. (m³/Dia)',
-                'Horas Paradas (O.S.)',
-                'DM Médio Anual (%)'
-            ];
-            const rowH2 = ws2.getRow(4);
-            headersResumoGrua.forEach((h, i) => rowH2.getCell(i + 1).value = h);
-            aplicarEstiloHeaderTabela(rowH2, headersResumoGrua.length);
-
-            let linhaAtualWs2 = 5;
-            const gruasListaAnual = Object.keys(resumoAnualGruas).sort();
-            let totDiasG = 0, totViagensG = 0, totVolG = 0, totHorasManutG = 0, somaDMGeralG = 0;
-
-            gruasListaAnual.forEach((grua, idx) => {
-                const g = resumoAnualGruas[grua];
-                const medVDia = g.dias > 0 ? (g.viagens / g.dias) : 0;
-                const medVolDia = g.dias > 0 ? (g.volume / g.dias) : 0;
-                const dmAnual = g.mesesAtivos > 0 ? (g.somaDM / g.mesesAtivos) : 100;
-                const atingiuDiaria = metaDiariaGrua > 0 ? medVDia >= metaDiariaGrua : null;
-
-                totDiasG += g.dias;
-                totViagensG += g.viagens;
-                totVolG += g.volume;
-                totHorasManutG += g.horasManut;
-                somaDMGeralG += dmAnual;
-
-                const row = ws2.getRow(linhaAtualWs2);
-                row.height = 22;
-
-                row.getCell(1).value = grua;
-                row.getCell(2).value = g.mesesAtivos;
-                row.getCell(3).value = g.dias;
-                row.getCell(4).value = g.viagens;
-                row.getCell(5).value = medVDia;
-                row.getCell(6).value = metaDiariaGrua > 0 ? metaDiariaGrua : '-';
-                row.getCell(7).value = atingiuDiaria === null ? 'N/D' : (atingiuDiaria ? 'ATINGIDA' : 'ABAIXO');
-                row.getCell(8).value = g.volume;
-                row.getCell(9).value = medVolDia;
-                row.getCell(10).value = g.horasManut;
-                row.getCell(11).value = dmAnual / 100;
-
-                const fillZebra = idx % 2 === 1 ? CORES.cinzaZebra : CORES.branco;
-                for (let c = 1; c <= 11; c++) {
-                    const cell = row.getCell(c);
-                    cell.font = { name: 'Calibri', size: 10, bold: c === 1 || c === 4, color: { argb: CORES.textoEscuro } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillZebra } };
-                    cell.alignment = alinharCentro;
-                    cell.border = bordaPadrao;
-                }
-
-                [2, 3, 4].forEach(c => row.getCell(c).numFmt = '#,##0');
-                row.getCell(5).numFmt = '#,##0.0';
-                if (metaDiariaGrua > 0) row.getCell(6).numFmt = '#,##0.0';
-                row.getCell(8).numFmt = '#,##0.0';
-                row.getCell(9).numFmt = '#,##0.0';
-                row.getCell(10).numFmt = '#,##0.0" h"';
-                row.getCell(11).numFmt = '0.0%';
-
-                if (atingiuDiaria !== null) aplicarCorMeta(row.getCell(7), atingiuDiaria);
-                aplicarCorDM(row.getCell(11), dmAnual);
-
-                linhaAtualWs2++;
-            });
-
-            if (gruasListaAnual.length > 0) {
-                const rowT2 = ws2.getRow(linhaAtualWs2);
-                rowT2.height = 26;
-                const medDMFinal = somaDMGeralG / gruasListaAnual.length;
-                const medVGlobal = totDiasG > 0 ? (totViagensG / totDiasG) : 0;
-                const medVolGlobal = totDiasG > 0 ? (totVolG / totDiasG) : 0;
-
-                rowT2.getCell(1).value = 'CONSOLIDADO FROTA';
-                rowT2.getCell(2).value = '-';
-                rowT2.getCell(3).value = totDiasG;
-                rowT2.getCell(4).value = totViagensG;
-                rowT2.getCell(5).value = medVGlobal;
-                rowT2.getCell(6).value = metaDiariaGrua > 0 ? metaDiariaGrua : '-';
-                rowT2.getCell(7).value = metaDiariaGrua > 0 ? (medVGlobal >= metaDiariaGrua ? 'ATINGIDA' : 'ABAIXO') : 'N/D';
-                rowT2.getCell(8).value = totVolG;
-                rowT2.getCell(9).value = medVolGlobal;
-                rowT2.getCell(10).value = totHorasManutG;
-                rowT2.getCell(11).value = medDMFinal / 100;
-
-                for (let c = 1; c <= 11; c++) {
-                    const cell = rowT2.getCell(c);
-                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: CORES.navyEscuro } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.cinzaTotal } };
-                    cell.alignment = alinharCentro;
-                    cell.border = bordaTotal;
-                }
-                [3, 4].forEach(c => rowT2.getCell(c).numFmt = '#,##0');
-                [5, 8, 9].forEach(c => rowT2.getCell(c).numFmt = '#,##0.0');
-                rowT2.getCell(10).numFmt = '#,##0.0" h"';
-                rowT2.getCell(11).numFmt = '0.0%';
-                aplicarCorDM(rowT2.getCell(11), medDMFinal);
-            }
-
-            ws2.autoFilter = { from: 'A4', to: 'K4' };
-            ws2.columns = [
-                { width: 18 }, { width: 14 }, { width: 19 }, { width: 15 }, { width: 18 },
-                { width: 13 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 19 }, { width: 18 }
-            ];
-
-            // =================================================================
-            // ABA 3: RESUMO DE PRODUÇÃO POR GRUA (MÊS A MÊS) + DM
-            // =================================================================
-            const ws3 = wb.addWorksheet('Gruas Mês a Mês', {
-                views: [{ state: 'frozen', ySplit: 4 }],
-                pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-            });
-
-            aplicarEstiloBanner(
-                ws3,
-                14,
-                `RESUMO DE PRODUÇÃO POR GRUA (MÊS A MÊS) & DM — ${ano}`,
-                `Tabulação Mensal Detalhada com Metas de Viagens, Volume e Disponibilidade Mecânica | ${filialLabel}`
-            );
-            ws3.getRow(3).height = 10;
-
-            const headersGruasMes = [
-                'Mês / Ano',
-                'Grua',
-                'Dias Operados',
-                'Viagens',
-                'Meta Mensal',
-                'Status Mensal',
-                'Média V/Dia',
-                'Meta Diária',
-                'Status Diária',
-                'Tempo Base (h)',
-                'Parado O.S. (h)',
-                'DM (%)',
-                'Volume (m³)',
-                'Média m³/Dia'
-            ];
-            const rowH3 = ws3.getRow(4);
-            headersGruasMes.forEach((h, i) => rowH3.getCell(i + 1).value = h);
-            aplicarEstiloHeaderTabela(rowH3, headersGruasMes.length);
-
-            let linhaAtualWs3 = 5;
-
-            for (let mes = 0; mes < 12; mes++) {
-                const gruasDoMes = gruasNomes.filter(g => gruasDict[g][mes] && gruasDict[g][mes].viagens > 0);
-                if (gruasDoMes.length === 0) continue;
-
-                let totalViagens = 0, totalVolume = 0, maxDias = 0, totalPercentDM = 0, totalHBase = 0, totalHManut = 0;
-
-                gruasDoMes.forEach((grua, idx) => {
-                    const stats = gruasDict[grua][mes];
-                    const dias = stats.diasOperados.size;
-                    const mediaViagens = dias > 0 ? (stats.viagens / dias) : 0;
-                    const mediaVol = dias > 0 ? (stats.volume / dias) : 0;
-                    const dadosDM = calcularDMMensal(grua, mes, ano);
-
-                    totalViagens += stats.viagens;
-                    totalVolume += stats.volume;
-                    if (dias > maxDias) maxDias = dias;
-                    totalPercentDM += dadosDM.percentDM;
-                    totalHBase += dadosDM.horasBase;
-                    totalHManut += dadosDM.horasManut;
-
-                    const atingMensal = metaMensalGrua > 0 ? stats.viagens >= metaMensalGrua : null;
-                    const atingDiaria = metaDiariaGrua > 0 ? mediaViagens >= metaDiariaGrua : null;
-
-                    const row = ws3.getRow(linhaAtualWs3);
-                    row.height = 21;
-
-                    row.getCell(1).value = `${nomeMeses[mes]}/${ano}`;
-                    row.getCell(2).value = grua;
-                    row.getCell(3).value = dias;
-                    row.getCell(4).value = stats.viagens;
-                    row.getCell(5).value = metaMensalGrua > 0 ? metaMensalGrua : '-';
-                    row.getCell(6).value = atingMensal === null ? 'N/D' : (atingMensal ? 'ATINGIDA' : 'ABAIXO');
-                    row.getCell(7).value = mediaViagens;
-                    row.getCell(8).value = metaDiariaGrua > 0 ? metaDiariaGrua : '-';
-                    row.getCell(9).value = atingDiaria === null ? 'N/D' : (atingDiaria ? 'ATINGIDA' : 'ABAIXO');
-                    row.getCell(10).value = dadosDM.horasBase;
-                    row.getCell(11).value = dadosDM.horasManut;
-                    row.getCell(12).value = dadosDM.percentDM / 100;
-                    row.getCell(13).value = stats.volume;
-                    row.getCell(14).value = mediaVol;
-
-                    const fillZebra = idx % 2 === 1 ? CORES.cinzaZebra : CORES.branco;
-                    for (let c = 1; c <= 14; c++) {
-                        const cell = row.getCell(c);
-                        cell.font = { name: 'Calibri', size: 10, bold: c === 2 || c === 4, color: { argb: CORES.textoEscuro } };
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillZebra } };
-                        cell.alignment = alinharCentro;
-                        cell.border = bordaPadrao;
-                    }
-
-                    [3, 4].forEach(c => row.getCell(c).numFmt = '#,##0');
-                    if (metaMensalGrua > 0) row.getCell(5).numFmt = '#,##0';
-                    row.getCell(7).numFmt = '#,##0.0';
-                    if (metaDiariaGrua > 0) row.getCell(8).numFmt = '#,##0.0';
-                    [10, 11].forEach(c => row.getCell(c).numFmt = '#,##0.0" h"');
-                    row.getCell(12).numFmt = '0.0%';
-                    [13, 14].forEach(c => row.getCell(c).numFmt = '#,##0.0');
-
-                    if (atingMensal !== null) aplicarCorMeta(row.getCell(6), atingMensal);
-                    if (atingDiaria !== null) aplicarCorMeta(row.getCell(9), atingDiaria);
-                    aplicarCorDM(row.getCell(12), dadosDM.percentDM);
-
-                    linhaAtualWs3++;
-                });
-
-                // Subtotal / Média Frota do Mês
-                const qtdMaq = gruasDoMes.length;
-                const mediaGlobalV = maxDias > 0 ? (totalViagens / maxDias) / qtdMaq : 0;
-                const mediaGlobalVol = maxDias > 0 ? (totalVolume / maxDias) / qtdMaq : 0;
-                const mediaGeralDM = totalPercentDM / qtdMaq;
-
-                const rowSub = ws3.getRow(linhaAtualWs3);
-                rowSub.height = 24;
-                rowSub.getCell(1).value = `RESUMO ${nomeMeses[mes].toUpperCase()}/${ano}`;
-                rowSub.getCell(2).value = `MÉDIA FROTA (${qtdMaq})`;
-                rowSub.getCell(3).value = maxDias;
-                rowSub.getCell(4).value = totalViagens;
-                rowSub.getCell(5).value = '-';
-                rowSub.getCell(6).value = '-';
-                rowSub.getCell(7).value = mediaGlobalV;
-                rowSub.getCell(8).value = '-';
-                rowSub.getCell(9).value = '-';
-                rowSub.getCell(10).value = totalHBase;
-                rowSub.getCell(11).value = totalHManut;
-                rowSub.getCell(12).value = mediaGeralDM / 100;
-                rowSub.getCell(13).value = totalVolume;
-                rowSub.getCell(14).value = mediaGlobalVol;
-
-                for (let c = 1; c <= 14; c++) {
-                    const cell = rowSub.getCell(c);
-                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: CORES.navyEscuro } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.cinzaTotal } };
-                    cell.alignment = alinharCentro;
-                    cell.border = bordaTotal;
-                }
-                [3, 4].forEach(c => rowSub.getCell(c).numFmt = '#,##0');
-                [7, 13, 14].forEach(c => rowSub.getCell(c).numFmt = '#,##0.0');
-                [10, 11].forEach(c => rowSub.getCell(c).numFmt = '#,##0.0" h"');
-                rowSub.getCell(12).numFmt = '0.0%';
-                aplicarCorDM(rowSub.getCell(12), mediaGeralDM);
-
-                linhaAtualWs3 += 2; // Linha em branco entre os meses para leitura executiva
-            }
-
-            ws3.autoFilter = { from: 'A4', to: 'N4' };
-            ws3.columns = [
-                { width: 16 }, { width: 18 }, { width: 14 }, { width: 12 }, { width: 14 },
-                { width: 14 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 15 },
-                { width: 15 }, { width: 12 }, { width: 16 }, { width: 15 }
-            ];
-
-            // =================================================================
-            // ABA 4: DETALHAMENTO DM & ORDENS DE SERVIÇO (AUDITORIA DE PARADAS)
-            // =================================================================
-            const ws4 = wb.addWorksheet('Detalhamento DM (O.S.)', {
-                views: [{ state: 'frozen', ySplit: 4 }],
-                pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-            });
-
-            aplicarEstiloBanner(
-                ws4,
-                8,
-                `DETALHAMENTO DE PARADAS (O.S.) QUE IMPACTARAM A DM DAS GRUAS — ${ano}`,
-                `Auditoria de Disponibilidade Mecânica por Máquina e Período | ${filialLabel}`
-            );
-            ws4.getRow(3).height = 10;
-
-            const headersOS = [
-                'Mês / Ano',
-                'Grua / Placa',
-                'Nº O.S.',
-                'Início Parada (Mês)',
-                'Fim Parada (Mês)',
-                'Tipo / Classificação',
-                'Descrição do Problema',
-                'Duração no Mês (h)'
-            ];
-            const rowH4 = ws4.getRow(4);
-            headersOS.forEach((h, i) => rowH4.getCell(i + 1).value = h);
-            aplicarEstiloHeaderTabela(rowH4, headersOS.length);
-
-            let linhaAtualWs4 = 5;
-            if (todasOSAnuais.length === 0) {
-                ws4.mergeCells('A5:H5');
-                const cVazio = ws4.getCell('A5');
-                cVazio.value = 'Nenhuma Ordem de Serviço registrada para as gruas ativas no período.';
-                cVazio.font = { name: 'Calibri', size: 10, italic: true, color: { argb: CORES.textoSuave } };
-                cVazio.alignment = alinharCentro;
-                ws4.getRow(5).height = 26;
-            } else {
-                let somaHorasOS = 0;
-                todasOSAnuais.forEach((os, idx) => {
-                    somaHorasOS += os.duracaoHoras;
-                    const row = ws4.getRow(linhaAtualWs4);
-                    row.height = 22;
-
-                    row.getCell(1).value = os.periodo;
-                    row.getCell(2).value = os.grua;
-                    row.getCell(3).value = os.numero_os;
-                    row.getCell(4).value = os.dtIniStr;
-                    row.getCell(5).value = os.dtFimStr;
-                    row.getCell(6).value = os.tipo;
-                    row.getCell(7).value = os.descricao;
-                    row.getCell(8).value = os.duracaoHoras;
-
-                    const fillZebra = idx % 2 === 1 ? CORES.cinzaZebra : CORES.branco;
-                    for (let c = 1; c <= 8; c++) {
-                        const cell = row.getCell(c);
-                        cell.font = { name: 'Calibri', size: 10, bold: c === 2 || c === 3, color: { argb: c === 8 ? CORES.vermelhoTexto : CORES.textoEscuro } };
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillZebra } };
-                        cell.alignment = c === 7 ? { vertical: 'middle', horizontal: 'left', wrapText: true } : alinharCentro;
-                        cell.border = bordaPadrao;
-                    }
-                    row.getCell(8).numFmt = '#,##0.00" h"';
-                    linhaAtualWs4++;
-                });
-
-                const rowTotOS = ws4.getRow(linhaAtualWs4);
-                rowTotOS.height = 25;
-                ws4.mergeCells(linhaAtualWs4, 1, linhaAtualWs4, 7);
-                rowTotOS.getCell(1).value = `TOTAL DE O.S. LISTADAS: ${todasOSAnuais.length}`;
-                rowTotOS.getCell(8).value = { formula: `SUM(H5:H${linhaAtualWs4 - 1})`, result: somaHorasOS };
-                for (let c = 1; c <= 8; c++) {
-                    const cell = rowTotOS.getCell(c);
-                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: CORES.navyEscuro } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.cinzaTotal } };
-                    cell.alignment = alinharCentro;
-                    cell.border = bordaTotal;
-                }
-                rowTotOS.getCell(8).numFmt = '#,##0.00" h"';
-            }
-
-            ws4.autoFilter = { from: 'A4', to: 'H4' };
-            ws4.columns = [
-                { width: 14 }, { width: 16 }, { width: 14 }, { width: 20 },
-                { width: 20 }, { width: 22 }, { width: 48 }, { width: 18 }
-            ];
-
-            // =================================================================
-            // ABA 5 (OPCIONAL): CONSULTA DIÁRIA DE DM (SE HOUVER DATA PESQUISADA)
-            // =================================================================
-            if (estadoExportacaoSLA.dmDiariaRegistros && estadoExportacaoSLA.dmDiariaRegistros.length > 0) {
-                const ws5 = wb.addWorksheet('DM Diária (Frota)', {
-                    views: [{ state: 'frozen', ySplit: 4 }],
-                    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-                });
-
-                aplicarEstiloBanner(
-                    ws5,
-                    7,
-                    `CONSULTA DIÁRIA DE DM — FROTA E MÁQUINAS (${estadoExportacaoSLA.dmDiariaData})`,
-                    `Disponibilidade Mecânica Diária por Equipamento Ativo | ${filialLabel}`
-                );
-                ws5.getRow(3).height = 10;
-
-                const headersDiaria = [
-                    'Placa / Máquina',
-                    'Categoria',
-                    'Tempo Ref. Base',
-                    'Tempo em O.S.',
-                    'Tempo Disponível',
-                    'DM (%)',
-                    'Detalhamento O.S. no Dia'
-                ];
-                const rowH5 = ws5.getRow(4);
-                headersDiaria.forEach((h, i) => rowH5.getCell(i + 1).value = h);
-                aplicarEstiloHeaderTabela(rowH5, headersDiaria.length);
-
-                let linhaAtualWs5 = 5;
-                let somaDMDiaria = 0;
-
-                estadoExportacaoSLA.dmDiariaRegistros.forEach((reg, idx) => {
-                    somaDMDiaria += reg.percentDM;
-                    const row = ws5.getRow(linhaAtualWs5);
-                    row.height = 22;
-
-                    row.getCell(1).value = reg.placa;
-                    row.getCell(2).value = reg.categoria;
-                    row.getCell(3).value = reg.tempoBaseFmt;
-                    row.getCell(4).value = reg.tempoManutFmt;
-                    row.getCell(5).value = reg.tempoDispFmt;
-                    row.getCell(6).value = reg.percentDM / 100;
-                    row.getCell(7).value = reg.detalhes;
-
-                    const fillZebra = idx % 2 === 1 ? CORES.cinzaZebra : CORES.branco;
-                    for (let c = 1; c <= 7; c++) {
-                        const cell = row.getCell(c);
-                        cell.font = { name: 'Calibri', size: 10, bold: c === 1, color: { argb: CORES.textoEscuro } };
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillZebra } };
-                        cell.alignment = c === 7 ? { vertical: 'middle', horizontal: 'left', wrapText: true } : alinharCentro;
-                        cell.border = bordaPadrao;
-                    }
-                    row.getCell(6).numFmt = '0.0%';
-                    aplicarCorDM(row.getCell(6), reg.percentDM);
-                    linhaAtualWs5++;
-                });
-
-                const medDMDiaria = somaDMDiaria / estadoExportacaoSLA.dmDiariaRegistros.length;
-                const rowT5 = ws5.getRow(linhaAtualWs5);
-                rowT5.height = 25;
-                ws5.mergeCells(linhaAtualWs5, 1, linhaAtualWs5, 5);
-                rowT5.getCell(1).value = `MÉDIA GERAL DM DO DIA (${estadoExportacaoSLA.dmDiariaRegistros.length} EQUIPAMENTOS)`;
-                rowT5.getCell(6).value = medDMDiaria / 100;
-                rowT5.getCell(7).value = '';
-                for (let c = 1; c <= 7; c++) {
-                    const cell = rowT5.getCell(c);
-                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: CORES.navyEscuro } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CORES.cinzaTotal } };
-                    cell.alignment = alinharCentro;
-                    cell.border = bordaTotal;
-                }
-                rowT5.getCell(6).numFmt = '0.0%';
-                aplicarCorDM(rowT5.getCell(6), medDMDiaria);
-
-                ws5.autoFilter = { from: 'A4', to: 'G4' };
-                ws5.columns = [
-                    { width: 18 }, { width: 15 }, { width: 17 }, { width: 17 },
-                    { width: 17 }, { width: 13 }, { width: 52 }
-                ];
-            }
 
             // Download do arquivo .xlsx
             const buffer = await wb.xlsx.writeBuffer();
