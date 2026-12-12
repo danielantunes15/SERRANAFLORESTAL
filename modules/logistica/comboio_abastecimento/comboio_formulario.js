@@ -43,6 +43,7 @@ window.abrirModalComboio = async function(categoria = 'GRUA', registro = null) {
     document.getElementById('formAbastecimentoComboio').reset();
     document.getElementById('cmbEditId').value = registro ? registro.id : '';
     document.getElementById('hintUltimoRegistro').classList.add('hidden');
+    document.getElementById('alertaAnomaliaForm').classList.add('hidden');
 
     const inspId = registro ? registro.inspection_id : window.gerarInspectionIdComboio();
     document.getElementById('cmbInspectionId').value = inspId;
@@ -53,7 +54,6 @@ window.abrirModalComboio = async function(categoria = 'GRUA', registro = null) {
     const localIso = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     document.getElementById('cmbDataHora').value = localIso;
 
-    // Popula Comboistas (somente função comboio / comboista / lubrificador)
     const comboistaPadrao = registro
         ? registro.comboista
         : (typeof currentUser !== 'undefined' && currentUser && currentUser.nome && window.comboioState.comboistas.some(c => c.nome === currentUser.nome) ? currentUser.nome : null);
@@ -122,6 +122,8 @@ window.alternarCategoriaComboio = function(cat, valorEquipamento = null, valorOp
 
     document.getElementById('blocoHorimetro').classList.toggle('hidden', !isGrua);
     document.getElementById('boxKmRodado').classList.toggle('hidden', isGrua);
+    document.getElementById('cmbHorimetroIni').required = isGrua;
+    document.getElementById('cmbHorimetroFim').required = isGrua;
 
     document.getElementById('lblCmbEquipamento').textContent = isGrua ? 'Grua Ativa *' : 'Veículo Frota Leve Ativo *';
     document.getElementById('lblCmbHodoIni').textContent = isGrua ? 'Hodômetro Inicial (Bomba) *' : 'Km Inicial *';
@@ -129,8 +131,6 @@ window.alternarCategoriaComboio = function(cat, valorEquipamento = null, valorOp
     document.getElementById('lblCmbConsumo').textContent = isGrua ? 'LTS / H MAQ (Auto)' : 'KM / L (Auto)';
     document.getElementById('lblCmbOperador').textContent = isGrua ? 'Operador *' : 'Motorista *';
 
-    // Na Grua: somente colaboradores com "operador" na função
-    // Na Frota Leve: colaboradores ativos da filial
     window.popularSelectPessoasComboio(
         'cmbOperador',
         isGrua ? window.comboioState.operadores : window.comboioState.todosColaboradores,
@@ -231,6 +231,54 @@ window.ajustarLitrosComboio = function(delta) {
     window.recalcularMetricasComboio();
 };
 
+window.validarAnomaliasFormularioComboio = function() {
+    const cat = document.getElementById('cmbCategoria').value;
+    const hIni = parseFloat(document.getElementById('cmbHorimetroIni').value);
+    const hFim = parseFloat(document.getElementById('cmbHorimetroFim').value);
+    const hodoIni = parseFloat(document.getElementById('cmbHodometroIni').value);
+    const hodoFim = parseFloat(document.getElementById('cmbHodometroFim').value);
+    const litros = parseFloat(document.getElementById('cmbLitros').value);
+
+    const box = document.getElementById('alertaAnomaliaForm');
+    const ul = document.getElementById('listaErrosAnomaliaForm');
+
+    // Só exibe o alerta em tempo real quando os campos principais já foram preenchidos
+    const pronto = cat === 'GRUA'
+        ? (!isNaN(hIni) && !isNaN(hFim) && !isNaN(hodoIni) && !isNaN(hodoFim))
+        : (!isNaN(hodoIni) && !isNaN(hodoFim) && !isNaN(litros));
+
+    if (!pronto) {
+        if (box) box.classList.add('hidden');
+        return [];
+    }
+
+    const horasTotal = (cat === 'GRUA') ? +(hFim - hIni).toFixed(2) : null;
+    const kmRodado = (cat === 'FROTA_LEVE') ? +(hodoFim - hodoIni).toFixed(1) : null;
+
+    const erros = window.analisarAnomaliaComboio({
+        categoria: cat,
+        horimetro_inicial: hIni,
+        horimetro_final: hFim,
+        horas_total: horasTotal,
+        hodometro_inicial: hodoIni,
+        hodometro_final: hodoFim,
+        km_rodado: kmRodado,
+        litros_abastecidos: litros,
+        litros_por_hora: (horasTotal > 0 && litros > 0) ? (litros / horasTotal) : 0,
+        km_por_litro: (kmRodado > 0 && litros > 0) ? (kmRodado / litros) : 0
+    });
+
+    if (box && ul) {
+        if (erros.length > 0) {
+            ul.innerHTML = erros.map(e => `<li>${e}</li>`).join('');
+            box.classList.remove('hidden');
+        } else {
+            box.classList.add('hidden');
+        }
+    }
+    return erros;
+};
+
 window.recalcularMetricasComboio = function() {
     const cat = document.getElementById('cmbCategoria').value;
     const preview = document.getElementById('cmbConsumoPreview');
@@ -258,6 +306,8 @@ window.recalcularMetricasComboio = function() {
         const kmPorLitro = (kmRodado > 0 && litros > 0) ? (kmRodado / litros) : 0;
         preview.value = `${kmPorLitro.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km/L`;
     }
+
+    window.validarAnomaliasFormularioComboio();
 };
 
 window.inicializarMapaComboio = function(lat, lng) {
@@ -348,26 +398,44 @@ window.salvarAbastecimentoComboio = async function(event) {
     const hodoIni = parseFloat(document.getElementById('cmbHodometroIni').value);
     const hodoFim = parseFloat(document.getElementById('cmbHodometroFim').value);
 
-    if (cat === 'GRUA' && !isNaN(hIni) && !isNaN(hFim) && hFim < hIni) {
-        Swal.fire('Validação', 'O Horímetro Final não pode ser menor que o Horímetro Inicial.', 'warning');
-        return;
-    }
-    if (!isNaN(hodoIni) && !isNaN(hodoFim) && hodoFim < hodoIni) {
-        Swal.fire('Validação', 'O Hodômetro/Km Final não pode ser menor que o Inicial.', 'warning');
-        return;
-    }
-
     const litros = cat === 'GRUA'
         ? ((!isNaN(hodoIni) && !isNaN(hodoFim)) ? +(hodoFim - hodoIni).toFixed(2) : 0)
         : (parseFloat(document.getElementById('cmbLitros').value) || 0);
 
-    if (litros <= 0) {
-        Swal.fire('Validação', 'Litros Abastecidos deve ser maior que zero.', 'warning');
-        return;
-    }
-
     const horasTotal = (cat === 'GRUA' && !isNaN(hIni) && !isNaN(hFim)) ? +(hFim - hIni).toFixed(2) : null;
     const kmRodado = (cat === 'FROTA_LEVE' && !isNaN(hodoIni) && !isNaN(hodoFim)) ? +(hodoFim - hodoIni).toFixed(1) : null;
+
+    // Bloqueio rigoroso contra dados fora da normalidade
+    const errosAnomalia = window.analisarAnomaliaComboio({
+        categoria: cat,
+        horimetro_inicial: hIni,
+        horimetro_final: hFim,
+        horas_total: horasTotal,
+        hodometro_inicial: hodoIni,
+        hodometro_final: hodoFim,
+        km_rodado: kmRodado,
+        litros_abastecidos: litros,
+        litros_por_hora: (horasTotal && horasTotal > 0) ? (litros / horasTotal) : 0,
+        km_por_litro: (kmRodado && litros > 0) ? (kmRodado / litros) : 0
+    });
+
+    if (errosAnomalia.length > 0) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Abastecimento Bloqueado!',
+            html: `<div style="text-align:left; font-size:0.9rem;">
+                <p style="margin-bottom:8px;">Corrija os valores abaixo antes de registrar:</p>
+                <ul style="list-style:disc; padding-left:18px; color:#fca5a5;">
+                    ${errosAnomalia.map(e => `<li>${e}</li>`).join('')}
+                </ul>
+            </div>`,
+            confirmButtonText: 'Corrigir Valores',
+            confirmButtonColor: '#ef4444',
+            background: '#1e293b',
+            color: '#f8fafc'
+        });
+        return;
+    }
 
     const payload = {
         inspection_id: document.getElementById('cmbInspectionId').value,

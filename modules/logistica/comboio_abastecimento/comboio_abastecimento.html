@@ -1,6 +1,6 @@
-<div id="modulo-comboio" class="p-4 md:p-6 max-w-[1600px] mx-auto text-slate-100 space-y-6">
+<div id="modulo-comboio" class="p-4 md:p-5 w-full max-w-full mx-auto text-slate-100 space-y-5">
     <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-800/80 border border-slate-700/70 rounded-2xl p-5 shadow-lg">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 md:p-5 shadow-lg">
         <div class="flex items-center gap-4">
             <div class="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xl shrink-0">
                 <i class="fas fa-gas-pump"></i>
@@ -24,14 +24,14 @@
     </div>
 
     <!-- Cards de KPIs -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
             <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
                 <span>Total Abastecido</span>
                 <i class="fas fa-tint text-emerald-400"></i>
             </div>
             <div id="kpiComboioLitros" class="text-2xl font-extrabold text-white">0 L</div>
-            <div id="kpiComboioQtd" class="text-xs text-slate-400 mt-1">0 lançamentos no período</div>
+            <div id="kpiComboioQtd" class="text-xs text-slate-400 mt-1">0 lançamentos</div>
         </div>
 
         <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
@@ -40,7 +40,7 @@
                 <i class="fas fa-tachometer-alt text-amber-400"></i>
             </div>
             <div id="kpiComboioMediaGrua" class="text-2xl font-extrabold text-amber-400">0,00 L/h</div>
-            <div id="kpiComboioHorasGrua" class="text-xs text-slate-400 mt-1">0,0 h trabalhadas</div>
+            <div id="kpiComboioHorasGrua" class="text-xs text-slate-400 mt-1">0,0 h válidas</div>
         </div>
 
         <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
@@ -52,12 +52,21 @@
             <div id="kpiComboioKmLeve" class="text-xs text-slate-400 mt-1">0 km rodados</div>
         </div>
 
-        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
+        <div onclick="window.filtrarApenasAnomaliasComboio()" class="bg-slate-800/70 border border-red-500/30 hover:border-red-500/70 rounded-2xl p-4 cursor-pointer transition" title="Clique para filtrar apenas lançamentos fora da normalidade">
+            <div class="flex items-center justify-between text-red-300 text-xs font-semibold uppercase tracking-wider mb-1">
+                <span>Anomalias / Alertas</span>
+                <i class="fas fa-exclamation-triangle text-red-400"></i>
+            </div>
+            <div id="kpiComboioAnomalias" class="text-2xl font-extrabold text-red-400">0</div>
+            <div class="text-xs text-slate-400 mt-1">Clique para filtrar</div>
+        </div>
+
+        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 col-span-2 lg:col-span-1">
             <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
                 <span>Último Lançamento</span>
                 <i class="fas fa-clock text-purple-400"></i>
             </div>
-            <div id="kpiComboioUltimo" class="text-lg font-bold text-white truncate">--</div>
+            <div id="kpiComboioUltimo" class="text-base font-bold text-white truncate">--</div>
             <div id="kpiComboioUltimoHora" class="text-xs text-slate-400 mt-1">Aguardando registros</div>
         </div>
     </div>
@@ -68,12 +77,12 @@
             <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar (ID, Grua/Placa, Operador, Comboista)</label>
             <div class="relative">
                 <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="filtroComboioBusca" oninput="window.renderizarTabelaComboio()" placeholder="Ex: CMB-..., Grua 04, Placa..."
+                <input type="text" id="filtroComboioBusca" oninput="window.renderizarTabelaComboio()" placeholder="Ex: CMB-..., GSR0001, Operador..."
                     class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
             </div>
         </div>
 
-        <div class="w-40">
+        <div class="w-36">
             <label class="block text-xs font-semibold text-slate-400 mb-1">Categoria</label>
             <select id="filtroComboioCategoria" onchange="window.renderizarTabelaComboio()"
                 class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
@@ -84,12 +93,22 @@
         </div>
 
         <div class="w-40">
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Status / Alerta</label>
+            <select id="filtroComboioStatus" onchange="window.renderizarTabelaComboio()"
+                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
+                <option value="TODOS">Todos</option>
+                <option value="ANOMALIA">Apenas Anomalias</option>
+                <option value="NORMAL">Apenas Normais</option>
+            </select>
+        </div>
+
+        <div class="w-36">
             <label class="block text-xs font-semibold text-slate-400 mb-1">Data Início</label>
             <input type="date" id="filtroComboioDataIni" onchange="window.carregarAbastecimentosComboio()"
                 class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
         </div>
 
-        <div class="w-40">
+        <div class="w-36">
             <label class="block text-xs font-semibold text-slate-400 mb-1">Data Fim</label>
             <input type="date" id="filtroComboioDataFim" onchange="window.carregarAbastecimentosComboio()"
                 class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
@@ -100,32 +119,25 @@
         </button>
     </div>
 
-    <!-- Tabela de Abastecimentos -->
+    <!-- Tabela Compacta de Abastecimentos (Cabe 100% na tela) -->
     <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl overflow-hidden shadow-lg">
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs md:text-sm">
+            <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="bg-slate-900/90 text-slate-300 border-b border-slate-700 uppercase text-[11px] tracking-wider">
-                        <th class="p-3 font-bold whitespace-nowrap">Inspection ID</th>
-                        <th class="p-3 font-bold whitespace-nowrap">Categoria</th>
-                        <th class="p-3 font-bold whitespace-nowrap">Grua / Veículo</th>
-                        <th class="p-3 font-bold whitespace-nowrap">Data / Hora</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Horím. Ini</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Horím. Fin</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Horas Total</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Hodôm. / Km Ini</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Hodôm. / Km Fin</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Litros</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-right">Consumo</th>
-                        <th class="p-3 font-bold whitespace-nowrap">Operador / Mot.</th>
-                        <th class="p-3 font-bold whitespace-nowrap">Comboista</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-center">Localização</th>
-                        <th class="p-3 font-bold whitespace-nowrap text-center">Ações</th>
+                        <th class="p-3 font-bold">Equipamento / ID</th>
+                        <th class="p-3 font-bold">Data / Hora</th>
+                        <th class="p-3 font-bold">Horímetro / Horas</th>
+                        <th class="p-3 font-bold">Hodômetro / Km</th>
+                        <th class="p-3 font-bold text-right">Litros / Consumo</th>
+                        <th class="p-3 font-bold">Operador / Comboista</th>
+                        <th class="p-3 font-bold text-center">Status</th>
+                        <th class="p-3 font-bold text-center">Local / Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tabelaComboioBody" class="divide-y divide-slate-700/60">
                     <tr>
-                        <td colspan="15" class="p-8 text-center text-slate-400">
+                        <td colspan="8" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin mr-2"></i> Carregando lançamentos...
                         </td>
                     </tr>
@@ -170,7 +182,7 @@
                 </button>
             </div>
 
-            <!-- Equipamento (Select de cadastrados ativos) e Data/Hora -->
+            <!-- Equipamento e Data/Hora -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label id="lblCmbEquipamento" class="block text-xs font-bold text-slate-300 uppercase mb-1">Grua *</label>
@@ -191,12 +203,12 @@
             <!-- BLOCO GRUA: Horímetro -->
             <div id="blocoHorimetro" class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/80">
                 <div>
-                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Inicial</label>
+                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Inicial *</label>
                     <input type="number" step="0.1" id="cmbHorimetroIni" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
                         class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-amber-400">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Final</label>
+                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Final *</label>
                     <input type="number" step="0.1" id="cmbHorimetroFim" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
                         class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-amber-400">
                 </div>
@@ -245,7 +257,15 @@
                 </div>
             </div>
 
-            <!-- OPERADOR / MOTORISTA E COMBOISTA (FILTRADOS POR FUNÇÃO NO RH) -->
+            <!-- ALERTA DE ANOMALIA EM TEMPO REAL (BLOQUEIA REGISTRO) -->
+            <div id="alertaAnomaliaForm" class="hidden bg-red-500/15 border border-red-500/50 rounded-xl p-3.5 text-red-200 text-xs space-y-1">
+                <div class="font-bold text-red-400 flex items-center gap-2 text-sm">
+                    <i class="fas fa-ban"></i> Lançamento bloqueado — Dados fora da normalidade:
+                </div>
+                <ul id="listaErrosAnomaliaForm" class="list-disc list-inside space-y-0.5 text-red-200"></ul>
+            </div>
+
+            <!-- OPERADOR / MOTORISTA E COMBOISTA -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label id="lblCmbOperador" class="block text-xs font-bold text-slate-300 uppercase mb-1">Operador *</label>
