@@ -30,6 +30,45 @@ window.initSLA = async function() {
         dmDiariaData: null
     };
 
+    function normalizarChaveSLA(valor) {
+        return String(valor || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function mapearStatusDocumentoSLA(doc) {
+        if (!doc) return 'Ativo';
+        if (doc.ativo === false) return 'Inativo';
+        const st = String(doc.status_operacional || '').trim().toUpperCase();
+        if (st === 'INATIVO') return 'Inativo';
+        if (st === 'RESERVA') return 'Reserva';
+        return 'Ativo';
+    }
+
+    function mapearCategoriaDocumentoSLA(tipoVeiculo) {
+        const t = String(tipoVeiculo || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (!t) return 'OUTROS';
+        if (t.includes('CAVALO') || t.includes('TRITREM')) return 'TRITREM';
+        if (t.includes('GRUA')) return 'GRUA';
+        if (t.includes('PRANCHA')) return 'PRANCHA';
+        if (t.includes('COMBOIO')) return 'COMBOIO';
+        if (t.includes('SEMI') || t.includes('REBOQUE') || t.includes('CARRETA') || t.includes('BITREM') || t.includes('RODOTREM')) return 'SEMIRREBOQUE';
+        return t;
+    }
+
+    function obterChavesNormFrotaSLA(frota, placaFallback) {
+        const chaves = new Set();
+        if (placaFallback) {
+            const pNorm = normalizarChaveSLA(placaFallback);
+            if (pNorm) chaves.add(pNorm);
+        }
+        if (frota) {
+            [frota.cavalo, frota.placa, frota.numero_frota, frota.apelido, frota.go, frota.numero_go].forEach(v => {
+                const n = normalizarChaveSLA(v);
+                if (n) chaves.add(n);
+            });
+        }
+        return chaves;
+    }
+
     const btnProcessar = document.getElementById('btnProcessarSLA');
     if (btnProcessar) {
         // Passa true para forçar o recarregamento dos dados de OS do banco quando clica em Atualizar
@@ -205,10 +244,11 @@ window.initSLA = async function() {
             listaOS: []
         };
         if (typeof window.ordensServico === 'undefined' || !window.ordensServico) return resultDefault;
-        if (typeof window.frotasManutencao === 'undefined' || !window.frotasManutencao) return resultDefault;
-        
-        const frota = window.frotasManutencao.find(f => f.cavalo === placa);
-        if (!frota) return resultDefault;
+
+        const placaNorm = normalizarChaveSLA(placa);
+        const listaFrotas = Array.isArray(window.frotasManutencao) ? window.frotasManutencao : [];
+        const frota = listaFrotas.find(f => obterChavesNormFrotaSLA(f).has(placaNorm)) || null;
+        const chavesBuscaOS = obterChavesNormFrotaSLA(frota, placa);
 
         let diaInicio = new Date(ano, mes, 1, 0, 0, 0, 0);
         let hoje = new Date();
@@ -217,8 +257,9 @@ window.initSLA = async function() {
         if (diaFim > hoje) diaFim = hoje; 
         if (diaInicio > hoje) return { ...resultDefault, percentDM: 0 };
 
-        let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
+        let frotaInicioStr = (frota && frota.data_inicial) ? frota.data_inicial : '2026-04-01';
         let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
+        if (isNaN(dtEntradaVeiculo.getTime())) dtEntradaVeiculo = new Date('2026-04-01T00:00:00');
         
         let msValidoVeiculo = 0;
         let overlapDispInicio = dtEntradaVeiculo > diaInicio ? dtEntradaVeiculo : diaInicio;
@@ -229,7 +270,12 @@ window.initSLA = async function() {
         let horasValidoVeiculo = msValidoVeiculo / (1000 * 60 * 60);
         if (horasValidoVeiculo <= 0) return { ...resultDefault, percentDM: 0 };
 
-        const todasOS = window.ordensServico.filter(o => o.placa === placa && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+        const todasOS = window.ordensServico.filter(o => {
+            if (o.status === 'Agendada' || o.tipo === 'Cavalo Disponível S/ Carreta') return false;
+            const osPlacaNorm = normalizarChaveSLA(o.placa);
+            const osGoNorm = normalizarChaveSLA(o.go);
+            return (osPlacaNorm && chavesBuscaOS.has(osPlacaNorm)) || (osGoNorm && chavesBuscaOS.has(osGoNorm));
+        });
         
         let htmlLinhas = '';
         let intervalos = [];
@@ -352,7 +398,7 @@ window.initSLA = async function() {
     };
 
     window.abrirModalDetalhesDMMensalSLA = function(placa, mes, ano) {
-        if (!window.ordensServico || !window.frotasManutencao) {
+        if (!window.ordensServico) {
             Swal.fire('Atenção', 'Dados de manutenção não carregados ainda no sistema. Aguarde alguns segundos.', 'warning');
             return;
         }
@@ -430,7 +476,7 @@ window.initSLA = async function() {
         document.body.insertAdjacentHTML('beforeend', modalHtml);
     };
 
-    // Adicionado parâmetro 'force' para obrigar a recarregar as OSs atualizadas do Supabase
+    // Adicionado parâmetro 'force' para obrigar a recarregar as OSs e frotas_documentos atualizadas do Supabase
     async function garantirDadosManutencaoSLA(filialId, force = false) {
         if (force || !window.ordensServico || window.ordensServico.length === 0 || !window.frotasManutencao || window.frotasManutencao.length === 0) {
             try {
@@ -440,7 +486,7 @@ window.initSLA = async function() {
                 let buscarMais = true;
                 
                 while (buscarMais) {
-                    let queryOS = client.from('ordens_servico').select('*').range(inicio, inicio + tamanhoLote - 1);
+                    let queryOS = client.from('ordens_servico').select('*').order('id', { ascending: false }).range(inicio, inicio + tamanhoLote - 1);
                     if (filialId && filialId !== 'CENTRAL') queryOS = queryOS.eq('filial_id', filialId);
                     
                     const { data: lote, error: err } = await queryOS;
@@ -459,11 +505,35 @@ window.initSLA = async function() {
                 }
                 window.ordensServico = todosOsDados.filter(os => os.inativa !== 1 && os.inativa !== true);
 
-                let qFrota = client.from('frotas_manutencao').select('*');
-                if (filialId && filialId !== 'CENTRAL') qFrota = qFrota.eq('filial_id', filialId);
-                const { data: frotas, error: errF } = await qFrota;
-                if (errF) throw errF;
-                if (frotas) window.frotasManutencao = frotas;
+                let qDocs = client.from('frotas_documentos').select('*');
+                if (filialId && filialId !== 'CENTRAL') qDocs = qDocs.eq('filial_id', filialId);
+                const { data: docs, error: errDocs } = await qDocs;
+                if (errDocs) throw errDocs;
+
+                if (docs) {
+                    window.frotasManutencao = docs
+                        .map(d => {
+                            const status = mapearStatusDocumentoSLA(d);
+                            const categoria = mapearCategoriaDocumentoSLA(d.tipo_veiculo);
+                            const identPrincipal = String(d.placa || d.apelido || d.numero_go || '').trim().toUpperCase();
+                            if (!identPrincipal || categoria === 'SEMIRREBOQUE') return null;
+
+                            return {
+                                id: d.id,
+                                cavalo: identPrincipal,
+                                placa: d.placa ? String(d.placa).trim().toUpperCase() : identPrincipal,
+                                numero_frota: d.apelido ? String(d.apelido).trim().toUpperCase() : null,
+                                apelido: d.apelido ? String(d.apelido).trim().toUpperCase() : null,
+                                go: d.numero_go ? String(d.numero_go).trim().toUpperCase() : null,
+                                numero_go: d.numero_go ? String(d.numero_go).trim().toUpperCase() : null,
+                                categoria: categoria,
+                                status: status,
+                                data_inicial: d.data_entrada || null,
+                                filial_id: d.filial_id || null
+                            };
+                        })
+                        .filter(Boolean);
+                }
                 
             } catch(e) { console.error("[SLA] Erro ao carregar OS/Frota:", e); }
         }
@@ -767,8 +837,10 @@ window.initSLA = async function() {
 
         frotasValidas.forEach(frota => {
             const placa = frota.cavalo;
+            const chavesBuscaOS = obterChavesNormFrotaSLA(frota, placa);
             let frotaInicioStr = frota.data_inicial ? frota.data_inicial : '2026-04-01';
             let dtEntradaVeiculo = new Date(frotaInicioStr + 'T00:00:00');
+            if (isNaN(dtEntradaVeiculo.getTime())) dtEntradaVeiculo = new Date('2026-04-01T00:00:00');
 
             let overlapDispInicio = dtEntradaVeiculo > diaInicio ? dtEntradaVeiculo : diaInicio;
             let msValidoVeiculo = 0;
@@ -779,7 +851,12 @@ window.initSLA = async function() {
             let horasValidoVeiculo = msValidoVeiculo / (1000 * 60 * 60);
             if (horasValidoVeiculo <= 0) return;
 
-            const todasOS = window.ordensServico.filter(o => o.placa === placa && o.status !== 'Agendada' && o.tipo !== 'Cavalo Disponível S/ Carreta');
+            const todasOS = window.ordensServico.filter(o => {
+                if (o.status === 'Agendada' || o.tipo === 'Cavalo Disponível S/ Carreta') return false;
+                const osPlacaNorm = normalizarChaveSLA(o.placa);
+                const osGoNorm = normalizarChaveSLA(o.go);
+                return (osPlacaNorm && chavesBuscaOS.has(osPlacaNorm)) || (osGoNorm && chavesBuscaOS.has(osGoNorm));
+            });
             let intervalos = [];
             let osDetalhesHTML = '';
             let osDetalhesTexto = [];
