@@ -21,6 +21,210 @@ window.getCategoriaDaOS = function(os) {
     return 'NÃO DEFINIDA';
 };
 
+// FUNÇÃO AUXILIAR: Retorna apenas o primeiro nome do usuário
+function extrairPrimeiroNomeUsuario(nome) {
+    if (!nome) return '-';
+    const limpo = String(nome).trim();
+    if (!limpo || limpo === '-') return '-';
+    return limpo.split(/\s+/)[0];
+}
+
+// FUNÇÃO AUXILIAR: Obtém apenas o primeiro nome do usuário que abriu a O.S.
+window.getUsuarioAberturaOS = function(os) {
+    const nome = os.usuario_abertura || os.aberto_por || '';
+    return extrairPrimeiroNomeUsuario(nome);
+};
+
+// FUNÇÃO AUXILIAR: Obtém apenas o primeiro nome do usuário que concluiu/fechou a O.S.
+window.getUsuarioConclusaoOS = function(os) {
+    const nome = os.usuario_conclusao || os.concluido_por || os.fechado_por || '';
+    return extrairPrimeiroNomeUsuario(nome);
+};
+
+// FUNÇÃO AUXILIAR: Obtém apenas o primeiro nome do usuário que reabriu a O.S.
+window.getUsuarioReaberturaOS = function(os) {
+    const nome = os.reaberta_por || '';
+    return extrairPrimeiroNomeUsuario(nome);
+};
+
+// FUNÇÃO AUXILIAR: Captura o nome completo do usuário logado
+async function obterNomeUsuarioLogadoHistoricoOS() {
+    let nomeUsuario = 'Não Identificado';
+    try {
+        const sessaoSalva = localStorage.getItem('ccol_user_session') || localStorage.getItem('usuarioLogado') || localStorage.getItem('user');
+        if (sessaoSalva) {
+            const userObj = JSON.parse(sessaoSalva);
+            if (userObj.username && window.supabaseClient) {
+                const { data: uData } = await window.supabaseClient
+                    .from('usuarios')
+                    .select('nome_completo')
+                    .eq('username', userObj.username)
+                    .maybeSingle();
+                if (uData && uData.nome_completo && uData.nome_completo.trim() !== '') {
+                    return uData.nome_completo.trim();
+                }
+            }
+            nomeUsuario = userObj.nome_completo || userObj.nome || userObj.username || nomeUsuario;
+        }
+    } catch (e) {
+        console.warn('Não foi possível capturar o usuário logado.', e);
+    }
+    return nomeUsuario;
+}
+
+// FUNÇÃO AUXILIAR: Verifica se o usuário logado tem permissão para reabrir O.S. (Supervisor, Gerente ou Superadmin)
+window.usuarioPodeReabrirOS = function() {
+    let usuario = window.usuarioLogado || window.currentUser || null;
+
+    if (!usuario) {
+        try {
+            const salvo = localStorage.getItem('ccol_user_session') || localStorage.getItem('usuarioLogado') || localStorage.getItem('user') || sessionStorage.getItem('usuarioLogado');
+            if (salvo) usuario = JSON.parse(salvo);
+        } catch (e) {
+            usuario = null;
+        }
+    }
+
+    if (!usuario) return false;
+    if (usuario.is_superadmin === true || usuario.superadmin === true) return true;
+
+    const campos = [
+        usuario.perfil,
+        usuario.cargo,
+        usuario.role,
+        usuario.nivel,
+        usuario.tipo,
+        usuario.funcao
+    ]
+        .filter(Boolean)
+        .map(v => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim());
+
+    return campos.some(valor =>
+        valor.includes('supervisor') ||
+        valor.includes('gerente') ||
+        valor.includes('superadmin') ||
+        valor.includes('super admin') ||
+        valor.includes('super_admin')
+    );
+};
+
+// FUNÇÃO NOVA: Abre o modal central bonito para reabrir a O.S.
+window.abrirModalReabrirOS = function(id) {
+    if (!window.usuarioPodeReabrirOS()) {
+        alert('Acesso negado: apenas Supervisores, Gerentes ou Superadmin podem reabrir uma O.S. concluída.');
+        return;
+    }
+
+    const os = (window.ordensServico || []).find(o => o.id === id);
+    if (!os) return;
+
+    const modal = document.getElementById('modalReabrirOS');
+    if (!modal) {
+        alert('Atualize a página com [CTRL + F5] para carregar a janela de reabertura.');
+        return;
+    }
+
+    const numeroExibicao = os.numero_os || os.id;
+    const dataConclusao = os.data_conclusao
+        ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao)
+        : '-';
+
+    document.getElementById('reabrirOSId').value = os.id;
+    document.getElementById('reabrirOSNum').innerText = '#' + numeroExibicao;
+    document.getElementById('reabrirOSPlaca').innerText = os.placa || '-';
+    document.getElementById('reabrirOSConclusao').innerText = dataConclusao;
+    document.getElementById('reabrirOSMotivo').value = '';
+
+    modal.style.display = 'flex';
+    setTimeout(() => {
+        const txt = document.getElementById('reabrirOSMotivo');
+        if (txt) txt.focus();
+    }, 100);
+};
+
+window.fecharModalReabrirOS = function() {
+    const modal = document.getElementById('modalReabrirOS');
+    if (modal) modal.style.display = 'none';
+};
+
+// FUNÇÃO NOVA: Confirma a reabertura no banco salvando histórico (quem, quando, motivo e quantidade)
+window.confirmarReaberturaOS = async function() {
+    if (!window.usuarioPodeReabrirOS()) {
+        alert('Acesso negado: apenas Supervisores, Gerentes ou Superadmin podem reabrir uma O.S. concluída.');
+        return;
+    }
+
+    const id = parseInt(document.getElementById('reabrirOSId')?.value);
+    const motivo = (document.getElementById('reabrirOSMotivo')?.value || '').trim();
+
+    if (!id) return;
+    if (!motivo) {
+        alert('Por favor, informe o motivo da reabertura para registro no histórico.');
+        document.getElementById('reabrirOSMotivo')?.focus();
+        return;
+    }
+
+    const os = (window.ordensServico || []).find(o => o.id === id);
+    if (!os) return;
+
+    const btnConfirmar = document.getElementById('btnConfirmarReabrirOS');
+    const textoOriginal = btnConfirmar ? btnConfirmar.innerHTML : '';
+    if (btnConfirmar) {
+        btnConfirmar.disabled = true;
+        btnConfirmar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Reabrindo...';
+    }
+
+    try {
+        const nomeUsuario = await obterNomeUsuarioLogadoHistoricoOS();
+        const agora = new Date();
+        const fusoAjuste = new Date(agora.getTime() - (agora.getTimezoneOffset() * 60000));
+        const dataHoraReabertura = fusoAjuste.toISOString().slice(0, 16);
+        const novaQtd = (Number(os.qtd_reaberturas) || 0) + 1;
+
+        const { error } = await window.supabaseClient
+            .from('ordens_servico')
+            .update({
+                status: 'Em Manutenção',
+                data_conclusao: null,
+                usuario_conclusao: null,
+                reaberta_por: nomeUsuario,
+                data_reabertura: dataHoraReabertura,
+                motivo_reabertura: motivo,
+                qtd_reaberturas: novaQtd
+            })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        window.fecharModalReabrirOS();
+
+        if (typeof window.carregarDadosOS === 'function') {
+            await window.carregarDadosOS();
+        } else {
+            os.status = 'Em Manutenção';
+            os.data_conclusao = null;
+            os.usuario_conclusao = null;
+            os.reaberta_por = nomeUsuario;
+            os.data_reabertura = dataHoraReabertura;
+            os.motivo_reabertura = motivo;
+            os.qtd_reaberturas = novaQtd;
+        }
+
+        window.renderizarTabelaHistoricoOS(false);
+
+        const numeroExibicao = os.numero_os || os.id;
+        alert(`O.S. #${numeroExibicao} reaberta com sucesso por ${extrairPrimeiroNomeUsuario(nomeUsuario)}!`);
+    } catch (e) {
+        console.error('Erro ao reabrir O.S.:', e);
+        alert('Erro ao reabrir a O.S.: ' + (e.message || 'verifique o console.'));
+    } finally {
+        if (btnConfirmar) {
+            btnConfirmar.disabled = false;
+            btnConfirmar.innerHTML = textoOriginal;
+        }
+    }
+};
+
 // FUNÇÃO NOVA CENTRALIZADORA: Garante que PDF, Excel e Tabela exibam e filtrem 100% igual.
 function obterOSFiltradas() {
     const num = document.getElementById('filtroHistOSNum')?.value.toLowerCase();
@@ -109,6 +313,7 @@ window.renderizarTabelaHistoricoOS = function(resetPage = true) {
 
     const startIndex = (currentPageHistoricoOS - 1) * itemsPerPageHistoricoOS;
     const paginatedItems = filtradas.slice(startIndex, startIndex + itemsPerPageHistoricoOS);
+    const podeReabrir = window.usuarioPodeReabrirOS();
 
     tbody.innerHTML = paginatedItems.map(os => {
         let corStatus = '#f59e0b';
@@ -118,24 +323,44 @@ window.renderizarTabelaHistoricoOS = function(resetPage = true) {
 
         const dataAbertura = window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_abertura) : os.data_abertura;
         const dataConclusao = os.data_conclusao ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao) : '-';
+        const usuarioAbertura = window.getUsuarioAberturaOS(os);
+        const usuarioConclusao = window.getUsuarioConclusaoOS(os);
         
         const numeroExibicao = os.numero_os || os.id;
         const categoriaExibicao = window.getCategoriaDaOS(os);
+
+        let badgeReaberta = '';
+        if (os.reaberta_por || (os.qtd_reaberturas && os.qtd_reaberturas > 0)) {
+            const quemReabriu = window.getUsuarioReaberturaOS(os);
+            const quandoReabriu = os.data_reabertura ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_reabertura) : os.data_reabertura) : '';
+            const motivoTitle = (os.motivo_reabertura || 'Sem motivo informado').replace(/"/g, '&quot;');
+            badgeReaberta = `<div title="Reaberta por: ${quemReabriu}${quandoReabriu ? ' em ' + quandoReabriu : ''}&#10;Motivo: ${motivoTitle}" style="margin-top: 4px; display: inline-block; background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); padding: 1px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; cursor: help;">🔄 Reaberta (${quemReabriu})</div>`;
+        }
+
+        const botaoReabrir = (os.status === 'Concluída' && podeReabrir)
+            ? `<button onclick="abrirModalReabrirOS(${os.id})" title="Reabrir O.S." style="padding: 4px 8px; font-size: 0.8rem; border-radius: 4px; background: #f59e0b; color: #000; border: none; cursor: pointer; font-weight: bold;">🔓</button>`
+            : '';
 
         return `
             <tr>
                 <td><strong>#${numeroExibicao}</strong></td>
                 <td><span style="background: rgba(255,255,255,0.1); padding: 3px 8px; border-radius: 4px; font-size: 0.85rem;">${categoriaExibicao}</span></td>
                 <td>${dataAbertura}</td>
+                <td>${usuarioAbertura}</td>
                 <td style="${os.status === 'Concluída' ? 'color: var(--ccol-green-bright);' : ''}">${dataConclusao}</td>
+                <td style="${os.status === 'Concluída' ? 'color: var(--ccol-green-bright);' : ''}">${usuarioConclusao}</td>
                 <td style="color: var(--ccol-blue-bright); font-weight: bold;">${os.placa || '-'}</td>
                 <td>${os.motorista || '-'}</td>
                 <td>${os.tipo}</td>
-                <td><span style="color: ${corStatus}; font-weight: bold;">${os.status}</span></td>
+                <td>
+                    <span style="color: ${corStatus}; font-weight: bold;">${os.status}</span>
+                    ${badgeReaberta}
+                </td>
                 <td>
                     <div style="display: flex; gap: 5px; justify-content: flex-start;">
                         <button class="btn-primary-blue" onclick="abrirVisualizacaoOS(${os.id})" title="Visualizar Detalhes" style="padding: 4px 8px; font-size: 0.8rem; border-radius: 4px;">👁️</button>
                         <button class="btn-secondary-dark" onclick="imprimirOS(${os.id})" title="Imprimir O.S." style="padding: 4px 8px; font-size: 0.8rem; border-radius: 4px;">🖨️</button>
+                        ${botaoReabrir}
                         <button class="btn-danger-outline" onclick="excluirOS(${os.id})" title="Excluir" style="padding: 4px 8px; font-size: 0.8rem; border-radius: 4px;">🗑️</button>
                     </div>
                 </td>
@@ -257,11 +482,16 @@ window.exportarHistoricoOSExcel = function() {
     }
     
     let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
-    csvContent += "Nº O.S.;Categoria;Placa (Cavalo);Motorista;Tipo de Serviço;Status;Prioridade;Data Abertura;Data Conclusão;Tempo Aberta (Horas/Minutos)\n";
+    csvContent += "Nº O.S.;Categoria;Placa (Cavalo);Motorista;Tipo de Serviço;Status;Prioridade;Data Abertura;Aberto por;Data Conclusão;Concluído por;Reaberta por;Data Reabertura;Motivo Reabertura;Tempo Aberta (Horas/Minutos)\n";
     
     filtradas.forEach(os => {
         const inicioStr = window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_abertura) : os.data_abertura;
         const conclusaoStr = os.data_conclusao ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao) : 'Em Aberto';
+        const usuarioAbertura = window.getUsuarioAberturaOS(os);
+        const usuarioConclusao = window.getUsuarioConclusaoOS(os);
+        const usuarioReabertura = window.getUsuarioReaberturaOS(os);
+        const dataReaberturaStr = os.data_reabertura ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_reabertura) : os.data_reabertura) : '-';
+        const motivoReaberturaStr = (os.motivo_reabertura || '-').replace(/"/g, '""').replace(/\n/g, ' ');
         
         let tempoAbertaTexto = '-';
         if (os.data_abertura) {
@@ -290,7 +520,12 @@ window.exportarHistoricoOSExcel = function() {
             `"${os.status || '-'}"`,
             `"${os.prioridade || 'Normal'}"`,
             `"${inicioStr}"`,
+            `"${usuarioAbertura}"`,
             `"${conclusaoStr}"`,
+            `"${usuarioConclusao}"`,
+            `"${usuarioReabertura}"`,
+            `"${dataReaberturaStr}"`,
+            `"${motivoReaberturaStr}"`,
             `"${tempoAbertaTexto}"`
         ].join(';');
         
@@ -345,6 +580,8 @@ window.exportarHistoricoOSPDF = async function() {
     filtradas.forEach(os => {
         const inicioStr = window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_abertura) : os.data_abertura;
         const conclusaoStr = os.data_conclusao ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao) : 'Em Aberto';
+        const usuarioAbertura = window.getUsuarioAberturaOS(os);
+        const usuarioConclusao = window.getUsuarioConclusaoOS(os);
         
         let tempoAbertaTexto = '-';
         let tempoMs = 0;
@@ -380,7 +617,9 @@ window.exportarHistoricoOSPDF = async function() {
             tipoDesc,
             os.status || '-',
             inicioStr,
+            usuarioAbertura,
             conclusaoStr,
+            usuarioConclusao,
             tempoAbertaTexto
         ]);
     });
@@ -452,11 +691,11 @@ function gerarDocumentoPDF(doc, logoDataUrl, linhasResumo, linhasTabela) {
     
     doc.autoTable({
         startY: doc.lastAutoTable.finalY + 15,
-        head: [['Nº O.S.', 'Categoria', 'Cavalo', 'Tipo de Serviço', 'Status', 'Data Abertura', 'Data Conclusão', 'Tempo Total']],
+        head: [['Nº O.S.', 'Categoria', 'Cavalo', 'Tipo de Serviço', 'Status', 'Data Abertura', 'Aberto por', 'Data Conclusão', 'Concluído por', 'Tempo Total']],
         body: linhasTabela,
         theme: 'striped',
         headStyles: { fillColor: [15, 23, 42] },
-        styles: { fontSize: 9 }
+        styles: { fontSize: 8 }
     });
     
     doc.save(`Relatorio_Historico_OS_${new Date().toISOString().split('T')[0]}.pdf`);
@@ -501,6 +740,23 @@ window.abrirVisualizacaoOS = async function(id) {
     document.getElementById('visOSAbertura').innerText = window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_abertura) : os.data_abertura;
     document.getElementById('visOSConclusao').innerText = os.data_conclusao ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_conclusao) : os.data_conclusao) : 'Em Andamento';
     
+    // Exibe histórico de reabertura se houver
+    const reaberturaBox = document.getElementById('visOSReaberturaContainer');
+    if (reaberturaBox) {
+        if (os.reaberta_por || (os.qtd_reaberturas && os.qtd_reaberturas > 0)) {
+            reaberturaBox.style.display = 'block';
+            document.getElementById('visOSReabertaPor').innerText = window.getUsuarioReaberturaOS(os);
+            document.getElementById('visOSDataReabertura').innerText = os.data_reabertura
+                ? (window.formatarDataHoraBrasil ? window.formatarDataHoraBrasil(os.data_reabertura) : os.data_reabertura)
+                : '-';
+            document.getElementById('visOSMotivoReabertura').innerText = os.motivo_reabertura || 'Não informado';
+            const qtd = Number(os.qtd_reaberturas) || 1;
+            document.getElementById('visOSQtdReaberturas').innerText = qtd === 1 ? 'Reaberta 1 vez' : `Reaberta ${qtd} vezes`;
+        } else {
+            reaberturaBox.style.display = 'none';
+        }
+    }
+
     document.getElementById('visOSMotorista').innerText = os.motorista || '-';
     const elMecanico = document.getElementById('visOSMecanico');
     if (elMecanico) elMecanico.innerText = os.mecanico_responsavel || 'Não atribuído';
@@ -512,6 +768,11 @@ window.abrirVisualizacaoOS = async function(id) {
     document.getElementById('visOSPrioridade').innerHTML = prioridadeBadge;
     
     document.getElementById('visOSHodometro').innerText = os.hodometro || '-';
+    
+    const elAbertoPor = document.getElementById('visOSAbertoPor');
+    if (elAbertoPor) elAbertoPor.innerText = window.getUsuarioAberturaOS(os);
+    const elConcluidoPor = document.getElementById('visOSConcluidoPor');
+    if (elConcluidoPor) elConcluidoPor.innerText = window.getUsuarioConclusaoOS(os);
     
     let problemaFormatado = os.problema || 'Nenhum problema relatado.';
     problemaFormatado = problemaFormatado.replace(/\n/g, '<br>');

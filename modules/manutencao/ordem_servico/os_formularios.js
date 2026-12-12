@@ -1130,12 +1130,35 @@ window.salvarConclusaoOS = async function() {
         return;
     }
 
+    let nomeConclusao = 'Não Identificado';
+    try {
+        const sessaoSalva = localStorage.getItem('ccol_user_session');
+        if (sessaoSalva) {
+            const userObj = JSON.parse(sessaoSalva);
+            if (userObj.username) {
+                const { data: uData } = await window.supabaseClient
+                    .from('usuarios')
+                    .select('nome_completo')
+                    .eq('username', userObj.username)
+                    .maybeSingle();
+                if (uData && uData.nome_completo && uData.nome_completo.trim() !== '') {
+                    nomeConclusao = uData.nome_completo;
+                } else {
+                    nomeConclusao = userObj.nome_completo || userObj.nome || userObj.username;
+                }
+            }
+        }
+    } catch (e) {
+        console.warn("Não foi possível capturar o usuário logado na conclusão.", e);
+    }
+
     try {
         const { error } = await supabaseClient
             .from('ordens_servico')
             .update({
                 status: 'Concluída',
-                data_conclusao: inputHora
+                data_conclusao: inputHora,
+                usuario_conclusao: nomeConclusao
             })
             .eq('id', osSelecionadaParaConclusao);
 
