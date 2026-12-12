@@ -1,5 +1,5 @@
 // ==========================================
-// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO + FECHAMENTO MENSAL FILIAL 6)
+// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO + CICLO MENSAL/QUINZENAL FLEXÍVEL)
 // ==========================================
 if(typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
     Chart.register(ChartDataLabels);
@@ -27,8 +27,12 @@ var chart7DiasObj = null;
 
 var metaTransporteDiaria = 0;
 var metaCarregamentoDiaria = 0;
+var tipoPeriodoTransp = 'quinzenal';
+var tipoPeriodoCarreg = 'quinzenal';
 var diaCorte1 = 5;  
 var diaCorte2 = 20; 
+var diaCorteCarreg1 = 5;
+var diaCorteCarreg2 = 20;
 const TOLERANCIA_ASFALTO_KM = 2.0; 
 const TOLERANCIA_TERRA_KM = 2.0; 
 
@@ -103,6 +107,38 @@ function formatarDataChave(dateObj) {
     const m = String(dateObj.getMonth() + 1).padStart(2, '0');
     const d = String(dateObj.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+}
+
+// Garante que dias como 30/31 se ajustem automaticamente ao último dia real do mês (28/29/30/31)
+function criarDataClamped(ano, mes, dia) {
+    const dataBase = new Date(ano, mes, 1);
+    const ultimoDia = new Date(dataBase.getFullYear(), dataBase.getMonth() + 1, 0).getDate();
+    const diaValido = Math.min(Math.max(1, parseInt(dia, 10) || 1), ultimoDia);
+    return new Date(dataBase.getFullYear(), dataBase.getMonth(), diaValido);
+}
+
+function calcularIntervaloMensal(ano, mes, diaInicio, diaFim) {
+    const dIni = parseInt(diaInicio, 10) || 1;
+    const dFim = parseInt(diaFim, 10) || 31;
+    const inicio = (dIni > dFim)
+        ? criarDataClamped(ano, mes - 1, dIni)
+        : criarDataClamped(ano, mes, dIni);
+    const fim = criarDataClamped(ano, mes, dFim);
+    return { inicio, fim };
+}
+
+function calcularIntervalosQuinzenais(ano, mes, diaQ1, diaQ2) {
+    const d1 = parseInt(diaQ1, 10) || 5;
+    const d2 = parseInt(diaQ2, 10) || 20;
+    const q1Inicio = new Date(ano, mes - 1, d2 + 1);
+    const q1Fim = criarDataClamped(ano, mes, d1);
+    const q2Inicio = new Date(ano, mes, d1 + 1);
+    const q2Fim = criarDataClamped(ano, mes, d2);
+    return {
+        q1: { inicio: q1Inicio, fim: q1Fim },
+        q2: { inicio: q2Inicio, fim: q2Fim },
+        mes: { inicio: q1Inicio, fim: q2Fim }
+    };
 }
 
 function converterDataString(dataStr) {
@@ -246,6 +282,10 @@ window.initProducaoFrota = async function() {
         });
     }
 
+    function fmtCurto(dt) {
+        return `${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}`;
+    }
+
     function popularDropdownQuinzenas() {
         const select = document.getElementById('filtroPeriodoQuinzenal');
         if(!select) return;
@@ -253,29 +293,27 @@ window.initProducaoFrota = async function() {
         let opsHtml = '<option value="">Personalizado</option>';
         const hoje = new Date();
         const nomeMeses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-        const filialAtual = (typeof currentUser !== 'undefined' && currentUser.filial_id)
-            ? currentUser.filial_id
-            : (window.currentUser && window.currentUser.filial_id ? window.currentUser.filial_id : null);
-        const isFilial6 = String(filialAtual) === '6';
 
-        if (isFilial6) {
-            // FILIAL 6 (EUNÁPOLIS): Fechamento MENSAL único (Ex: 25 do mês anterior a 24 do mês atual)
-            const diaInicioCiclo = diaCorte1 || 25;
-            const diaFimCiclo = diaCorte2 || 24;
+        const ambosMensais = (tipoPeriodoTransp === 'mensal' && tipoPeriodoCarreg === 'mensal');
 
+        if (ambosMensais) {
+            // Ambos em MÊS FECHADO (Ex: 01 a 30/31 ou 25 a 24)
             for (let i = -1; i < 12; i++) {
                 let dataRef = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
                 let ano = dataRef.getFullYear();
                 let mes = dataRef.getMonth();
                 let mesNome = nomeMeses[mes];
 
-                let dataInicio = (diaInicioCiclo > diaFimCiclo)
-                    ? new Date(ano, mes - 1, diaInicioCiclo)
-                    : new Date(ano, mes, diaInicioCiclo);
-                let dataFim = new Date(ano, mes, diaFimCiclo);
+                let intT = calcularIntervaloMensal(ano, mes, diaCorte1, diaCorte2);
+                let intC = calcularIntervaloMensal(ano, mes, diaCorteCarreg1, diaCorteCarreg2);
 
-                let strVal = `${formatarDataChave(dataInicio)}|${formatarDataChave(dataFim)}`;
-                let strText = `FECHAMENTO ${mesNome}/${String(ano).slice(2)} - ${String(dataInicio.getDate()).padStart(2,'0')}/${String(dataInicio.getMonth()+1).padStart(2,'0')} a ${String(dataFim.getDate()).padStart(2,'0')}/${String(dataFim.getMonth()+1).padStart(2,'0')}`;
+                let strVal = `${formatarDataChave(intT.inicio)}|${formatarDataChave(intT.fim)}|${formatarDataChave(intC.inicio)}|${formatarDataChave(intC.fim)}`;
+                let txtT = `${fmtCurto(intT.inicio)} a ${fmtCurto(intT.fim)}`;
+                let txtC = `${fmtCurto(intC.inicio)} a ${fmtCurto(intC.fim)}`;
+                let strText = (txtT === txtC)
+                    ? `FECHAMENTO ${mesNome}/${String(ano).slice(2)} - ${txtT}`
+                    : `FECHAMENTO ${mesNome}/${String(ano).slice(2)} - T: ${txtT} | C: ${txtC}`;
+
                 opsHtml += `<option value="${strVal}" class="font-bold text-sky-400">${strText}</option>`;
             }
 
@@ -303,30 +341,44 @@ window.initProducaoFrota = async function() {
             return;
         }
         
-        // DEMAIS FILIAIS: Fechamento Quinzenal (Q1 e Q2 + Mês Completo)
+        // Pelo menos um em QUINZENAL (suporta misto: ex. Transporte Quinzenal + Carregamento Mês Fechado)
         for(let i = -1; i < 6; i++) {
             let dataRef = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
             let ano = dataRef.getFullYear();
             let mes = dataRef.getMonth(); 
             let mesNome = nomeMeses[mes];
-            
-            let dataQ1Inicio = new Date(ano, mes - 1, diaCorte2 + 1);
-            let dataQ1Fim = new Date(ano, mes, diaCorte1);
-            
-            let dataQ2Inicio = new Date(ano, mes, diaCorte1 + 1);
-            let dataQ2Fim = new Date(ano, mes, diaCorte2);
 
-            let strValQ1 = `${formatarDataChave(dataQ1Inicio)}|${formatarDataChave(dataQ1Fim)}`;
-            let strValQ2 = `${formatarDataChave(dataQ2Inicio)}|${formatarDataChave(dataQ2Fim)}`;
-            let strValMes = `${formatarDataChave(dataQ1Inicio)}|${formatarDataChave(dataQ2Fim)}`;
+            // Transporte
+            let tMes, tQ1, tQ2;
+            if (tipoPeriodoTransp === 'mensal') {
+                const mT = calcularIntervaloMensal(ano, mes, diaCorte1, diaCorte2);
+                tMes = mT; tQ1 = mT; tQ2 = mT;
+            } else {
+                const qT = calcularIntervalosQuinzenais(ano, mes, diaCorte1, diaCorte2);
+                tMes = qT.mes; tQ1 = qT.q1; tQ2 = qT.q2;
+            }
+
+            // Carregamento
+            let cMes, cQ1, cQ2;
+            if (tipoPeriodoCarreg === 'mensal') {
+                const mC = calcularIntervaloMensal(ano, mes, diaCorteCarreg1, diaCorteCarreg2);
+                cMes = mC; cQ1 = mC; cQ2 = mC;
+            } else {
+                const qC = calcularIntervalosQuinzenais(ano, mes, diaCorteCarreg1, diaCorteCarreg2);
+                cMes = qC.mes; cQ1 = qC.q1; cQ2 = qC.q2;
+            }
+
+            let strValMes = `${formatarDataChave(tMes.inicio)}|${formatarDataChave(tMes.fim)}|${formatarDataChave(cMes.inicio)}|${formatarDataChave(cMes.fim)}`;
+            let strValQ1 = `${formatarDataChave(tQ1.inicio)}|${formatarDataChave(tQ1.fim)}|${formatarDataChave(cQ1.inicio)}|${formatarDataChave(cQ1.fim)}`;
+            let strValQ2 = `${formatarDataChave(tQ2.inicio)}|${formatarDataChave(tQ2.fim)}|${formatarDataChave(cQ2.inicio)}|${formatarDataChave(cQ2.fim)}`;
+
+            // Usa o período quinzenal como referência de rótulo para Q1/Q2
+            let refQ1 = (tipoPeriodoTransp === 'quinzenal') ? tQ1 : cQ1;
+            let refQ2 = (tipoPeriodoTransp === 'quinzenal') ? tQ2 : cQ2;
             
             opsHtml += `<option value="${strValMes}" class="font-black text-sky-400">■ MÊS COMPLETO: ${mesNome}/${String(ano).slice(2)}</option>`;
-            
-            let strTextQ1 = `Q1 ${mesNome}/${String(ano).slice(2)} - ${String(dataQ1Inicio.getDate()).padStart(2,'0')}/${String(dataQ1Inicio.getMonth()+1).padStart(2,'0')} a ${String(dataQ1Fim.getDate()).padStart(2,'0')}/${String(dataQ1Fim.getMonth()+1).padStart(2,'0')}`;
-            opsHtml += `<option value="${strValQ1}">-- ${strTextQ1}</option>`;
-            
-            let strTextQ2 = `Q2 ${mesNome}/${String(ano).slice(2)} - ${String(dataQ2Inicio.getDate()).padStart(2,'0')}/${String(dataQ2Inicio.getMonth()+1).padStart(2,'0')} a ${String(dataQ2Fim.getDate()).padStart(2,'0')}/${String(dataQ2Fim.getMonth()+1).padStart(2,'0')}`;
-            opsHtml += `<option value="${strValQ2}">-- ${strTextQ2}</option>`;
+            opsHtml += `<option value="${strValQ1}">-- Q1 ${mesNome}/${String(ano).slice(2)} - ${fmtCurto(refQ1.inicio)} a ${fmtCurto(refQ1.fim)}</option>`;
+            opsHtml += `<option value="${strValQ2}">-- Q2 ${mesNome}/${String(ano).slice(2)} - ${fmtCurto(refQ2.inicio)} a ${fmtCurto(refQ2.fim)}</option>`;
         }
         
         select.innerHTML = opsHtml;
@@ -334,7 +386,9 @@ window.initProducaoFrota = async function() {
         let achouAtual = false;
         Array.from(select.options).forEach(opt => {
             if(!opt.value) return;
-            let [inicio, fim] = opt.value.split('|');
+            let partes = opt.value.split('|');
+            let inicio = (tipoPeriodoTransp === 'quinzenal') ? partes[0] : partes[2];
+            let fim = (tipoPeriodoTransp === 'quinzenal') ? partes[1] : partes[3];
             let tInicio = getFastTime(inicio);
             let dFim = new Date(getFastTime(fim));
             dFim.setHours(23, 59, 59, 999); 
@@ -354,17 +408,21 @@ window.initProducaoFrota = async function() {
 
     function aplicarDatasNosInputs(valorSelect) {
         if(!valorSelect) return;
-        const [inicio, fim] = valorSelect.split('|');
+        const partes = valorSelect.split('|');
+        const inicioTransp = partes[0];
+        const fimTransp = partes[1];
+        const inicioCarreg = partes[2] || inicioTransp;
+        const fimCarreg = partes[3] || fimTransp;
         
         const elInicioTransp = document.getElementById('dataInicioTransp');
         const elFimTransp = document.getElementById('dataFimTransp');
         const elInicioCarreg = document.getElementById('dataInicioCarreg');
         const elFimCarreg = document.getElementById('dataFimCarreg');
 
-        if(elInicioTransp) elInicioTransp.value = inicio;
-        if(elFimTransp) elFimTransp.value = fim;
-        if(elInicioCarreg) elInicioCarreg.value = inicio;
-        if(elFimCarreg) elFimCarreg.value = fim;
+        if(elInicioTransp) elInicioTransp.value = inicioTransp;
+        if(elFimTransp) elFimTransp.value = fimTransp;
+        if(elInicioCarreg) elInicioCarreg.value = inicioCarreg;
+        if(elFimCarreg) elFimCarreg.value = fimCarreg;
     }
 
     async function carregarMetas() {
@@ -372,11 +430,16 @@ window.initProducaoFrota = async function() {
             const client = getSupabaseClient();
             const filialAtual = (typeof currentUser !== 'undefined' && currentUser.filial_id) ? currentUser.filial_id : 'CENTRAL';
             const isFilial6 = String(filialAtual) === '6';
+            const padraoTipo = isFilial6 ? 'mensal' : 'quinzenal';
             const padraoDia1 = isFilial6 ? 25 : 5;
             const padraoDia2 = isFilial6 ? 24 : 20;
 
+            tipoPeriodoTransp = padraoTipo;
+            tipoPeriodoCarreg = padraoTipo;
             diaCorte1 = padraoDia1;
             diaCorte2 = padraoDia2;
+            diaCorteCarreg1 = padraoDia1;
+            diaCorteCarreg2 = padraoDia2;
                          
             if (client) {
                 const { data } = await client
@@ -388,8 +451,12 @@ window.initProducaoFrota = async function() {
                 if (data) {
                     metaTransporteDiaria = parseFloat(data.meta_diaria_transporte || 0);
                     metaCarregamentoDiaria = parseFloat(data.meta_diaria_carregamento || 0);
+                    tipoPeriodoTransp = data.tipo_periodo_transp || padraoTipo;
+                    tipoPeriodoCarreg = data.tipo_periodo_carreg || padraoTipo;
                     diaCorte1 = parseInt(data.dia_fechamento_1) || padraoDia1;
                     diaCorte2 = parseInt(data.dia_fechamento_2) || padraoDia2;
+                    diaCorteCarreg1 = parseInt(data.dia_fechamento_carreg_1) || diaCorte1;
+                    diaCorteCarreg2 = parseInt(data.dia_fechamento_carreg_2) || diaCorte2;
                     return;
                 }
             }
@@ -398,8 +465,12 @@ window.initProducaoFrota = async function() {
             if (metasSalvas) {
                 metaTransporteDiaria = parseFloat(metasSalvas.meta_diaria_transporte || 0);
                 metaCarregamentoDiaria = parseFloat(metasSalvas.meta_diaria_carregamento || 0);
+                tipoPeriodoTransp = metasSalvas.tipo_periodo_transp || padraoTipo;
+                tipoPeriodoCarreg = metasSalvas.tipo_periodo_carreg || padraoTipo;
                 diaCorte1 = parseInt(metasSalvas.dia_fechamento_1) || padraoDia1;
                 diaCorte2 = parseInt(metasSalvas.dia_fechamento_2) || padraoDia2;
+                diaCorteCarreg1 = parseInt(metasSalvas.dia_fechamento_carreg_1) || diaCorte1;
+                diaCorteCarreg2 = parseInt(metasSalvas.dia_fechamento_carreg_2) || diaCorte2;
             }
         } catch (error) {
             console.error("[PRODUCAO] Erro ao buscar metas:", error);
