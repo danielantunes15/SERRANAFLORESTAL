@@ -3,11 +3,14 @@
 window.veiculosRevisaoDb = [];
 window.veiculosRevisaoFiltrados = [];
 window.abaAtivaManutencao = 'lista';
-window.paradasProgramadas = []; 
+window.paradasProgramadas = [];
+window.paradasProgramadasTodas = [];
+window.ordensServicoControle = [];
 window.kmIntervaloFilial = 40000;
 window.horimetroIntervaloFilial = 500;
 window.diasIntervaloEletroFilial = 90;
 window.diasIntervaloEletroComboioFilial = 180;
+window._matrizCelulasCache = new Map();
 
 window.obterFilialUsuarioLogadoRev = function() {
     return (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') 
@@ -18,6 +21,7 @@ window.obterFilialUsuarioLogadoRev = function() {
 window.formatarDataHoraCerta = function(isoString) {
     if (!isoString) return '';
     const d = new Date(isoString);
+    if (isNaN(d)) return String(isoString);
     return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
@@ -45,6 +49,54 @@ function _mapearCategoriaRev(tipoVeiculo) {
     }
     return _normalizarTextoRev(tipoVeiculo);
 }
+
+function _classificarTipoOSControle(os) {
+    const tipo = _removerAcentosRev(os.tipo || '');
+    const status = _removerAcentosRev(os.status || '');
+    if (tipo.includes('SINISTRO') || status.includes('SINISTRADO') || tipo.includes('S.O.S') || tipo.includes('SOCORRO')) {
+        return 'SOS';
+    }
+    if (
+        tipo.includes('PREVENTIVA') ||
+        tipo.includes('LUBRIFICACAO') ||
+        tipo.includes('INSPECAO') ||
+        tipo.includes('ITR') ||
+        tipo.includes('REAPERTO')
+    ) {
+        return 'PREVENTIVA';
+    }
+    return 'CORRETIVA';
+}
+
+function _formatarMesAnoInputAtual() {
+    const hoje = new Date();
+    return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// ======================= NAVEGAÇÃO ENTRE ABAS =======================
+window.alternarAbaManutencao = function(aba) {
+    window.abaAtivaManutencao = aba;
+
+    const abas = {
+        lista: { panel: 'tabConteudoLista', btn: 'btnTabManutLista', display: 'flex' },
+        matriz: { panel: 'tabConteudoMatriz', btn: 'btnTabManutMatriz', display: 'block' },
+        calendario_preventiva: { panel: 'tabConteudoCalPrev', btn: 'btnTabManutCalPrev', display: 'block' },
+        relatorio_preventivas: { panel: 'tabConteudoRelPrev', btn: 'btnTabManutRelPrev', display: 'block' },
+        sugestoes: { panel: 'tabConteudoSugestoes', btn: 'btnTabManutSugestoes', display: 'block' }
+    };
+
+    Object.keys(abas).forEach(k => {
+        const elPanel = document.getElementById(abas[k].panel);
+        const elBtn = document.getElementById(abas[k].btn);
+        if (elPanel) elPanel.style.display = k === aba ? abas[k].display : 'none';
+        if (elBtn) elBtn.classList.toggle('active', k === aba);
+    });
+
+    if (aba === 'matriz') window.renderizarMatrizParadas();
+    else if (aba === 'calendario_preventiva') window.renderizarCalendarioPreventivas();
+    else if (aba === 'relatorio_preventivas') window.renderizarRelatorioPreventivas();
+    else if (aba === 'sugestoes') window.renderizarSugestoesManutencao();
+};
 
 // Busca unificada nas novas tabelas: frotas_documentos + frota_engates + frota_carretas_unificadas
 async function _carregarFrotasBaseManutencao(filialId) {
@@ -93,7 +145,7 @@ async function _carregarFrotasBaseManutencao(filialId) {
         if (stOp === 'INATIVO') return;
 
         const cat = _mapearCategoriaRev(doc.tipo_veiculo);
-        if (cat === 'SEMIRREBOQUE') return; // Semirreboques entram via engate ou carreta unificada
+        if (cat === 'SEMIRREBOQUE') return;
 
         const identPrincipal = _normalizarPlacaRev(doc.placa)
             || _normalizarTextoRev(doc.numero_go)
@@ -134,7 +186,7 @@ async function _carregarFrotasBaseManutencao(filialId) {
         }
     });
 
-    // 2. Carretas Unificadas (GO / RMT) livres (não engatadas em nenhum cavalo)
+    // 2. Carretas Unificadas (GO / RMT) livres
     unificadas.forEach(u => {
         if (u.ativo === false) return;
         const stOp = _normalizarTextoRev(u.status_operacional || 'ATIVO');
@@ -267,11 +319,19 @@ window.salvarParametrosKm = async function() {
 };
 
 window.initControleManutencao = async function() {
-    console.log("Módulo Central de Manutenção Inicializado.");
+    console.log("Módulo Central Inteligente de Manutenção Inicializado.");
     const elPlaca = document.getElementById('filtroPlacaRevisao');
     const elStatus = document.getElementById('filtroStatusRevisao');
+    const elCat = document.getElementById('filtroCategoriaRevisao');
     if (elPlaca) elPlaca.value = '';
     if (elStatus) elStatus.value = '';
+    if (elCat) elCat.value = 'TODAS';
+
+    const mesAtual = _formatarMesAnoInputAtual();
+    const elMatrizMes = document.getElementById('filtroMatrizMes');
+    const elCalPrevMes = document.getElementById('filtroCalPrevMes');
+    if (elMatrizMes && !elMatrizMes.value) elMatrizMes.value = mesAtual;
+    if (elCalPrevMes && !elCalPrevMes.value) elCalPrevMes.value = mesAtual;
 
     await window.carregarParametrosKmFilial();
     await window.carregarVeiculosManutencao(true);
@@ -292,21 +352,31 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
             await window.sincronizarComPlanilhaGoogle();
         }
 
-        let queryParadas = window.supabaseClient.from('manutencao_paradas_programadas').select('*').eq('status', 'Pendente');
+        let queryParadas = window.supabaseClient.from('manutencao_paradas_programadas').select('*');
         if (filialId !== null) queryParadas = queryParadas.eq('filial_id', filialId);
 
         let queryRevisoes = window.supabaseClient.from('manutencao_revisoes').select('*');
         if (filialId !== null) queryRevisoes = queryRevisoes.eq('filial_id', filialId);
 
-        const [resParadas, veiculosFiltrados, resRevisoes] = await Promise.all([
+        let queryOS = window.supabaseClient.from('ordens_servico').select('*').order('id', { ascending: false }).limit(2000);
+        if (filialId !== null) queryOS = queryOS.eq('filial_id', filialId);
+
+        const [resParadas, veiculosFiltrados, resRevisoes, resOS] = await Promise.all([
             queryParadas,
             _carregarFrotasBaseManutencao(filialId),
-            queryRevisoes
+            queryRevisoes,
+            queryOS
         ]);
 
         if (resRevisoes.error) throw resRevisoes.error;
 
-        window.paradasProgramadas = resParadas.data || [];
+        window.paradasProgramadasTodas = (resParadas.data || []).filter(p => p.status !== 'Cancelada');
+        window.paradasProgramadas = window.paradasProgramadasTodas.filter(p => p.status === 'Pendente');
+        window.ordensServicoControle = (resOS.data || []).filter(os => os.inativa !== 1 && os.inativa !== true);
+        if (!window.ordensServico || window.ordensServico.length === 0) {
+            window.ordensServico = window.ordensServicoControle;
+        }
+
         const revisoes = resRevisoes.data || [];
 
         const revisoesMap = new Map();
@@ -368,7 +438,6 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
             const cat = String(frota.categoria || '').toUpperCase();
             
             if (cat.includes('TRITREM')) {
-                // 1) Cavalo do TRITREM (Motor) - Chave própria baseada na placa do cavalo
                 const placaCavalo = frota.cavalo || 'N/A';
                 const frotaCavalo = frota.numero_frota || 'N/A';
                 const revCavalo = revisoesMap.get(_normalizarTextoRev(placaCavalo)) || revisoesMap.get(_normalizarTextoRev(frotaCavalo)) || {};
@@ -377,7 +446,6 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
                     frota.id + '_C', frota, revCavalo, placaCavalo, frotaCavalo, 'TRITREM', [], 'cavalo', placaCavalo
                 ));
                 
-                // 2) Conjunto GO (Carretas) - Chave independente baseada no Nº GO para não misturar com o cavalo
                 const numGO = frota.go || 'N/A';
                 if (numGO !== 'N/A' && numGO !== '') {
                     const chaveGOClean = `GO_${numGO}`;
@@ -406,7 +474,6 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
                     frota.id, frota, revGO, numGO, numGO, 'CARRETA', compGO, 'go', chaveGOClean
                 ));
             } else {
-                // Lógica normal para as demais categorias (GRUA, COMBOIO, PRANCHA)
                 const placaPrincipal = frota.cavalo || frota.go || 'N/A';
                 const frotaNum = frota.numero_frota || frota.go || 'N/A';
                 const rev = revisoesMap.get(_normalizarTextoRev(placaPrincipal)) || revisoesMap.get(_normalizarTextoRev(frotaNum)) || {};
@@ -423,6 +490,11 @@ window.carregarVeiculosManutencao = async function(forcarSincronizacao = false) 
         });
 
         window.filtrarRevisoesManutencao();
+        window.renderizarSugestoesManutencao();
+
+        if (window.abaAtivaManutencao === 'matriz') window.renderizarMatrizParadas();
+        else if (window.abaAtivaManutencao === 'calendario_preventiva') window.renderizarCalendarioPreventivas();
+        else if (window.abaAtivaManutencao === 'relatorio_preventivas') window.renderizarRelatorioPreventivas();
     } catch (e) {
         console.error("Erro ao carregar:", e);
         const tbodyCavalos = document.getElementById('tbControleRevisoesCavalos');
@@ -551,6 +623,7 @@ window.renderizarControleManutencao = function() {
     if (document.getElementById('totRevEmDia')) document.getElementById('totRevEmDia').innerText = totDia;
     if (document.getElementById('totRevAtencao')) document.getElementById('totRevAtencao').innerText = totAtencao;
     if (document.getElementById('totRevAtrasadas')) document.getElementById('totRevAtrasadas').innerText = totAtrasada;
+    if (document.getElementById('totParadasPendentes')) document.getElementById('totParadasPendentes').innerText = (window.paradasProgramadas || []).length;
 
     if (window.veiculosRevisaoFiltrados.length === 0) {
         tbodyCavalos.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhum veículo/cavalo corresponde aos filtros.</td></tr>`;
@@ -564,14 +637,13 @@ window.renderizarControleManutencao = function() {
     });
 
     window.mapOSAberta = new Map();
-    if (window.ordensServico) {
-        window.ordensServico.forEach(o => {
-            if (o.status !== 'Concluída' && o.status !== 'Agendada') {
-                if (o.placa) window.mapOSAberta.set(o.placa, o);
-                if (o.go) window.mapOSAberta.set(o.go, o);
-            }
-        });
-    }
+    const listaOS = window.ordensServicoControle.length > 0 ? window.ordensServicoControle : (window.ordensServico || []);
+    listaOS.forEach(o => {
+        if (o.status !== 'Concluída' && o.status !== 'Agendada') {
+            if (o.placa) window.mapOSAberta.set(o.placa, o);
+            if (o.go) window.mapOSAberta.set(o.go, o);
+        }
+    });
 
     const gruposCavalos = {};
     const gruposCarretas = {};
@@ -620,7 +692,7 @@ window.renderizarControleManutencao = function() {
 
             const trHeader = document.createElement('tr');
             trHeader.innerHTML = `
-                <td colspan="7" style="text-align: left; background: rgba(59, 130, 246, 0.1); color: var(--ccol-blue-bright); font-weight: bold; padding: 12px 20px; border-top: 2px solid rgba(59, 130, 246, 0.3); border-bottom: 2px solid rgba(59, 130, 246, 0.3); font-size: 1.1rem; letter-spacing: 1px;">
+                <td colspan="7" style="text-align: left; background: rgba(59, 130, 246, 0.1); color: var(--ccol-blue-bright); font-weight: bold; padding: 12px 20px; border-top: 2px solid rgba(59, 130, 246, 0.3); border-bottom: 2px solid rgba(59, 130, 246, 0.3); font-size: 1.05rem; letter-spacing: 1px;">
                     <i class="fas fa-layer-group"></i> CATEGORIA: ${categoria} <span style="font-size: 0.85rem; color: var(--text-secondary); margin-left: 10px;">(${veiculosDoGrupo.length} equipamentos)</span>
                 </td>
             `;
@@ -635,10 +707,8 @@ window.renderizarControleManutencao = function() {
 
                 if (v.tipo_split === 'go') {
                     tituloExibicao = `Nº GO: ${v.placa}`;
-                    textoFrota = ``; // Não exibe "Frota: ..." para o GO
-                } else if (v.tipo_split === 'cavalo') {
-                    // Mantém como está
-                } else {
+                    textoFrota = ``;
+                } else if (v.tipo_split !== 'cavalo') {
                     const isTritrem = String(v.tipo).toUpperCase().includes('TRITREM');
                     const isCarreta = String(v.tipo).toUpperCase().includes('CARRETA');
                     if (isTritrem && v.go && v.go !== 'N/A' && v.numero_frota !== v.go) {
@@ -650,7 +720,7 @@ window.renderizarControleManutencao = function() {
                 }
 
                 let idVeiculoHtml = `
-                    <div style="font-weight: 800; color: #fff; font-size: 1.2rem; letter-spacing: 1px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--text-secondary);" onclick="window.abrirPainelHistorico('${v.chave_busca_db}')" title="Ver Histórico">${tituloExibicao}</div>
+                    <div style="font-weight: 800; color: #fff; font-size: 1.15rem; letter-spacing: 1px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--text-secondary);" onclick="window.abrirPainelHistorico('${v.chave_busca_db}')" title="Ver Histórico">${tituloExibicao}</div>
                     ${textoFrota ? `<div style="color: var(--ccol-blue-bright); font-size: 0.85rem; font-weight: bold;">${textoFrota}</div>` : ''}
                     ${subtituloExtra}
                 `;
@@ -758,6 +828,575 @@ window.renderizarControleManutencao = function() {
         tbodyCarretas.appendChild(fragmentCarretas);
     } else {
         tbodyCarretas.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhuma carreta/GO corresponde aos filtros.</td></tr>`;
+    }
+};
+
+// ======================= ABA 2: MATRIZ DE PARADAS (1 A 31) =======================
+window.renderizarMatrizParadas = function() {
+    const thead = document.getElementById('theadMatrizParadas');
+    const tbody = document.getElementById('tbodyMatrizParadas');
+    const resumoEl = document.getElementById('resumoMatrizMes');
+    if (!thead || !tbody) return;
+
+    const mesVal = document.getElementById('filtroMatrizMes')?.value || _formatarMesAnoInputAtual();
+    const tipoFiltro = document.getElementById('filtroMatrizTipo')?.value || 'TODOS';
+    const catFiltro = document.getElementById('filtroMatrizCategoria')?.value || 'TODAS';
+    const busca = (document.getElementById('filtroMatrizBusca')?.value || '').toLowerCase().trim();
+
+    const [anoStr, mesStr] = mesVal.split('-');
+    const ano = parseInt(anoStr);
+    const mes = parseInt(mesStr); // 1-12
+    const diasNoMes = new Date(ano, mes, 0).getDate();
+    const hoje = new Date();
+    const isMesAtual = (hoje.getFullYear() === ano && (hoje.getMonth() + 1) === mes);
+    const diaHoje = hoje.getDate();
+
+    window._matrizCelulasCache = new Map();
+
+    // Cabeçalho (Frota/Placa + Dias 1..diasNoMes + Total)
+    const diasSemana = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+    let thHtml = `<tr><th class="col-frota">Frota / Placa</th>`;
+    for (let d = 1; d <= diasNoMes; d++) {
+        const dt = new Date(ano, mes - 1, d);
+        const fds = dt.getDay() === 0 || dt.getDay() === 6;
+        const cls = (isMesAtual && d === diaHoje) ? 'dia-hoje' : (fds ? 'dia-fds' : '');
+        thHtml += `<th class="${cls}">${d}<div style="font-size:0.62rem; font-weight:normal; opacity:0.75;">${diasSemana[dt.getDay()]}</div></th>`;
+    }
+    thHtml += `<th class="col-total">Total</th></tr>`;
+    thead.innerHTML = thHtml;
+
+    // Coleta eventos do mês (O.S. + Paradas Programadas)
+    const mapaEventosPorChave = new Map();
+    const adicionarEvento = (chaveNorm, dia, evento) => {
+        if (!chaveNorm || dia < 1 || dia > diasNoMes) return;
+        const key = `${chaveNorm}|${dia}`;
+        if (!mapaEventosPorChave.has(key)) mapaEventosPorChave.set(key, []);
+        mapaEventosPorChave.get(key).push(evento);
+    };
+
+    (window.ordensServicoControle || []).forEach(os => {
+        if (!os.data_abertura) return;
+        const dtStr = String(os.data_abertura).substring(0, 10);
+        if (!dtStr.startsWith(`${anoStr}-${mesStr}`)) return;
+        const dia = parseInt(dtStr.substring(8, 10));
+        const catTipo = _classificarTipoOSControle(os);
+        if (tipoFiltro !== 'TODOS' && tipoFiltro !== catTipo) return;
+
+        const placaNorm = _normalizarPlacaRev(os.placa);
+        const ev = {
+            origem: 'OS',
+            categoriaTipo: catTipo,
+            numero: os.numero_os || os.id,
+            tipo: os.tipo || 'Manutenção',
+            status: os.status || '-',
+            data: os.data_abertura,
+            detalhe: os.problema || 'Sem descrição'
+        };
+        adicionarEvento(placaNorm, dia, ev);
+        if (os.placa) adicionarEvento(_normalizarTextoRev(os.placa), dia, ev);
+    });
+
+    (window.paradasProgramadasTodas || []).forEach(p => {
+        if (!p.data_programada) return;
+        const dtStr = String(p.data_programada).substring(0, 10);
+        if (!dtStr.startsWith(`${anoStr}-${mesStr}`)) return;
+        const dia = parseInt(dtStr.substring(8, 10));
+        if (tipoFiltro !== 'TODOS' && tipoFiltro !== 'PROGRAMADA') return;
+
+        const ev = {
+            origem: 'PARADA',
+            categoriaTipo: 'PROGRAMADA',
+            numero: p.id,
+            tipo: 'Parada Programada',
+            status: p.status || 'Pendente',
+            data: p.data_programada,
+            detalhe: p.motivo || 'Sem motivo'
+        };
+        adicionarEvento(_normalizarPlacaRev(p.placa), dia, ev);
+        adicionarEvento(_normalizarTextoRev(p.placa), dia, ev);
+    });
+
+    // Filtra veículos
+    let listaVeiculos = (window.veiculosRevisaoDb || []).filter(v => {
+        const matchCat = catFiltro === 'TODAS' || (v.tipo && v.tipo.toUpperCase().includes(catFiltro));
+        const matchBusca = !busca ||
+            (v.placa && v.placa.toLowerCase().includes(busca)) ||
+            (v.numero_frota && v.numero_frota.toLowerCase().includes(busca)) ||
+            (v.go && v.go.toLowerCase().includes(busca));
+        return matchCat && matchBusca;
+    });
+
+    listaVeiculos.sort((a, b) => (a.numero_frota || a.placa || '').localeCompare((b.numero_frota || b.placa || ''), undefined, { numeric: true }));
+
+    let totaisPorDia = new Array(diasNoMes + 1).fill(0);
+    let totalGeralMes = 0;
+    let totalCorretivasMes = 0;
+    let totalPreventivasMes = 0;
+
+    let rowsHtml = '';
+    listaVeiculos.forEach(v => {
+        const chave1 = _normalizarPlacaRev(v.placa);
+        const chave2 = _normalizarTextoRev(v.chave_busca_db);
+        const labelFrota = v.tipo_split === 'go'
+            ? `GO ${v.placa}`
+            : (v.numero_frota && v.numero_frota !== v.placa ? `${v.numero_frota} • ${v.placa}` : v.placa);
+
+        let totalLinha = 0;
+        let tds = '';
+
+        for (let d = 1; d <= diasNoMes; d++) {
+            const dt = new Date(ano, mes - 1, d);
+            const fds = dt.getDay() === 0 || dt.getDay() === 6;
+
+            // Mescla eventos das chaves possíveis sem duplicar
+            const evs1 = mapaEventosPorChave.get(`${chave1}|${d}`) || [];
+            const evs2 = chave2 !== chave1 ? (mapaEventosPorChave.get(`${chave2}|${d}`) || []) : [];
+            const vistos = new Set();
+            const eventosDia = [];
+            [...evs1, ...evs2].forEach(ev => {
+                const uid = `${ev.origem}_${ev.numero}`;
+                if (!vistos.has(uid)) {
+                    vistos.add(uid);
+                    eventosDia.push(ev);
+                }
+            });
+
+            if (eventosDia.length > 0) {
+                totalLinha += eventosDia.length;
+                totaisPorDia[d] += eventosDia.length;
+                totalGeralMes += eventosDia.length;
+
+                const tiposUnicos = [...new Set(eventosDia.map(e => e.categoriaTipo))];
+                eventosDia.forEach(e => {
+                    if (e.categoriaTipo === 'CORRETIVA') totalCorretivasMes++;
+                    if (e.categoriaTipo === 'PREVENTIVA') totalPreventivasMes++;
+                });
+
+                let pillCls = 'pill-corretiva';
+                if (tiposUnicos.length > 1) pillCls = 'pill-mista';
+                else if (tiposUnicos[0] === 'PREVENTIVA') pillCls = 'pill-preventiva';
+                else if (tiposUnicos[0] === 'SOS') pillCls = 'pill-sos';
+                else if (tiposUnicos[0] === 'PROGRAMADA') pillCls = 'pill-programada';
+
+                const cacheKey = `${v.id}_${d}`;
+                window._matrizCelulasCache.set(cacheKey, {
+                    veiculo: labelFrota,
+                    dataStr: `${String(d).padStart(2, '0')}/${mesStr}/${anoStr}`,
+                    eventos: eventosDia
+                });
+
+                tds += `<td class="${fds ? 'dia-fds' : ''}">
+                    <span class="cell-parada-pill ${pillCls}" onclick="window.abrirModalDetalheDia('${cacheKey}')" title="${eventosDia.length} parada(s) — clique para detalhar">${eventosDia.length}</span>
+                </td>`;
+            } else {
+                tds += `<td class="${fds ? 'dia-fds' : ''}" style="color: rgba(255,255,255,0.08);">·</td>`;
+            }
+        }
+
+        const corTotalLinha = totalLinha >= 3 ? '#f87171' : (totalLinha > 0 ? '#fbbf24' : '#64748b');
+        rowsHtml += `
+            <tr>
+                <td class="col-frota">
+                    <div style="font-weight: 800; color: #f8fafc; font-size: 0.82rem;">${labelFrota}</div>
+                    <div style="font-size: 0.68rem; color: #64748b;">${v.tipo}</div>
+                </td>
+                ${tds}
+                <td class="col-total" style="color: ${corTotalLinha};">${totalLinha}</td>
+            </tr>
+        `;
+    });
+
+    // Linha de totalizador diário no rodapé
+    let footerTds = '';
+    for (let d = 1; d <= diasNoMes; d++) {
+        const val = totaisPorDia[d];
+        footerTds += `<td style="background: #1e293b; font-weight: 800; color: ${val > 0 ? '#38bdf8' : '#475569'};">${val || '-'}</td>`;
+    }
+    rowsHtml += `
+        <tr>
+            <td class="col-frota" style="background: #1e293b; color: #38bdf8; font-weight: 900;">TOTAL POR DIA</td>
+            ${footerTds}
+            <td class="col-total" style="background: #1e293b; color: #38bdf8;">${totalGeralMes}</td>
+        </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml;
+
+    if (resumoEl) {
+        resumoEl.innerHTML = `Total no Mês: <span style="color:#38bdf8;">${totalGeralMes}</span> &nbsp;|&nbsp; Corretivas: <span style="color:#f87171;">${totalCorretivasMes}</span> &nbsp;|&nbsp; Preventivas: <span style="color:#34d399;">${totalPreventivasMes}</span>`;
+    }
+};
+
+window.abrirModalDetalheDia = function(cacheKey) {
+    const info = window._matrizCelulasCache.get(cacheKey);
+    if (!info) return;
+
+    document.getElementById('tituloModalDetalheDia').innerHTML = `<i class="fas fa-calendar-day"></i> ${info.veiculo} — ${info.dataStr}`;
+    const body = document.getElementById('bodyModalDetalheDia');
+    body.innerHTML = info.eventos.map(ev => {
+        let cor = '#ef4444';
+        if (ev.categoriaTipo === 'PREVENTIVA') cor = '#10b981';
+        else if (ev.categoriaTipo === 'SOS') cor = '#a855f7';
+        else if (ev.categoriaTipo === 'PROGRAMADA') cor = '#f59e0b';
+
+        return `
+            <div style="background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.08); border-left: 4px solid ${cor}; border-radius: 8px; padding: 12px 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <strong style="color: #fff; font-size: 0.95rem;">${ev.origem === 'OS' ? 'O.S. #' + ev.numero : 'Parada Programada'} — ${ev.tipo}</strong>
+                    <span style="background: rgba(255,255,255,0.08); color: ${cor}; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold;">${ev.status}</span>
+                </div>
+                <div style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px;"><i class="fas fa-clock"></i> ${window.formatarDataHoraCerta(ev.data)}</div>
+                <div style="font-size: 0.85rem; color: #e2e8f0;">${ev.detalhe}</div>
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('modalDetalheDiaMatriz').classList.add('show');
+};
+
+window.fecharModalDetalheDia = function() {
+    document.getElementById('modalDetalheDiaMatriz').classList.remove('show');
+};
+
+window.exportarMatrizParadasExcel = function() {
+    const table = document.getElementById('tabelaMatrizParadas');
+    if (!table) return;
+    let csv = '\uFEFF';
+    table.querySelectorAll('tr').forEach(tr => {
+        const cols = Array.from(tr.querySelectorAll('th, td')).map(c => `"${c.innerText.replace(/\n/g, ' ').replace(/"/g, '""').trim()}"`);
+        csv += cols.join(';') + '\n';
+    });
+    const mesVal = document.getElementById('filtroMatrizMes')?.value || _formatarMesAnoInputAtual();
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Matriz_Paradas_${mesVal}.csv`;
+    link.click();
+};
+
+// ======================= ABA 3: CALENDÁRIO DE PREVENTIVAS =======================
+window.navegarMesCalPrev = function(delta) {
+    const input = document.getElementById('filtroCalPrevMes');
+    if (!input) return;
+    const [ano, mes] = (input.value || _formatarMesAnoInputAtual()).split('-').map(Number);
+    const novaData = new Date(ano, (mes - 1) + delta, 1);
+    input.value = `${novaData.getFullYear()}-${String(novaData.getMonth() + 1).padStart(2, '0')}`;
+    window.renderizarCalendarioPreventivas();
+};
+
+window.renderizarCalendarioPreventivas = function() {
+    const grid = document.getElementById('gridCalendarioPreventivas');
+    if (!grid) return;
+
+    const mesVal = document.getElementById('filtroCalPrevMes')?.value || _formatarMesAnoInputAtual();
+    const [anoStr, mesStr] = mesVal.split('-');
+    const ano = parseInt(anoStr);
+    const mes = parseInt(mesStr);
+
+    const primeiroDiaSemana = new Date(ano, mes - 1, 1).getDay();
+    const diasNoMes = new Date(ano, mes, 0).getDate();
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    const eventosPorDia = {};
+    const addEv = (dataIso, item) => {
+        if (!dataIso || !dataIso.startsWith(`${anoStr}-${mesStr}`)) return;
+        const d = parseInt(dataIso.substring(8, 10));
+        if (!eventosPorDia[d]) eventosPorDia[d] = [];
+        eventosPorDia[d].push(item);
+    };
+
+    // 1. Paradas Programadas
+    (window.paradasProgramadasTodas || []).forEach(p => {
+        if (!p.data_programada) return;
+        addEv(String(p.data_programada).substring(0, 10), {
+            classe: 'agendada',
+            titulo: `📅 ${p.placa}`,
+            tooltip: `Parada Programada: ${p.placa} - ${p.motivo}`,
+            placa: p.placa
+        });
+    });
+
+    // 2. O.S. Preventivas
+    (window.ordensServicoControle || []).forEach(os => {
+        if (!os.data_abertura || _classificarTipoOSControle(os) !== 'PREVENTIVA') return;
+        addEv(String(os.data_abertura).substring(0, 10), {
+            classe: 'os-prev',
+            titulo: `🔧 ${os.placa} (#${os.numero_os || os.id})`,
+            tooltip: `O.S. Preventiva: ${os.tipo} (${os.status})`,
+            placa: os.placa
+        });
+    });
+
+    // 3. Projeções de Vencimento (KM/Horímetro e Inspeção Eletromecânica)
+    (window.veiculosRevisaoDb || []).forEach(v => {
+        if (v.previsao_dias !== null && v.previsao_dias >= 0 && v.previsao_dias <= 60) {
+            const dtProj = new Date(hoje.getTime() + v.previsao_dias * 86400000);
+            const iso = `${dtProj.getFullYear()}-${String(dtProj.getMonth() + 1).padStart(2, '0')}-${String(dtProj.getDate()).padStart(2, '0')}`;
+            addEv(iso, {
+                classe: 'projecao',
+                titulo: `⚡ Prev. KM: ${v.placa}`,
+                tooltip: `Previsão de vencimento por KM/H (${v.placa}) - Clique para agendar parada`,
+                placa: v.chave_busca_db,
+                agendar: true
+            });
+        }
+        if (v.data_proxima_inspecao) {
+            addEv(v.data_proxima_inspecao, {
+                classe: 'projecao',
+                titulo: `🔌 Elétrica: ${v.placa}`,
+                tooltip: `Vencimento Insp. Eletromecânica (${v.placa}) - Clique para agendar parada`,
+                placa: v.chave_busca_db,
+                agendar: true
+            });
+        }
+    });
+
+    const diasCabecalho = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    let html = diasCabecalho.map(d => `<div class="cal-prev-header">${d}</div>`).join('');
+
+    for (let i = 0; i < primeiroDiaSemana; i++) {
+        html += `<div class="cal-prev-day outro-mes"></div>`;
+    }
+
+    for (let d = 1; d <= diasNoMes; d++) {
+        const isHoje = hoje.getFullYear() === ano && (hoje.getMonth() + 1) === mes && hoje.getDate() === d;
+        const lista = eventosPorDia[d] || [];
+        const evsHtml = lista.map(ev => {
+            const acao = ev.agendar
+                ? `window.abrirModalAgendarParada('${ev.placa}')`
+                : `window.abrirPainelHistorico('${ev.placa}')`;
+            return `<div class="cal-prev-event ${ev.classe}" onclick="${acao}" title="${ev.tooltip}">${ev.titulo}</div>`;
+        }).join('');
+
+        html += `
+            <div class="cal-prev-day ${isHoje ? 'hoje' : ''}">
+                <div class="cal-prev-day-num">
+                    <span>${d}</span>
+                    ${lista.length > 0 ? `<span style="font-size:0.68rem; color:#94a3b8;">${lista.length}</span>` : ''}
+                </div>
+                ${evsHtml}
+            </div>
+        `;
+    }
+
+    grid.innerHTML = html;
+};
+
+// ======================= ABA 4: RELATÓRIO DE PRÓXIMAS PREVENTIVAS =======================
+window.obterListaRelatorioPreventivas = function() {
+    const horizonte = parseInt(document.getElementById('filtroRelPrevHorizonte')?.value || '30');
+    const catFiltro = document.getElementById('filtroRelPrevCat')?.value || 'TODAS';
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    const itens = [];
+
+    (window.veiculosRevisaoDb || []).forEach(v => {
+        if (catFiltro !== 'TODAS' && (!v.tipo || !v.tipo.toUpperCase().includes(catFiltro))) return;
+        const isGrua = String(v.tipo || '').toUpperCase().includes('GRUA');
+        const und = isGrua ? 'h' : 'km';
+        const parada = (window.paradasProgramadas || []).find(p => p.placa === v.chave_busca_db || p.placa === v.placa);
+
+        // 1. Preventiva por KM / Horímetro
+        if (v.km_proxima_revisao > 0 && v.previsao_dias !== null && v.previsao_dias <= horizonte) {
+            const restante = v.km_proxima_revisao - v.km_atual;
+            let prioridade = 'Programar';
+            let corPrio = '#38bdf8';
+            if (restante <= 0) { prioridade = 'ATRASADA'; corPrio = '#ef4444'; }
+            else if (v.previsao_dias <= 7) { prioridade = 'URGENTE'; corPrio = '#f59e0b'; }
+
+            itens.push({
+                veiculo: v,
+                tipoPrev: isGrua ? 'Preventiva (Horímetro)' : 'Preventiva (KM)',
+                atual: `${v.km_atual.toLocaleString('pt-BR')} ${und}`,
+                meta: `${v.km_proxima_revisao.toLocaleString('pt-BR')} ${und}`,
+                restanteStr: restante <= 0 ? `Vencida (${Math.abs(restante).toLocaleString('pt-BR')} ${und})` : `${restante.toLocaleString('pt-BR')} ${und} (~${v.previsao_dias}d)`,
+                diasOrdenacao: restante <= 0 ? -999 : v.previsao_dias,
+                prioridade,
+                corPrio,
+                parada
+            });
+        }
+
+        // 2. Inspeção Eletromecânica
+        if (v.data_proxima_inspecao && !isGrua) {
+            const [a, m, d] = v.data_proxima_inspecao.split('-');
+            const dtProx = new Date(a, m - 1, d);
+            dtProx.setHours(0, 0, 0, 0);
+            const diffDays = Math.round((dtProx - hoje) / 86400000);
+
+            if (diffDays <= horizonte) {
+                let prioridade = 'Programar';
+                let corPrio = '#8b5cf6';
+                if (diffDays < 0) { prioridade = 'ATRASADA'; corPrio = '#ef4444'; }
+                else if (diffDays <= 7) { prioridade = 'URGENTE'; corPrio = '#f59e0b'; }
+
+                itens.push({
+                    veiculo: v,
+                    tipoPrev: 'Insp. Eletromecânica',
+                    atual: '-',
+                    meta: `${d}/${m}/${a}`,
+                    restanteStr: diffDays < 0 ? `Atrasada ${Math.abs(diffDays)} dia(s)` : (diffDays === 0 ? 'Vence HOJE' : `Em ${diffDays} dia(s)`),
+                    diasOrdenacao: diffDays,
+                    prioridade,
+                    corPrio,
+                    parada
+                });
+            }
+        }
+    });
+
+    itens.sort((a, b) => a.diasOrdenacao - b.diasOrdenacao);
+    return itens;
+};
+
+window.renderizarRelatorioPreventivas = function() {
+    const tbody = document.getElementById('tbodyRelatorioPreventivas');
+    if (!tbody) return;
+
+    const itens = window.obterListaRelatorioPreventivas();
+    if (itens.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 25px; color: #94a3b8;">Nenhuma preventiva prevista para o horizonte selecionado.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = itens.map(item => {
+        const v = item.veiculo;
+        const nomeFrota = v.tipo_split === 'go' ? `GO ${v.placa}` : `${v.numero_frota} (${v.placa})`;
+        const paradaHtml = item.parada
+            ? `<span style="color:#34d399; font-weight:bold;"><i class="fas fa-check"></i> ${window.formatarDataHoraCerta(item.parada.data_programada)}</span>`
+            : `<span style="color:#94a3b8;">Não agendada</span>`;
+
+        return `
+            <tr>
+                <td style="font-weight: 800; color: #fff;">${nomeFrota}</td>
+                <td>${v.tipo}</td>
+                <td style="color: #cbd5e1; font-weight: 600;">${item.tipoPrev}</td>
+                <td>${item.atual}</td>
+                <td style="color: #38bdf8; font-weight: bold;">${item.meta}</td>
+                <td style="color: ${item.corPrio}; font-weight: bold;">${item.restanteStr}</td>
+                <td><span style="background: rgba(255,255,255,0.08); color: ${item.corPrio}; border: 1px solid ${item.corPrio}; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 800;">${item.prioridade}</span></td>
+                <td>${paradaHtml}</td>
+                <td style="text-align: right;">
+                    <button class="btn-primary-blue input-compacto" onclick="window.abrirModalAgendarParada('${v.chave_busca_db}')"><i class="fas fa-calendar-plus"></i> Agendar</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+};
+
+window.exportarRelatorioPreventivasExcel = function() {
+    const itens = window.obterListaRelatorioPreventivas();
+    if (itens.length === 0) return alert('Não há preventivas para exportar.');
+
+    let csv = '\uFEFF';
+    csv += 'Frota;Placa;Categoria;Tipo Preventiva;Atual;Meta/Vencimento;Restante/Prazo;Prioridade;Parada Agendada\n';
+    itens.forEach(i => {
+        const pStr = i.parada ? window.formatarDataHoraCerta(i.parada.data_programada) : 'Não agendada';
+        csv += `"${i.veiculo.numero_frota}";"${i.veiculo.placa}";"${i.veiculo.tipo}";"${i.tipoPrev}";"${i.atual}";"${i.meta}";"${i.restanteStr}";"${i.prioridade}";"${pStr}"\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Relatorio_Proximas_Preventivas_${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+};
+
+// ======================= ABA 5: INTELIGÊNCIA & SUGESTÕES =======================
+window.renderizarSugestoesManutencao = function() {
+    const elReinc = document.getElementById('listaSugestaoReincidencia');
+    const elAgrup = document.getElementById('listaSugestaoAgrupamento');
+    const elSemAg = document.getElementById('listaSugestaoSemAgendamento');
+    const badge = document.getElementById('badgeQtdSugestoes');
+
+    const hoje = new Date();
+    const ha30Dias = new Date(hoje.getTime() - 30 * 86400000);
+
+    // 1. Reincidência de corretivas (2+ corretivas nos últimos 30 dias)
+    const contagemCorretivas = {};
+    (window.ordensServicoControle || []).forEach(os => {
+        if (!os.data_abertura || _classificarTipoOSControle(os) !== 'CORRETIVA') return;
+        const dt = new Date(String(os.data_abertura).replace('Z', ''));
+        if (isNaN(dt) || dt < ha30Dias) return;
+        const p = _normalizarPlacaRev(os.placa);
+        if (!p) return;
+        contagemCorretivas[p] = (contagemCorretivas[p] || 0) + 1;
+    });
+
+    const reincidentes = Object.entries(contagemCorretivas)
+        .filter(([, qtd]) => qtd >= 2)
+        .sort((a, b) => b[1] - a[1]);
+
+    // 2. Agrupamento Inteligente (Preventiva KM <= 15 dias E Elétrica <= 20 dias)
+    const agrupamentos = [];
+    const criticosSemAgenda = [];
+
+    (window.veiculosRevisaoDb || []).forEach(v => {
+        const parada = (window.paradasProgramadas || []).find(p => p.placa === v.chave_busca_db || p.placa === v.placa);
+        let diasEletro = null;
+        if (v.data_proxima_inspecao) {
+            const [a, m, d] = v.data_proxima_inspecao.split('-');
+            const dtProx = new Date(a, m - 1, d);
+            diasEletro = Math.round((dtProx - hoje) / 86400000);
+        }
+
+        if (v.previsao_dias !== null && v.previsao_dias <= 15 && diasEletro !== null && diasEletro <= 20) {
+            agrupamentos.push({ v, diasEletro });
+        }
+
+        if ((v.score_risco >= 100 || (diasEletro !== null && diasEletro < 0)) && !parada) {
+            criticosSemAgenda.push({ v, diasEletro });
+        }
+    });
+
+    const totalAlertas = reincidentes.length + agrupamentos.length + criticosSemAgenda.length;
+    if (badge) {
+        badge.innerText = totalAlertas;
+        badge.style.display = totalAlertas > 0 ? 'inline-block' : 'none';
+    }
+
+    if (elReinc) {
+        elReinc.innerHTML = reincidentes.length === 0
+            ? `<div style="color:#94a3b8; font-size:0.85rem;">Nenhuma frota com reincidência crítica nos últimos 30 dias.</div>`
+            : reincidentes.slice(0, 8).map(([placa, qtd]) => `
+                <div class="sugestao-item">
+                    <div>
+                        <strong style="color:#fff;">${placa}</strong>
+                        <div style="font-size:0.78rem; color:#fca5a5;">${qtd} corretivas nos últimos 30 dias — recomendada inspeção preventiva geral.</div>
+                    </div>
+                    <button class="btn-secondary-dark input-compacto" style="border-color:#ef4444; color:#f87171;" onclick="window.abrirModalAgendarParada('${placa}')">Agendar</button>
+                </div>
+            `).join('');
+    }
+
+    if (elAgrup) {
+        elAgrup.innerHTML = agrupamentos.length === 0
+            ? `<div style="color:#94a3b8; font-size:0.85rem;">Nenhuma oportunidade de agrupamento identificada agora.</div>`
+            : agrupamentos.slice(0, 8).map(({ v, diasEletro }) => `
+                <div class="sugestao-item">
+                    <div>
+                        <strong style="color:#fff;">${v.placa} (${v.numero_frota})</strong>
+                        <div style="font-size:0.78rem; color:#93c5fd;">Preventiva (~${v.previsao_dias}d) e Elétrica (${diasEletro}d) próximas — faça juntas em 1 parada.</div>
+                    </div>
+                    <button class="btn-primary-blue input-compacto" onclick="window.abrirModalAgendarParada('${v.chave_busca_db}')">Agrupar</button>
+                </div>
+            `).join('');
+    }
+
+    if (elSemAg) {
+        elSemAg.innerHTML = criticosSemAgenda.length === 0
+            ? `<div style="color:#34d399; font-size:0.85rem;">Todos os veículos críticos já possuem parada programada!</div>`
+            : criticosSemAgenda.slice(0, 8).map(({ v }) => `
+                <div class="sugestao-item">
+                    <div>
+                        <strong style="color:#fff;">${v.placa} (${v.numero_frota})</strong>
+                        <div style="font-size:0.78rem; color:#fde68a;">Revisão/Inspeção vencida sem parada agendada na oficina.</div>
+                    </div>
+                    <button class="btn-secondary-dark input-compacto" style="border-color:#f59e0b; color:#fbbf24;" onclick="window.abrirModalAgendarParada('${v.chave_busca_db}')">Agendar</button>
+                </div>
+            `).join('');
     }
 };
 
@@ -988,7 +1627,7 @@ window.abrirModalKm = function(id) {
     document.getElementById('lblAtualSistemaTexto').innerText = lblTexto;
 
     document.getElementById('kmVeiculoId').value = v.id;
-    document.getElementById('kmVeiculoPlacaValor').value = v.chave_busca_db; // Usa a chave correta e isolada
+    document.getElementById('kmVeiculoPlacaValor').value = v.chave_busca_db;
     document.getElementById('kmVeiculoFrotaValor').value = v.numero_frota;
     document.getElementById('kmVeiculoTipoValor').value = v.tipo;
     
@@ -1056,7 +1695,7 @@ window.abrirModalRevisao = async function(id) {
     document.getElementById('lblRevProximaTexto').innerText = lblTexto;
 
     document.getElementById('revVeiculoId').value = v.id;
-    document.getElementById('revVeiculoPlacaValor').value = v.chave_busca_db; // Chave isolada
+    document.getElementById('revVeiculoPlacaValor').value = v.chave_busca_db;
     document.getElementById('revVeiculoFrotaValor').value = v.numero_frota;
     document.getElementById('revVeiculoTipoValor').value = v.tipo;
 
