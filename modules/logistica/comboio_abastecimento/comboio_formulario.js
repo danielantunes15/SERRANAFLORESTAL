@@ -36,6 +36,8 @@ window.abrirModalComboio = async function(categoria = 'GRUA', registro = null) {
     const modal = document.getElementById('modalComboioForm');
     if (!modal) return;
 
+    window.atualizarIndicadorOfflineComboio();
+
     if (!window.comboioState.frotasGrua.length && !window.comboioState.operadores.length) {
         await window.carregarListasAuxiliaresComboio();
     }
@@ -47,7 +49,7 @@ window.abrirModalComboio = async function(categoria = 'GRUA', registro = null) {
 
     const inspId = registro ? registro.inspection_id : window.gerarInspectionIdComboio();
     document.getElementById('cmbInspectionId').value = inspId;
-    document.getElementById('comboioInspectionPreview').textContent = `Inspection ID: ${inspId}`;
+    document.getElementById('comboioInspectionPreview').textContent = `ID: ${inspId}`;
     document.getElementById('modalComboioTitulo').textContent = registro ? 'Editar Abastecimento' : 'Novo Abastecimento';
 
     const dt = registro && registro.data_hora ? new Date(registro.data_hora) : new Date();
@@ -83,13 +85,14 @@ window.abrirModalComboio = async function(categoria = 'GRUA', registro = null) {
         window.recalcularMetricasComboio();
     }
 
+    document.body.style.overflow = 'hidden';
     modal.classList.remove('hidden');
     modal.classList.add('flex');
 
     setTimeout(() => {
         window.inicializarMapaComboio(registro?.latitude, registro?.longitude);
         if (!registro) window.capturarGPSComboio();
-    }, 150);
+    }, 180);
 };
 
 window.editarAbastecimentoComboio = function(id) {
@@ -103,6 +106,7 @@ window.fecharModalComboio = function() {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
     }
+    document.body.style.overflow = '';
 };
 
 window.alternarCategoriaComboio = function(cat, valorEquipamento = null, valorOperador = null) {
@@ -113,12 +117,12 @@ window.alternarCategoriaComboio = function(cat, valorEquipamento = null, valorOp
     const btnLeve = document.getElementById('btnTabFrotaLeve');
 
     btnGrua.className = isGrua
-        ? 'py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer bg-emerald-600 text-white shadow'
-        : 'py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer text-slate-400 hover:text-white';
+        ? 'py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer bg-emerald-600 text-white shadow'
+        : 'py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer text-slate-400 hover:text-white';
 
     btnLeve.className = !isGrua
-        ? 'py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer bg-blue-600 text-white shadow'
-        : 'py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer text-slate-400 hover:text-white';
+        ? 'py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer bg-blue-600 text-white shadow'
+        : 'py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer text-slate-400 hover:text-white';
 
     document.getElementById('blocoHorimetro').classList.toggle('hidden', !isGrua);
     document.getElementById('boxKmRodado').classList.toggle('hidden', isGrua);
@@ -145,13 +149,13 @@ window.alternarCategoriaComboio = function(cat, valorEquipamento = null, valorOp
 
     if (isGrua) {
         inpLitros.readOnly = true;
-        inpLitros.className = 'w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/60 text-emerald-400 text-center font-extrabold text-base outline-none';
+        inpLitros.className = 'w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-950 border border-emerald-500/60 text-emerald-400 text-center font-extrabold text-lg md:text-base outline-none';
         lblLitros.textContent = 'Litros Abastecidos (Auto: Hodôm. Fim - Ini) *';
         btnMenos.classList.add('hidden');
         btnMais.classList.add('hidden');
     } else {
         inpLitros.readOnly = false;
-        inpLitros.className = 'w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/60 text-white text-center font-extrabold text-base focus:border-emerald-400 outline-none';
+        inpLitros.className = 'w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-800 border border-emerald-500/60 text-white text-center font-extrabold text-lg md:text-base focus:border-emerald-400 outline-none';
         lblLitros.textContent = 'Litros Abastecidos *';
         btnMenos.classList.remove('hidden');
         btnMais.classList.remove('hidden');
@@ -189,26 +193,31 @@ window.buscarUltimoRegistroEquipamento = async function() {
         return;
     }
 
+    // Busca primeiro no cache local / estado carregado (funciona offline)
+    let ult = (window.comboioState.registros || []).find(r => !r._offline && r.equipamento === equip && r.categoria === cat);
+
     const client = window.getComboioDB();
-    if (!client) return;
+    if (client && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        try {
+            const { data } = await client
+                .from('logistica_abastecimentos_comboio')
+                .select('horimetro_final, hodometro_final, data_hora')
+                .eq('equipamento', equip)
+                .eq('categoria', cat)
+                .order('data_hora', { ascending: false })
+                .limit(1);
+            if (data && data.length > 0) ult = data[0];
+        } catch (_) {}
+    }
 
-    const { data } = await client
-        .from('logistica_abastecimentos_comboio')
-        .select('horimetro_final, hodometro_final, data_hora')
-        .eq('equipamento', equip)
-        .eq('categoria', cat)
-        .order('data_hora', { ascending: false })
-        .limit(1);
-
-    if (data && data.length > 0) {
-        const ult = data[0];
-        if (cat === 'GRUA' && ult.horimetro_final !== null) {
+    if (ult) {
+        if (cat === 'GRUA' && ult.horimetro_final !== null && ult.horimetro_final !== undefined) {
             document.getElementById('cmbHorimetroIni').value = ult.horimetro_final;
-            hint.innerHTML = `<i class="fas fa-history mr-1"></i> Último horímetro registrado: <strong>${ult.horimetro_final} h</strong> (preenchido automaticamente)`;
+            hint.innerHTML = `<i class="fas fa-history mr-1"></i> Último horímetro: <strong>${ult.horimetro_final} h</strong> (preenchido)`;
             hint.classList.remove('hidden');
-        } else if (cat === 'FROTA_LEVE' && ult.hodometro_final !== null) {
+        } else if (cat === 'FROTA_LEVE' && ult.hodometro_final !== null && ult.hodometro_final !== undefined) {
             document.getElementById('cmbHodometroIni').value = ult.hodometro_final;
-            hint.innerHTML = `<i class="fas fa-history mr-1"></i> Último Km registrado: <strong>${ult.hodometro_final} km</strong> (preenchido automaticamente)`;
+            hint.innerHTML = `<i class="fas fa-history mr-1"></i> Último Km: <strong>${ult.hodometro_final} km</strong> (preenchido)`;
             hint.classList.remove('hidden');
         } else {
             hint.classList.add('hidden');
@@ -217,7 +226,7 @@ window.buscarUltimoRegistroEquipamento = async function() {
     } else {
         if (cat === 'GRUA') document.getElementById('cmbHorimetroIni').value = '';
         else document.getElementById('cmbHodometroIni').value = '';
-        hint.innerHTML = `<i class="fas fa-info-circle mr-1"></i> Primeiro abastecimento registrado para este equipamento.`;
+        hint.innerHTML = `<i class="fas fa-info-circle mr-1"></i> Primeiro abastecimento deste equipamento.`;
         hint.classList.remove('hidden');
         window.recalcularMetricasComboio();
     }
@@ -242,7 +251,6 @@ window.validarAnomaliasFormularioComboio = function() {
     const box = document.getElementById('alertaAnomaliaForm');
     const ul = document.getElementById('listaErrosAnomaliaForm');
 
-    // Só exibe o alerta em tempo real quando os campos principais já foram preenchidos
     const pronto = cat === 'GRUA'
         ? (!isNaN(hIni) && !isNaN(hFim) && !isNaN(hodoIni) && !isNaN(hodoFim))
         : (!isNaN(hodoIni) && !isNaN(hodoFim) && !isNaN(litros));
@@ -365,7 +373,14 @@ window.alternarCamadaMapaComboio = function() {
 };
 
 window.capturarGPSComboio = function() {
-    if (!navigator.geolocation) return;
+    const btn = document.getElementById('btnCapturarGPS');
+    if (!navigator.geolocation) {
+        if (btn) btn.innerHTML = '<i class="fas fa-exclamation-circle mr-1"></i> Sem GPS';
+        return;
+    }
+
+    if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Buscando...';
+
     navigator.geolocation.getCurrentPosition(
         (pos) => {
             const lat = pos.coords.latitude;
@@ -377,19 +392,18 @@ window.capturarGPSComboio = function() {
                 window._mapaComboio.setView([lat, lng], 16);
                 window._marcadorComboio.setLatLng([lat, lng]);
             }
+            if (btn) btn.innerHTML = '<i class="fas fa-check mr-1"></i> GPS OK';
         },
-        (err) => console.warn('[Comboio GPS] Não foi possível capturar localização:', err.message),
-        { enableHighAccuracy: true, timeout: 10000 }
+        (err) => {
+            console.warn('[Comboio GPS] Não foi possível capturar localização:', err.message);
+            if (btn) btn.innerHTML = '<i class="fas fa-crosshairs mr-1"></i> Tentar GPS';
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
     );
 };
 
 window.salvarAbastecimentoComboio = async function(event) {
     event.preventDefault();
-    const client = window.getComboioDB();
-    if (!client) {
-        Swal.fire('Erro', 'Conexão com o banco de dados não disponível.', 'error');
-        return;
-    }
 
     const editId = document.getElementById('cmbEditId').value;
     const cat = document.getElementById('cmbCategoria').value;
@@ -416,7 +430,7 @@ window.salvarAbastecimentoComboio = async function(event) {
         km_rodado: kmRodado,
         litros_abastecidos: litros,
         litros_por_hora: (horasTotal && horasTotal > 0) ? (litros / horasTotal) : 0,
-        km_por_litro: (kmRodado && litros > 0) ? (kmRodado / litros) : 0
+        km_por_litro: (kmRodado > 0 && litros > 0) ? (kmRodado / litros) : 0
     });
 
     if (errosAnomalia.length > 0) {
@@ -465,7 +479,26 @@ window.salvarAbastecimentoComboio = async function(event) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
 
+    const semRede = (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const client = window.getComboioDB();
+
     try {
+        if (semRede || !client) {
+            window.enfileirarOfflineComboio(payload, editId);
+            window.fecharModalComboio();
+            await window.carregarAbastecimentosComboio();
+            Swal.fire({
+                icon: 'info',
+                title: 'Salvo Offline no Celular!',
+                text: 'Sem internet no momento. Será enviado automaticamente assim que o sinal voltar.',
+                timer: 2500,
+                showConfirmButton: false,
+                background: '#1e293b',
+                color: '#f8fafc'
+            });
+            return;
+        }
+
         const res = editId
             ? await client.from('logistica_abastecimentos_comboio').update(payload).eq('id', editId)
             : await client.from('logistica_abastecimentos_comboio').insert([payload]);
@@ -484,7 +517,19 @@ window.salvarAbastecimentoComboio = async function(event) {
             color: '#f8fafc'
         });
     } catch (err) {
-        Swal.fire('Erro ao salvar', err.message, 'error');
+        // Falha de rede durante o envio: salva na fila offline sem perder o lançamento
+        window.enfileirarOfflineComboio(payload, editId);
+        window.fecharModalComboio();
+        await window.carregarAbastecimentosComboio();
+        Swal.fire({
+            icon: 'warning',
+            title: 'Conexão Instável — Salvo Offline',
+            text: 'Não foi possível alcançar o servidor agora. O lançamento ficou salvo no aparelho para sincronizar.',
+            timer: 2600,
+            showConfirmButton: false,
+            background: '#1e293b',
+            color: '#f8fafc'
+        });
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-save"></i> Salvar Abastecimento';

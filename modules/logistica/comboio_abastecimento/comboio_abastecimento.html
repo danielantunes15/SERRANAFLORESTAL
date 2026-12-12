@@ -1,16 +1,33 @@
-<div id="modulo-comboio" class="p-4 md:p-5 w-full max-w-full mx-auto text-slate-100 space-y-5">
+<div id="modulo-comboio" class="p-3 md:p-5 pb-28 md:pb-6 w-full max-w-full mx-auto text-slate-100 space-y-4 md:space-y-5">
     <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 md:p-5 shadow-lg">
-        <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xl shrink-0">
-                <i class="fas fa-gas-pump"></i>
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 md:p-5 shadow-lg">
+        <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-lg md:text-xl shrink-0">
+                    <i class="fas fa-gas-pump"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-lg md:text-2xl font-bold text-white tracking-tight leading-tight">Abastecimento Comboio</h2>
+                        <span id="badgeConexaoComboio" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                            <i class="fas fa-wifi mr-1"></i> Online
+                        </span>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-400">Gruas e Frota Leve • Suporte Offline</p>
+                </div>
             </div>
-            <div>
-                <h2 class="text-xl md:text-2xl font-bold text-white tracking-tight">Abastecimento de Comboio</h2>
-                <p class="text-sm text-slate-400">Lançamento em campo e controle de consumo — Gruas e Frota Leve</p>
-            </div>
+            <!-- Botão Excel compacto no topo mobile -->
+            <button onclick="window.exportarComboioExcel()" title="Exportar Excel"
+                class="md:hidden w-10 h-10 rounded-xl bg-slate-700 active:bg-slate-600 text-emerald-400 flex items-center justify-center border border-slate-600 shrink-0">
+                <i class="fas fa-file-excel text-base"></i>
+            </button>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+
+        <!-- Botões Desktop -->
+        <div class="hidden md:flex flex-wrap items-center gap-2.5">
+            <button id="btnSincronizarComboioDesktop" onclick="window.sincronizarFilaOfflineComboio(false)" class="hidden px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm flex items-center gap-2 transition cursor-pointer shadow-md shadow-amber-950/40">
+                <i class="fas fa-sync-alt"></i> Sincronizar (<span id="qtdPendentesOfflineDesktop">0</span>)
+            </button>
             <button onclick="window.exportarComboioExcel()" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-sm flex items-center gap-2 transition cursor-pointer border border-slate-600">
                 <i class="fas fa-file-excel text-emerald-400"></i> Exportar Excel
             </button>
@@ -23,104 +40,134 @@
         </div>
     </div>
 
-    <!-- Cards de KPIs -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
-            <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
-                <span>Total Abastecido</span>
-                <i class="fas fa-tint text-emerald-400"></i>
-            </div>
-            <div id="kpiComboioLitros" class="text-2xl font-extrabold text-white">0 L</div>
-            <div id="kpiComboioQtd" class="text-xs text-slate-400 mt-1">0 lançamentos</div>
-        </div>
-
-        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
-            <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
-                <span>Média Gruas</span>
-                <i class="fas fa-tachometer-alt text-amber-400"></i>
-            </div>
-            <div id="kpiComboioMediaGrua" class="text-2xl font-extrabold text-amber-400">0,00 L/h</div>
-            <div id="kpiComboioHorasGrua" class="text-xs text-slate-400 mt-1">0,0 h válidas</div>
-        </div>
-
-        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
-            <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
-                <span>Média Frota Leve</span>
-                <i class="fas fa-road text-blue-400"></i>
-            </div>
-            <div id="kpiComboioMediaLeve" class="text-2xl font-extrabold text-blue-400">0,00 km/L</div>
-            <div id="kpiComboioKmLeve" class="text-xs text-slate-400 mt-1">0 km rodados</div>
-        </div>
-
-        <div onclick="window.filtrarApenasAnomaliasComboio()" class="bg-slate-800/70 border border-red-500/30 hover:border-red-500/70 rounded-2xl p-4 cursor-pointer transition" title="Clique para filtrar apenas lançamentos fora da normalidade">
-            <div class="flex items-center justify-between text-red-300 text-xs font-semibold uppercase tracking-wider mb-1">
-                <span>Anomalias / Alertas</span>
-                <i class="fas fa-exclamation-triangle text-red-400"></i>
-            </div>
-            <div id="kpiComboioAnomalias" class="text-2xl font-extrabold text-red-400">0</div>
-            <div class="text-xs text-slate-400 mt-1">Clique para filtrar</div>
-        </div>
-
-        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 col-span-2 lg:col-span-1">
-            <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
-                <span>Último Lançamento</span>
-                <i class="fas fa-clock text-purple-400"></i>
-            </div>
-            <div id="kpiComboioUltimo" class="text-base font-bold text-white truncate">--</div>
-            <div id="kpiComboioUltimoHora" class="text-xs text-slate-400 mt-1">Aguardando registros</div>
-        </div>
-    </div>
-
-    <!-- Barra de Filtros -->
-    <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 flex flex-wrap items-end gap-3">
-        <div class="flex-1 min-w-[200px]">
-            <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar (ID, Grua/Placa, Operador, Comboista)</label>
-            <div class="relative">
-                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="filtroComboioBusca" oninput="window.renderizarTabelaComboio()" placeholder="Ex: CMB-..., GSR0001, Operador..."
-                    class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
+    <!-- Banner de Fila Offline Pendente -->
+    <div id="bannerFilaOfflineComboio" class="hidden bg-amber-500/15 border border-amber-500/50 rounded-2xl p-3.5 md:p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-amber-200 text-xs md:text-sm">
+            <i class="fas fa-cloud-upload-alt text-amber-400 text-lg shrink-0"></i>
+            <div>
+                <strong class="text-amber-300">Fila Offline:</strong>
+                <span id="txtBannerOfflineComboio">0 lançamento(s) salvo(s) no aparelho aguardando envio ao servidor.</span>
             </div>
         </div>
-
-        <div class="w-36">
-            <label class="block text-xs font-semibold text-slate-400 mb-1">Categoria</label>
-            <select id="filtroComboioCategoria" onchange="window.renderizarTabelaComboio()"
-                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
-                <option value="TODOS">Todas</option>
-                <option value="GRUA">Gruas</option>
-                <option value="FROTA_LEVE">Frota Leve</option>
-            </select>
-        </div>
-
-        <div class="w-40">
-            <label class="block text-xs font-semibold text-slate-400 mb-1">Status / Alerta</label>
-            <select id="filtroComboioStatus" onchange="window.renderizarTabelaComboio()"
-                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
-                <option value="TODOS">Todos</option>
-                <option value="ANOMALIA">Apenas Anomalias</option>
-                <option value="NORMAL">Apenas Normais</option>
-            </select>
-        </div>
-
-        <div class="w-36">
-            <label class="block text-xs font-semibold text-slate-400 mb-1">Data Início</label>
-            <input type="date" id="filtroComboioDataIni" onchange="window.carregarAbastecimentosComboio()"
-                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
-        </div>
-
-        <div class="w-36">
-            <label class="block text-xs font-semibold text-slate-400 mb-1">Data Fim</label>
-            <input type="date" id="filtroComboioDataFim" onchange="window.carregarAbastecimentosComboio()"
-                class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-emerald-500 outline-none">
-        </div>
-
-        <button onclick="window.carregarAbastecimentosComboio()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold transition cursor-pointer">
-            <i class="fas fa-sync-alt mr-1"></i> Atualizar
+        <button type="button" onclick="window.sincronizarFilaOfflineComboio(false)" class="px-3.5 py-2 rounded-xl bg-amber-600 active:bg-amber-500 hover:bg-amber-500 text-white font-bold text-xs md:text-sm shrink-0 cursor-pointer flex items-center gap-1.5">
+            <i class="fas fa-sync-alt"></i> Enviar Agora
         </button>
     </div>
 
-    <!-- Tabela Compacta de Abastecimentos (Cabe 100% na tela) -->
-    <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl overflow-hidden shadow-lg">
+    <!-- Cards de KPIs (Compacto 2x2 no Mobile | 5 colunas no Desktop) -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 md:gap-3">
+        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3.5 md:p-4">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wider mb-1">
+                <span>Abastecido</span>
+                <i class="fas fa-tint text-emerald-400"></i>
+            </div>
+            <div id="kpiComboioLitros" class="text-xl md:text-2xl font-extrabold text-white">0 L</div>
+            <div id="kpiComboioQtd" class="text-[11px] text-slate-400 mt-0.5">0 lançamentos</div>
+        </div>
+
+        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3.5 md:p-4">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wider mb-1">
+                <span>Média Gruas</span>
+                <i class="fas fa-tachometer-alt text-amber-400"></i>
+            </div>
+            <div id="kpiComboioMediaGrua" class="text-xl md:text-2xl font-extrabold text-amber-400">0,00 L/h</div>
+            <div id="kpiComboioHorasGrua" class="text-[11px] text-slate-400 mt-0.5">0,0 h válidas</div>
+        </div>
+
+        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3.5 md:p-4">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wider mb-1">
+                <span>Frota Leve</span>
+                <i class="fas fa-road text-blue-400"></i>
+            </div>
+            <div id="kpiComboioMediaLeve" class="text-xl md:text-2xl font-extrabold text-blue-400">0,00 km/L</div>
+            <div id="kpiComboioKmLeve" class="text-[11px] text-slate-400 mt-0.5">0 km rodados</div>
+        </div>
+
+        <div onclick="window.filtrarApenasAnomaliasComboio()" class="bg-slate-800/70 border border-red-500/30 hover:border-red-500/70 active:scale-[0.98] rounded-2xl p-3.5 md:p-4 cursor-pointer transition" title="Toque para filtrar apenas lançamentos fora da normalidade">
+            <div class="flex items-center justify-between text-red-300 text-[11px] font-semibold uppercase tracking-wider mb-1">
+                <span>Anomalias</span>
+                <i class="fas fa-exclamation-triangle text-red-400"></i>
+            </div>
+            <div id="kpiComboioAnomalias" class="text-xl md:text-2xl font-extrabold text-red-400">0</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Toque p/ filtrar</div>
+        </div>
+
+        <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3.5 md:p-4 col-span-2 lg:col-span-1">
+            <div class="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wider mb-1">
+                <span>Último Lançamento</span>
+                <i class="fas fa-clock text-purple-400"></i>
+            </div>
+            <div id="kpiComboioUltimo" class="text-sm md:text-base font-bold text-white truncate">--</div>
+            <div id="kpiComboioUltimoHora" class="text-[11px] text-slate-400 mt-0.5">Aguardando registros</div>
+        </div>
+    </div>
+
+    <!-- Barra de Busca + Filtros (Recolhível no Mobile) -->
+    <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3 md:p-4 space-y-3">
+        <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" id="filtroComboioBusca" oninput="window.renderizarTabelaComboio()" placeholder="Buscar Grua, Placa, Operador..."
+                    class="w-full pl-10 pr-3 py-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700 text-base md:text-sm text-white focus:border-emerald-500 outline-none">
+            </div>
+            <button type="button" onclick="window.toggleFiltrosMobileComboio()" class="md:hidden px-3.5 py-2.5 rounded-xl bg-slate-700 active:bg-slate-600 text-white text-sm font-semibold flex items-center gap-1.5 border border-slate-600 shrink-0">
+                <i class="fas fa-sliders-h text-emerald-400"></i> Filtros
+            </button>
+            <button type="button" onclick="window.carregarAbastecimentosComboio()" title="Atualizar / Sincronizar" class="md:hidden w-11 h-11 rounded-xl bg-slate-700 active:bg-slate-600 text-white flex items-center justify-center border border-slate-600 shrink-0">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+
+        <!-- Filtros Avançados (Sempre visível no Desktop | Recolhível no Mobile) -->
+        <div id="blocoFiltrosComboio" class="hidden md:flex flex-wrap items-end gap-3 pt-1 md:pt-0 border-t border-slate-700/60 md:border-t-0">
+            <div class="w-[calc(50%-6px)] md:w-36">
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Categoria</label>
+                <select id="filtroComboioCategoria" onchange="window.renderizarTabelaComboio()"
+                    class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700 text-base md:text-sm text-white focus:border-emerald-500 outline-none">
+                    <option value="TODOS">Todas</option>
+                    <option value="GRUA">Gruas</option>
+                    <option value="FROTA_LEVE">Frota Leve</option>
+                </select>
+            </div>
+
+            <div class="w-[calc(50%-6px)] md:w-40">
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Status / Alerta</label>
+                <select id="filtroComboioStatus" onchange="window.renderizarTabelaComboio()"
+                    class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700 text-base md:text-sm text-white focus:border-emerald-500 outline-none">
+                    <option value="TODOS">Todos</option>
+                    <option value="ANOMALIA">Apenas Anomalias</option>
+                    <option value="OFFLINE">Pendentes Offline</option>
+                    <option value="NORMAL">Apenas Normais</option>
+                </select>
+            </div>
+
+            <div class="w-[calc(50%-6px)] md:w-40">
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Data Início</label>
+                <input type="date" id="filtroComboioDataIni" onchange="window.carregarAbastecimentosComboio()"
+                    class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700 text-base md:text-sm text-white focus:border-emerald-500 outline-none">
+            </div>
+
+            <div class="w-[calc(50%-6px)] md:w-40">
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Data Fim</label>
+                <input type="date" id="filtroComboioDataFim" onchange="window.carregarAbastecimentosComboio()"
+                    class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700 text-base md:text-sm text-white focus:border-emerald-500 outline-none">
+            </div>
+
+            <button onclick="window.carregarAbastecimentosComboio()" class="hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold transition cursor-pointer">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+        </div>
+    </div>
+
+    <!-- LISTA EM CARDS PARA CELULAR (ANDROID) -->
+    <div id="listaComboioMobile" class="md:hidden space-y-3">
+        <div class="p-8 text-center text-slate-400 bg-slate-800/60 rounded-2xl border border-slate-700/60">
+            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando lançamentos...
+        </div>
+    </div>
+
+    <!-- TABELA COMPACTA PARA DESKTOP -->
+    <div class="hidden md:block bg-slate-800/70 border border-slate-700/70 rounded-2xl overflow-hidden shadow-lg">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -147,169 +194,192 @@
     </div>
 </div>
 
-<!-- MODAL DE LANÇAMENTO (MOBILE-FIRST & DESKTOP) -->
-<div id="modalComboioForm" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-2 md:p-4 overflow-y-auto">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl my-auto shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
-        <!-- Topo do Modal -->
-        <div class="flex items-center justify-between px-5 py-4 bg-slate-800 border-b border-slate-700">
+<!-- BARRA FIXA INFERIOR NO ANDROID (ALCANCE DO POLEGAR) -->
+<div class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-700/80 px-3 py-2.5 shadow-[0_-6px_20px_rgba(0,0,0,0.45)]">
+    <div class="grid grid-cols-2 gap-2.5 max-w-lg mx-auto">
+        <button onclick="window.abrirModalComboio('GRUA')" class="py-3.5 rounded-xl bg-emerald-600 active:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/60">
+            <i class="fas fa-truck-loading text-base"></i> + Lançar Grua
+        </button>
+        <button onclick="window.abrirModalComboio('FROTA_LEVE')" class="py-3.5 rounded-xl bg-blue-600 active:bg-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-950/60">
+            <i class="fas fa-car text-base"></i> + Frota Leve
+        </button>
+    </div>
+</div>
+
+<!-- MODAL DE LANÇAMENTO (TELA CHEIA NATIVA NO ANDROID | CENTRALIZADO NO DESKTOP) -->
+<div id="modalComboioForm" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-0 md:p-4">
+    <div class="bg-slate-900 md:border md:border-slate-700 rounded-none md:rounded-2xl w-full h-full md:h-auto md:max-w-2xl md:max-h-[94vh] shadow-2xl overflow-hidden flex flex-col">
+        <!-- App Bar Superior Fixa -->
+        <div class="flex items-center justify-between px-4 md:px-5 py-3.5 md:py-4 bg-slate-800 border-b border-slate-700 shrink-0">
             <div class="flex items-center gap-3">
-                <i class="fas fa-gas-pump text-emerald-400 text-lg"></i>
+                <button type="button" onclick="window.fecharModalComboio()" class="md:hidden w-9 h-9 rounded-xl bg-slate-700 active:bg-slate-600 text-white flex items-center justify-center">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <i class="hidden md:inline-block fas fa-gas-pump text-emerald-400 text-lg"></i>
                 <div>
-                    <h3 id="modalComboioTitulo" class="text-base md:text-lg font-bold text-white">Novo Abastecimento</h3>
-                    <span id="comboioInspectionPreview" class="text-xs font-mono text-emerald-400">ID: Automático</span>
+                    <h3 id="modalComboioTitulo" class="text-base md:text-lg font-bold text-white leading-tight">Novo Abastecimento</h3>
+                    <span id="comboioInspectionPreview" class="text-[11px] font-mono text-emerald-400">ID: Automático</span>
                 </div>
             </div>
-            <button onclick="window.fecharModalComboio()" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 flex items-center justify-center cursor-pointer">
+            <button type="button" onclick="window.fecharModalComboio()" class="hidden md:flex w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 items-center justify-center cursor-pointer">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
         <!-- Corpo com Scroll -->
-        <form id="formAbastecimentoComboio" onsubmit="window.salvarAbastecimentoComboio(event)" class="p-5 overflow-y-auto space-y-4">
-            <input type="hidden" id="cmbEditId">
-            <input type="hidden" id="cmbInspectionId">
-            <input type="hidden" id="cmbCategoria" value="GRUA">
+        <form id="formAbastecimentoComboio" onsubmit="window.salvarAbastecimentoComboio(event)" class="flex-1 flex flex-col overflow-hidden">
+            <div class="flex-1 overflow-y-auto p-4 md:p-5 space-y-4">
+                <input type="hidden" id="cmbEditId">
+                <input type="hidden" id="cmbInspectionId">
+                <input type="hidden" id="cmbCategoria" value="GRUA">
 
-            <!-- Seletor de Categoria -->
-            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-800 rounded-xl border border-slate-700">
-                <button type="button" id="btnTabGrua" onclick="window.alternarCategoriaComboio('GRUA')"
-                    class="py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
-                    <i class="fas fa-truck-loading"></i> GRUA
-                </button>
-                <button type="button" id="btnTabFrotaLeve" onclick="window.alternarCategoriaComboio('FROTA_LEVE')"
-                    class="py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
-                    <i class="fas fa-car"></i> FROTA LEVE
-                </button>
-            </div>
-
-            <!-- Equipamento e Data/Hora -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label id="lblCmbEquipamento" class="block text-xs font-bold text-slate-300 uppercase mb-1">Grua *</label>
-                    <select id="cmbEquipamento" required onchange="window.buscarUltimoRegistroEquipamento()"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm focus:border-emerald-500 outline-none">
-                        <option value="">Selecione...</option>
-                    </select>
-                    <span id="hintUltimoRegistro" class="text-[11px] text-emerald-400 mt-1 block hidden"></span>
+                <!-- Aviso de modo offline dentro do formulário -->
+                <div id="avisoModoOfflineForm" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center gap-2">
+                    <i class="fas fa-wifi-slash text-amber-400 shrink-0"></i>
+                    <span>Sem internet no momento: o lançamento será salvo no celular e enviado assim que o sinal voltar.</span>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-bold text-slate-300 uppercase mb-1">Data / Hora *</label>
-                    <input type="datetime-local" id="cmbDataHora" required
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm focus:border-emerald-500 outline-none">
+                <!-- Seletor de Categoria -->
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-800 rounded-xl border border-slate-700">
+                    <button type="button" id="btnTabGrua" onclick="window.alternarCategoriaComboio('GRUA')"
+                        class="py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i class="fas fa-truck-loading"></i> GRUA
+                    </button>
+                    <button type="button" id="btnTabFrotaLeve" onclick="window.alternarCategoriaComboio('FROTA_LEVE')"
+                        class="py-3 md:py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i class="fas fa-car"></i> FROTA LEVE
+                    </button>
                 </div>
-            </div>
 
-            <!-- BLOCO GRUA: Horímetro -->
-            <div id="blocoHorimetro" class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/80">
-                <div>
-                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Inicial *</label>
-                    <input type="number" step="0.1" id="cmbHorimetroIni" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
-                        class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-amber-400">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Final *</label>
-                    <input type="number" step="0.1" id="cmbHorimetroFim" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
-                        class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-amber-400">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Horas Total (Auto)</label>
-                    <input type="number" step="0.01" id="cmbHorasTotal" readonly
-                        class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-bold text-sm">
-                </div>
-            </div>
+                <!-- Equipamento e Data/Hora -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                        <label id="lblCmbEquipamento" class="block text-xs font-bold text-slate-300 uppercase mb-1.5">Grua *</label>
+                        <select id="cmbEquipamento" required onchange="window.buscarUltimoRegistroEquipamento()"
+                            class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-base md:text-sm focus:border-emerald-500 outline-none">
+                            <option value="">Selecione...</option>
+                        </select>
+                        <span id="hintUltimoRegistro" class="text-xs text-emerald-400 mt-1.5 block hidden"></span>
+                    </div>
 
-            <!-- BLOCO HODÔMETRO / KM -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/80">
-                <div>
-                    <label id="lblCmbHodoIni" class="block text-xs font-semibold text-blue-300 mb-1">Hodômetro Inicial *</label>
-                    <input type="number" step="0.01" id="cmbHodometroIni" required oninput="window.recalcularMetricasComboio()" placeholder="0"
-                        class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-blue-400">
-                </div>
-                <div>
-                    <label id="lblCmbHodoFim" class="block text-xs font-semibold text-blue-300 mb-1">Hodômetro Final *</label>
-                    <input type="number" step="0.01" id="cmbHodometroFim" required oninput="window.recalcularMetricasComboio()" placeholder="0"
-                        class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm outline-none focus:border-blue-400">
-                </div>
-                <div id="boxKmRodado" class="hidden">
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Km Rodado (Auto)</label>
-                    <input type="number" step="0.1" id="cmbKmRodado" readonly
-                        class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-blue-400 font-bold text-sm">
-                </div>
-            </div>
-
-            <!-- LITROS E CONSUMO CALCULADO -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label id="lblCmbLitros" class="block text-xs font-bold text-emerald-400 uppercase mb-1">Litros Abastecidos (Auto) *</label>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" id="btnLitrosMenos" onclick="window.ajustarLitrosComboio(-10)" class="hidden px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold cursor-pointer">-10</button>
-                        <input type="number" step="0.01" min="0.01" id="cmbLitros" required readonly oninput="window.recalcularMetricasComboio()" placeholder="0,00"
-                            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/60 text-emerald-400 text-center font-extrabold text-base focus:border-emerald-400 outline-none">
-                        <button type="button" id="btnLitrosMais" onclick="window.ajustarLitrosComboio(10)" class="hidden px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold cursor-pointer">+10</button>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 uppercase mb-1.5">Data / Hora *</label>
+                        <input type="datetime-local" id="cmbDataHora" required
+                            class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-base md:text-sm focus:border-emerald-500 outline-none">
                     </div>
                 </div>
 
-                <div>
-                    <label id="lblCmbConsumo" class="block text-xs font-bold text-slate-400 uppercase mb-1">LTS / H MAQ (Auto)</label>
-                    <input type="text" id="cmbConsumoPreview" readonly value="0,00"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-emerald-400 font-extrabold text-base text-center">
-                </div>
-            </div>
-
-            <!-- ALERTA DE ANOMALIA EM TEMPO REAL (BLOQUEIA REGISTRO) -->
-            <div id="alertaAnomaliaForm" class="hidden bg-red-500/15 border border-red-500/50 rounded-xl p-3.5 text-red-200 text-xs space-y-1">
-                <div class="font-bold text-red-400 flex items-center gap-2 text-sm">
-                    <i class="fas fa-ban"></i> Lançamento bloqueado — Dados fora da normalidade:
-                </div>
-                <ul id="listaErrosAnomaliaForm" class="list-disc list-inside space-y-0.5 text-red-200"></ul>
-            </div>
-
-            <!-- OPERADOR / MOTORISTA E COMBOISTA -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label id="lblCmbOperador" class="block text-xs font-bold text-slate-300 uppercase mb-1">Operador *</label>
-                    <select id="cmbOperador" required
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm focus:border-emerald-500 outline-none">
-                        <option value="">-- Selecione o Operador --</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-300 uppercase mb-1">Comboista *</label>
-                    <select id="cmbComboista" required
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm focus:border-emerald-500 outline-none">
-                        <option value="">-- Selecione o Comboista --</option>
-                    </select>
-                </div>
-            </div>
-
-            <!-- LOCALIZAÇÃO GPS + MAPA INTERATIVO (LEAFLET) -->
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                    <label class="text-xs font-bold text-slate-300 uppercase">Localização (GPS)</label>
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="window.alternarCamadaMapaComboio()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 cursor-pointer">
-                            <i class="fas fa-layer-group mr-1"></i> <span id="lblTipoMapaComboio">Satélite</span>
-                        </button>
-                        <button type="button" onclick="window.capturarGPSComboio()" class="text-xs px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-semibold cursor-pointer">
-                            <i class="fas fa-crosshairs mr-1"></i> Capturar GPS
-                        </button>
+                <!-- BLOCO GRUA: Horímetro -->
+                <div id="blocoHorimetro" class="grid grid-cols-2 md:grid-cols-3 gap-3 bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/80">
+                    <div>
+                        <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Inicial *</label>
+                        <input type="number" inputmode="decimal" step="0.1" id="cmbHorimetroIni" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
+                            class="w-full px-3 py-3 md:py-2 rounded-xl bg-slate-900 border border-slate-600 text-white text-base md:text-sm font-semibold outline-none focus:border-amber-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-amber-300 mb-1">Horímetro Final *</label>
+                        <input type="number" inputmode="decimal" step="0.1" id="cmbHorimetroFim" oninput="window.recalcularMetricasComboio()" placeholder="0.0"
+                            class="w-full px-3 py-3 md:py-2 rounded-xl bg-slate-900 border border-slate-600 text-white text-base md:text-sm font-semibold outline-none focus:border-amber-400">
+                    </div>
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Horas Total (Auto)</label>
+                        <input type="number" step="0.01" id="cmbHorasTotal" readonly
+                            class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-400 font-bold text-base md:text-sm text-center md:text-left">
                     </div>
                 </div>
-                <input type="text" id="cmbLocalizacaoTexto" placeholder="Latitude, Longitude (clique em Capturar GPS ou toque no mapa)"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-mono text-xs outline-none">
-                <input type="hidden" id="cmbLatitude">
-                <input type="hidden" id="cmbLongitude">
-                <div id="mapaComboioContainer" class="w-full h-44 rounded-xl border border-slate-700 overflow-hidden z-0"></div>
+
+                <!-- BLOCO HODÔMETRO / KM -->
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3 bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/80">
+                    <div>
+                        <label id="lblCmbHodoIni" class="block text-xs font-semibold text-blue-300 mb-1">Hodômetro Inicial *</label>
+                        <input type="number" inputmode="decimal" step="0.01" id="cmbHodometroIni" required oninput="window.recalcularMetricasComboio()" placeholder="0"
+                            class="w-full px-3 py-3 md:py-2 rounded-xl bg-slate-900 border border-slate-600 text-white text-base md:text-sm font-semibold outline-none focus:border-blue-400">
+                    </div>
+                    <div>
+                        <label id="lblCmbHodoFim" class="block text-xs font-semibold text-blue-300 mb-1">Hodômetro Final *</label>
+                        <input type="number" inputmode="decimal" step="0.01" id="cmbHodometroFim" required oninput="window.recalcularMetricasComboio()" placeholder="0"
+                            class="w-full px-3 py-3 md:py-2 rounded-xl bg-slate-900 border border-slate-600 text-white text-base md:text-sm font-semibold outline-none focus:border-blue-400">
+                    </div>
+                    <div id="boxKmRodado" class="col-span-2 md:col-span-1 hidden">
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Km Rodado (Auto)</label>
+                        <input type="number" step="0.1" id="cmbKmRodado" readonly
+                            class="w-full px-3 py-2.5 md:py-2 rounded-xl bg-slate-950 border border-slate-700 text-blue-400 font-bold text-base md:text-sm text-center md:text-left">
+                    </div>
+                </div>
+
+                <!-- LITROS E CONSUMO CALCULADO -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                        <label id="lblCmbLitros" class="block text-xs font-bold text-emerald-400 uppercase mb-1.5">Litros Abastecidos (Auto) *</label>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="btnLitrosMenos" onclick="window.ajustarLitrosComboio(-10)" class="hidden px-4 py-3 rounded-xl bg-slate-800 active:bg-slate-700 border border-slate-600 text-white font-bold cursor-pointer">-10</button>
+                            <input type="number" inputmode="decimal" step="0.01" min="0.01" id="cmbLitros" required readonly oninput="window.recalcularMetricasComboio()" placeholder="0,00"
+                                class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-950 border border-emerald-500/60 text-emerald-400 text-center font-extrabold text-lg md:text-base focus:border-emerald-400 outline-none">
+                            <button type="button" id="btnLitrosMais" onclick="window.ajustarLitrosComboio(10)" class="hidden px-4 py-3 rounded-xl bg-slate-800 active:bg-slate-700 border border-slate-600 text-white font-bold cursor-pointer">+10</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label id="lblCmbConsumo" class="block text-xs font-bold text-slate-400 uppercase mb-1.5">LTS / H MAQ (Auto)</label>
+                        <input type="text" id="cmbConsumoPreview" readonly value="0,00"
+                            class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-emerald-400 font-extrabold text-lg md:text-base text-center">
+                    </div>
+                </div>
+
+                <!-- ALERTA DE ANOMALIA EM TEMPO REAL (BLOQUEIA REGISTRO) -->
+                <div id="alertaAnomaliaForm" class="hidden bg-red-500/15 border border-red-500/50 rounded-xl p-3.5 text-red-200 text-xs space-y-1">
+                    <div class="font-bold text-red-400 flex items-center gap-2 text-sm">
+                        <i class="fas fa-ban"></i> Lançamento bloqueado — Corrija os valores:
+                    </div>
+                    <ul id="listaErrosAnomaliaForm" class="list-disc list-inside space-y-1 text-red-200"></ul>
+                </div>
+
+                <!-- OPERADOR / MOTORISTA E COMBOISTA -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                        <label id="lblCmbOperador" class="block text-xs font-bold text-slate-300 uppercase mb-1.5">Operador *</label>
+                        <select id="cmbOperador" required
+                            class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-base md:text-sm focus:border-emerald-500 outline-none">
+                            <option value="">-- Selecione o Operador --</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 uppercase mb-1.5">Comboista *</label>
+                        <select id="cmbComboista" required
+                            class="w-full px-3.5 py-3 md:py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-base md:text-sm focus:border-emerald-500 outline-none">
+                            <option value="">-- Selecione o Comboista --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- LOCALIZAÇÃO GPS + MAPA INTERATIVO (LEAFLET) -->
+                <div class="space-y-2 pb-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="text-xs font-bold text-slate-300 uppercase">Localização (GPS)</label>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="window.alternarCamadaMapaComboio()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 active:bg-slate-700 border border-slate-600 text-slate-200 cursor-pointer">
+                                <i class="fas fa-layer-group mr-1"></i> <span id="lblTipoMapaComboio">Satélite</span>
+                            </button>
+                            <button type="button" id="btnCapturarGPS" onclick="window.capturarGPSComboio()" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-600/20 active:bg-emerald-600/40 border border-emerald-500/40 text-emerald-300 font-semibold cursor-pointer">
+                                <i class="fas fa-crosshairs mr-1"></i> GPS
+                            </button>
+                        </div>
+                    </div>
+                    <input type="text" id="cmbLocalizacaoTexto" placeholder="Toque em GPS ou arraste o pino no mapa"
+                        class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-mono text-xs outline-none">
+                    <input type="hidden" id="cmbLatitude">
+                    <input type="hidden" id="cmbLongitude">
+                    <div id="mapaComboioContainer" class="w-full h-44 rounded-xl border border-slate-700 overflow-hidden z-0"></div>
+                </div>
             </div>
 
-            <!-- Botões do Modal -->
-            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-700">
-                <button type="button" onclick="window.fecharModalComboio()" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm cursor-pointer">
+            <!-- Rodapé Fixo do Modal -->
+            <div class="flex items-center gap-3 px-4 md:px-5 py-3.5 bg-slate-800/95 border-t border-slate-700 shrink-0">
+                <button type="button" onclick="window.fecharModalComboio()" class="px-5 py-3 md:py-2.5 rounded-xl bg-slate-700 active:bg-slate-600 text-slate-200 font-semibold text-sm cursor-pointer">
                     Cancelar
                 </button>
-                <button type="submit" id="btnSalvarComboio" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-900/40">
+                <button type="submit" id="btnSalvarComboio" class="flex-1 md:flex-none md:ml-auto px-6 py-3 md:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-500 text-white font-bold text-base md:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-900/40">
                     <i class="fas fa-save"></i> Salvar Abastecimento
                 </button>
             </div>
