@@ -1,5 +1,3 @@
-console.log("Módulo de Absenteísmo e Relatórios carregado com sucesso!");
-
 window.listaAbsenteismo = [];
 window.listaAbsenteismoFiltrada = [];
 window.listaRelatorioFiltrada = [];

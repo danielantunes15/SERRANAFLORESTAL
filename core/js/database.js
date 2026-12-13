@@ -508,13 +508,127 @@ const db = {
 
     async getFrotasManutencaoAtivas() {
         try {
-            const query = supabaseClient
-                .from('frotas_manutencao')
-                .select('id, cavalo, carreta1, carreta2, carreta3, go, frota, numero_frota, filial_id, status, categoria, descricao')
-                .neq('status', 'Inativo');
-            const { data, error } = await aplicarFiltroFilial(query);
-            if (error) throw error;
-            return data || [];
+            const normPlaca = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+            const normTexto = (v) => String(v || '').trim().toUpperCase();
+            const semAcento = (v) => normTexto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const mapCategoria = (tipoVeiculo) => {
+                const t = semAcento(tipoVeiculo);
+                if (!t) return 'OUTROS';
+                if (t.includes('CAVALO')) return 'CAVALO';
+                if (t.includes('GRUA')) return 'GRUA';
+                if (t.includes('PRANCHA')) return 'PRANCHA';
+                if (t.includes('COMBOIO')) return 'COMBOIO';
+                if (t.includes('SEMI') || t.includes('REBOQUE') || t.includes('CARRETA') || t.includes('TRITREM') || t.includes('BITREM') || t.includes('RODOTREM')) {
+                    return 'SEMIRREBOQUE';
+                }
+                return normTexto(tipoVeiculo);
+            };
+
+            const qDocs = aplicarFiltroFilial(supabaseClient.from('frotas_documentos').select('*'));
+            const qEngates = aplicarFiltroFilial(supabaseClient.from('frota_engates').select('*').eq('status', 'ENGATADO'));
+            const qUnificadas = aplicarFiltroFilial(supabaseClient.from('frota_carretas_unificadas').select('*'));
+
+            const [resDocs, resEngates, resUnificadas] = await Promise.all([qDocs, qEngates, qUnificadas]);
+            if (resDocs.error) throw resDocs.error;
+            if (resEngates.error) throw resEngates.error;
+            if (resUnificadas.error) throw resUnificadas.error;
+
+            const docs = resDocs.data || [];
+            const engates = resEngates.data || [];
+            const unificadas = resUnificadas.data || [];
+
+            const mapaEngatesPorPlaca = new Map();
+            const unificadasEngatadasSet = new Set();
+            const gosEngatadosSet = new Set();
+
+            engates.forEach(eng => {
+                const p = normPlaca(eng.cavalo_placa);
+                if (p) mapaEngatesPorPlaca.set(p, eng);
+                if (eng.carreta_unificada_id) unificadasEngatadasSet.add(String(eng.carreta_unificada_id));
+                const goNorm = normTexto(eng.numero_go);
+                if (goNorm) gosEngatadosSet.add(goNorm);
+            });
+
+            const lista = [];
+
+            docs.forEach(doc => {
+                if (doc.ativo === false) return;
+                const stOp = normTexto(doc.status_operacional || 'ATIVO');
+                if (stOp === 'INATIVO') return;
+
+                const cat = mapCategoria(doc.tipo_veiculo);
+                if (cat === 'SEMIRREBOQUE') return;
+
+                const identPrincipal = normPlaca(doc.placa) || normTexto(doc.numero_go) || normTexto(doc.apelido);
+                if (!identPrincipal) return;
+
+                const statusFmt = stOp === 'RESERVA' ? 'Reserva' : 'Ativo';
+                const numFrota = normTexto(doc.apelido || doc.numero_go) || identPrincipal;
+
+                if (cat === 'CAVALO') {
+                    const eng = mapaEngatesPorPlaca.get(identPrincipal) || null;
+                    lista.push({
+                        id: doc.id,
+                        cavalo: identPrincipal,
+                        carreta1: eng && eng.compartimento_1 ? normPlaca(eng.compartimento_1) : '',
+                        carreta2: eng && eng.compartimento_2 ? normPlaca(eng.compartimento_2) : '',
+                        carreta3: eng && eng.compartimento_3 ? normPlaca(eng.compartimento_3) : '',
+                        go: eng && eng.numero_go ? normTexto(eng.numero_go) : '',
+                        frota: numFrota,
+                        numero_frota: numFrota,
+                        filial_id: doc.filial_id,
+                        status: statusFmt,
+                        categoria: 'TRITREM',
+                        descricao: doc.marca_modelo || ''
+                    });
+                    return;
+                }
+
+                if (cat === 'GRUA' || cat === 'PRANCHA' || cat === 'COMBOIO') {
+                    const identGo = normTexto(doc.numero_go || doc.apelido);
+                    lista.push({
+                        id: doc.id,
+                        cavalo: identPrincipal,
+                        carreta1: '',
+                        carreta2: '',
+                        carreta3: '',
+                        go: (cat === 'GRUA' || cat === 'PRANCHA') ? identGo : '',
+                        frota: numFrota,
+                        numero_frota: numFrota,
+                        filial_id: doc.filial_id,
+                        status: statusFmt,
+                        categoria: cat,
+                        descricao: doc.marca_modelo || ''
+                    });
+                }
+            });
+
+            unificadas.forEach(u => {
+                if (u.ativo === false) return;
+                const stOp = normTexto(u.status_operacional || 'ATIVO');
+                if (stOp === 'INATIVO') return;
+
+                const numGo = normTexto(u.numero_go);
+                if (!numGo) return;
+                if (unificadasEngatadasSet.has(String(u.id)) || gosEngatadosSet.has(numGo)) return;
+
+                lista.push({
+                    id: `UNIF_${u.id}`,
+                    cavalo: numGo,
+                    carreta1: u.placa_1 ? normPlaca(u.placa_1) : '',
+                    carreta2: u.placa_2 ? normPlaca(u.placa_2) : '',
+                    carreta3: u.placa_3 ? normPlaca(u.placa_3) : '',
+                    go: numGo,
+                    frota: numGo,
+                    numero_frota: numGo,
+                    filial_id: u.filial_id,
+                    status: stOp === 'RESERVA' ? 'Reserva' : 'Ativo',
+                    categoria: 'CARRETA',
+                    descricao: ''
+                });
+            });
+
+            return lista;
         } catch (e) {
             console.error("Erro getFrotasManutencaoAtivas:", e);
             return [];
