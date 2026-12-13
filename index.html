@@ -96,6 +96,24 @@
                     </div>
                 </div>
 
+                <div id="topAlertsContainer" class="top-alerts-dropdown">
+                    <button class="btn-top-alerts" onclick="toggleTopAlerts(event)" title="Central de Alertas">
+                        <i class="fas fa-bell"></i>
+                        <span id="topAlertsBadge" class="alert-badge-count" style="display: none;">0</span>
+                    </button>
+                    <div class="top-alerts-menu" id="topAlertsMenu">
+                        <div class="top-alerts-header">
+                            <span>Central de Alertas</span>
+                            <button class="btn-refresh-alerts" onclick="carregarAlertasSistema(true)" title="Atualizar alertas">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                        <div id="topAlertsList" class="top-alerts-list">
+                            <div class="alert-empty">Verificando pendências...</div>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="topSettingsContainer" class="top-settings-dropdown" style="display: none;">
                     <button class="btn-top-settings" onclick="toggleTopSettings(event)" title="Configurações do Sistema">
                         <i class="fas fa-cog"></i>
@@ -140,7 +158,9 @@
                 </span>
             </div>
         </footer>     
-    </div>            
+    </div>
+
+    <div id="sgcToastContainer" class="sgc-toast-container"></div>
     
     <div id="modalEdicaoMotorista" class="modal-overlay">         
         <div class="custom-modal">             
