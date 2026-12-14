@@ -9,7 +9,7 @@
             </div>
             <div>
                 <h2 class="text-xl md:text-2xl font-extrabold text-white tracking-tight">Controle de Baterias — Campo &amp; Gruas</h2>
-                <p class="text-xs md:text-sm text-slate-400">Monitoramento em tempo real das gruas (descarga 72h), sala de carga (72h), inventário e programação de trocas.</p>
+                <p class="text-xs md:text-sm text-slate-400">Monitoramento em tempo real das gruas (descarga 72h), sala de carga (72h), conectores, inventário e programação de trocas.</p>
             </div>
         </div>
 
@@ -116,7 +116,7 @@
                 <span>Autonomia padrão na grua: <strong>72 horas</strong>. O nível de carga regressivo atualiza automaticamente conforme a hora da última troca.</span>
             </div>
             <div class="flex items-center gap-2">
-                <input type="text" id="filtroPainelGruas" oninput="renderizarPainelGruas()" placeholder="Filtrar grua ou bateria..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs md:text-sm text-white focus:outline-none focus:border-emerald-500">
+                <input type="text" id="filtroPainelGruas" oninput="renderizarPainelGruas()" placeholder="Filtrar grua, bateria ou conector..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs md:text-sm text-white focus:outline-none focus:border-emerald-500">
                 <span id="batUltimaAtualizacaoGruas" class="text-xs text-slate-400 font-mono whitespace-nowrap"></span>
             </div>
         </div>
@@ -143,11 +143,19 @@
 
     <!-- ==================== ABA 3: INVENTÁRIO & ESTOQUE ==================== -->
     <div id="abaBatInventario" class="bat-tab-pane hidden space-y-4">
-        <div class="flex flex-col md:flex-row gap-3 bg-slate-900/70 border border-slate-700/70 rounded-xl p-4">
+        <div class="flex flex-col lg:flex-row gap-3 bg-slate-900/70 border border-slate-700/70 rounded-xl p-4">
             <div class="flex-1">
-                <input type="text" id="filtroBatBusca" oninput="renderizarTabelaInventario()" placeholder="Buscar por código, marca, modelo, grua ou quem enviou..." class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
+                <input type="text" id="filtroBatBusca" oninput="renderizarTabelaInventario()" placeholder="Buscar por código, marca, modelo, conector, grua ou quem enviou..." class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
             </div>
-            <div class="w-full md:w-56">
+            <div class="w-full lg:w-48">
+                <select id="filtroBatConector" onchange="renderizarTabelaInventario()" class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="">Todos Conectores</option>
+                    <option value="Verde">Conector Verde</option>
+                    <option value="Cinza">Conector Cinza</option>
+                    <option value="Padrão Nepomuceno">Padrão Nepomuceno</option>
+                </select>
+            </div>
+            <div class="w-full lg:w-48">
                 <select id="filtroBatStatus" onchange="renderizarTabelaInventario()" class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
                     <option value="">Todos os Status</option>
                     <option value="ESTOQUE">Pronta no Estoque</option>
@@ -157,6 +165,9 @@
                     <option value="DESCARTADA">Descartada / Baixa</option>
                 </select>
             </div>
+            <button onclick="imprimirEtiquetasQRCodeBaterias()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shadow">
+                <i class="fas fa-qrcode"></i> Gerar QR Codes (Todas)
+            </button>
         </div>
 
         <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl overflow-hidden shadow">
@@ -167,6 +178,7 @@
                             <th class="p-3.5">Código</th>
                             <th class="p-3.5">Marca / Modelo</th>
                             <th class="p-3.5">Especificação</th>
+                            <th class="p-3.5">Conector</th>
                             <th class="p-3.5">Status</th>
                             <th class="p-3.5">Local / Grua Atual</th>
                             <th class="p-3.5">Enviado Por / Info</th>
@@ -280,18 +292,27 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Tipo de Conector *</label>
+                    <select id="batCadConector" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                        <option value="">Selecione o conector...</option>
+                        <option value="Verde">Verde</option>
+                        <option value="Cinza">Cinza</option>
+                        <option value="Padrão Nepomuceno">Padrão Nepomuceno</option>
+                    </select>
+                </div>
+                <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Marca</label>
                     <input type="text" id="batCadMarca" placeholder="Ex: Moura, Heliar..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
                 </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Modelo</label>
                     <input type="text" id="batCadModelo" placeholder="Ex: M150BD" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
                 </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Amperagem</label>
-                    <input type="text" id="batCadAmperagem" placeholder="Ex: 150Ah / 180Ah" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                    <input type="text" id="batCadAmperagem" placeholder="Ex: 150Ah" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Voltagem</label>

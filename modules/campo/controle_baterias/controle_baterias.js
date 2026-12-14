@@ -64,6 +64,20 @@
         return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
     }
 
+    function renderBadgeConector(conector) {
+        if (!conector) {
+            return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">Não informado</span>`;
+        }
+        const norm = String(conector).trim().toLowerCase();
+        if (norm === 'verde') {
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><i class="fas fa-plug"></i> Verde</span>`;
+        }
+        if (norm === 'cinza') {
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/25 text-slate-200 border border-slate-400/40"><i class="fas fa-plug"></i> Cinza</span>`;
+        }
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"><i class="fas fa-plug"></i> ${conector}</span>`;
+    }
+
     // Cálculo de CARGA (0% -> 100% em 72h)
     function calcularProgressoCarga(inicioIso) {
         if (!inicioIso) {
@@ -308,7 +322,6 @@
 
         const termo = (document.getElementById('filtroPainelGruas')?.value || '').trim().toLowerCase();
 
-        // Monta lista com todas as gruas ativas + suas baterias instaladas
         const cardsData = gruasAtivasCache.map(nomeGrua => {
             const bats = bateriasCache.filter(b =>
                 b.status === 'INSTALADA' &&
@@ -329,7 +342,7 @@
         }).filter(item => {
             if (!termo) return true;
             const matchGrua = item.nomeGrua.toLowerCase().includes(termo);
-            const matchBat = item.baterias.some(b => `${b.codigo} ${b.marca || ''} ${b.modelo || ''}`.toLowerCase().includes(termo));
+            const matchBat = item.baterias.some(b => `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''}`.toLowerCase().includes(termo));
             return matchGrua || matchBat;
         }).sort((a, b) => a.menorPercentual - b.menorPercentual);
 
@@ -366,13 +379,15 @@
 
                     return `
                         <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <span class="font-extrabold text-white text-sm">${b.codigo}</span>
-                                    <span class="text-xs text-slate-400 ml-1.5">${b.marca || ''} ${b.amperagem || ''}</span>
-                                    ${b.posicao_grua ? `<span class="block text-[11px] text-slate-500">Posição: ${b.posicao_grua}</span>` : ''}
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center flex-wrap gap-1.5">
+                                        <span class="font-extrabold text-white text-sm">${b.codigo}</span>
+                                        ${renderBadgeConector(b.tipo_conector)}
+                                    </div>
+                                    <div class="text-xs text-slate-400">${b.marca || ''} ${b.amperagem || ''}${b.posicao_grua ? ` • Pos: ${b.posicao_grua}` : ''}</div>
                                 </div>
-                                <span class="text-xs font-extrabold ${corTexto} flex items-center gap-1">
+                                <span class="text-xs font-extrabold ${corTexto} flex items-center gap-1 shrink-0">
                                     <i class="fas ${iconBat}"></i> ${st.percentualRestante}%
                                 </span>
                             </div>
@@ -471,8 +486,11 @@
                 <div class="rounded-xl border ${borda} p-5 shadow-lg flex flex-col justify-between gap-4">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-lg font-extrabold text-white">${b.codigo}</div>
+                            <div class="space-y-1">
+                                <div class="flex items-center flex-wrap gap-2">
+                                    <span class="text-lg font-extrabold text-white">${b.codigo}</span>
+                                    ${renderBadgeConector(b.tipo_conector)}
+                                </div>
                                 <div class="text-xs text-slate-400">${b.marca || '-'} ${b.modelo || ''} • ${b.amperagem || '-'} (${b.voltagem || '12V'})</div>
                             </div>
                             ${badge}
@@ -523,16 +541,18 @@
 
         const busca = (document.getElementById('filtroBatBusca')?.value || '').trim().toLowerCase();
         const statusFiltro = document.getElementById('filtroBatStatus')?.value || '';
+        const conectorFiltro = document.getElementById('filtroBatConector')?.value || '';
 
         const filtradas = bateriasCache.filter(b => {
             if (statusFiltro && b.status !== statusFiltro) return false;
+            if (conectorFiltro && (b.tipo_conector || '') !== conectorFiltro) return false;
             if (!busca) return true;
-            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.grua_atual || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
+            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''} ${b.grua_atual || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
             return txt.includes(busca);
         });
 
         if (filtradas.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">Nenhuma bateria encontrada.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Nenhuma bateria encontrada.</td></tr>`;
             return;
         }
 
@@ -556,6 +576,7 @@
                 <td class="p-3.5 font-extrabold text-white">${b.codigo}</td>
                 <td class="p-3.5">${b.marca || '-'} <span class="text-slate-400 text-xs block">${b.modelo || ''}</span></td>
                 <td class="p-3.5 text-xs">${b.amperagem || '-'} / ${b.voltagem || '12V'}</td>
+                <td class="p-3.5 whitespace-nowrap">${renderBadgeConector(b.tipo_conector)}</td>
                 <td class="p-3.5">${badgeStatus(b)}</td>
                 <td class="p-3.5 text-xs">
                     ${b.status === 'INSTALADA' ? `<strong class="text-blue-300">${b.grua_atual || '-'}</strong><span class="block text-slate-400">${b.posicao_grua || ''}</span>` : (b.status === 'CARREGANDO' ? `<span class="text-amber-300">${b.local_carga || 'Sala de Carga'}</span>` : 'Almoxarifado / Estoque')}
@@ -565,6 +586,7 @@
                 </td>
                 <td class="p-3.5 text-right whitespace-nowrap space-x-1">
                     ${b.status !== 'CARREGANDO' && b.status !== 'DESCARTADA' ? `<button onclick="abrirModalEnviarCarga('${b.id}')" class="px-2.5 py-1.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-xs font-semibold transition" title="Enviar para Carga 72h"><i class="fas fa-bolt"></i></button>` : ''}
+                    <button onclick="imprimirEtiquetasQRCodeBaterias('${b.id}')" class="px-2.5 py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-semibold transition" title="Imprimir Etiqueta QR Code"><i class="fas fa-qrcode"></i></button>
                     <button onclick="abrirModalNovaBateria('${b.id}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-blue-600 text-slate-200 text-xs font-semibold transition" title="Editar"><i class="fas fa-edit"></i></button>
                     <button onclick="excluirBateria('${b.id}', '${b.codigo}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-rose-600 text-slate-200 text-xs font-semibold transition" title="Excluir"><i class="fas fa-trash"></i></button>
                 </td>
@@ -673,6 +695,7 @@
         document.getElementById('batCadId').value = bat ? bat.id : '';
         document.getElementById('batCadCodigo').value = bat ? bat.codigo : '';
         document.getElementById('batCadStatus').value = bat ? bat.status : 'ESTOQUE';
+        document.getElementById('batCadConector').value = bat ? (bat.tipo_conector || '') : '';
         document.getElementById('batCadMarca').value = bat ? (bat.marca || '') : '';
         document.getElementById('batCadModelo').value = bat ? (bat.modelo || '') : '';
         document.getElementById('batCadAmperagem').value = bat ? (bat.amperagem || '') : '';
@@ -697,9 +720,14 @@
         const client = getClient();
         const id = document.getElementById('batCadId').value;
         const codigo = document.getElementById('batCadCodigo').value.trim().toUpperCase();
+        const tipoConector = document.getElementById('batCadConector').value;
 
         if (!codigo) {
             notificar('Informe o código da bateria.', 'warning');
+            return;
+        }
+        if (!tipoConector) {
+            notificar('Selecione o tipo de conector (Verde, Cinza ou Padrão Nepomuceno).', 'warning');
             return;
         }
 
@@ -712,6 +740,7 @@
             filial_id: getFilialAtual(),
             codigo,
             status,
+            tipo_conector: tipoConector,
             marca: document.getElementById('batCadMarca').value.trim(),
             modelo: document.getElementById('batCadModelo').value.trim(),
             amperagem: document.getElementById('batCadAmperagem').value.trim(),
@@ -772,7 +801,7 @@
         const elegiveis = bateriasCache.filter(b => b.status !== 'CARREGANDO' && b.status !== 'DESCARTADA');
 
         sel.innerHTML = `<option value="">Selecione a bateria...</option>` +
-            elegiveis.map(b => `<option value="${b.id}">${b.codigo} — ${b.marca || ''} (${b.status}${b.grua_atual ? ' / ' + b.grua_atual : ''})</option>`).join('');
+            elegiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} (${b.status}${b.grua_atual ? ' / ' + b.grua_atual : ''})</option>`).join('');
 
         if (batIdPreSelecionada) sel.value = batIdPreSelecionada;
 
@@ -897,10 +926,10 @@
         const disponiveis = bateriasCache.filter(b => b.status === 'ESTOQUE');
 
         selRet.innerHTML = `<option value="">Nenhuma / Não cadastrada</option>` +
-            instaladas.map(b => `<option value="${b.id}">${b.codigo} (${b.grua_atual || 'Sem grua'})</option>`).join('');
+            instaladas.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} (${b.grua_atual || 'Sem grua'})</option>`).join('');
 
         selInst.innerHTML = `<option value="">Selecione a bateria pronta do estoque...</option>` +
-            disponiveis.map(b => `<option value="${b.id}">${b.codigo} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('');
+            disponiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('');
 
         document.getElementById('trocaProgramacaoId').value = progObj && progObj.id ? progObj.id : '';
         document.getElementById('trocaGrua').value = progObj && progObj.grua ? progObj.grua : '';
@@ -1030,7 +1059,7 @@
         const candidatas = bateriasCache.filter(b => b.status === 'ESTOQUE' || b.status === 'CARREGANDO');
 
         sel.innerHTML = `<option value="">A definir no momento da troca</option>` +
-            candidatas.map(b => `<option value="${b.id}">${b.codigo} (${b.status === 'ESTOQUE' ? 'Pronta' : 'Em Carga'})</option>`).join('');
+            candidatas.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} (${b.status === 'ESTOQUE' ? 'Pronta' : 'Em Carga'})</option>`).join('');
 
         document.getElementById('progGrua').value = gruaPreSelecionada || '';
         document.getElementById('progDataHora').value = toDatetimeLocalValue(new Date());
@@ -1121,5 +1150,153 @@
         a.download = `historico_baterias_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
+    };
+
+    // ==================== ETIQUETAS QR CODE (HORIZONTAL) ====================
+    window.imprimirEtiquetasQRCodeBaterias = function(batIdUnica = null) {
+        const lista = batIdUnica
+            ? bateriasCache.filter(b => b.id === batIdUnica)
+            : bateriasCache.filter(b => b.status !== 'DESCARTADA');
+
+        if (lista.length === 0) {
+            notificar('Nenhuma bateria cadastrada para gerar QR Code.', 'warning');
+            return;
+        }
+
+        const baseUrl = window.location.href.split('?')[0].replace(/index\.html$/i, '').replace(/\/?$/, '/');
+
+        const etiquetasHtml = lista.map(b => {
+            const urlConsulta = `${baseUrl}bateria_historico.html?id=${encodeURIComponent(b.id)}&codigo=${encodeURIComponent(b.codigo)}`;
+            const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(urlConsulta)}`;
+
+            return `
+                <div class="etiqueta-card">
+                    <div class="etiqueta-info">
+                        <div class="etiqueta-empresa">SERRANALOG FLORESTAL</div>
+                        <div class="etiqueta-codigo">${b.codigo}</div>
+                        <div class="etiqueta-conector">CONECTOR: ${(b.tipo_conector || 'NÃO INFORMADO').toUpperCase()}</div>
+                        <div class="etiqueta-spec">${b.marca || '-'} ${b.modelo || ''}</div>
+                        <div class="etiqueta-spec">${b.amperagem || '-'} • ${b.voltagem || '12V'}</div>
+                        <div class="etiqueta-dica">Aponte a câmera p/ ver histórico</div>
+                    </div>
+                    <div class="etiqueta-qr">
+                        <img src="${qrImgUrl}" alt="QR ${b.codigo}" />
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const win = window.open('', '_blank', 'width=980,height=720');
+        if (!win) {
+            notificar('Pop-up bloqueado! Libere pop-ups no navegador para imprimir as etiquetas.', 'warning');
+            return;
+        }
+
+        win.document.write(`
+            <!DOCTYPE html>
+            <html lang="pt-br">
+            <head>
+                <meta charset="UTF-8">
+                <title>Etiquetas QR Code — Baterias</title>
+                <style>
+                    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+                    body { margin: 0; padding: 20px; background: #f1f5f9; color: #0f172a; }
+                    .toolbar {
+                        display: flex; justify-content: space-between; align-items: center;
+                        margin-bottom: 18px; padding: 12px 16px; background: #0f172a; color: #fff; border-radius: 10px;
+                    }
+                    .btn-print {
+                        background: #10b981; color: #fff; border: none; padding: 9px 18px;
+                        border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px;
+                    }
+                    .grid-etiquetas {
+                        display: grid;
+                        grid-template-columns: repeat(2, 1fr);
+                        gap: 14px;
+                    }
+                    .etiqueta-card {
+                        display: flex;
+                        flex-direction: row;
+                        align-items: center;
+                        justify-content: space-between;
+                        background: #ffffff;
+                        border: 2px solid #0f172a;
+                        border-radius: 10px;
+                        padding: 12px 14px;
+                        page-break-inside: avoid;
+                        break-inside: avoid;
+                    }
+                    .etiqueta-info {
+                        flex: 1;
+                        padding-right: 12px;
+                    }
+                    .etiqueta-empresa {
+                        font-size: 10px;
+                        font-weight: 800;
+                        letter-spacing: 0.8px;
+                        color: #475569;
+                        margin-bottom: 3px;
+                    }
+                    .etiqueta-codigo {
+                        font-size: 25px;
+                        font-weight: 900;
+                        color: #0f172a;
+                        line-height: 1.1;
+                        margin-bottom: 4px;
+                    }
+                    .etiqueta-conector {
+                        display: inline-block;
+                        font-size: 10px;
+                        font-weight: 800;
+                        background: #e2e8f0;
+                        color: #0f172a;
+                        padding: 2px 6px;
+                        border-radius: 4px;
+                        margin-bottom: 4px;
+                    }
+                    .etiqueta-spec {
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: #334155;
+                    }
+                    .etiqueta-dica {
+                        margin-top: 6px;
+                        font-size: 10px;
+                        color: #64748b;
+                        font-weight: 600;
+                    }
+                    .etiqueta-qr {
+                        width: 110px;
+                        height: 110px;
+                        flex-shrink: 0;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 6px;
+                        padding: 4px;
+                        background: #fff;
+                    }
+                    .etiqueta-qr img {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: contain;
+                    }
+                    @media print {
+                        body { background: #fff; padding: 6mm; }
+                        .toolbar { display: none !important; }
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="toolbar">
+                    <div><strong>Etiquetas de Baterias (${lista.length})</strong> — Formato Horizontal (Código + Conector + QR Code)</div>
+                    <button class="btn-print" onclick="window.print()">Imprimir / Salvar PDF</button>
+                </div>
+                <div class="grid-etiquetas">${etiquetasHtml}</div>
+            </body>
+            </html>
+        `);
+        win.document.close();
     };
 })();
