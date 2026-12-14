@@ -479,10 +479,10 @@ window.initProducaoFrota = async function() {
         if (!client) return;
                  
         try {
-            // Carrega TODAS as tabelas da filial (ativas + histórico) para cálculo fiel por data da viagem
+            // 1. Busca primeiro apenas os metadados (sem a coluna pesada 'dados')
             let query = client
                 .from('tarifadores')
-                .select('*')
+                .select('id, nome, preco_carregamento, data_importacao, data_inicio, data_fim, ativo, filial_id, operacao')
                 .order('ativo', { ascending: false })
                 .order('data_inicio', { ascending: false })
                 .order('data_importacao', { ascending: false });
@@ -492,6 +492,16 @@ window.initProducaoFrota = async function() {
             if (error) throw error;
                          
             if (data && data.length > 0) {
+                // 2. Carrega a coluna 'dados' uma tabela por vez para evitar statement timeout
+                for (let i = 0; i < data.length; i++) {
+                    const { data: det, error: errDet } = await client
+                        .from('tarifadores')
+                        .select('dados')
+                        .eq('id', data[i].id)
+                        .single();
+                    data[i].dados = (!errDet && det && Array.isArray(det.dados)) ? det.dados : [];
+                }
+
                 tarifadoresTodosLista = data;
                 tarifadoresAtivosLista = data.filter(t => t.ativo === true);
                 tarifadorAtivoGlobal = tarifadoresAtivosLista[0] || tarifadoresTodosLista[0];
