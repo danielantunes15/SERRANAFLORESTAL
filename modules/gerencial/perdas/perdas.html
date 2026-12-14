@@ -1,0 +1,242 @@
+<div class="max-w-[96rem] mx-auto px-4 md:px-6 py-6 relative text-slate-100">
+    <!-- Cabeçalho -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm gap-4 shadow-lg">
+        <div>
+            <h1 class="text-2xl font-extrabold text-white flex items-center gap-2.5">
+                <i class="fas fa-hand-holding-usd text-rose-400"></i>
+                Análise Financeira de Perdas
+            </h1>
+            <p class="text-xs md:text-sm text-slate-400 font-medium mt-0.5">
+                Impacto financeiro das horas paradas calculado sobre o faturamento real de transporte de cada dia trabalhado
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <div id="badgeTarifadorPerdas" class="bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-2">
+                <i class="fas fa-calculator"></i>
+                <span id="txtTarifadorPerdas">Carregando Tarifador...</span>
+            </div>
+            <button id="btnExportarPerdasGerencial" onclick="exportarPerdasGerencialExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl border border-emerald-500 transition shadow-md flex items-center gap-2 text-xs">
+                <i class="fas fa-file-excel"></i> Exportar Excel
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <div class="bg-slate-800/60 backdrop-blur-sm p-4 rounded-xl border border-slate-700/50 shadow-lg mb-6">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end">
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Data Início</label>
+                <input type="date" id="gpFiltroDataIni" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Data Fim</label>
+                <input type="date" id="gpFiltroDataFim" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
+            </div>
+            <div>
+                <label id="gpLabelResp" class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Responsabilidade</label>
+                <select id="gpFiltroResp" onchange="aplicarFiltrosLocaisPerdasGerencial()" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
+                    <option value="">Todas</option>
+                    <option value="VERACEL">VERACEL</option>
+                    <option value="SERRANALOG">SERRANALOG</option>
+                    <option value="OUTROS">OUTROS</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Tipo de Perda</label>
+                <select id="gpFiltroTipo" onchange="aplicarFiltrosLocaisPerdasGerencial()" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
+                    <option value="">Todos os Tipos</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Turno</label>
+                <select id="gpFiltroTurno" onchange="aplicarFiltrosLocaisPerdasGerencial()" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
+                    <option value="">Todos</option>
+                    <option value="DIURNO">DIURNO</option>
+                    <option value="NOTURNO">NOTURNO</option>
+                    <option value="DIA">DIA</option>
+                    <option value="NOITE">NOITE</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1" title="Horas operacionais consideradas por dia para calcular o valor/hora de cada caminhão">Base Horas/Dia</label>
+                <input type="number" id="gpBaseHorasDia" value="24" min="1" max="24" step="0.5" onchange="recalcularPerdasGerencial()" class="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-amber-300 font-bold outline-none focus:border-amber-400">
+            </div>
+            <div class="flex gap-2">
+                <button onclick="carregarDadosPerdasGerencial()" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-1.5 rounded-lg border border-sky-500 transition shadow flex items-center justify-center gap-1.5 text-xs h-[32px]">
+                    <i class="fas fa-sync-alt"></i> Processar
+                </button>
+            </div>
+        </div>
+        <div class="mt-3 pt-3 border-t border-slate-700/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div class="flex-1 w-full sm:max-w-md">
+                <input type="text" id="gpFiltroBusca" oninput="aplicarFiltrosLocaisPerdasGerencial()" placeholder="Buscar por frota, placa, motorista, local ou descrição..." class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-sky-500">
+            </div>
+            <div class="text-[11px] text-slate-400 flex items-center gap-2">
+                <i class="fas fa-info-circle text-sky-400"></i>
+                <span>Fórmula: <strong class="text-slate-200">(Faturamento Transp. Dia ÷ Frotas Ativas Dia ÷ Base Horas) × Horas Paradas</strong></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cards de KPIs Financeiros -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
+        <!-- Total Deixado de Faturar -->
+        <div class="bg-slate-800/70 border border-rose-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-rose-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Deixado de Faturar</p>
+                    <h3 id="gpKpiValorTotal" class="text-2xl font-black text-rose-400 font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="bg-rose-500/15 text-rose-400 p-2 rounded-lg border border-rose-500/30">
+                    <i class="fas fa-money-bill-wave"></i>
+                </div>
+            </div>
+            <p id="gpKpiSubTotal" class="text-[11px] text-slate-400 mt-2 font-medium">0 registros no período</p>
+        </div>
+
+        <!-- Perda Cliente -->
+        <div class="bg-slate-800/70 border border-sky-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p id="gpKpiLabelCliente" class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Perda VERACEL</p>
+                    <h3 id="gpKpiValorCliente" class="text-2xl font-black text-sky-400 font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="bg-sky-500/15 text-sky-400 p-2 rounded-lg border border-sky-500/30">
+                    <i class="fas fa-building"></i>
+                </div>
+            </div>
+            <p id="gpKpiSubCliente" class="text-[11px] text-slate-400 mt-2 font-medium">00:00 (0%)</p>
+        </div>
+
+        <!-- Perda Serranalog -->
+        <div class="bg-slate-800/70 border border-amber-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Perda SERRANALOG</p>
+                    <h3 id="gpKpiValorSerrana" class="text-2xl font-black text-amber-400 font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="bg-amber-500/15 text-amber-400 p-2 rounded-lg border border-amber-500/30">
+                    <i class="fas fa-truck"></i>
+                </div>
+            </div>
+            <p id="gpKpiSubSerrana" class="text-[11px] text-slate-400 mt-2 font-medium">00:00 (0%)</p>
+        </div>
+
+        <!-- Total Horas Perdidas -->
+        <div class="bg-slate-800/70 border border-purple-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-purple-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Tempo Total Parado</p>
+                    <h3 id="gpKpiHorasTotal" class="text-2xl font-black text-white font-mono mt-1">00:00</h3>
+                </div>
+                <div class="bg-purple-500/15 text-purple-400 p-2 rounded-lg border border-purple-500/30">
+                    <i class="fas fa-clock"></i>
+                </div>
+            </div>
+            <p id="gpKpiImpactoFat" class="text-[11px] text-slate-400 mt-2 font-medium">0% sobre o faturado</p>
+        </div>
+
+        <!-- Taxa Horária Média -->
+        <div class="bg-slate-800/70 border border-emerald-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Média R$ / Hora Frota</p>
+                    <h3 id="gpKpiTaxaHoraMedia" class="text-2xl font-black text-emerald-400 font-mono mt-1">R$ 0,00</h3>
+                </div>
+                <div class="bg-emerald-500/15 text-emerald-400 p-2 rounded-lg border border-emerald-500/30">
+                    <i class="fas fa-tachometer-alt"></i>
+                </div>
+            </div>
+            <p id="gpKpiFatRealizado" class="text-[11px] text-slate-400 mt-2 font-medium">Fat. Transp: R$ 0,00</p>
+        </div>
+    </div>
+
+    <!-- Gráficos Principais -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <!-- Evolução Diária da Perda Financeira -->
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-chart-bar text-rose-400"></i> Evolução Diária do Faturamento Perdido (R$)
+                </h3>
+            </div>
+            <div id="gpChartEvolucaoDiaria" style="width: 100%; height: 340px;"></div>
+        </div>
+
+        <!-- Pareto por Tipo de Perda -->
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-sort-amount-down text-amber-400"></i> Ranking de Perdas por Motivo (R$)
+                </h3>
+            </div>
+            <div id="gpChartPorTipo" style="width: 100%; height: 340px;"></div>
+        </div>
+    </div>
+
+    <!-- Segunda Linha de Gráficos: Responsabilidade + Top Frotas -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <!-- Pizza Responsabilidade -->
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-chart-pie text-sky-400"></i> Divisão por Responsabilidade (R$)
+                </h3>
+            </div>
+            <div id="gpChartResponsabilidade" style="width: 100%; height: 300px;"></div>
+        </div>
+
+        <!-- Top 10 Frotas com Maior Impacto Financeiro -->
+        <div class="lg:col-span-2 bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-truck-moving text-purple-400"></i> Top 10 Frotas com Maior Impacto Financeiro (R$)
+                </h3>
+            </div>
+            <div id="gpChartTopFrotas" style="width: 100%; height: 300px;"></div>
+        </div>
+    </div>
+
+    <!-- Tabela Detalhada Auditável -->
+    <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-2xl overflow-hidden border border-slate-700/50">
+        <div class="bg-slate-800/90 px-5 py-3.5 border-b border-slate-700 flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                <i class="fas fa-table text-emerald-400"></i> Detalhamento Financeiro por Registro de Perda
+            </h3>
+            <span id="gpTabelaStatus" class="text-[11px] text-slate-400 font-mono bg-slate-900 px-3 py-1 rounded border border-slate-700">
+                Aguardando processamento...
+            </span>
+        </div>
+        <div class="overflow-x-auto max-h-[560px] overflow-y-auto custom-scrollbar">
+            <table class="min-w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-900 text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                    <tr>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Data</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Turno</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Frota</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Motorista</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Tipo de Perda</th>
+                        <th id="gpThResp" class="px-3 py-3 text-center whitespace-nowrap">Responsabilidade</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Local</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Tempo Parado</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-sky-400">Fat. Dia / Frota</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-emerald-400">Valor / Hora</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-rose-400">Deixou de Faturar</th>
+                    </tr>
+                </thead>
+                <tbody id="gpTbodyPerdas" class="divide-y divide-slate-800/80 text-slate-200">
+                    <tr>
+                        <td colspan="11" class="p-8 text-center text-slate-400">
+                            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando análise financeira de perdas...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

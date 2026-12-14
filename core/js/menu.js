@@ -82,6 +82,7 @@ window.MAPA_MENUS = [
     { id: 'configuracoes_gerenciais', label: 'Configurações Gerenciais', setor: 'Gerencial', icon: 'fas fa-cog' },
     { id: 'sla', label: 'SLA', setor: 'Gerencial', icon: 'fas fa-chart-line' },
     { id: 'qdp_dif', label: 'QDP - DIF', setor: 'Gerencial', icon: 'fas fa-chart-bar' },
+    { id: 'gerencial_perdas', label: 'Perdas', setor: 'Gerencial', icon: 'fas fa-hand-holding-usd' },
 
     // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
     { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
@@ -166,6 +167,7 @@ const ROTAS = {
     'configuracoes_gerenciais': 'modules/gerencial/configuracoes_gerenciais/configuracoes_gerenciais.html',
     'sla': 'modules/gerencial/sla/sla.html',
     'qdp_dif': 'modules/gerencial/qdp_dif/qdp_dif.html',
+    'gerencial_perdas': 'modules/gerencial/perdas/perdas.html',
 
     'jornadas': 'modules/monitoramento/jornadas/jornadas.html',
     'historico_producao': 'modules/monitoramento/historico/historico.html',
@@ -1173,6 +1175,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'configuracoes_gerenciais' && typeof window.initConfiguracoesGerenciais === 'function') window.initConfiguracoesGerenciais();
         if (pagina === 'sla' && typeof window.initSLA === 'function') window.initSLA();
         if (pagina === 'qdp_dif' && typeof window.initQdpDif === 'function') window.initQdpDif();
+        if (pagina === 'gerencial_perdas' && typeof window.initGerencialPerdas === 'function') window.initGerencialPerdas();
 
         if (pagina === 'jornadas' && typeof window.initJornadas === 'function') window.initJornadas();
         if (pagina === 'historico_producao' && typeof window.initHistoricoProducao === 'function') window.initHistoricoProducao();
