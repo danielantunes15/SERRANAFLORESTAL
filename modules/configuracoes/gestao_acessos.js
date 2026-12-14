@@ -516,7 +516,7 @@ window.salvarPermissoes = async function() {
                 const cargoOption = selectPerfil.options[selectPerfil.selectedIndex];
                 const roleString = cargoOption.getAttribute('data-role');
                 
-                const idsParaAtualizar = alvo.split(',');
+                const idsParaAtualizar = alvo.split(',').map(id => id.trim()).filter(Boolean);
                 for (const id of idsParaAtualizar) {
                     await db.updatePermissoesDB(id, novasPermissoes);
                     if (window.permissoesGlobais) window.permissoesGlobais[id] = novasPermissoes;
@@ -526,6 +526,39 @@ window.salvarPermissoes = async function() {
                 if (roleString) {
                     await db.updatePermissoesDB(roleString, novasPermissoes);
                     if (window.permissoesGlobais) window.permissoesGlobais[roleString] = novasPermissoes;
+                }
+
+                // Verifica se existem usuários deste cargo com exceções individuais (user_ID) bloqueando a herança
+                try {
+                    const [todosUsuarios, permissoesDB] = await Promise.all([
+                        db.getUsuarios('TODAS'),
+                        db.getPermissoesDB()
+                    ]);
+
+                    const usuariosDoCargoComExcecao = (todosUsuarios || []).filter(u => {
+                        const pertenceAoCargo = u.cargo_id && idsParaAtualizar.includes(String(u.cargo_id));
+                        if (!pertenceAoCargo) return false;
+                        const chaveUser = `user_${u.id}`;
+                        const regrasUser = permissoesDB[chaveUser];
+                        return Array.isArray(regrasUser) && regrasUser.length > 0 && !regrasUser.includes('__RESET__');
+                    });
+
+                    if (usuariosDoCargoComExcecao.length > 0) {
+                        const nomesLista = usuariosDoCargoComExcecao.map(u => `• ${u.username}`).join('\n');
+                        const sincronizarTodos = confirm(
+                            `⚠️ Atenção: ${usuariosDoCargoComExcecao.length} usuário(s) deste cargo possuem permissões individuais (exceções) que impedem o recebimento automático dos novos menus:\n\n${nomesLista}\n\nDeseja aplicar esta nova matriz do cargo para TODOS eles agora?`
+                        );
+
+                        if (sincronizarTodos) {
+                            for (const u of usuariosDoCargoComExcecao) {
+                                const chaveUser = `user_${u.id}`;
+                                await db.updatePermissoesDB(chaveUser, ['__RESET__']);
+                                if (window.permissoesGlobais) window.permissoesGlobais[chaveUser] = ['__RESET__'];
+                            }
+                        }
+                    }
+                } catch (errSyncUsers) {
+                    console.warn("Aviso ao verificar exceções individuais do cargo:", errSyncUsers);
                 }
 
             } else {
