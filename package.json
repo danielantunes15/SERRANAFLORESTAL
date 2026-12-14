@@ -1,0 +1,26 @@
+{
+  "name": "serranalog-florestal",
+  "version": "1.0.0",
+  "description": "teste",
+  "main": "login.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build:css": "tailwindcss -i ./src/input.css -o ./css/tailwind.min.css --minify",
+    "watch:css": "tailwindcss -i ./src/input.css -o ./css/tailwind.min.css --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/danielantunes15/SERRANAFLORESTAL.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/danielantunes15/SERRANAFLORESTAL/issues"
+  },
+  "homepage": "https://github.com/danielantunes15/SERRANAFLORESTAL#readme",
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  }
+}
