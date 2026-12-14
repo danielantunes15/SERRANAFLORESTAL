@@ -1,13 +1,14 @@
 // ==================== modules/campo/controle_baterias/controle_baterias.js ====================
 
 (function() {
-    const HORAS_CARGA_MAXIMA = 72;
-    const MS_CARGA_MAXIMA = HORAS_CARGA_MAXIMA * 60 * 60 * 1000;
+    const HORAS_CICLO_PADRAO = 72;
+    const MS_CICLO_PADRAO = HORAS_CICLO_PADRAO * 60 * 60 * 1000;
 
     let bateriasCache = [];
     let movimentacoesCache = [];
     let programacoesCache = [];
-    let timerAtualizacaoCarga = null;
+    let gruasAtivasCache = [];
+    let timerAtualizacao = null;
 
     function getClient() {
         return window.supabaseClient || (window.db && window.db.supabase) || window.supabase;
@@ -63,16 +64,16 @@
         return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
     }
 
+    // Cálculo de CARGA (0% -> 100% em 72h)
     function calcularProgressoCarga(inicioIso) {
         if (!inicioIso) {
-            return { percentual: 0, horasDecorridas: 0, horasRestantes: HORAS_CARGA_MAXIMA, concluida: false, textoRestante: '72h 00m' };
+            return { percentual: 0, textoDecorrido: '0h 00m', textoRestante: '72h 00m restantes', concluida: false };
         }
         const inicio = new Date(inicioIso).getTime();
-        const agora = Date.now();
-        const decorridoMs = Math.max(0, agora - inicio);
-        const restanteMs = Math.max(0, MS_CARGA_MAXIMA - decorridoMs);
+        const decorridoMs = Math.max(0, Date.now() - inicio);
+        const restanteMs = Math.max(0, MS_CICLO_PADRAO - decorridoMs);
 
-        const percentual = Math.min(100, Math.round((decorridoMs / MS_CARGA_MAXIMA) * 100));
+        const percentual = Math.min(100, Math.round((decorridoMs / MS_CICLO_PADRAO) * 100));
         const horasDec = Math.floor(decorridoMs / 3600000);
         const minsDec = Math.floor((decorridoMs % 3600000) / 60000);
         const horasRest = Math.floor(restanteMs / 3600000);
@@ -80,51 +81,119 @@
 
         return {
             percentual,
-            horasDecorridas: horasDec,
             textoDecorrido: `${horasDec}h ${String(minsDec).padStart(2, '0')}m`,
             textoRestante: restanteMs === 0 ? 'Carga 100% Concluída' : `${horasRest}h ${String(minsRest).padStart(2, '0')}m restantes`,
             concluida: restanteMs === 0
         };
     }
 
+    // Cálculo de DESCARGA NA GRUA (100% -> 0% em 72h)
+    function calcularStatusDescarga(instaladaIso) {
+        if (!instaladaIso) {
+            return {
+                percentualRestante: 100,
+                textoUso: '0h 00m',
+                textoRestante: '72h 00m restantes',
+                nivel: 'ok',
+                vencida: false
+            };
+        }
+        const inicio = new Date(instaladaIso).getTime();
+        const usoMs = Math.max(0, Date.now() - inicio);
+        const restanteMs = Math.max(0, MS_CICLO_PADRAO - usoMs);
+
+        const percentualRestante = Math.max(0, Math.min(100, Math.round((restanteMs / MS_CICLO_PADRAO) * 100)));
+        const horasUso = Math.floor(usoMs / 3600000);
+        const minsUso = Math.floor((usoMs % 3600000) / 60000);
+        const horasRest = Math.floor(restanteMs / 3600000);
+        const minsRest = Math.floor((restanteMs % 3600000) / 60000);
+
+        let nivel = 'ok';
+        if (restanteMs === 0 || percentualRestante <= 15) nivel = 'critico';
+        else if (percentualRestante <= 35) nivel = 'alerta';
+
+        return {
+            percentualRestante,
+            textoUso: `${horasUso}h ${String(minsUso).padStart(2, '0')}m em uso`,
+            textoRestante: restanteMs === 0 ? 'CICLO 72H VENCIDO — TROCAR AGORA' : `${horasRest}h ${String(minsRest).padStart(2, '0')}m restantes`,
+            nivel,
+            vencida: restanteMs === 0
+        };
+    }
+
     // ==================== INICIALIZAÇÃO ====================
     window.initCampoControleBaterias = async function() {
-        if (timerAtualizacaoCarga) clearInterval(timerAtualizacaoCarga);
+        if (timerAtualizacao) clearInterval(timerAtualizacao);
 
-        await carregarGruasDatalist();
+        await carregarGruasAtivas();
         await window.carregarDadosBaterias(false);
 
-        timerAtualizacaoCarga = setInterval(() => {
+        timerAtualizacao = setInterval(() => {
             if (window.__paginaAtualSGC !== 'campo_controle_baterias') {
-                clearInterval(timerAtualizacaoCarga);
+                clearInterval(timerAtualizacao);
                 return;
             }
+            window.renderizarPainelGruas();
             renderizarSalaCarga();
             atualizarKPIs();
         }, 60000);
     };
 
-    async function carregarGruasDatalist() {
-        const dl = document.getElementById('datalistGruasBateria');
-        if (!dl) return;
+    async function carregarGruasAtivas() {
+        const idsSelects = ['batCadGrua', 'trocaGrua', 'progGrua'];
         const gruasSet = new Set();
 
         try {
             const client = getClient();
+            const filialId = getFilialAtual();
             if (client) {
-                const { data } = await client.from('gruas').select('nome, prefixo, placa');
-                (data || []).forEach(g => {
-                    const label = g.prefixo || g.nome || g.placa;
-                    if (label) gruasSet.add(String(label).toUpperCase());
-                });
+                let query = client
+                    .from('frotas_documentos')
+                    .select('placa, apelido, tipo_veiculo, ativo, data_fim')
+                    .ilike('tipo_veiculo', 'Grua')
+                    .eq('ativo', true)
+                    .is('data_fim', null);
+
+                if (filialId && !isNaN(parseInt(filialId, 10))) {
+                    query = query.eq('filial_id', parseInt(filialId, 10));
+                }
+
+                const { data, error } = await query.order('apelido', { ascending: true });
+                if (!error && data) {
+                    data.forEach(g => {
+                        const apelido = (g.apelido || '').trim().toUpperCase();
+                        const placa = (g.placa || '').trim().toUpperCase();
+                        let ident = '';
+                        if (apelido && placa && apelido !== placa) {
+                            ident = `${apelido} (${placa})`;
+                        } else {
+                            ident = apelido || placa;
+                        }
+                        if (ident) gruasSet.add(ident);
+                    });
+                }
             }
-        } catch (e) { /* tabela opcional */ }
+        } catch (e) {
+            console.warn('[Controle de Baterias] Erro ao carregar gruas de frotas_documentos:', e);
+        }
 
         bateriasCache.forEach(b => {
-            if (b.grua_atual) gruasSet.add(String(b.grua_atual).toUpperCase());
+            if (b.grua_atual) gruasSet.add(String(b.grua_atual).trim().toUpperCase());
         });
 
-        dl.innerHTML = [...gruasSet].sort().map(g => `<option value="${g}"></option>`).join('');
+        gruasAtivasCache = [...gruasSet].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+        const optionsHtml = `<option value="">Selecione a grua...</option>` +
+            gruasAtivasCache.map(g => `<option value="${g}">${g}</option>`).join('');
+
+        idsSelects.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                const valorAtual = el.value;
+                el.innerHTML = optionsHtml;
+                if (valorAtual) el.value = valorAtual;
+            }
+        });
     }
 
     window.carregarDadosBaterias = async function(feedback = false) {
@@ -157,7 +226,9 @@
             movimentacoesCache = resMov.data || [];
             programacoesCache = resProg.data || [];
 
+            await carregarGruasAtivas();
             atualizarKPIs();
+            window.renderizarPainelGruas();
             renderizarSalaCarga();
             window.renderizarTabelaInventario();
             window.renderizarTabelaProgramacao();
@@ -179,13 +250,14 @@
         });
 
         const mapa = {
+            gruas: { pane: 'abaBatGruas', btn: 'tabBtnGruas' },
             carga: { pane: 'abaBatCarga', btn: 'tabBtnCarga' },
             inventario: { pane: 'abaBatInventario', btn: 'tabBtnInventario' },
             programacao: { pane: 'abaBatProgramacao', btn: 'tabBtnProgramacao' },
             historico: { pane: 'abaBatHistorico', btn: 'tabBtnHistorico' }
         };
 
-        const alvo = mapa[aba] || mapa.carga;
+        const alvo = mapa[aba] || mapa.gruas;
         const paneEl = document.getElementById(alvo.pane);
         const btnEl = document.getElementById(alvo.btn);
         if (paneEl) paneEl.classList.remove('hidden');
@@ -204,21 +276,165 @@
         const pendentes = programacoesCache.filter(p => p.status === 'PENDENTE');
 
         const prontas72h = carregando.filter(b => calcularProgressoCarga(b.inicio_carga_em).concluida).length;
+        const criticasGruas = instaladas.filter(b => {
+            const st = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
+            return st.nivel === 'critico';
+        }).length;
 
         const setTxt = (id, val) => {
             const el = document.getElementById(id);
             if (el) el.textContent = val;
         };
 
+        setTxt('kpiBatTotalGruas', gruasAtivasCache.length);
+        setTxt('kpiBatGruasCriticas', `${criticasGruas} p/ troca urgente`);
         setTxt('kpiBatTotal', ativas.length);
         setTxt('kpiBatEstoque', estoque.length);
         setTxt('kpiBatCarregando', carregando.length);
-        setTxt('kpiBatProntasRetirar', `${prontas72h} atingiram 72h`);
+        setTxt('kpiBatProntasRetirar', `${prontas72h} atingiram 100%`);
         setTxt('kpiBatInstaladas', instaladas.length);
         setTxt('kpiBatProgramadas', pendentes.length);
     }
 
-    // ==================== ABA 1: SALA DE CARGA (72H) ====================
+    // ==================== ABA 1: PAINEL DAS GRUAS (DESCARGA 72H) ====================
+    window.renderizarPainelGruas = function() {
+        const grid = document.getElementById('gridPainelGruas');
+        const lblAtt = document.getElementById('batUltimaAtualizacaoGruas');
+        if (!grid) return;
+
+        if (lblAtt) {
+            lblAtt.textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+
+        const termo = (document.getElementById('filtroPainelGruas')?.value || '').trim().toLowerCase();
+
+        // Monta lista com todas as gruas ativas + suas baterias instaladas
+        const cardsData = gruasAtivasCache.map(nomeGrua => {
+            const bats = bateriasCache.filter(b =>
+                b.status === 'INSTALADA' &&
+                String(b.grua_atual || '').trim().toUpperCase() === nomeGrua
+            );
+
+            let menorPercentual = 101;
+            bats.forEach(b => {
+                const st = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
+                if (st.percentualRestante < menorPercentual) menorPercentual = st.percentualRestante;
+            });
+
+            return {
+                nomeGrua,
+                baterias: bats,
+                menorPercentual: bats.length > 0 ? menorPercentual : 999
+            };
+        }).filter(item => {
+            if (!termo) return true;
+            const matchGrua = item.nomeGrua.toLowerCase().includes(termo);
+            const matchBat = item.baterias.some(b => `${b.codigo} ${b.marca || ''} ${b.modelo || ''}`.toLowerCase().includes(termo));
+            return matchGrua || matchBat;
+        }).sort((a, b) => a.menorPercentual - b.menorPercentual);
+
+        if (cardsData.length === 0) {
+            grid.innerHTML = `
+                <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
+                    <i class="fas fa-truck-loading text-4xl text-slate-600 mb-3"></i>
+                    <p class="font-semibold text-slate-300">Nenhuma grua encontrada.</p>
+                </div>
+            `;
+            return;
+        }
+
+        grid.innerHTML = cardsData.map(item => {
+            const semBat = item.baterias.length === 0;
+            const bordaCard = semBat
+                ? 'border-slate-700/70 bg-slate-900/60'
+                : (item.menorPercentual <= 15
+                    ? 'border-rose-500/70 bg-rose-950/20'
+                    : (item.menorPercentual <= 35 ? 'border-amber-500/60 bg-amber-950/15' : 'border-emerald-500/40 bg-slate-900/85'));
+
+            const bateriasHtml = semBat
+                ? `<div class="rounded-lg bg-slate-950/60 border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
+                        Nenhuma bateria vinculada a esta grua no momento.
+                   </div>`
+                : item.baterias.map(b => {
+                    const inicioUso = b.instalada_em || b.updated_at || b.created_at;
+                    const st = calcularStatusDescarga(inicioUso);
+                    const prevTroca = b.previsao_troca_em || (inicioUso ? new Date(new Date(inicioUso).getTime() + MS_CICLO_PADRAO).toISOString() : null);
+
+                    const corBarra = st.nivel === 'critico' ? 'bg-rose-500' : (st.nivel === 'alerta' ? 'bg-amber-500' : 'bg-emerald-500');
+                    const corTexto = st.nivel === 'critico' ? 'text-rose-400' : (st.nivel === 'alerta' ? 'text-amber-300' : 'text-emerald-400');
+                    const iconBat = st.nivel === 'critico' ? 'fa-battery-empty' : (st.nivel === 'alerta' ? 'fa-battery-quarter' : 'fa-battery-three-quarters');
+
+                    return `
+                        <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <span class="font-extrabold text-white text-sm">${b.codigo}</span>
+                                    <span class="text-xs text-slate-400 ml-1.5">${b.marca || ''} ${b.amperagem || ''}</span>
+                                    ${b.posicao_grua ? `<span class="block text-[11px] text-slate-500">Posição: ${b.posicao_grua}</span>` : ''}
+                                </div>
+                                <span class="text-xs font-extrabold ${corTexto} flex items-center gap-1">
+                                    <i class="fas ${iconBat}"></i> ${st.percentualRestante}%
+                                </span>
+                            </div>
+
+                            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                                <div class="${corBarra} h-full transition-all duration-500" style="width: ${st.percentualRestante}%"></div>
+                            </div>
+
+                            <div class="flex justify-between text-[11px] text-slate-400">
+                                <span>${st.textoUso}</span>
+                                <span class="font-semibold ${corTexto}">${st.textoRestante}</span>
+                            </div>
+
+                            <div class="flex justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-800/80">
+                                <span>Trocada: ${formatarDataHora(inicioUso)}</span>
+                                <span>Próx. troca: ${formatarDataHora(prevTroca)}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            return `
+                <div class="rounded-xl border ${bordaCard} p-4 shadow-lg flex flex-col justify-between gap-3">
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                                    <i class="fas fa-truck-loading"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-base font-extrabold text-white leading-tight">${item.nomeGrua}</h3>
+                                    <span class="text-xs text-slate-400">${item.baterias.length} bateria(s) instalada(s)</span>
+                                </div>
+                            </div>
+                            ${semBat
+                                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">SEM BATERIA</span>`
+                                : (item.menorPercentual <= 15
+                                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">TROCA URGENTE</span>`
+                                    : (item.menorPercentual <= 35
+                                        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">ATENÇÃO</span>`
+                                        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">OPERANDO</span>`))}
+                        </div>
+
+                        <div class="space-y-2">
+                            ${bateriasHtml}
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2 pt-1">
+                        <button onclick="abrirModalTrocaPorGrua('${item.nomeGrua}')" class="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                            <i class="fas fa-exchange-alt"></i> ${semBat ? 'Instalar Bateria' : 'Trocar Bateria'}
+                        </button>
+                        <button onclick="abrirModalProgramarPorGrua('${item.nomeGrua}')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-purple-600 border border-slate-600 text-slate-200 hover:text-white text-xs font-semibold transition" title="Programar Troca">
+                            <i class="fas fa-calendar-plus"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    };
+
+    // ==================== ABA 2: SALA DE CARGA (72H) ====================
     function renderizarSalaCarga() {
         const grid = document.getElementById('gridBateriasCarregando');
         const lblAtt = document.getElementById('batUltimaAtualizacaoCarga');
@@ -237,7 +453,7 @@
                 <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
                     <i class="fas fa-bolt text-4xl text-slate-600 mb-3"></i>
                     <p class="font-semibold text-slate-300">Nenhuma bateria em processo de carga no momento.</p>
-                    <p class="text-xs mt-1">Clique em "Enviar p/ Carga (72h)" para iniciar o monitoramento.</p>
+                    <p class="text-xs mt-1">Clique em "Enviar p/ Carga" para iniciar o monitoramento de 72 horas.</p>
                 </div>
             `;
             return;
@@ -300,7 +516,7 @@
         }).join('');
     }
 
-    // ==================== ABA 2: INVENTÁRIO ====================
+    // ==================== ABA 3: INVENTÁRIO ====================
     window.renderizarTabelaInventario = function() {
         const tbody = document.getElementById('tbodyBatInventario');
         if (!tbody) return;
@@ -322,7 +538,11 @@
 
         const badgeStatus = (b) => {
             if (b.status === 'ESTOQUE') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300">ESTOQUE</span>`;
-            if (b.status === 'INSTALADA') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300">INSTALADA</span>`;
+            if (b.status === 'INSTALADA') {
+                const d = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
+                const cls = d.nivel === 'critico' ? 'bg-rose-500/20 text-rose-300' : (d.nivel === 'alerta' ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300');
+                return `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${cls}">GRUA (${d.percentualRestante}%)</span>`;
+            }
             if (b.status === 'CARREGANDO') {
                 const p = calcularProgressoCarga(b.inicio_carga_em);
                 return `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${p.concluida ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">CARGA ${p.percentual}%</span>`;
@@ -352,7 +572,7 @@
         `).join('');
     };
 
-    // ==================== ABA 3: PROGRAMAÇÃO DE TROCAS ====================
+    // ==================== ABA 4: PROGRAMAÇÃO DE TROCAS ====================
     window.renderizarTabelaProgramacao = function() {
         const tbody = document.getElementById('tbodyBatProgramacao');
         if (!tbody) return;
@@ -397,7 +617,7 @@
         }).join('');
     };
 
-    // ==================== ABA 4: HISTÓRICO ====================
+    // ==================== ABA 5: HISTÓRICO ====================
     window.renderizarTabelaHistorico = function() {
         const tbody = document.getElementById('tbodyBatHistorico');
         if (!tbody) return;
@@ -459,6 +679,9 @@
         document.getElementById('batCadVoltagem').value = bat ? (bat.voltagem || '12V') : '12V';
         document.getElementById('batCadGrua').value = bat ? (bat.grua_atual || '') : '';
         document.getElementById('batCadPosicao').value = bat ? (bat.posicao_grua || '') : '';
+        document.getElementById('batCadInstaladaEm').value = bat && bat.instalada_em
+            ? toDatetimeLocalValue(new Date(bat.instalada_em))
+            : toDatetimeLocalValue(new Date());
         document.getElementById('batCadObs').value = bat ? (bat.observacoes || '') : '';
 
         if (titulo) {
@@ -481,7 +704,10 @@
         }
 
         const status = document.getElementById('batCadStatus').value;
+        const gruaSelecionada = document.getElementById('batCadGrua').value.trim().toUpperCase() || null;
+        const instaladaVal = document.getElementById('batCadInstaladaEm').value;
         const agora = new Date();
+
         const payload = {
             filial_id: getFilialAtual(),
             codigo,
@@ -490,15 +716,24 @@
             modelo: document.getElementById('batCadModelo').value.trim(),
             amperagem: document.getElementById('batCadAmperagem').value.trim(),
             voltagem: document.getElementById('batCadVoltagem').value,
-            grua_atual: document.getElementById('batCadGrua').value.trim().toUpperCase() || null,
+            grua_atual: status === 'INSTALADA' ? gruaSelecionada : null,
             posicao_grua: document.getElementById('batCadPosicao').value.trim() || null,
             observacoes: document.getElementById('batCadObs').value.trim() || null,
             updated_at: agora.toISOString()
         };
 
+        if (status === 'INSTALADA') {
+            const dtInst = instaladaVal ? new Date(instaladaVal) : agora;
+            payload.instalada_em = dtInst.toISOString();
+            payload.previsao_troca_em = new Date(dtInst.getTime() + MS_CICLO_PADRAO).toISOString();
+        } else {
+            payload.instalada_em = null;
+            payload.previsao_troca_em = null;
+        }
+
         if (status === 'CARREGANDO' && !id) {
             payload.inicio_carga_em = agora.toISOString();
-            payload.previsao_fim_carga_em = new Date(agora.getTime() + MS_CARGA_MAXIMA).toISOString();
+            payload.previsao_fim_carga_em = new Date(agora.getTime() + MS_CICLO_PADRAO).toISOString();
             payload.enviado_carga_por = getUsuarioLogadoNome();
             payload.local_carga = 'Sala de Baterias / Oficina';
         }
@@ -562,12 +797,14 @@
 
         const bat = bateriasCache.find(b => b.id === batId);
         const inicioDate = new Date(inicioVal);
-        const fimDate = new Date(inicioDate.getTime() + MS_CARGA_MAXIMA);
+        const fimDate = new Date(inicioDate.getTime() + MS_CICLO_PADRAO);
 
         try {
             const { error: errUpd } = await client.from('campo_baterias').update({
                 status: 'CARREGANDO',
                 grua_atual: null,
+                instalada_em: null,
+                previsao_troca_em: null,
                 inicio_carga_em: inicioDate.toISOString(),
                 previsao_fim_carga_em: fimDate.toISOString(),
                 enviado_carga_por: enviadoPor,
@@ -636,6 +873,22 @@
     };
 
     // ==================== TROCA DE BATERIA NA GRUA ====================
+    window.aoSelecionarGruaNaTroca = function() {
+        const gruaSel = document.getElementById('trocaGrua')?.value || '';
+        const selRet = document.getElementById('trocaBatRetirada');
+        if (!selRet || !gruaSel) return;
+
+        const batNaGrua = bateriasCache.find(b =>
+            b.status === 'INSTALADA' &&
+            String(b.grua_atual || '').trim().toUpperCase() === gruaSel.toUpperCase()
+        );
+        if (batNaGrua) selRet.value = batNaGrua.id;
+    };
+
+    window.abrirModalTrocaPorGrua = function(nomeGrua) {
+        window.abrirModalTrocaBateria({ grua: nomeGrua });
+    };
+
     window.abrirModalTrocaBateria = function(progObj = null) {
         const selRet = document.getElementById('trocaBatRetirada');
         const selInst = document.getElementById('trocaBatInstalada');
@@ -649,15 +902,20 @@
         selInst.innerHTML = `<option value="">Selecione a bateria pronta do estoque...</option>` +
             disponiveis.map(b => `<option value="${b.id}">${b.codigo} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('');
 
-        document.getElementById('trocaProgramacaoId').value = progObj ? progObj.id : '';
-        document.getElementById('trocaGrua').value = progObj ? (progObj.grua || '') : '';
+        document.getElementById('trocaProgramacaoId').value = progObj && progObj.id ? progObj.id : '';
+        document.getElementById('trocaGrua').value = progObj && progObj.grua ? progObj.grua : '';
+        document.getElementById('trocaDataHora').value = toDatetimeLocalValue(new Date());
         document.getElementById('trocaHorimetro').value = '';
         document.getElementById('trocaEnviadoPor').value = getUsuarioLogadoNome();
-        document.getElementById('trocaResponsavel').value = progObj ? (progObj.responsavel || getUsuarioLogadoNome()) : getUsuarioLogadoNome();
-        document.getElementById('trocaObs').value = progObj ? (progObj.observacoes || '') : '';
+        document.getElementById('trocaResponsavel').value = progObj && progObj.responsavel ? progObj.responsavel : getUsuarioLogadoNome();
+        document.getElementById('trocaObs').value = progObj && progObj.observacoes ? progObj.observacoes : '';
 
         if (progObj && progObj.bateria_prevista_id) {
             selInst.value = progObj.bateria_prevista_id;
+        }
+
+        if (progObj && progObj.grua) {
+            window.aoSelecionarGruaNaTroca();
         }
 
         abrirModalBat('modalBatTroca');
@@ -671,6 +929,7 @@
     window.salvarTrocaBateria = async function() {
         const client = getClient();
         const grua = document.getElementById('trocaGrua').value.trim().toUpperCase();
+        const dataTrocaVal = document.getElementById('trocaDataHora').value;
         const batRetId = document.getElementById('trocaBatRetirada').value || null;
         const batInstId = document.getElementById('trocaBatInstalada').value || null;
         const enviarCarga = document.getElementById('trocaEnviarCargaAuto').checked;
@@ -689,33 +948,42 @@
 
         const batRet = batRetId ? bateriasCache.find(b => b.id === batRetId) : null;
         const batInst = bateriasCache.find(b => b.id === batInstId);
-        const agora = new Date();
+        const dtTroca = dataTrocaVal ? new Date(dataTrocaVal) : new Date();
+        const dtProxTroca = new Date(dtTroca.getTime() + MS_CICLO_PADRAO);
 
         try {
-            // 1. Atualiza bateria instalada
+            // 1. Atualiza bateria instalada (inicia ciclo de descarga de 72h)
             const { error: errInst } = await client.from('campo_baterias').update({
                 status: 'INSTALADA',
                 grua_atual: grua,
-                updated_at: agora.toISOString()
+                instalada_em: dtTroca.toISOString(),
+                previsao_troca_em: dtProxTroca.toISOString(),
+                inicio_carga_em: null,
+                previsao_fim_carga_em: null,
+                updated_at: new Date().toISOString()
             }).eq('id', batInstId);
             if (errInst) throw errInst;
 
-            // 2. Atualiza bateria retirada (vai p/ carga 72h ou estoque)
+            // 2. Atualiza bateria retirada (vai p/ carga 72h ou manutenção)
             if (batRetId) {
                 const updRet = enviarCarga
                     ? {
                         status: 'CARREGANDO',
                         grua_atual: null,
-                        inicio_carga_em: agora.toISOString(),
-                        previsao_fim_carga_em: new Date(agora.getTime() + MS_CARGA_MAXIMA).toISOString(),
+                        instalada_em: null,
+                        previsao_troca_em: null,
+                        inicio_carga_em: dtTroca.toISOString(),
+                        previsao_fim_carga_em: dtProxTroca.toISOString(),
                         enviado_carga_por: enviadoPor || responsavel,
                         local_carga: localCarga,
-                        updated_at: agora.toISOString()
+                        updated_at: new Date().toISOString()
                     }
                     : {
                         status: 'MANUTENCAO',
                         grua_atual: null,
-                        updated_at: agora.toISOString()
+                        instalada_em: null,
+                        previsao_troca_em: null,
+                        updated_at: new Date().toISOString()
                     };
 
                 const { error: errRet } = await client.from('campo_baterias').update(updRet).eq('id', batRetId);
@@ -735,7 +1003,8 @@
                 responsavel_troca: responsavel,
                 horimetro_grua: horimetro ? parseFloat(horimetro) : null,
                 motivo,
-                observacoes: obs || null
+                observacoes: obs || null,
+                data_movimentacao: dtTroca.toISOString()
             }]);
 
             // 4. Se veio de uma programação, marca como concluída
@@ -744,7 +1013,7 @@
             }
 
             window.fecharModalBat('modalBatTroca');
-            notificar(`Troca registrada na ${grua}!`);
+            notificar(`Troca registrada na ${grua}! Ciclo de 72h iniciado.`);
             await window.carregarDadosBaterias(false);
         } catch (err) {
             notificar('Erro ao registrar troca: ' + err.message, 'error');
@@ -752,14 +1021,18 @@
     };
 
     // ==================== PROGRAMAÇÃO DE TROCA ====================
-    window.abrirModalProgramarTroca = function() {
+    window.abrirModalProgramarPorGrua = function(nomeGrua) {
+        window.abrirModalProgramarTroca(nomeGrua);
+    };
+
+    window.abrirModalProgramarTroca = function(gruaPreSelecionada = '') {
         const sel = document.getElementById('progBatPrevista');
         const candidatas = bateriasCache.filter(b => b.status === 'ESTOQUE' || b.status === 'CARREGANDO');
 
         sel.innerHTML = `<option value="">A definir no momento da troca</option>` +
             candidatas.map(b => `<option value="${b.id}">${b.codigo} (${b.status === 'ESTOQUE' ? 'Pronta' : 'Em Carga'})</option>`).join('');
 
-        document.getElementById('progGrua').value = '';
+        document.getElementById('progGrua').value = gruaPreSelecionada || '';
         document.getElementById('progDataHora').value = toDatetimeLocalValue(new Date());
         document.getElementById('progResponsavel').value = getUsuarioLogadoNome();
         document.getElementById('progPrioridade').value = 'NORMAL';
