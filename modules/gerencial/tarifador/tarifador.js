@@ -3,6 +3,7 @@ window.previewDataBTSD = null;
 window.previewDataTTSD = null;
 window.tarifadoresAtivosCache = [];
 window.tarifadoresTodosCache = [];
+window.tarifadoresDadosCache = {};
 
 window.obterDataHojeIsoTarifador = function() {
     const hoje = new Date();
@@ -54,7 +55,6 @@ window.initTarifador = async function() {
     window.atualizarCamposOperacao('consulta');
     window.atualizarCamposOperacao('importa');
     await window.carregarListaTarifadores();
-    await window.carregarTarifadorAtivoCache();
 
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('tarifadorFile');
@@ -537,7 +537,6 @@ window.importarTarifador = async function(event) {
     try {
         const dataFimAnterior = window.subtrairUmDiaIsoTarifador(dataInicio);
 
-        // Desativa as tabelas ativas anteriores da mesma filial + operação + categoria e encerra data_fim se estiver aberta
         const desativarPorCategoria = async (termoVeiculo) => {
             let queryDesativar = window.supabaseClient
                 .from('tarifadores')
@@ -594,9 +593,11 @@ window.importarTarifador = async function(event) {
             alert('Nenhuma categoria válida para esta operação foi encontrada na planilha.');
             return;
         }
-        
-        const { error } = await window.supabaseClient.from('tarifadores').insert(inserts);
-        if (error) throw error;
+
+        for (const item of inserts) {
+            const { error } = await window.supabaseClient.from('tarifadores').insert([item]);
+            if (error) throw error;
+        }
         alert(`Tabela(s) importada(s) e ativada(s) com sucesso no Banco de Dados!`);
                  
         window.previewDataBTSD = null;
@@ -607,7 +608,7 @@ window.importarTarifador = async function(event) {
         document.getElementById('tarifadorPrecoCarregamento').value = '';
         document.getElementById('tarifadorDataFim').value = '';
                  
-        window.initTarifador();      
+        await window.initTarifador();
     } catch (err) {
         console.error("Erro ao salvar tarifador no Supabase:", err);
         alert('Erro ao salvar no banco de dados: ' + err.message);
@@ -619,23 +620,39 @@ window.importarTarifador = async function(event) {
 
 window.carregarListaTarifadores = async function() {
     const tbody = document.getElementById('tbodyTarifadores');
-    if(!tbody) return;
+    if (!tbody) return;
          
     tbody.innerHTML = `<tr><td colspan="7" class="text-center p-6 text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Buscando dados no servidor...</td></tr>`;
          
     try {
-        let query = window.supabaseClient
-            .from('tarifadores')
-            .select('id, nome, preco_carregamento, data_importacao, data_inicio, data_fim, ativo, dados, filial_id, operacao, filiais(nome)')
-            .order('ativo', { ascending: false })
-            .order('data_inicio', { ascending: false })
-            .order('data_importacao', { ascending: false });
-                     
-        if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
-        const { data: tabelas, error } = await query;
-        if (error) throw error;
+        let tabelas = [];
+        let rpcQuery = window.supabaseClient.rpc('listar_tarifadores_resumo');
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            rpcQuery = window.aplicarFiltroFilial(rpcQuery);
+        }
+        const { data: rpcData, error: rpcError } = await rpcQuery;
 
-        window.tarifadoresTodosCache = tabelas || [];
+        if (!rpcError && Array.isArray(rpcData)) {
+            tabelas = rpcData.map(t => ({
+                ...t,
+                filiais: t.filial_nome ? { nome: t.filial_nome } : null
+            }));
+        } else {
+            let query = window.supabaseClient
+                .from('tarifadores')
+                .select('id, nome, preco_carregamento, data_importacao, data_inicio, data_fim, ativo, filial_id, operacao, filiais(nome)')
+                .order('ativo', { ascending: false })
+                .order('data_inicio', { ascending: false })
+                .order('data_importacao', { ascending: false });
+                         
+            if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
+            const { data, error } = await query;
+            if (error) throw error;
+            tabelas = data || [];
+        }
+
+        window.tarifadoresTodosCache = tabelas;
+        window.tarifadoresAtivosCache = tabelas.filter(t => t.ativo === true);
         tbody.innerHTML = '';
                  
         if (!tabelas || tabelas.length === 0) {
@@ -647,19 +664,21 @@ window.carregarListaTarifadores = async function() {
             const tr = document.createElement('tr');
             tr.className = "hover:bg-slate-700/30 transition-colors";
                          
-            const filialNome = t.filiais && t.filiais.nome ? t.filiais.nome : 'MATRIZ / GLOBAL';
+            const filialNome = (t.filiais && t.filiais.nome) ? t.filiais.nome : (t.filial_nome || 'MATRIZ / GLOBAL');
             const badgeOperacao = t.operacao 
                 ? `<span class="ml-2 bg-indigo-500/20 text-indigo-300 text-[10px] px-2 py-0.5 rounded border border-indigo-500/30 font-bold">OP. ${t.operacao}</span>` 
                 : '';
 
-            const dtIniIso = t.data_inicio || (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '');
-            const dtFimIso = t.data_fim || '';
+            const dtIniIso = t.data_inicio ? String(t.data_inicio).slice(0, 10) : (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '');
+            const dtFimIso = t.data_fim ? String(t.data_fim).slice(0, 10) : '';
             const dtIniBr = window.formatarDataBrTarifador(dtIniIso) || '-';
             const dtFimBr = dtFimIso
                 ? `<span class="text-amber-300 font-bold">${window.formatarDataBrTarifador(dtFimIso)}</span>`
                 : `<span class="text-emerald-400 font-bold">Vigente</span>`;
 
-            const numRegistros = Array.isArray(t.dados) ? t.dados.length : 0;
+            const numRegistros = (t.total_registros !== undefined && t.total_registros !== null)
+                ? Number(t.total_registros).toLocaleString('pt-BR')
+                : (Array.isArray(t.dados) ? t.dados.length.toLocaleString('pt-BR') : '-');
             const precoFormatado = t.preco_carregamento ? parseFloat(t.preco_carregamento).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'R$ 0,00';
                          
             const statusHtml = t.ativo 
@@ -746,7 +765,6 @@ window.salvarVigenciaTarifador = async function() {
         if (error) throw error;
         window.fecharModalVigencia();
         await window.carregarListaTarifadores();
-        await window.carregarTarifadorAtivoCache();
         alert('Vigência atualizada com sucesso!');
     } catch (err) {
         console.error('Erro ao atualizar vigência:', err);
@@ -840,8 +858,6 @@ window.aplicarReajusteEmLote = async function() {
     }
 
     const identificacao = (document.getElementById('reajusteIdentificacao').value || '').trim();
-    const fatorTransp = 1 + (percTransp / 100);
-    const fatorCarreg = 1 + (percCarreg / 100);
     const dataFimAnterior = window.subtrairUmDiaIsoTarifador(dataInicio);
 
     const msgConfirm =
@@ -856,72 +872,56 @@ window.aplicarReajusteEmLote = async function() {
     const btn = document.getElementById('btnConfirmarReajuste');
     const txtOriginal = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processando reajuste...';
+
+    let sucessos = 0;
+    const falhas = [];
 
     try {
-        const idsAnteriores = alvo.map(t => t.id);
+        for (let i = 0; i < alvo.length; i++) {
+            const t = alvo[i];
+            btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Processando ${i + 1}/${alvo.length}...`;
 
-        // 1. Encerra as tabelas ativas anteriores preservando histórico
-        const { error: errUpdate } = await window.supabaseClient
-            .from('tarifadores')
-            .update({ ativo: false, data_fim: dataFimAnterior })
-            .in('id', idsAnteriores);
+            const { error } = await window.supabaseClient.rpc('reajustar_tarifador_unico', {
+                p_tarifa_id: String(t.id),
+                p_perc_transp: percTransp,
+                p_perc_carreg: percCarreg,
+                p_data_inicio: dataInicio,
+                p_identificacao: identificacao
+            });
 
-        if (errUpdate) throw errUpdate;
+            if (error) {
+                console.error(`Erro ao reajustar "${t.nome}":`, error);
+                falhas.push(`${t.nome}: ${error.message}`);
+                continue;
+            }
 
-        // 2. Monta as novas tabelas reajustadas
-        const novasTabelas = alvo.map(t => {
-            const dadosReajustados = Array.isArray(t.dados)
-                ? t.dados.map(item => ({
-                    ...item,
-                    tarifa: item.tarifa !== undefined && item.tarifa !== null
-                        ? window.arredondarTarifa(Number(item.tarifa) * fatorTransp)
-                        : item.tarifa
-                }))
-                : [];
+            sucessos++;
+        }
 
-            const novoCarreg = t.preco_carregamento
-                ? window.arredondarTarifa(Number(t.preco_carregamento) * fatorCarreg)
-                : 0;
-
-            // Remove sufixo antigo de reajuste entre parênteses, se houver, para manter o nome limpo
-            const nomeBase = String(t.nome || '').replace(/\s*\(Reajuste[^)]*\)/gi, '').trim();
-            const sufixo = identificacao
-                ? `(${identificacao})`
-                : `(Reajuste +${percTransp.toFixed(2).replace('.', ',')}%)`;
-
-            return {
-                nome: `${nomeBase} ${sufixo}`,
-                preco_carregamento: novoCarreg,
-                ativo: true,
-                dados: dadosReajustados,
-                filial_id: t.filial_id,
-                operacao: t.operacao || null,
-                data_inicio: dataInicio,
-                data_fim: null
-            };
-        });
-
-        const { error: errInsert } = await window.supabaseClient
-            .from('tarifadores')
-            .insert(novasTabelas);
-
-        if (errInsert) throw errInsert;
-
-        if (typeof window.registrarLogAuditoria === 'function') {
+        if (sucessos > 0 && typeof window.registrarLogAuditoria === 'function') {
             window.registrarLogAuditoria(
                 'Gerencial',
                 'Reajuste Tarifador',
-                `Reajuste em lote aplicado em ${novasTabelas.length} tabela(s) (Transp: ${percTransp}% | Carreg: ${percCarreg}%)`,
+                `Reajuste em lote aplicado em ${sucessos}/${alvo.length} tabela(s) (Transp: ${percTransp}% | Carreg: ${percCarreg}%)`,
                 'Info'
             );
         }
 
-        alert(`Reajuste aplicado com sucesso! ${novasTabelas.length} nova(s) tabela(s) criada(s) e ativada(s).`);
-        window.fecharModalReajuste();
-        await window.initTarifador();
+        window.tarifadoresDadosCache = {};
+
+        if (falhas.length > 0) {
+            alert(
+                `Reajuste concluído parcialmente: ${sucessos} de ${alvo.length} tabela(s) atualizada(s).\n\n` +
+                `Falhas:\n- ${falhas.join('\n- ')}`
+            );
+        } else {
+            alert(`Reajuste aplicado com sucesso! ${sucessos} nova(s) tabela(s) criada(s) e ativada(s).`);
+            window.fecharModalReajuste();
+        }
+
+        await window.carregarListaTarifadores();
     } catch (err) {
-        console.error('Erro ao aplicar reajuste em lote:', err);
+        console.error('Erro inesperado ao aplicar reajuste em lote:', err);
         alert('Erro ao aplicar reajuste em lote: ' + err.message);
     } finally {
         btn.disabled = false;
@@ -956,7 +956,7 @@ window.ativarTarifador = async function(id, filialId, operacao = null, nomeTabel
         await queryDesativar;
         await window.supabaseClient.from('tarifadores').update({ ativo: true }).eq('id', id);
                  
-        window.initTarifador(); 
+        await window.carregarListaTarifadores();
     } catch (err) {
         console.error("Erro ao ativar tarifador:", err);
         alert('Erro ao ativar a tabela no banco.');
@@ -964,10 +964,11 @@ window.ativarTarifador = async function(id, filialId, operacao = null, nomeTabel
 };
 
 window.excluirTarifador = async function(id) {
-    if(!confirm("Tem certeza que deseja excluir esta tabela do banco de dados? Isso pode afetar o histórico de faturamento deste período.")) return;
+    if (!confirm("Tem certeza que deseja excluir esta tabela do banco de dados? Isso pode afetar o histórico de faturamento deste período.")) return;
     try {
         await window.supabaseClient.from('tarifadores').delete().eq('id', id);
-        window.initTarifador(); 
+        delete window.tarifadoresDadosCache[String(id)];
+        await window.carregarListaTarifadores();
     } catch (err) {
         console.error("Erro ao excluir tarifador:", err);
         alert('Erro ao excluir a tabela.');
@@ -976,9 +977,21 @@ window.excluirTarifador = async function(id) {
 
 window.carregarTarifadorAtivoCache = async function() {
     try {
+        let rpcQuery = window.supabaseClient.rpc('listar_tarifadores_resumo');
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            rpcQuery = window.aplicarFiltroFilial(rpcQuery);
+        }
+        const { data: rpcData, error: rpcError } = await rpcQuery;
+
+        if (!rpcError && Array.isArray(rpcData)) {
+            window.tarifadoresTodosCache = rpcData;
+            window.tarifadoresAtivosCache = rpcData.filter(t => t.ativo === true);
+            return;
+        }
+
         let query = window.supabaseClient
             .from('tarifadores')
-            .select('id, nome, preco_carregamento, dados, filial_id, operacao, data_inicio, data_fim, data_importacao, ativo');
+            .select('id, nome, preco_carregamento, filial_id, operacao, data_inicio, data_fim, data_importacao, ativo');
         if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
                  
         const { data, error } = await query;
@@ -991,6 +1004,24 @@ window.carregarTarifadorAtivoCache = async function() {
         window.tarifadoresTodosCache = [];
         window.tarifadoresAtivosCache = [];
     }
+};
+
+window.obterDadosTarifadorPorId = async function(tarifaId) {
+    const chave = String(tarifaId);
+    if (Array.isArray(window.tarifadoresDadosCache[chave])) {
+        return window.tarifadoresDadosCache[chave];
+    }
+
+    const { data, error } = await window.supabaseClient
+        .from('tarifadores')
+        .select('dados')
+        .eq('id', tarifaId)
+        .single();
+
+    if (error) throw error;
+    const dados = Array.isArray(data?.dados) ? data.dados : [];
+    window.tarifadoresDadosCache[chave] = dados;
+    return dados;
 };
 
 // ==================== BUSCA POR VIGÊNCIA (PARA CONSULTA E FATURAMENTO) ====================
@@ -1014,17 +1045,16 @@ window.obterTarifadorPorData = function(dataRefIso, filialId, tipoVeiculo, opera
 
     const buscarVigente = (candidatas) => {
         const vigentes = candidatas.filter(t => {
-            const ini = t.data_inicio || (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '1900-01-01');
-            const fim = t.data_fim || '9999-12-31';
+            const ini = t.data_inicio ? String(t.data_inicio).slice(0, 10) : (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '1900-01-01');
+            const fim = t.data_fim ? String(t.data_fim).slice(0, 10) : '9999-12-31';
             return dataAlvo >= ini && dataAlvo <= fim;
         });
 
         if (vigentes.length === 0) return null;
 
-        // Prioriza a mais recente pela data_inicio (e ativa em caso de empate)
         vigentes.sort((a, b) => {
-            const iniA = a.data_inicio || (a.data_importacao ? String(a.data_importacao).slice(0, 10) : '');
-            const iniB = b.data_inicio || (b.data_importacao ? String(b.data_importacao).slice(0, 10) : '');
+            const iniA = a.data_inicio ? String(a.data_inicio).slice(0, 10) : (a.data_importacao ? String(a.data_importacao).slice(0, 10) : '');
+            const iniB = b.data_inicio ? String(b.data_inicio).slice(0, 10) : (b.data_importacao ? String(b.data_importacao).slice(0, 10) : '');
             if (iniB !== iniA) return iniB.localeCompare(iniA);
             return (b.ativo ? 1 : 0) - (a.ativo ? 1 : 0);
         });
@@ -1042,7 +1072,7 @@ window.obterTarifadorPorData = function(dataRefIso, filialId, tipoVeiculo, opera
     return encontrada;
 };
 
-window.consultarTarifa = function() {
+window.consultarTarifa = async function() {
     const filialSelect = document.getElementById('consultaFilial');
     const filialValue = filialSelect.value;
     const finalFilialId = (filialValue === 'NULL') ? null : filialValue;
@@ -1068,6 +1098,10 @@ window.consultarTarifa = function() {
     if (carregEl) carregEl.textContent = '';
 
     if (window.tarifadoresTodosCache.length === 0) {
+        await window.carregarTarifadorAtivoCache();
+    }
+
+    if (window.tarifadoresTodosCache.length === 0) {
         valorEl.textContent = "R$ 0,00";
         msgEl.textContent = "Nenhuma tabela cadastrada foi encontrada no sistema.";
         msgEl.className = "text-xs text-rose-400 mt-2";
@@ -1078,7 +1112,6 @@ window.consultarTarifa = function() {
     let tabelaAlvo = window.obterTarifadorPorData(dataRef, finalFilialId, tipoVeiculo, operacaoSelecionada);
     let usouFallbackAtiva = false;
 
-    // Fallback para ativa atual se não houver tabela cobrindo exatamente aquela data antiga
     if (!tabelaAlvo) {
         tabelaAlvo = window.tarifadoresAtivosCache.find(t => 
             t.nome.toUpperCase().includes(termoBusca) && 
@@ -1103,7 +1136,23 @@ window.consultarTarifa = function() {
         return;
     }
 
-    const dados = tabelaAlvo.dados || [];
+    valorEl.textContent = "...";
+    msgEl.textContent = "Consultando faixas da tabela...";
+    msgEl.className = "text-xs text-slate-400 mt-2";
+
+    let dados = [];
+    try {
+        dados = Array.isArray(tabelaAlvo.dados)
+            ? tabelaAlvo.dados
+            : await window.obterDadosTarifadorPorId(tabelaAlvo.id);
+    } catch (err) {
+        console.error('Erro ao carregar faixas da tabela:', err);
+        valorEl.textContent = "R$ 0,00";
+        msgEl.textContent = "Erro ao carregar as faixas desta tabela no banco.";
+        msgEl.className = "text-xs text-rose-400 mt-2";
+        return;
+    }
+
     const nomeTabela = tabelaAlvo.nome;
     const precoCarreg = tabelaAlvo.preco_carregamento
         ? parseFloat(tabelaAlvo.preco_carregamento).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -1131,7 +1180,7 @@ window.consultarTarifa = function() {
         if (!tarifaEncontrada) {
             let ordenados = [...dados].sort((a,b) => a.raio_final - b.raio_final);
             tarifaEncontrada = ordenados.find(t => t.raio_final >= distArredondada);
-            if(!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1];
+            if (!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1];
         }
         
         if (tarifaEncontrada) {
