@@ -316,6 +316,27 @@ window.fecharTopAlerts = function() {
     if (btn) btn.classList.remove('active');
 };
 
+window.__aniversariantesHojeCache = [];
+
+window.aoClicarAlertaAniversariantes = function() {
+    window.fecharTopAlerts();
+    const permitidosIds = new Set((window.__menusPermitidosAtual || []).map(m => m.id));
+    if (permitidosIds.has('rh_colaboradores')) {
+        window.navegarPara('rh_colaboradores');
+        return;
+    }
+
+    const lista = window.__aniversariantesHojeCache || [];
+    if (lista.length > 0) {
+        const texto = lista.map(c => c.funcao ? `${c.nome} (${c.funcao})` : c.nome).join(' • ');
+        if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(`Aniversariantes de hoje: ${texto}`, 'info', 6000);
+        } else {
+            alert(`Aniversariantes de hoje:\n\n${lista.map(c => `• ${c.nome}${c.funcao ? ' - ' + c.funcao : ''}`).join('\n')}`);
+        }
+    }
+};
+
 window.carregarAlertasSistema = async function(mostrarFeedback = false) {
     const badge = document.getElementById('topAlertsBadge');
     const listEl = document.getElementById('topAlertsList');
@@ -328,7 +349,65 @@ window.carregarAlertasSistema = async function(mostrarFeedback = false) {
     const alertas = [];
 
     try {
-        // 1. Alerta de Licenças AET vencidas ou vencendo em 15 dias
+        // 1. Aniversariantes do Dia (usa db.getColaboradores para respeitar tabela e filial)
+        if (typeof db !== 'undefined' && typeof db.getColaboradores === 'function') {
+            try {
+                const colabsAniv = await db.getColaboradores();
+                const hoje = new Date();
+                const diaHoje = String(hoje.getDate()).padStart(2, '0');
+                const mesHoje = String(hoje.getMonth() + 1).padStart(2, '0');
+
+                const aniversariantes = (colabsAniv || [])
+                    .filter(c => {
+                        const st = String(c.status || 'Ativo').trim().toLowerCase();
+                        if (st === 'inativo' || st === 'desligado') return false;
+                        if (!c.data_nascimento) return false;
+
+                        const raw = String(c.data_nascimento).trim();
+                        let dia = '', mes = '';
+
+                        if (raw.includes('-')) {
+                            const partes = raw.slice(0, 10).split('-');
+                            mes = partes[1];
+                            dia = partes[2];
+                        } else if (raw.includes('/')) {
+                            const partes = raw.slice(0, 10).split('/');
+                            dia = partes[0];
+                            mes = partes[1];
+                        }
+
+                        return dia === diaHoje && mes === mesHoje;
+                    })
+                    .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+
+                window.__aniversariantesHojeCache = aniversariantes;
+
+                if (aniversariantes.length === 1) {
+                    const aniv = aniversariantes[0];
+                    alertas.push({
+                        tipo: 'birthday',
+                        icon: 'fas fa-birthday-cake',
+                        titulo: `Aniversariante: ${aniv.nome}`,
+                        subtitulo: aniv.funcao ? `${aniv.funcao} • Parabéns pelo seu dia!` : 'Parabéns pelo seu dia!',
+                        onClick: 'aoClicarAlertaAniversariantes()'
+                    });
+                } else if (aniversariantes.length > 1) {
+                    const nomes = aniversariantes.map(c => c.nome).join(', ');
+                    const resumoNomes = nomes.length > 70 ? nomes.slice(0, 67) + '...' : nomes;
+                    alertas.push({
+                        tipo: 'birthday',
+                        icon: 'fas fa-birthday-cake',
+                        titulo: `${aniversariantes.length} aniversariantes hoje!`,
+                        subtitulo: resumoNomes,
+                        onClick: 'aoClicarAlertaAniversariantes()'
+                    });
+                }
+            } catch (e) {
+                console.warn('[Alertas] Erro ao buscar aniversariantes:', e);
+            }
+        }
+
+        // 2. Alerta de Licenças AET vencidas ou vencendo em 15 dias
         if (permitidosIds.has('frota_licencas') && typeof db !== 'undefined' && typeof db.getAets === 'function') {
             try {
                 const aets = await db.getAets();
@@ -368,7 +447,7 @@ window.carregarAlertasSistema = async function(mostrarFeedback = false) {
             } catch (e) { /* silencioso */ }
         }
 
-        // 2. Alerta de Estoque Mínimo no Almoxarifado
+        // 3. Alerta de Estoque Mínimo no Almoxarifado
         if (permitidosIds.has('almoxarifado') && typeof db !== 'undefined' && typeof db.getPecas === 'function') {
             try {
                 const pecas = await db.getPecas();
@@ -393,15 +472,21 @@ window.carregarAlertasSistema = async function(mostrarFeedback = false) {
         if (alertas.length > 0) {
             badge.textContent = alertas.length > 9 ? '9+' : String(alertas.length);
             badge.style.display = 'flex';
-            listEl.innerHTML = alertas.map(a => `
-                <button class="top-alert-item alert-${a.tipo}" onclick="fecharTopAlerts(); navegarPara('${a.rota}');">
-                    <div class="alert-item-icon"><i class="${a.icon}"></i></div>
-                    <div class="alert-item-body">
-                        <strong>${a.titulo}</strong>
-                        <span>${a.subtitulo}</span>
-                    </div>
-                </button>
-            `).join('');
+            listEl.innerHTML = alertas.map(a => {
+                const acaoClique = a.onClick ? a.onClick : `fecharTopAlerts(); navegarPara('${a.rota}');`;
+                const estiloIcone = a.tipo === 'birthday'
+                    ? 'style="background: rgba(236, 72, 153, 0.16); color: #f472b6;"'
+                    : '';
+                return `
+                    <button class="top-alert-item alert-${a.tipo}" onclick="${acaoClique}">
+                        <div class="alert-item-icon" ${estiloIcone}><i class="${a.icon}"></i></div>
+                        <div class="alert-item-body">
+                            <strong>${a.titulo}</strong>
+                            <span>${a.subtitulo}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
         } else {
             badge.style.display = 'none';
             listEl.innerHTML = `
