@@ -1,10 +1,13 @@
 <div class="max-w-[96rem] mx-auto px-6 py-8 animate-fade-in">
     <!-- Cabeçalho -->
-    <div class="flex justify-between items-center mb-8 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
+    <div class="flex flex-wrap justify-between items-center gap-4 mb-8 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
         <div>
             <h1 class="text-2xl font-extrabold text-white"><i class="fas fa-calculator text-emerald-400 mr-3"></i> Tarifador Multi-Veículo e Filial</h1>
-            <p class="text-sm text-slate-400 font-medium">Importe as tabelas de tarifas por filial, processe Bitrem/Tritrem dinamicamente e consulte os valores</p>
+            <p class="text-sm text-slate-400 font-medium">Importe tabelas por filial, controle a vigência histórica (Início/Fim) e aplique reajustes em lote</p>
         </div>
+        <button onclick="window.abrirModalReajuste()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl transition-all shadow-lg flex items-center gap-2">
+            <i class="fas fa-percentage"></i> Reajustar Tarifas (%)
+        </button>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -35,7 +38,11 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-4 mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Data Referência</label>
+                    <input type="date" id="consultaDataRef" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
+                </div>
                 <div class="flex flex-col">
                     <label class="text-xs font-bold text-slate-400 uppercase mb-1">Asfalto (km)</label>
                     <input type="number" id="consultaAsfalto" step="0.01" placeholder="Ex: 5" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
@@ -51,8 +58,9 @@
             </button>
 
             <div id="resultadoTarifa" class="hidden p-4 rounded-lg bg-slate-900 border border-slate-700 text-center transition-all duration-300">
-                <p class="text-slate-400 text-sm mb-1">Valor da Tarifa:</p>
+                <p class="text-slate-400 text-sm mb-1">Valor da Tarifa (Transporte):</p>
                 <p class="text-3xl font-black text-emerald-400 font-mono" id="valorTarifa">R$ 0,00</p>
+                <p class="text-xs text-amber-400 font-bold mt-1" id="valorCarregamentoConsulta"></p>
                 <p class="text-xs text-slate-500 mt-2" id="msgTarifa"></p>
             </div>
         </div>
@@ -96,6 +104,17 @@
                 </div>
             </div>
 
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Data Início Vigência</label>
+                    <input type="date" id="tarifadorDataInicio" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-emerald-500">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Data Fim Vigência (Opcional)</label>
+                    <input type="date" id="tarifadorDataFim" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-emerald-500">
+                </div>
+            </div>
+
             <!-- DropZone para Arrasto de Arquivo -->
             <div id="dropZone" class="border-2 border-dashed border-slate-600 rounded-xl p-6 text-center hover:border-emerald-500 hover:bg-emerald-500/5 transition-colors cursor-pointer mt-2" onclick="document.getElementById('tarifadorFile').click()">
                 <i class="fas fa-file-excel text-4xl text-slate-400 mb-3"></i>
@@ -112,18 +131,19 @@
 
     <!-- Bloco 3: Listagem de Tabelas Salvas -->
     <div class="mt-8 bg-slate-800/60 backdrop-blur-sm rounded-xl border border-slate-700/50 overflow-hidden">
-        <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center">
+        <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex flex-wrap justify-between items-center gap-3">
             <h3 class="font-bold text-white uppercase"><i class="fas fa-database text-indigo-400 mr-2"></i> Tarifadores Salvos no Banco</h3>
+            <span class="text-xs text-slate-400">Tabelas encerradas mantêm a vigência para histórico real de faturamento</span>
         </div>
-        <div class="overflow-x-auto max-h-[400px] overflow-y-auto custom-scrollbar">
+        <div class="overflow-x-auto max-h-[450px] overflow-y-auto custom-scrollbar">
             <table class="w-full text-sm text-left">
                 <thead class="bg-slate-900/95 text-slate-400 font-semibold uppercase text-xs sticky top-0">
                     <tr>
                         <th class="px-6 py-3">Filial / Operação</th>
                         <th class="px-6 py-3">Nome da Tabela</th>
-                        <th class="px-6 py-3">Data Importação</th>
+                        <th class="px-6 py-3">Vigência (Início &rarr; Fim)</th>
                         <th class="px-6 py-3 text-right">Preço Carreg.</th>
-                        <th class="px-6 py-3 text-center">Registros (Matriz)</th>
+                        <th class="px-6 py-3 text-center">Registros</th>
                         <th class="px-6 py-3 text-center">Status</th>
                         <th class="px-6 py-3 text-right">Ações</th>
                     </tr>
@@ -134,7 +154,102 @@
             </table>
         </div>
     </div>
-</div> <!-- FECHAMENTO CORRETO DO WRAPPER PRINCIPAL -->
+</div>
+
+<!-- MODAL: REAJUSTE EM LOTE (%) -->
+<div id="modalReajusteTarifas" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-fade-in">
+        <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center">
+            <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
+                <i class="fas fa-percentage text-amber-400"></i> Reajuste de Tarifas em Lote
+            </h3>
+            <button onclick="window.fecharModalReajuste()" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
+        </div>
+        <div class="p-6 space-y-4">
+            <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed">
+                <i class="fas fa-info-circle mr-1 text-amber-400"></i>
+                O reajuste cria <strong>novas tabelas ativas</strong> com os valores recalculados e encerra automaticamente as tabelas anteriores definindo a <strong>Data Fim</strong> para o dia anterior ao início da nova vigência.
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Escopo do Reajuste</label>
+                    <select id="reajusteFilialEscopo" onchange="window.atualizarResumoReajuste()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-amber-500">
+                        <option value="TODAS">Todas as Tabelas Ativas</option>
+                    </select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Início da Nova Vigência *</label>
+                    <input type="date" id="reajusteDataInicio" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-amber-500">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Reajuste Transporte (%)</label>
+                    <input type="text" id="reajustePercTransporte" placeholder="Ex: 2,50 ou 2,82" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold font-mono outline-none focus:border-amber-500">
+                    <span class="text-[11px] text-slate-500 mt-1">Deixe 0 se não quiser reajustar o frete</span>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Reajuste Carregamento (%)</label>
+                    <input type="text" id="reajustePercCarregamento" placeholder="Ex: 2,50 ou 2,82" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold font-mono outline-none focus:border-amber-500">
+                    <span class="text-[11px] text-slate-500 mt-1">Deixe 0 se não quiser reajustar o carregamento</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col">
+                <label class="text-xs font-bold text-slate-400 uppercase mb-1">Identificação / Sufixo da Nova Tabela</label>
+                <input type="text" id="reajusteIdentificacao" placeholder="Ex: Reajuste Dez/2026" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-amber-500">
+            </div>
+
+            <div id="resumoReajusteLote" class="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300">
+                Calculando tabelas ativas...
+            </div>
+        </div>
+        <div class="px-6 py-4 bg-slate-800/60 border-t border-slate-700 flex justify-end gap-3">
+            <button onclick="window.fecharModalReajuste()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">Cancelar</button>
+            <button id="btnConfirmarReajuste" onclick="window.aplicarReajusteEmLote()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center gap-2">
+                <i class="fas fa-check"></i> Aplicar Reajuste e Criar Tabelas
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: EDITAR VIGÊNCIA DA TARIFA -->
+<div id="modalEditarVigencia" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-fade-in">
+        <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center">
+            <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
+                <i class="fas fa-calendar-alt text-sky-400"></i> Editar Vigência da Tarifa
+            </h3>
+            <button onclick="window.fecharModalVigencia()" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
+        </div>
+        <div class="p-6 space-y-4">
+            <input type="hidden" id="vigenciaTarifaId">
+            <div>
+                <span class="text-xs font-bold text-slate-400 uppercase block">Tabela Selecionada</span>
+                <p id="vigenciaTarifaNome" class="text-white font-extrabold text-sm mt-1">-</p>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Data Início *</label>
+                    <input type="date" id="vigenciaDataInicio" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-bold text-slate-400 uppercase mb-1">Data Fim (Opcional)</label>
+                    <input type="date" id="vigenciaDataFim" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold outline-none focus:border-sky-500">
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-400">Deixe a <strong>Data Fim</strong> em branco se a tarifa ainda estiver vigente sem prazo de término.</p>
+        </div>
+        <div class="px-6 py-4 bg-slate-800/60 border-t border-slate-700 flex justify-end gap-3">
+            <button onclick="window.fecharModalVigencia()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">Cancelar</button>
+            <button id="btnSalvarVigencia" onclick="window.salvarVigenciaTarifador()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center gap-2">
+                <i class="fas fa-save"></i> Salvar Vigência
+            </button>
+        </div>
+    </div>
+</div>
 
 <style>
     /* Esconde as setas dos inputs de número */
@@ -145,8 +260,8 @@
     }
     
     input[type="number"] {
-        -moz-appearance: textfield; /* Para Firefox antigo */
-        appearance: textfield; /* Padrão moderno, remove o aviso do VS Code */
+        -moz-appearance: textfield;
+        appearance: textfield;
     }
     
     #dropZone.dragover {
