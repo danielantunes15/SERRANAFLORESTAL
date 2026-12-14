@@ -1152,7 +1152,7 @@
         URL.revokeObjectURL(url);
     };
 
-    // ==================== ETIQUETAS QR CODE (HORIZONTAL) ====================
+    // ==================== ETIQUETAS QR CODE (COMPACTA HORIZONTAL) ====================
     window.imprimirEtiquetasQRCodeBaterias = function(batIdUnica = null) {
         const lista = batIdUnica
             ? bateriasCache.filter(b => b.id === batIdUnica)
@@ -1167,17 +1167,15 @@
 
         const etiquetasHtml = lista.map(b => {
             const urlConsulta = `${baseUrl}bateria_historico.html?id=${encodeURIComponent(b.id)}&codigo=${encodeURIComponent(b.codigo)}`;
-            const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(urlConsulta)}`;
+            const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=${encodeURIComponent(urlConsulta)}`;
 
             return `
                 <div class="etiqueta-card">
                     <div class="etiqueta-info">
                         <div class="etiqueta-empresa">SERRANALOG FLORESTAL</div>
                         <div class="etiqueta-codigo">${b.codigo}</div>
-                        <div class="etiqueta-conector">CONECTOR: ${(b.tipo_conector || 'NÃO INFORMADO').toUpperCase()}</div>
-                        <div class="etiqueta-spec">${b.marca || '-'} ${b.modelo || ''}</div>
+                        <div class="etiqueta-conector">${(b.tipo_conector || 'N/I').toUpperCase()}</div>
                         <div class="etiqueta-spec">${b.amperagem || '-'} • ${b.voltagem || '12V'}</div>
-                        <div class="etiqueta-dica">Aponte a câmera p/ ver histórico</div>
                     </div>
                     <div class="etiqueta-qr">
                         <img src="${qrImgUrl}" alt="QR ${b.codigo}" />
@@ -1186,7 +1184,7 @@
             `;
         }).join('');
 
-        const win = window.open('', '_blank', 'width=980,height=720');
+        const win = window.open('', '_blank', 'width=920,height=680');
         if (!win) {
             notificar('Pop-up bloqueado! Libere pop-ups no navegador para imprimir as etiquetas.', 'warning');
             return;
@@ -1200,81 +1198,101 @@
                 <title>Etiquetas QR Code — Baterias</title>
                 <style>
                     * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
-                    body { margin: 0; padding: 20px; background: #f1f5f9; color: #0f172a; }
+                    body { margin: 0; padding: 16px; background: #f1f5f9; color: #0f172a; }
                     .toolbar {
-                        display: flex; justify-content: space-between; align-items: center;
-                        margin-bottom: 18px; padding: 12px 16px; background: #0f172a; color: #fff; border-radius: 10px;
+                        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+                        margin-bottom: 16px; padding: 10px 14px; background: #0f172a; color: #fff; border-radius: 10px;
+                        font-size: 13px;
+                    }
+                    .toolbar-actions { display: flex; align-items: center; gap: 8px; }
+                    .select-tam {
+                        background: #1e293b; color: #fff; border: 1px solid #475569;
+                        padding: 7px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
                     }
                     .btn-print {
-                        background: #10b981; color: #fff; border: none; padding: 9px 18px;
-                        border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px;
+                        background: #10b981; color: #fff; border: none; padding: 8px 16px;
+                        border-radius: 7px; font-weight: 700; cursor: pointer; font-size: 13px;
                     }
                     .grid-etiquetas {
-                        display: grid;
-                        grid-template-columns: repeat(2, 1fr);
-                        gap: 14px;
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 4mm;
+                        align-items: flex-start;
                     }
+
+                    /* PADRÃO COMPACTA: 65mm x 28mm */
                     .etiqueta-card {
+                        width: 65mm;
+                        height: 28mm;
                         display: flex;
                         flex-direction: row;
                         align-items: center;
                         justify-content: space-between;
                         background: #ffffff;
-                        border: 2px solid #0f172a;
-                        border-radius: 10px;
-                        padding: 12px 14px;
+                        border: 1.5px solid #0f172a;
+                        border-radius: 2mm;
+                        padding: 2.2mm 2.8mm;
                         page-break-inside: avoid;
                         break-inside: avoid;
+                        overflow: hidden;
                     }
                     .etiqueta-info {
                         flex: 1;
-                        padding-right: 12px;
+                        min-width: 0;
+                        padding-right: 2mm;
+                        display: flex;
+                        flex-direction: column;
+                        justify-content: center;
                     }
                     .etiqueta-empresa {
-                        font-size: 10px;
+                        font-size: 6.5pt;
                         font-weight: 800;
-                        letter-spacing: 0.8px;
+                        letter-spacing: 0.4px;
                         color: #475569;
-                        margin-bottom: 3px;
+                        line-height: 1.1;
+                        margin-bottom: 1mm;
                     }
                     .etiqueta-codigo {
-                        font-size: 25px;
+                        font-size: 15pt;
                         font-weight: 900;
                         color: #0f172a;
-                        line-height: 1.1;
-                        margin-bottom: 4px;
+                        line-height: 1.05;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        margin-bottom: 1mm;
                     }
                     .etiqueta-conector {
                         display: inline-block;
-                        font-size: 10px;
+                        align-self: flex-start;
+                        font-size: 6.8pt;
                         font-weight: 800;
                         background: #e2e8f0;
                         color: #0f172a;
-                        padding: 2px 6px;
-                        border-radius: 4px;
-                        margin-bottom: 4px;
+                        padding: 0.5mm 1.5mm;
+                        border-radius: 1mm;
+                        margin-bottom: 0.8mm;
+                        max-width: 100%;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
                     }
                     .etiqueta-spec {
-                        font-size: 12px;
+                        font-size: 7.2pt;
                         font-weight: 600;
                         color: #334155;
-                    }
-                    .etiqueta-dica {
-                        margin-top: 6px;
-                        font-size: 10px;
-                        color: #64748b;
-                        font-weight: 600;
+                        line-height: 1.1;
                     }
                     .etiqueta-qr {
-                        width: 110px;
-                        height: 110px;
+                        width: 22mm;
+                        height: 22mm;
                         flex-shrink: 0;
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        border: 1px solid #cbd5e1;
-                        border-radius: 6px;
-                        padding: 4px;
+                        border: 0.8px solid #cbd5e1;
+                        border-radius: 1.2mm;
+                        padding: 0.8mm;
                         background: #fff;
                     }
                     .etiqueta-qr img {
@@ -1282,16 +1300,41 @@
                         height: 100%;
                         object-fit: contain;
                     }
+
+                    /* MINI: 50mm x 22mm */
+                    body.tam-mini .etiqueta-card { width: 50mm; height: 22mm; padding: 1.5mm 2mm; }
+                    body.tam-mini .etiqueta-empresa { font-size: 5.5pt; margin-bottom: 0.5mm; }
+                    body.tam-mini .etiqueta-codigo { font-size: 11.5pt; margin-bottom: 0.6mm; }
+                    body.tam-mini .etiqueta-conector { font-size: 5.8pt; padding: 0.3mm 1mm; margin-bottom: 0.5mm; }
+                    body.tam-mini .etiqueta-spec { font-size: 6pt; }
+                    body.tam-mini .etiqueta-qr { width: 17mm; height: 17mm; padding: 0.5mm; }
+
+                    /* MÉDIA: 80mm x 35mm */
+                    body.tam-media .etiqueta-card { width: 80mm; height: 35mm; padding: 3mm 3.5mm; }
+                    body.tam-media .etiqueta-empresa { font-size: 7.5pt; margin-bottom: 1.2mm; }
+                    body.tam-media .etiqueta-codigo { font-size: 18pt; margin-bottom: 1.2mm; }
+                    body.tam-media .etiqueta-conector { font-size: 8pt; padding: 0.6mm 2mm; margin-bottom: 1mm; }
+                    body.tam-media .etiqueta-spec { font-size: 8.5pt; }
+                    body.tam-media .etiqueta-qr { width: 27mm; height: 27mm; padding: 1mm; }
+
                     @media print {
-                        body { background: #fff; padding: 6mm; }
+                        body { background: #fff; padding: 4mm; }
                         .toolbar { display: none !important; }
                     }
                 </style>
             </head>
             <body>
                 <div class="toolbar">
-                    <div><strong>Etiquetas de Baterias (${lista.length})</strong> — Formato Horizontal (Código + Conector + QR Code)</div>
-                    <button class="btn-print" onclick="window.print()">Imprimir / Salvar PDF</button>
+                    <div><strong>Etiquetas de Baterias (${lista.length})</strong> — Tamanho real em milímetros</div>
+                    <div class="toolbar-actions">
+                        <label for="selTamEtiqueta" style="font-size:12px; color:#cbd5e1;">Tamanho:</label>
+                        <select id="selTamEtiqueta" class="select-tam" onchange="document.body.className = this.value">
+                            <option value="tam-mini">Mini (50 × 22 mm)</option>
+                            <option value="" selected>Compacta (65 × 28 mm)</option>
+                            <option value="tam-media">Média (80 × 35 mm)</option>
+                        </select>
+                        <button class="btn-print" onclick="window.print()">Imprimir / Salvar PDF</button>
+                    </div>
                 </div>
                 <div class="grid-etiquetas">${etiquetasHtml}</div>
             </body>
