@@ -1,22 +1,28 @@
 <div class="max-w-[96rem] mx-auto px-4 md:px-6 py-6 relative text-slate-100">
     <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm gap-4 shadow-lg">
+    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm gap-4 shadow-lg">
         <div>
             <h1 class="text-2xl font-extrabold text-white flex items-center gap-2.5">
                 <i class="fas fa-hand-holding-usd text-rose-400"></i>
-                Análise Financeira de Perdas
+                Análise Financeira e Produtiva de Perdas
             </h1>
             <p class="text-xs md:text-sm text-slate-400 font-medium mt-0.5">
-                Impacto financeiro das horas paradas calculado sobre o faturamento real de transporte de cada dia trabalhado
+                Volume comprometido e faturamento perdido calculados sobre Caixa Média, DMT e Tarifa Média real de cada dia trabalhado
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <div id="badgeTarifadorPerdas" class="bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-2">
+            <div id="badgeTarifadorPerdas" class="bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-2">
                 <i class="fas fa-calculator"></i>
                 <span id="txtTarifadorPerdas">Carregando Tarifador...</span>
             </div>
-            <button id="btnExportarPerdasGerencial" onclick="exportarPerdasGerencialExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl border border-emerald-500 transition shadow-md flex items-center gap-2 text-xs">
-                <i class="fas fa-file-excel"></i> Exportar Excel
+            <button onclick="exportarPerdasGerencialPDF('resumido')" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-3 py-2 rounded-xl border border-rose-500 transition shadow-md flex items-center gap-1.5 text-xs" title="Gerar PDF Executivo Resumido">
+                <i class="fas fa-file-pdf"></i> PDF Resumido
+            </button>
+            <button onclick="exportarPerdasGerencialPDF('completo')" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-2 rounded-xl border border-indigo-500 transition shadow-md flex items-center gap-1.5 text-xs" title="Gerar PDF Completo com Detalhamento">
+                <i class="fas fa-file-alt"></i> PDF Completo
+            </button>
+            <button onclick="exportarPerdasGerencialExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl border border-emerald-500 transition shadow-md flex items-center gap-1.5 text-xs" title="Exportar Planilha Excel com 4 Abas">
+                <i class="fas fa-file-excel"></i> Excel (4 Abas)
             </button>
         </div>
     </div>
@@ -36,7 +42,7 @@
                 <label id="gpLabelResp" class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Responsabilidade</label>
                 <select id="gpFiltroResp" onchange="aplicarFiltrosLocaisPerdasGerencial()" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500">
                     <option value="">Todas</option>
-                    <option value="VERACEL">VERACEL</option>
+                    <option value="CLIENTE">VERACEL</option>
                     <option value="SERRANALOG">SERRANALOG</option>
                     <option value="OUTROS">OUTROS</option>
                 </select>
@@ -58,7 +64,7 @@
                 </select>
             </div>
             <div>
-                <label class="block text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1" title="Horas operacionais consideradas por dia para calcular o valor/hora de cada caminhão">Base Horas/Dia</label>
+                <label class="block text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1" title="Horas operacionais consideradas por dia para calcular a produtividade horária da frota">Base Horas/Dia</label>
                 <input type="number" id="gpBaseHorasDia" value="24" min="1" max="24" step="0.5" onchange="recalcularPerdasGerencial()" class="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-amber-300 font-bold outline-none focus:border-amber-400">
             </div>
             <div class="flex gap-2">
@@ -71,88 +77,169 @@
             <div class="flex-1 w-full sm:max-w-md">
                 <input type="text" id="gpFiltroBusca" oninput="aplicarFiltrosLocaisPerdasGerencial()" placeholder="Buscar por frota, placa, motorista, local ou descrição..." class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-sky-500">
             </div>
-            <div class="text-[11px] text-slate-400 flex items-center gap-2">
-                <i class="fas fa-info-circle text-sky-400"></i>
-                <span>Fórmula: <strong class="text-slate-200">(Faturamento Transp. Dia ÷ Frotas Ativas Dia ÷ Base Horas) × Horas Paradas</strong></span>
-            </div>
+            <button onclick="toggleMemoriaCalculoPerdas()" class="text-xs font-bold text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-book-open"></i> Como o cálculo é feito? (Ver Memória)
+            </button>
         </div>
     </div>
 
-    <!-- Cards de KPIs Financeiros -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
-        <!-- Total Deixado de Faturar -->
-        <div class="bg-slate-800/70 border border-rose-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+    <!-- Cards de KPIs Principais (Linha 1: Impacto Financeiro e Volume Comprometido) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+        <!-- Valor Comprometido Total -->
+        <div class="bg-slate-800/75 border border-rose-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
             <div class="absolute top-0 left-0 w-full h-1 bg-rose-500"></div>
             <div class="flex justify-between items-start">
                 <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Deixado de Faturar</p>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Valor Comprometido (Deixou de Faturar)</p>
                     <h3 id="gpKpiValorTotal" class="text-2xl font-black text-rose-400 font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-rose-500/15 text-rose-400 p-2 rounded-lg border border-rose-500/30">
                     <i class="fas fa-money-bill-wave"></i>
                 </div>
             </div>
-            <p id="gpKpiSubTotal" class="text-[11px] text-slate-400 mt-2 font-medium">0 registros no período</p>
+            <p id="gpKpiImpactoFat" class="text-[11px] text-slate-400 mt-2 font-medium">0% sobre o faturamento realizado</p>
+        </div>
+
+        <!-- Volume Comprometido Total -->
+        <div class="bg-slate-800/75 border border-amber-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Volume Comprometido (Não Produzido)</p>
+                    <h3 id="gpKpiVolumeComprometido" class="text-2xl font-black text-amber-400 font-mono mt-1">0,0 m³</h3>
+                </div>
+                <div class="bg-amber-500/15 text-amber-400 p-2 rounded-lg border border-amber-500/30">
+                    <i class="fas fa-cubes"></i>
+                </div>
+            </div>
+            <p id="gpKpiViagensPerdidas" class="text-[11px] text-slate-400 mt-2 font-medium">≈ 0,0 viagens perdidas (base caixa média)</p>
         </div>
 
         <!-- Perda Cliente -->
-        <div class="bg-slate-800/70 border border-sky-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+        <div class="bg-slate-800/75 border border-sky-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
             <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
             <div class="flex justify-between items-start">
                 <div>
-                    <p id="gpKpiLabelCliente" class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Perda VERACEL</p>
+                    <p id="gpKpiLabelCliente" class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Comprometido VERACEL</p>
                     <h3 id="gpKpiValorCliente" class="text-2xl font-black text-sky-400 font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-sky-500/15 text-sky-400 p-2 rounded-lg border border-sky-500/30">
                     <i class="fas fa-building"></i>
                 </div>
             </div>
-            <p id="gpKpiSubCliente" class="text-[11px] text-slate-400 mt-2 font-medium">00:00 (0%)</p>
+            <p id="gpKpiSubCliente" class="text-[11px] text-slate-400 mt-2 font-medium">0,0 m³ | 00:00 (0%)</p>
         </div>
 
         <!-- Perda Serranalog -->
-        <div class="bg-slate-800/70 border border-amber-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
-            <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Perda SERRANALOG</p>
-                    <h3 id="gpKpiValorSerrana" class="text-2xl font-black text-amber-400 font-mono mt-1">R$ 0,00</h3>
-                </div>
-                <div class="bg-amber-500/15 text-amber-400 p-2 rounded-lg border border-amber-500/30">
-                    <i class="fas fa-truck"></i>
-                </div>
-            </div>
-            <p id="gpKpiSubSerrana" class="text-[11px] text-slate-400 mt-2 font-medium">00:00 (0%)</p>
-        </div>
-
-        <!-- Total Horas Perdidas -->
-        <div class="bg-slate-800/70 border border-purple-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
+        <div class="bg-slate-800/75 border border-purple-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
             <div class="absolute top-0 left-0 w-full h-1 bg-purple-500"></div>
             <div class="flex justify-between items-start">
                 <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Tempo Total Parado</p>
-                    <h3 id="gpKpiHorasTotal" class="text-2xl font-black text-white font-mono mt-1">00:00</h3>
+                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Comprometido SERRANALOG</p>
+                    <h3 id="gpKpiValorSerrana" class="text-2xl font-black text-purple-400 font-mono mt-1">R$ 0,00</h3>
                 </div>
                 <div class="bg-purple-500/15 text-purple-400 p-2 rounded-lg border border-purple-500/30">
-                    <i class="fas fa-clock"></i>
+                    <i class="fas fa-truck"></i>
                 </div>
             </div>
-            <p id="gpKpiImpactoFat" class="text-[11px] text-slate-400 mt-2 font-medium">0% sobre o faturado</p>
+            <p id="gpKpiSubSerrana" class="text-[11px] text-slate-400 mt-2 font-medium">0,0 m³ | 00:00 (0%)</p>
+        </div>
+    </div>
+
+    <!-- Barra de Parâmetros Operacionais do Período (Caixa Média, DMT, Tarifa Média, Horas Paradas, Volume Realizado) -->
+    <div class="bg-slate-800/60 rounded-xl border border-slate-700/50 p-4 shadow-md grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-center mb-6">
+        <div>
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Tempo Total Parado</p>
+            <h4 id="gpKpiHorasTotal" class="text-lg font-black text-white font-mono mt-0.5">00:00</h4>
+            <span id="gpKpiQtdRegistros" class="text-[10px] text-slate-400">0 registros</span>
+        </div>
+        <div class="border-l border-slate-700/60">
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Caixa de Carga Média</p>
+            <h4 id="gpKpiCaixaMedia" class="text-lg font-black text-sky-400 font-mono mt-0.5">0,00 m³</h4>
+            <span class="text-[10px] text-slate-400">média por viagem</span>
+        </div>
+        <div class="border-l border-slate-700/60">
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">DMT Média Período</p>
+            <h4 id="gpKpiDmtMedia" class="text-lg font-black text-indigo-400 font-mono mt-0.5">0,0 km</h4>
+            <span class="text-[10px] text-slate-400">distância média</span>
+        </div>
+        <div class="border-l border-slate-700/60">
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Tarifa Média Período</p>
+            <h4 id="gpKpiTarifaMedia" class="text-lg font-black text-emerald-400 font-mono mt-0.5">R$ 0,00/m³</h4>
+            <span class="text-[10px] text-slate-400">ponderada p/ volume</span>
+        </div>
+        <div class="border-l border-slate-700/60">
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Média R$ / Hora Frota</p>
+            <h4 id="gpKpiTaxaHoraMedia" class="text-lg font-black text-amber-400 font-mono mt-0.5">R$ 0,00/h</h4>
+            <span id="gpKpiProdHoraMedia" class="text-[10px] text-slate-400">0,00 m³/h por frota</span>
+        </div>
+        <div class="border-l border-slate-700/60">
+            <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Produzido no Período</p>
+            <h4 id="gpKpiFatRealizado" class="text-lg font-black text-emerald-300 font-mono mt-0.5">R$ 0,00</h4>
+            <span id="gpKpiVolRealizado" class="text-[10px] text-slate-400">0,0 m³ (0 viagens)</span>
+        </div>
+    </div>
+
+    <!-- PAINEL EXPLICATIVO: MEMÓRIA DE CÁLCULO DETALHADA -->
+    <div id="gpPainelMemoriaCalculo" class="bg-slate-800/80 border border-sky-500/40 rounded-2xl p-5 mb-6 shadow-xl">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-700/70 pb-3 mb-4">
+            <h3 class="font-bold text-white text-sm uppercase tracking-wide flex items-center gap-2">
+                <i class="fas fa-graduation-cap text-sky-400"></i> Memória de Cálculo — Como os valores são apurados (Passo a Passo)
+            </h3>
+            <button onclick="toggleMemoriaCalculoPerdas()" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded bg-slate-900 border border-slate-700">
+                <i class="fas fa-chevron-up mr-1"></i> Ocultar / Mostrar
+            </button>
         </div>
 
-        <!-- Taxa Horária Média -->
-        <div class="bg-slate-800/70 border border-emerald-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden">
-            <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Média R$ / Hora Frota</p>
-                    <h3 id="gpKpiTaxaHoraMedia" class="text-2xl font-black text-emerald-400 font-mono mt-1">R$ 0,00</h3>
+        <div id="gpConteudoMemoriaCalculo" class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+            <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-sky-400 font-bold uppercase text-[11px] mb-2">
+                    <span class="w-5 h-5 rounded-full bg-sky-500/20 flex items-center justify-center text-[10px]">1</span>
+                    Base Real de Cada Dia Trabalhado
                 </div>
-                <div class="bg-emerald-500/15 text-emerald-400 p-2 rounded-lg border border-emerald-500/30">
-                    <i class="fas fa-tachometer-alt"></i>
+                <p class="text-slate-300 leading-relaxed mb-2">
+                    Para cada dia filtrado, o sistema lê todas as viagens reais da <strong>Serranalog</strong> em <code class="text-sky-300">historico_viagens</code> e calcula:
+                </p>
+                <ul class="space-y-1 text-slate-300 list-disc list-inside">
+                    <li><strong>Caixa de Carga Média:</strong> Volume Total do Dia ÷ Viagens do Dia</li>
+                    <li><strong>DMT Média:</strong> Média da distância (Asfalto + Terra) das viagens do dia</li>
+                    <li><strong>Tarifa Média (R$/m³):</strong> Faturamento Transp. do Dia ÷ Volume Total do Dia</li>
+                </ul>
+            </div>
+
+            <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-amber-400 font-bold uppercase text-[11px] mb-2">
+                    <span class="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center text-[10px]">2</span>
+                    Cálculo do Volume Comprometido (m³)
+                </div>
+                <p class="text-slate-300 leading-relaxed mb-2">
+                    Descobrimos quanto <strong>1 caminhão produziu por hora</strong> naquele dia específico e multiplicamos pelas horas paradas:
+                </p>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5 font-mono text-[11px] text-amber-300 mb-2">
+                    Prod. Horária (m³/h) = (Vol. Dia ÷ Frotas Ativas Dia) ÷ Base Horas<br>
+                    Vol. Comprometido = Horas Paradas × Prod. Horária<br>
+                    Viagens Perdidas = Vol. Comprometido ÷ Caixa Média Dia
+                </div>
+                <p class="text-[10px] text-slate-400">
+                    * Se um dia teve 0 viagens (parada total), o sistema aplica automaticamente a <strong>Média do Período</strong> como fallback.
+                </p>
+            </div>
+
+            <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-rose-400 font-bold uppercase text-[11px] mb-2">
+                    <span class="w-5 h-5 rounded-full bg-rose-500/20 flex items-center justify-center text-[10px]">3</span>
+                    Cálculo do Valor Comprometido (R$)
+                </div>
+                <p class="text-slate-300 leading-relaxed mb-2">
+                    O faturamento que deixamos de gerar é o <strong>Volume Comprometido</strong> multiplicado pela <strong>Tarifa Média real daquele dia</strong>:
+                </p>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5 font-mono text-[11px] text-rose-300 mb-2">
+                    Valor Comprometido (R$) = Vol. Comprometido × Tarifa Média Dia
+                </div>
+                <div id="gpResumoExemploCalculo" class="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-2">
+                    Aguardando dados do período para exibir o resumo auditado...
                 </div>
             </div>
-            <p id="gpKpiFatRealizado" class="text-[11px] text-slate-400 mt-2 font-medium">Fat. Transp: R$ 0,00</p>
         </div>
     </div>
 
@@ -162,7 +249,7 @@
         <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
             <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
                 <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
-                    <i class="fas fa-chart-bar text-rose-400"></i> Evolução Diária do Faturamento Perdido (R$)
+                    <i class="fas fa-chart-bar text-rose-400"></i> Evolução Diária do Valor Comprometido (R$)
                 </h3>
             </div>
             <div id="gpChartEvolucaoDiaria" style="width: 100%; height: 340px;"></div>
@@ -181,7 +268,6 @@
 
     <!-- Segunda Linha de Gráficos: Responsabilidade + Top Frotas -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <!-- Pizza Responsabilidade -->
         <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
             <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
                 <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
@@ -191,7 +277,6 @@
             <div id="gpChartResponsabilidade" style="width: 100%; height: 300px;"></div>
         </div>
 
-        <!-- Top 10 Frotas com Maior Impacto Financeiro -->
         <div class="lg:col-span-2 bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl p-5 border border-slate-700/50">
             <div class="flex justify-between items-center mb-4 border-b border-slate-700/50 pb-2.5">
                 <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
@@ -202,11 +287,46 @@
         </div>
     </div>
 
-    <!-- Tabela Detalhada Auditável -->
+    <!-- TABELA 1: RESUMO DIÁRIO DE PARÂMETROS (CAIXA MÉDIA, DMT, TARIFA MÉDIA E PERDAS DO DIA) -->
+    <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-xl overflow-hidden border border-slate-700/50 mb-6">
+        <div class="bg-slate-800/90 px-5 py-3.5 border-b border-slate-700 flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                <i class="fas fa-calendar-check text-sky-400"></i> Base Diária Auditada (Caixa Média, DMT, Tarifa Média e Perdas por Dia)
+            </h3>
+            <span id="gpTabelaDiariaStatus" class="text-[11px] text-slate-400 font-mono bg-slate-900 px-3 py-1 rounded border border-slate-700">
+                0 dias
+            </span>
+        </div>
+        <div class="overflow-x-auto max-h-[380px] overflow-y-auto custom-scrollbar">
+            <table class="min-w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-900 text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                    <tr>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Data</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Frotas Ativas</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Viagens Dia</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap">Volume Real (m³)</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-sky-400">Caixa Média (m³)</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-indigo-400">DMT Média (km)</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-emerald-400">Tarifa Média (R$/m³)</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Horas Paradas</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-amber-400">Vol. Comprometido</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-rose-400">Valor Comprometido</th>
+                    </tr>
+                </thead>
+                <tbody id="gpTbodyResumoDiario" class="divide-y divide-slate-800/80 text-slate-200">
+                    <tr>
+                        <td colspan="10" class="p-6 text-center text-slate-400">Carregando base diária...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TABELA 2: DETALHAMENTO COMPLETO POR REGISTRO DE PERDA -->
     <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-2xl overflow-hidden border border-slate-700/50">
         <div class="bg-slate-800/90 px-5 py-3.5 border-b border-slate-700 flex flex-wrap justify-between items-center gap-2">
             <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
-                <i class="fas fa-table text-emerald-400"></i> Detalhamento Financeiro por Registro de Perda
+                <i class="fas fa-table text-emerald-400"></i> Detalhamento Completo por Registro de Perda
             </h3>
             <span id="gpTabelaStatus" class="text-[11px] text-slate-400 font-mono bg-slate-900 px-3 py-1 rounded border border-slate-700">
                 Aguardando processamento...
@@ -222,16 +342,17 @@
                         <th class="px-3 py-3 whitespace-nowrap">Motorista</th>
                         <th class="px-3 py-3 whitespace-nowrap">Tipo de Perda</th>
                         <th id="gpThResp" class="px-3 py-3 text-center whitespace-nowrap">Responsabilidade</th>
-                        <th class="px-3 py-3 whitespace-nowrap">Local</th>
                         <th class="px-3 py-3 text-center whitespace-nowrap">Tempo Parado</th>
-                        <th class="px-3 py-3 text-right whitespace-nowrap text-sky-400">Fat. Dia / Frota</th>
-                        <th class="px-3 py-3 text-right whitespace-nowrap text-emerald-400">Valor / Hora</th>
-                        <th class="px-3 py-3 text-right whitespace-nowrap text-rose-400">Deixou de Faturar</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-sky-400">Caixa Média Dia</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-indigo-400">DMT Dia</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-emerald-400">Tarifa Média Dia</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-amber-400">Vol. Comprometido</th>
+                        <th class="px-3 py-3 text-right whitespace-nowrap text-rose-400">Valor Comprometido</th>
                     </tr>
                 </thead>
                 <tbody id="gpTbodyPerdas" class="divide-y divide-slate-800/80 text-slate-200">
                     <tr>
-                        <td colspan="11" class="p-8 text-center text-slate-400">
+                        <td colspan="12" class="p-8 text-center text-slate-400">
                             <i class="fas fa-spinner fa-spin mr-2"></i> Carregando análise financeira de perdas...
                         </td>
                     </tr>

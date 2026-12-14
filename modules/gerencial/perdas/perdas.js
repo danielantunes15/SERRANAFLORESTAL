@@ -1,5 +1,5 @@
 // ==================== modules/gerencial/perdas/perdas.js ====================
-// Análise Financeira de Perdas (Cruzamento Controle de Perdas x Faturamento Real Diário)
+// Análise Financeira e Produtiva de Perdas (Caixa Média, DMT, Tarifa Média, Volume e Valor Comprometido)
 
 window._gpPerdasBrutas = [];
 window._gpViagensBrutas = [];
@@ -7,9 +7,18 @@ window._gpTarifadoresLista = [];
 window._gpTarifadoresAtivos = [];
 window._gpTarifadorPadrao = null;
 window._gpMapaFaturamentoDia = {};
-window._gpTaxaHoraMediaPeriodo = 0;
-window._gpFatDiaPorFrotaMediaPeriodo = 0;
-window._gpFaturamentoTotalTranspPeriodo = 0;
+window._gpResumoDiarioLista = [];
+window._gpMetricasPeriodo = {
+    faturamentoTotal: 0,
+    volumeTotal: 0,
+    viagensTotal: 0,
+    caixaMedia: 0,
+    dmtMedia: 0,
+    tarifaMedia: 0,
+    prodHoraMedia: 0,
+    taxaHoraMedia: 0,
+    baseHoras: 24
+};
 window._gpRegistrosCalculados = [];
 window._gpRegistrosFiltrados = [];
 
@@ -44,6 +53,12 @@ function _gpGetFilialId() {
     return String(usr.filial_id).trim();
 }
 
+function _gpGetFilialNome() {
+    const usr = _gpGetUser();
+    if (usr && usr.filiais && usr.filiais.nome) return usr.filiais.nome;
+    return 'Visão Corporativa';
+}
+
 function _gpGetConfigCliente() {
     const filialId = _gpGetFilialId();
     if (filialId === '1') {
@@ -72,6 +87,10 @@ function _gpFormatMoney(val) {
     return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+function _gpFormatNum(val, dec = 1) {
+    return (Number(val) || 0).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
 function _gpFormatMinutosHHMM(totalMin) {
     const mins = Math.max(0, Math.round(Number(totalMin) || 0));
     const h = Math.floor(mins / 60);
@@ -84,6 +103,11 @@ function _gpFormatDataISO(dateObj) {
     const m = String(dateObj.getMonth() + 1).padStart(2, '0');
     const d = String(dateObj.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+}
+
+function _gpFormatDataBR(iso) {
+    if (!iso || !iso.includes('-')) return iso || '-';
+    return iso.slice(0, 10).split('-').reverse().join('/');
 }
 
 function _gpNormalizarDataKey(dataStr) {
@@ -153,7 +177,7 @@ function _gpAplicarLabelsFilial() {
     const selResp = document.getElementById('gpFiltroResp');
 
     if (elLabelResp) elLabelResp.textContent = cfg.titulo;
-    if (elKpiCliente) elKpiCliente.textContent = `Perda ${cfg.cliente}`;
+    if (elKpiCliente) elKpiCliente.textContent = `Comprometido ${cfg.cliente}`;
     if (elThResp) elThResp.textContent = cfg.titulo;
 
     if (selResp) {
@@ -167,6 +191,12 @@ function _gpAplicarLabelsFilial() {
         if (['CLIENTE', 'SERRANALOG', 'OUTROS'].includes(atual)) selResp.value = atual;
     }
 }
+
+window.toggleMemoriaCalculoPerdas = function() {
+    const conteudo = document.getElementById('gpConteudoMemoriaCalculo');
+    if (!conteudo) return;
+    conteudo.classList.toggle('hidden');
+};
 
 // =========================================================================
 // MOTOR DE TARIFADOR (MESMA REGRA DO PRODUÇÃO E FATURAMENTO)
@@ -217,7 +247,7 @@ async function _gpCarregarTarifadores() {
                     : window._gpTarifadorPadrao.nome;
             }
             if (badge) {
-                badge.className = 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-2';
+                badge.className = 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-2';
             }
         } else {
             window._gpTarifadoresLista = [];
@@ -225,7 +255,7 @@ async function _gpCarregarTarifadores() {
             window._gpTarifadorPadrao = null;
             if (txtBadge) txtBadge.textContent = 'Usando Valor CT-e (Sem Tarifador)';
             if (badge) {
-                badge.className = 'bg-amber-600/20 text-amber-300 border border-amber-500/40 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-2';
+                badge.className = 'bg-amber-600/20 text-amber-300 border border-amber-500/40 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-2';
             }
         }
     } catch (err) {
@@ -395,6 +425,7 @@ window.initGerencialPerdas = async function() {
 window.carregarDadosPerdasGerencial = async function() {
     const sb = _gpGetSupabase();
     const tbody = document.getElementById('gpTbodyPerdas');
+    const tbodyDia = document.getElementById('gpTbodyResumoDiario');
     const statusEl = document.getElementById('gpTabelaStatus');
 
     const dataIni = document.getElementById('gpFiltroDataIni')?.value || '';
@@ -403,7 +434,10 @@ window.carregarDadosPerdasGerencial = async function() {
     if (!sb || !dataIni || !dataFim) return;
 
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Cruzando perdas com o faturamento diário da frota...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Cruzando perdas com volume, DMT, caixa média e tarifa real de cada dia...</td></tr>`;
+    }
+    if (tbodyDia) {
+        tbodyDia.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Apurando base diária...</td></tr>`;
     }
     if (statusEl) statusEl.textContent = 'Processando...';
 
@@ -430,7 +464,7 @@ window.carregarDadosPerdasGerencial = async function() {
 
         // 2. Buscar viagens de transporte do período (com margem de segurança no created_at)
         const dtIniObj = new Date(dataIni + 'T00:00:00');
-        dtIniObj.setDate(dtIniObj.getDate() - 10);
+        dtIniObj.setDate(dtIniObj.getDate() - 15);
         const dtFimObj = new Date(dataFim + 'T23:59:59');
         dtFimObj.setDate(dtFimObj.getDate() + 10);
 
@@ -484,7 +518,7 @@ window.carregarDadosPerdasGerencial = async function() {
     } catch (err) {
         console.error('[Gerencial Perdas] Erro ao carregar dados:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-rose-400 font-semibold">Erro ao carregar dados: ${_gpEscaparHtml(err.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-rose-400 font-semibold">Erro ao carregar dados: ${_gpEscaparHtml(err.message)}</td></tr>`;
         }
         if (statusEl) statusEl.textContent = 'Erro no carregamento';
     }
@@ -504,15 +538,20 @@ function _gpPopularSelectTipos() {
     if (tipos.includes(atual)) sel.value = atual;
 }
 
+// =========================================================================
+// MOTOR DE CÁLCULO (CAIXA MÉDIA, DMT, TARIFA MÉDIA, VOLUME E VALOR)
+// =========================================================================
 window.recalcularPerdasGerencial = function() {
     const dataIni = document.getElementById('gpFiltroDataIni')?.value || '';
     const dataFim = document.getElementById('gpFiltroDataFim')?.value || '';
     const baseHoras = Math.max(1, parseFloat(document.getElementById('gpBaseHorasDia')?.value) || 24);
     const isFilial6 = _gpGetFilialId() === '6';
 
-    // 1. Agregar Faturamento Real de Transporte por Dia + Frotas Ativas no Dia
     const mapaDia = {};
     let fatTotalPeriodo = 0;
+    let volTotalPeriodo = 0;
+    let viagensTotalPeriodo = 0;
+    let somaDmtPeriodo = 0;
 
     window._gpViagensBrutas.forEach(r => {
         const tr = String(r.transportadora || '').trim().toUpperCase();
@@ -526,13 +565,18 @@ window.recalcularPerdasGerencial = function() {
         if (!keyData || (dataIni && keyData < dataIni) || (dataFim && keyData > dataFim)) return;
 
         const vol = _gpToNumber(r.volumeReal) > 0 ? _gpToNumber(r.volumeReal) : _gpToNumber(r.pesoLiquido);
+        const asfalto = _gpToNumber(r.distanciaAsfalto);
+        const terra = _gpToNumber(r.distanciaTerra);
+        const distTotalDb = _gpToNumber(r.distancia_total);
+        const dmtViagem = (asfalto + terra) > 0 ? (asfalto + terra) : distTotalDb;
+
         const tipoConj = String(r.tipo_conjunto || '').trim().toUpperCase();
         const op = isFilial6 ? _gpIdentificarOperacaoF6(r) : String(r.operacao || '');
         const placa = String(r.placa || '').trim().toUpperCase();
 
         let recTransp = 0;
         if (window._gpTarifadorPadrao) {
-            const tarifa = _gpCalcularTarifaTransporte(r.distanciaAsfalto, r.distanciaTerra, r.distancia_total, tipoConj, op, keyData);
+            const tarifa = _gpCalcularTarifaTransporte(asfalto, terra, distTotalDb, tipoConj, op, keyData);
             recTransp = tarifa * vol;
         } else {
             recTransp = _gpToNumber(r.valor_cte);
@@ -540,74 +584,107 @@ window.recalcularPerdasGerencial = function() {
 
         if (!mapaDia[keyData]) {
             mapaDia[keyData] = {
+                dataKey: keyData,
                 faturamento: 0,
                 viagens: 0,
                 volume: 0,
+                somaDmt: 0,
                 placas: new Set(),
-                fatPorFrota: 0,
-                taxaHora: 0
+                qtdFrotas: 0,
+                caixaMedia: 0,
+                dmtMedia: 0,
+                tarifaMedia: 0,
+                prodHoraPorFrota: 0,
+                taxaHoraPorFrota: 0
             };
         }
 
         mapaDia[keyData].faturamento += recTransp;
         mapaDia[keyData].viagens += 1;
         mapaDia[keyData].volume += vol;
+        mapaDia[keyData].somaDmt += dmtViagem;
         if (placa && placa !== 'N/A' && placa !== '-') {
             mapaDia[keyData].placas.add(placa);
         }
+
         fatTotalPeriodo += recTransp;
+        volTotalPeriodo += vol;
+        viagensTotalPeriodo += 1;
+        somaDmtPeriodo += dmtViagem;
     });
 
-    // Calcular Taxa Horária por Dia e Média do Período (Fallback)
-    let somaFatPorFrota = 0;
+    // Calcular métricas diárias e médias do período (fallback)
+    let somaProdHora = 0;
+    let somaTaxaHora = 0;
     let diasComProducao = 0;
 
     Object.keys(mapaDia).forEach(k => {
         const d = mapaDia[k];
         const qtdFrotas = Math.max(1, d.placas.size);
         d.qtdFrotas = qtdFrotas;
-        d.fatPorFrota = d.faturamento / qtdFrotas;
-        d.taxaHora = d.fatPorFrota / baseHoras;
+        d.caixaMedia = d.viagens > 0 ? (d.volume / d.viagens) : 0;
+        d.dmtMedia = d.viagens > 0 ? (d.somaDmt / d.viagens) : 0;
+        d.tarifaMedia = d.volume > 0 ? (d.faturamento / d.volume) : 0;
+        d.prodHoraPorFrota = (d.volume / qtdFrotas) / baseHoras;
+        d.taxaHoraPorFrota = d.prodHoraPorFrota * d.tarifaMedia;
 
-        if (d.faturamento > 0) {
-            somaFatPorFrota += d.fatPorFrota;
+        if (d.volume > 0) {
+            somaProdHora += d.prodHoraPorFrota;
+            somaTaxaHora += d.taxaHoraPorFrota;
             diasComProducao += 1;
         }
     });
 
-    const fatDiaFrotaMedia = diasComProducao > 0 ? (somaFatPorFrota / diasComProducao) : 0;
-    const taxaHoraMediaPeriodo = fatDiaFrotaMedia / baseHoras;
+    const caixaMediaPeriodo = viagensTotalPeriodo > 0 ? (volTotalPeriodo / viagensTotalPeriodo) : 0;
+    const dmtMediaPeriodo = viagensTotalPeriodo > 0 ? (somaDmtPeriodo / viagensTotalPeriodo) : 0;
+    const tarifaMediaPeriodo = volTotalPeriodo > 0 ? (fatTotalPeriodo / volTotalPeriodo) : 0;
+    const prodHoraMediaPeriodo = diasComProducao > 0 ? (somaProdHora / diasComProducao) : 0;
+    const taxaHoraMediaPeriodo = diasComProducao > 0 ? (somaTaxaHora / diasComProducao) : (prodHoraMediaPeriodo * tarifaMediaPeriodo);
 
     window._gpMapaFaturamentoDia = mapaDia;
-    window._gpFatDiaPorFrotaMediaPeriodo = fatDiaFrotaMedia;
-    window._gpTaxaHoraMediaPeriodo = taxaHoraMediaPeriodo;
-    window._gpFaturamentoTotalTranspPeriodo = fatTotalPeriodo;
+    window._gpMetricasPeriodo = {
+        faturamentoTotal: fatTotalPeriodo,
+        volumeTotal: volTotalPeriodo,
+        viagensTotal: viagensTotalPeriodo,
+        caixaMedia: caixaMediaPeriodo,
+        dmtMedia: dmtMediaPeriodo,
+        tarifaMedia: tarifaMediaPeriodo,
+        prodHoraMedia: prodHoraMediaPeriodo,
+        taxaHoraMedia: taxaHoraMediaPeriodo,
+        baseHoras: baseHoras
+    };
 
-    // 2. Cruzar cada registro de perda com a Taxa Horária do seu respectivo dia
+    // Cruzar cada registro de perda com a base do seu dia
     window._gpRegistrosCalculados = window._gpPerdasBrutas.map(item => {
         const keyData = _gpNormalizarDataKey(item.data_inicio || item.data);
         const minutos = _gpCalcularMinutosPerda(item);
         const horasDec = minutos / 60;
         const infoDia = mapaDia[keyData];
 
-        let fatPorFrotaDia = 0;
-        let taxaHora = 0;
-        let origemTaxa = 'DIA';
-        let qtdFrotasDia = 0;
+        let caixaDia = 0, dmtDia = 0, tarifaDia = 0, prodHora = 0, taxaHora = 0, qtdFrotasDia = 0;
+        let origemBase = 'DIA';
 
-        if (infoDia && infoDia.taxaHora > 0) {
-            fatPorFrotaDia = infoDia.fatPorFrota;
-            taxaHora = infoDia.taxaHora;
+        if (infoDia && infoDia.volume > 0) {
+            caixaDia = infoDia.caixaMedia;
+            dmtDia = infoDia.dmtMedia;
+            tarifaDia = infoDia.tarifaMedia;
+            prodHora = infoDia.prodHoraPorFrota;
+            taxaHora = infoDia.taxaHoraPorFrota;
             qtdFrotasDia = infoDia.qtdFrotas;
-            origemTaxa = 'DIA';
+            origemBase = 'DIA';
         } else {
-            fatPorFrotaDia = fatDiaFrotaMedia;
+            caixaDia = caixaMediaPeriodo;
+            dmtDia = dmtMediaPeriodo;
+            tarifaDia = tarifaMediaPeriodo;
+            prodHora = prodHoraMediaPeriodo;
             taxaHora = taxaHoraMediaPeriodo;
             qtdFrotasDia = 0;
-            origemTaxa = 'MEDIA';
+            origemBase = 'MEDIA';
         }
 
-        const valorPerdido = horasDec * taxaHora;
+        const volComprometido = horasDec * prodHora;
+        const viagensPerdidas = caixaDia > 0 ? (volComprometido / caixaDia) : 0;
+        const valorComprometido = volComprometido * tarifaDia;
         const respCat = _gpClassificarResponsabilidade(item.vcc_x_srl);
 
         return {
@@ -616,11 +693,16 @@ window.recalcularPerdasGerencial = function() {
             _minutos: minutos,
             _horasDec: horasDec,
             _respCat: respCat,
-            _fatPorFrotaDia: fatPorFrotaDia,
+            _caixaDia: caixaDia,
+            _dmtDia: dmtDia,
+            _tarifaDia: tarifaDia,
+            _prodHora: prodHora,
             _taxaHora: taxaHora,
-            _origemTaxa: origemTaxa,
             _qtdFrotasDia: qtdFrotasDia,
-            _valorPerdido: valorPerdido
+            _origemBase: origemBase,
+            _volComprometido: volComprometido,
+            _viagensPerdidas: viagensPerdidas,
+            _valorPerdido: valorComprometido
         };
     });
 
@@ -653,50 +735,119 @@ window.aplicarFiltrosLocaisPerdasGerencial = function() {
         return true;
     });
 
+    _gpMontarResumoDiario();
     _gpAtualizarKPIs();
     _gpRenderizarGraficos();
+    _gpRenderizarTabelaDiaria();
     _gpRenderizarTabela();
 };
 
+function _gpMontarResumoDiario() {
+    const mapa = window._gpMapaFaturamentoDia || {};
+    const perdasPorDia = {};
+
+    window._gpRegistrosFiltrados.forEach(item => {
+        const k = item._keyData;
+        if (!k) return;
+        if (!perdasPorDia[k]) {
+            perdasPorDia[k] = { minutos: 0, volComp: 0, valComp: 0, qtdPerdas: 0 };
+        }
+        perdasPorDia[k].minutos += item._minutos;
+        perdasPorDia[k].volComp += item._volComprometido;
+        perdasPorDia[k].valComp += item._valorPerdido;
+        perdasPorDia[k].qtdPerdas += 1;
+    });
+
+    const todasDatas = [...new Set([...Object.keys(mapa), ...Object.keys(perdasPorDia)])].sort().reverse();
+
+    window._gpResumoDiarioLista = todasDatas.map(k => {
+        const prod = mapa[k] || null;
+        const perd = perdasPorDia[k] || { minutos: 0, volComp: 0, valComp: 0, qtdPerdas: 0 };
+        const m = window._gpMetricasPeriodo;
+
+        return {
+            dataKey: k,
+            qtdFrotas: prod ? prod.qtdFrotas : 0,
+            viagens: prod ? prod.viagens : 0,
+            volumeReal: prod ? prod.volume : 0,
+            faturamentoReal: prod ? prod.faturamento : 0,
+            caixaMedia: prod && prod.volume > 0 ? prod.caixaMedia : m.caixaMedia,
+            dmtMedia: prod && prod.volume > 0 ? prod.dmtMedia : m.dmtMedia,
+            tarifaMedia: prod && prod.volume > 0 ? prod.tarifaMedia : m.tarifaMedia,
+            usouMedia: !(prod && prod.volume > 0),
+            minutosParados: perd.minutos,
+            volComprometido: perd.volComp,
+            valComprometido: perd.valComp,
+            qtdPerdas: perd.qtdPerdas
+        };
+    });
+}
+
 // =========================================================================
-// ATUALIZAÇÃO DE KPIS, GRÁFICOS E TABELA
+// ATUALIZAÇÃO DE KPIS, MEMÓRIA DE CÁLCULO, GRÁFICOS E TABELAS
 // =========================================================================
 function _gpAtualizarKPIs() {
     const lista = window._gpRegistrosFiltrados;
+    const m = window._gpMetricasPeriodo;
+
     let valTotal = 0, valCliente = 0, valSerrana = 0;
+    let volTotal = 0, volCliente = 0, volSerrana = 0;
     let minTotal = 0, minCliente = 0, minSerrana = 0;
+    let viagensPerdTotal = 0;
 
     lista.forEach(item => {
         valTotal += item._valorPerdido;
+        volTotal += item._volComprometido;
         minTotal += item._minutos;
+        viagensPerdTotal += item._viagensPerdidas;
+
         if (item._respCat === 'CLIENTE') {
             valCliente += item._valorPerdido;
+            volCliente += item._volComprometido;
             minCliente += item._minutos;
         } else if (item._respCat === 'SERRANALOG') {
             valSerrana += item._valorPerdido;
+            volSerrana += item._volComprometido;
             minSerrana += item._minutos;
         }
     });
 
     const percCliente = valTotal > 0 ? (valCliente / valTotal) * 100 : 0;
     const percSerrana = valTotal > 0 ? (valSerrana / valTotal) * 100 : 0;
-    const fatReal = window._gpFaturamentoTotalTranspPeriodo || 0;
-    const percImpacto = fatReal > 0 ? (valTotal / fatReal) * 100 : 0;
+    const percImpacto = m.faturamentoTotal > 0 ? (valTotal / m.faturamentoTotal) * 100 : 0;
 
     document.getElementById('gpKpiValorTotal').textContent = _gpFormatMoney(valTotal);
-    document.getElementById('gpKpiSubTotal').textContent = `${lista.length} registro(s) filtrado(s)`;
+    document.getElementById('gpKpiImpactoFat').textContent = `${percImpacto.toFixed(2)}% sobre o faturamento realizado`;
+
+    document.getElementById('gpKpiVolumeComprometido').textContent = `${_gpFormatNum(volTotal, 1)} m³`;
+    document.getElementById('gpKpiViagensPerdidas').textContent = `≈ ${_gpFormatNum(viagensPerdTotal, 1)} viagens perdidas (base caixa média)`;
 
     document.getElementById('gpKpiValorCliente').textContent = _gpFormatMoney(valCliente);
-    document.getElementById('gpKpiSubCliente').textContent = `${_gpFormatMinutosHHMM(minCliente)} (${percCliente.toFixed(1)}%)`;
+    document.getElementById('gpKpiSubCliente').textContent = `${_gpFormatNum(volCliente, 1)} m³ | ${_gpFormatMinutosHHMM(minCliente)} (${percCliente.toFixed(1)}%)`;
 
     document.getElementById('gpKpiValorSerrana').textContent = _gpFormatMoney(valSerrana);
-    document.getElementById('gpKpiSubSerrana').textContent = `${_gpFormatMinutosHHMM(minSerrana)} (${percSerrana.toFixed(1)}%)`;
+    document.getElementById('gpKpiSubSerrana').textContent = `${_gpFormatNum(volSerrana, 1)} m³ | ${_gpFormatMinutosHHMM(minSerrana)} (${percSerrana.toFixed(1)}%)`;
 
     document.getElementById('gpKpiHorasTotal').textContent = _gpFormatMinutosHHMM(minTotal);
-    document.getElementById('gpKpiImpactoFat').textContent = `${percImpacto.toFixed(2)}% sobre o faturado`;
+    document.getElementById('gpKpiQtdRegistros').textContent = `${lista.length} registro(s)`;
 
-    document.getElementById('gpKpiTaxaHoraMedia').textContent = _gpFormatMoney(window._gpTaxaHoraMediaPeriodo);
-    document.getElementById('gpKpiFatRealizado').textContent = `Fat. Transp: ${_gpFormatMoney(fatReal)}`;
+    document.getElementById('gpKpiCaixaMedia').textContent = `${_gpFormatNum(m.caixaMedia, 2)} m³`;
+    document.getElementById('gpKpiDmtMedia').textContent = `${_gpFormatNum(m.dmtMedia, 1)} km`;
+    document.getElementById('gpKpiTarifaMedia').textContent = `${_gpFormatMoney(m.tarifaMedia)}/m³`;
+    document.getElementById('gpKpiTaxaHoraMedia').textContent = `${_gpFormatMoney(m.taxaHoraMedia)}/h`;
+    document.getElementById('gpKpiProdHoraMedia').textContent = `${_gpFormatNum(m.prodHoraMedia, 2)} m³/h por frota`;
+
+    document.getElementById('gpKpiFatRealizado').textContent = _gpFormatMoney(m.faturamentoTotal);
+    document.getElementById('gpKpiVolRealizado').textContent = `${_gpFormatNum(m.volumeTotal, 1)} m³ (${m.viagensTotal} viagens)`;
+
+    // Atualiza o exemplo auditado na Memória de Cálculo
+    const elResumoEx = document.getElementById('gpResumoExemploCalculo');
+    if (elResumoEx) {
+        const horasDecTot = minTotal / 60;
+        elResumoEx.innerHTML = `
+            <strong>Resumo do Filtro Atual:</strong> Com base de <strong>${m.baseHoras}h/dia</strong>, produtividade média de <strong>${_gpFormatNum(m.prodHoraMedia, 2)} m³/h</strong> por frota e tarifa média de <strong>${_gpFormatMoney(m.tarifaMedia)}/m³</strong>, as <strong>${_gpFormatMinutosHHMM(minTotal)} (${_gpFormatNum(horasDecTot, 2)}h)</strong> paradas comprometeram <strong>${_gpFormatNum(volTotal, 1)} m³</strong> (≈ ${_gpFormatNum(viagensPerdTotal, 1)} viagens), resultando em <strong>${_gpFormatMoney(valTotal)}</strong> deixados de faturar.
+        `;
+    }
 }
 
 function _gpGetEChart(domId, key) {
@@ -716,7 +867,7 @@ function _gpRenderizarGraficos() {
     const lista = window._gpRegistrosFiltrados;
     const cfg = _gpGetConfigCliente();
 
-    // 1. Evolução Diária (Empilhado: Cliente x Serranalog x Outros)
+    // 1. Evolução Diária
     const porDia = {};
     lista.forEach(item => {
         const k = item._keyData || 'SEM_DATA';
@@ -743,7 +894,7 @@ function _gpRenderizarGraficos() {
                         total += Number(p.value) || 0;
                         html += `${p.marker} ${p.seriesName}: <b>${_gpFormatMoney(p.value)}</b><br/>`;
                     });
-                    html += `<div style="margin-top:6px;padding-top:4px;border-top:1px solid #334155;color:#fb7185;font-weight:bold;">Total Perdido: ${_gpFormatMoney(total)}</div>`;
+                    html += `<div style="margin-top:6px;padding-top:4px;border-top:1px solid #334155;color:#fb7185;font-weight:bold;">Total Comprometido: ${_gpFormatMoney(total)}</div>`;
                     return html;
                 }
             },
@@ -757,13 +908,13 @@ function _gpRenderizarGraficos() {
             },
             series: [
                 { name: cfg.cliente, type: 'bar', stack: 'perda', data: diasOrd.map(k => Number(porDia[k].CLIENTE.toFixed(2))), itemStyle: { color: '#38bdf8' }, barMaxWidth: 38 },
-                { name: cfg.serranalog, type: 'bar', stack: 'perda', data: diasOrd.map(k => Number(porDia[k].SERRANALOG.toFixed(2))), itemStyle: { color: '#f59e0b' }, barMaxWidth: 38 },
+                { name: cfg.serranalog, type: 'bar', stack: 'perda', data: diasOrd.map(k => Number(porDia[k].SERRANALOG.toFixed(2))), itemStyle: { color: '#a855f7' }, barMaxWidth: 38 },
                 { name: 'OUTROS', type: 'bar', stack: 'perda', data: diasOrd.map(k => Number(porDia[k].OUTROS.toFixed(2))), itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] }, barMaxWidth: 38 }
             ]
         }, { notMerge: true });
     }
 
-    // 2. Pareto por Tipo de Perda (R$)
+    // 2. Pareto por Tipo de Perda
     const porTipo = {};
     lista.forEach(item => {
         const t = String(item.tipo_perda || 'NÃO INFORMADO').trim().toUpperCase();
@@ -783,7 +934,7 @@ function _gpRenderizarGraficos() {
                 textStyle: { color: '#f8fafc', fontSize: 12 },
                 valueFormatter: v => _gpFormatMoney(v)
             },
-            grid: { top: 10, left: '3%', right: '14%', bottom: '4%', containLabel: true },
+            grid: { top: 10, left: '3%', right: '15%', bottom: '4%', containLabel: true },
             xAxis: {
                 type: 'value',
                 axisLabel: { color: '#94a3b8', fontSize: 10, formatter: v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v },
@@ -796,7 +947,7 @@ function _gpRenderizarGraficos() {
                 axisLine: { lineStyle: { color: '#334155' } }
             },
             series: [{
-                name: 'Perda (R$)',
+                name: 'Valor Comprometido',
                 type: 'bar',
                 data: tiposOrd.map(x => Number(x[1].toFixed(2))),
                 barMaxWidth: 26,
@@ -844,7 +995,7 @@ function _gpRenderizarGraficos() {
                 label: { color: '#e2e8f0', fontSize: 11, formatter: '{b}\n{d}%' },
                 data: [
                     { value: Number(somaResp.CLIENTE.toFixed(2)), name: cfg.cliente, itemStyle: { color: '#38bdf8' } },
-                    { value: Number(somaResp.SERRANALOG.toFixed(2)), name: cfg.serranalog, itemStyle: { color: '#f59e0b' } },
+                    { value: Number(somaResp.SERRANALOG.toFixed(2)), name: cfg.serranalog, itemStyle: { color: '#a855f7' } },
                     { value: Number(somaResp.OUTROS.toFixed(2)), name: 'OUTROS', itemStyle: { color: '#64748b' } }
                 ].filter(d => d.value > 0)
             }]
@@ -884,7 +1035,7 @@ function _gpRenderizarGraficos() {
                 splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } }
             },
             series: [{
-                name: 'Faturamento Perdido',
+                name: 'Valor Comprometido',
                 type: 'bar',
                 data: topFrotas.map(x => Number(x[1].toFixed(2))),
                 barMaxWidth: 36,
@@ -908,6 +1059,42 @@ function _gpRenderizarGraficos() {
     }
 }
 
+function _gpRenderizarTabelaDiaria() {
+    const tbody = document.getElementById('gpTbodyResumoDiario');
+    const statusEl = document.getElementById('gpTabelaDiariaStatus');
+    const lista = window._gpResumoDiarioLista || [];
+
+    if (statusEl) statusEl.textContent = `${lista.length} dia(s) no período`;
+    if (!tbody) return;
+
+    if (!lista.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-slate-400">Nenhum dado operacional ou perda encontrada no período.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = lista.map((d, idx) => {
+        const rowBg = idx % 2 === 0 ? 'bg-slate-800/30' : 'bg-slate-900/30';
+        const tagMedia = d.usouMedia
+            ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30" title="Dia sem viagens registradas; usada a média do período">Média</span>`
+            : '';
+
+        return `
+            <tr class="${rowBg} hover:bg-slate-700/40 transition">
+                <td class="px-3 py-2 text-center font-mono font-semibold text-white whitespace-nowrap">${_gpFormatDataBR(d.dataKey)}</td>
+                <td class="px-3 py-2 text-center font-mono text-slate-300">${d.qtdFrotas}</td>
+                <td class="px-3 py-2 text-center font-mono text-slate-300">${d.viagens}</td>
+                <td class="px-3 py-2 text-right font-mono text-slate-200">${_gpFormatNum(d.volumeReal, 1)} m³</td>
+                <td class="px-3 py-2 text-right font-mono text-sky-300 whitespace-nowrap">${_gpFormatNum(d.caixaMedia, 2)} m³${tagMedia}</td>
+                <td class="px-3 py-2 text-right font-mono text-indigo-300 whitespace-nowrap">${_gpFormatNum(d.dmtMedia, 1)} km</td>
+                <td class="px-3 py-2 text-right font-mono text-emerald-300 whitespace-nowrap">${_gpFormatMoney(d.tarifaMedia)}</td>
+                <td class="px-3 py-2 text-center font-mono font-bold text-slate-200">${_gpFormatMinutosHHMM(d.minutosParados)}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-amber-400 whitespace-nowrap">${_gpFormatNum(d.volComprometido, 1)} m³</td>
+                <td class="px-3 py-2 text-right font-mono font-black text-rose-400 bg-rose-500/5 whitespace-nowrap">${_gpFormatMoney(d.valComprometido)}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
 function _gpRenderizarTabela() {
     const tbody = document.getElementById('gpTbodyPerdas');
     const statusEl = document.getElementById('gpTabelaStatus');
@@ -917,23 +1104,23 @@ function _gpRenderizarTabela() {
     if (!tbody) return;
 
     if (!lista.length) {
-        tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="p-8 text-center text-slate-400">Nenhum registro de perda encontrado para os filtros selecionados.</td></tr>`;
         return;
     }
 
     tbody.innerHTML = lista.map((item, idx) => {
-        const dataBr = item._keyData ? item._keyData.split('-').reverse().join('/') : '-';
+        const dataBr = _gpFormatDataBR(item._keyData);
         const respTxt = String(item.vcc_x_srl || '-').toUpperCase();
 
         let badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-600/40 text-slate-300 border border-slate-500/40">${_gpEscaparHtml(respTxt)}</span>`;
         if (item._respCat === 'CLIENTE') {
             badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">${_gpEscaparHtml(respTxt)}</span>`;
         } else if (item._respCat === 'SERRANALOG') {
-            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">${_gpEscaparHtml(respTxt)}</span>`;
+            badgeResp = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">${_gpEscaparHtml(respTxt)}</span>`;
         }
 
-        const tagOrigem = item._origemTaxa === 'MEDIA'
-            ? `<span class="block text-[9px] text-amber-400 font-semibold" title="Dia sem viagens registradas; usada a média do período">Média Período</span>`
+        const tagOrigem = item._origemBase === 'MEDIA'
+            ? `<span class="block text-[9px] text-amber-400 font-semibold">Média Período</span>`
             : `<span class="block text-[9px] text-slate-400">${item._qtdFrotasDia} frotas no dia</span>`;
 
         const rowBg = idx % 2 === 0 ? 'bg-slate-800/30' : 'bg-slate-900/30';
@@ -943,16 +1130,17 @@ function _gpRenderizarTabela() {
                 <td class="px-3 py-2.5 text-center font-mono text-slate-200 whitespace-nowrap">${dataBr}</td>
                 <td class="px-3 py-2.5 text-center text-slate-300 whitespace-nowrap">${_gpEscaparHtml(item.turno || '-')}</td>
                 <td class="px-3 py-2.5 font-bold text-white whitespace-nowrap">${_gpEscaparHtml(item.frota || '-')}</td>
-                <td class="px-3 py-2.5 max-w-[160px] truncate text-slate-300" title="${_gpEscaparHtml(item.motorista || '-')}">${_gpEscaparHtml(item.motorista || '-')}</td>
-                <td class="px-3 py-2.5 max-w-[140px] truncate text-slate-200 font-medium" title="${_gpEscaparHtml(item.tipo_perda || '-')}">${_gpEscaparHtml(item.tipo_perda || '-')}</td>
+                <td class="px-3 py-2.5 max-w-[150px] truncate text-slate-300" title="${_gpEscaparHtml(item.motorista || '-')}">${_gpEscaparHtml(item.motorista || '-')}</td>
+                <td class="px-3 py-2.5 max-w-[130px] truncate text-slate-200 font-medium" title="${_gpEscaparHtml(item.tipo_perda || '-')}">${_gpEscaparHtml(item.tipo_perda || '-')}</td>
                 <td class="px-3 py-2.5 text-center whitespace-nowrap">${badgeResp}</td>
-                <td class="px-3 py-2.5 max-w-[130px] truncate text-slate-300" title="${_gpEscaparHtml(item.local || '-')}">${_gpEscaparHtml(item.local || '-')}</td>
-                <td class="px-3 py-2.5 text-center font-mono font-bold text-amber-300 whitespace-nowrap">${_gpFormatMinutosHHMM(item._minutos)}</td>
+                <td class="px-3 py-2.5 text-center font-mono font-bold text-white whitespace-nowrap">${_gpFormatMinutosHHMM(item._minutos)}</td>
                 <td class="px-3 py-2.5 text-right font-mono text-sky-300 whitespace-nowrap">
-                    ${_gpFormatMoney(item._fatPorFrotaDia)}
+                    ${_gpFormatNum(item._caixaDia, 2)} m³
                     ${tagOrigem}
                 </td>
-                <td class="px-3 py-2.5 text-right font-mono text-emerald-300 whitespace-nowrap">${_gpFormatMoney(item._taxaHora)}/h</td>
+                <td class="px-3 py-2.5 text-right font-mono text-indigo-300 whitespace-nowrap">${_gpFormatNum(item._dmtDia, 1)} km</td>
+                <td class="px-3 py-2.5 text-right font-mono text-emerald-300 whitespace-nowrap">${_gpFormatMoney(item._tarifaDia)}</td>
+                <td class="px-3 py-2.5 text-right font-mono font-bold text-amber-400 whitespace-nowrap">${_gpFormatNum(item._volComprometido, 1)} m³</td>
                 <td class="px-3 py-2.5 text-right font-mono font-black text-rose-400 bg-rose-500/5 whitespace-nowrap">${_gpFormatMoney(item._valorPerdido)}</td>
             </tr>
         `;
@@ -960,7 +1148,7 @@ function _gpRenderizarTabela() {
 }
 
 // =========================================================================
-// EXPORTAÇÃO PARA EXCEL
+// EXPORTAÇÃO EXCEL COMPLETO (4 ABAS TABULADAS)
 // =========================================================================
 window.exportarPerdasGerencialExcel = function() {
     const lista = window._gpRegistrosFiltrados;
@@ -978,8 +1166,97 @@ window.exportarPerdasGerencialExcel = function() {
     }
 
     const cfg = _gpGetConfigCliente();
-    const linhas = lista.map(item => ({
-        'DATA': item._keyData ? item._keyData.split('-').reverse().join('/') : '',
+    const m = window._gpMetricasPeriodo;
+    const dataIni = _gpFormatDataBR(document.getElementById('gpFiltroDataIni')?.value);
+    const dataFim = _gpFormatDataBR(document.getElementById('gpFiltroDataFim')?.value);
+
+    let valTot = 0, volTot = 0, minTot = 0, viagTot = 0;
+    let valCli = 0, volCli = 0, minCli = 0;
+    let valSrl = 0, volSrl = 0, minSrl = 0;
+
+    const porMotivo = {};
+    lista.forEach(i => {
+        valTot += i._valorPerdido;
+        volTot += i._volComprometido;
+        minTot += i._minutos;
+        viagTot += i._viagensPerdidas;
+
+        if (i._respCat === 'CLIENTE') { valCli += i._valorPerdido; volCli += i._volComprometido; minCli += i._minutos; }
+        else if (i._respCat === 'SERRANALOG') { valSrl += i._valorPerdido; volSrl += i._volComprometido; minSrl += i._minutos; }
+
+        const mot = String(i.tipo_perda || 'NÃO INFORMADO').toUpperCase();
+        if (!porMotivo[mot]) porMotivo[mot] = { qtd: 0, min: 0, vol: 0, val: 0 };
+        porMotivo[mot].qtd += 1;
+        porMotivo[mot].min += i._minutos;
+        porMotivo[mot].vol += i._volComprometido;
+        porMotivo[mot].val += i._valorPerdido;
+    });
+
+    const wb = XLSX.utils.book_new();
+
+    // ABA 1: RESUMO EXECUTIVO + METODOLOGIA
+    const abaResumo = [
+        { 'INDICADOR': 'RELATÓRIO GERENCIAL DE PERDAS', 'VALOR': `SERRANALOG FLORESTAL — ${_gpGetFilialNome()}` },
+        { 'INDICADOR': 'PERÍODO ANALISADO', 'VALOR': `${dataIni} a ${dataFim}` },
+        { 'INDICADOR': 'BASE HORAS OPERACIONAIS / DIA', 'VALOR': `${m.baseHoras} horas` },
+        { 'INDICADOR': '', 'VALOR': '' },
+        { 'INDICADOR': 'VALOR COMPROMETIDO TOTAL (R$)', 'VALOR': parseFloat(valTot.toFixed(2)) },
+        { 'INDICADOR': 'VOLUME COMPROMETIDO TOTAL (m³)', 'VALOR': parseFloat(volTot.toFixed(2)) },
+        { 'INDICADOR': 'VIAGENS PERDIDAS ESTIMADAS', 'VALOR': parseFloat(viagTot.toFixed(2)) },
+        { 'INDICADOR': 'TEMPO TOTAL PARADO (HH:MM)', 'VALOR': _gpFormatMinutosHHMM(minTot) },
+        { 'INDICADOR': `COMPROMETIDO ${cfg.cliente} (R$)`, 'VALOR': parseFloat(valCli.toFixed(2)) },
+        { 'INDICADOR': `COMPROMETIDO ${cfg.cliente} (m³ / HH:MM)`, 'VALOR': `${_gpFormatNum(volCli, 1)} m³ | ${_gpFormatMinutosHHMM(minCli)}` },
+        { 'INDICADOR': 'COMPROMETIDO SERRANALOG (R$)', 'VALOR': parseFloat(valSrl.toFixed(2)) },
+        { 'INDICADOR': 'COMPROMETIDO SERRANALOG (m³ / HH:MM)', 'VALOR': `${_gpFormatNum(volSrl, 1)} m³ | ${_gpFormatMinutosHHMM(minSrl)}` },
+        { 'INDICADOR': '', 'VALOR': '' },
+        { 'INDICADOR': 'FATURAMENTO TRANSP. REALIZADO (R$)', 'VALOR': parseFloat(m.faturamentoTotal.toFixed(2)) },
+        { 'INDICADOR': 'VOLUME REALIZADO NO PERÍODO (m³)', 'VALOR': parseFloat(m.volumeTotal.toFixed(2)) },
+        { 'INDICADOR': 'CAIXA DE CARGA MÉDIA (m³/VIAGEM)', 'VALOR': parseFloat(m.caixaMedia.toFixed(2)) },
+        { 'INDICADOR': 'DMT MÉDIA DO PERÍODO (km)', 'VALOR': parseFloat(m.dmtMedia.toFixed(2)) },
+        { 'INDICADOR': 'TARIFA MÉDIA DO PERÍODO (R$/m³)', 'VALOR': parseFloat(m.tarifaMedia.toFixed(4)) },
+        { 'INDICADOR': 'FÓRMULA DE CÁLCULO', 'VALOR': 'Vol. Comprometido = Horas Paradas × ((Vol. Dia ÷ Frotas Ativas Dia) ÷ Base Horas) | Valor = Vol. Comprometido × Tarifa Média Dia' }
+    ];
+    const wsResumo = XLSX.utils.json_to_sheet(abaResumo);
+    wsResumo['!cols'] = [{ wch: 40 }, { wch: 65 }];
+    XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo Executivo');
+
+    // ABA 2: BASE DIÁRIA AUDITADA
+    const abaDiaria = (window._gpResumoDiarioLista || []).map(d => ({
+        'DATA': _gpFormatDataBR(d.dataKey),
+        'FROTAS ATIVAS': d.qtdFrotas,
+        'VIAGENS REALIZADAS': d.viagens,
+        'VOLUME REAL (m³)': parseFloat(d.volumeReal.toFixed(2)),
+        'FATURAMENTO REAL (R$)': parseFloat(d.faturamentoReal.toFixed(2)),
+        'CAIXA MÉDIA (m³)': parseFloat(d.caixaMedia.toFixed(2)),
+        'DMT MÉDIA (km)': parseFloat(d.dmtMedia.toFixed(2)),
+        'TARIFA MÉDIA (R$/m³)': parseFloat(d.tarifaMedia.toFixed(4)),
+        'ORIGEM BASE': d.usouMedia ? 'MÉDIA PERÍODO' : 'REAL DO DIA',
+        'HORAS PARADAS': _gpFormatMinutosHHMM(d.minutosParados),
+        'VOL. COMPROMETIDO (m³)': parseFloat(d.volComprometido.toFixed(2)),
+        'VALOR COMPROMETIDO (R$)': parseFloat(d.valComprometido.toFixed(2))
+    }));
+    const wsDiaria = XLSX.utils.json_to_sheet(abaDiaria);
+    wsDiaria['!cols'] = Array(12).fill({ wch: 20 });
+    XLSX.utils.book_append_sheet(wb, wsDiaria, 'Base Diaria (DMT e Caixa)');
+
+    // ABA 3: RESUMO POR MOTIVO
+    const abaMotivos = Object.entries(porMotivo)
+        .sort((a, b) => b[1].val - a[1].val)
+        .map(([motivo, obj]) => ({
+            'TIPO DE PERDA': motivo,
+            'OCORRÊNCIAS': obj.qtd,
+            'TEMPO PARADO': _gpFormatMinutosHHMM(obj.min),
+            'VOLUME COMPROMETIDO (m³)': parseFloat(obj.vol.toFixed(2)),
+            'VALOR COMPROMETIDO (R$)': parseFloat(obj.val.toFixed(2)),
+            '% DO TOTAL': valTot > 0 ? parseFloat(((obj.val / valTot) * 100).toFixed(2)) : 0
+        }));
+    const wsMotivos = XLSX.utils.json_to_sheet(abaMotivos);
+    wsMotivos['!cols'] = [{ wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 24 }, { wch: 24 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsMotivos, 'Resumo por Motivo');
+
+    // ABA 4: DETALHAMENTO COMPLETO
+    const abaDetalhe = lista.map(item => ({
+        'DATA': _gpFormatDataBR(item._keyData),
         'TURNO': item.turno || '',
         'FROTA': item.frota || '',
         'MOTORISTA': item.motorista || '',
@@ -988,26 +1265,271 @@ window.exportarPerdasGerencialExcel = function() {
         'LOCAL': item.local || '',
         'HORA INÍCIO': item.hora_inicio ? item.hora_inicio.slice(0, 5) : '',
         'HORA FIM': item.hora_fim ? item.hora_fim.slice(0, 5) : '',
-        'TEMPO PARADO (HH:MM)': _gpFormatMinutosHHMM(item._minutos),
+        'TEMPO PARADO': _gpFormatMinutosHHMM(item._minutos),
         'HORAS DECIMAIS': parseFloat(item._horasDec.toFixed(2)),
-        'FATURAMENTO MÉDIO DIA/FROTA (R$)': parseFloat(item._fatPorFrotaDia.toFixed(2)),
-        'BASE CÁLCULO': item._origemTaxa === 'MEDIA' ? 'MÉDIA DO PERÍODO' : `REAL DO DIA (${item._qtdFrotasDia} FROTAS)`,
-        'VALOR/HORA (R$)': parseFloat(item._taxaHora.toFixed(2)),
-        'DEIXOU DE FATURAR (R$)': parseFloat(item._valorPerdido.toFixed(2)),
+        'CAIXA MÉDIA DIA (m³)': parseFloat(item._caixaDia.toFixed(2)),
+        'DMT DIA (km)': parseFloat(item._dmtDia.toFixed(2)),
+        'TARIFA MÉDIA DIA (R$/m³)': parseFloat(item._tarifaDia.toFixed(4)),
+        'VOL. COMPROMETIDO (m³)': parseFloat(item._volComprometido.toFixed(2)),
+        'VIAGENS PERDIDAS (EST.)': parseFloat(item._viagensPerdidas.toFixed(2)),
+        'VALOR COMPROMETIDO (R$)': parseFloat(item._valorPerdido.toFixed(2)),
         'DESCRIÇÃO': item.descricao || '',
         'PLANO DE AÇÃO': item.plano_acao || ''
     }));
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(linhas);
-    ws['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 24 }, { wch: 18 },
-        { wch: 18 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 18 },
-        { wch: 15 }, { wch: 26 }, { wch: 24 }, { wch: 16 }, { wch: 22 },
-        { wch: 36 }, { wch: 36 }
-    ];
-    XLSX.utils.book_append_sheet(wb, ws, 'Perdas Financeiras');
+    const wsDetalhe = XLSX.utils.json_to_sheet(abaDetalhe);
+    wsDetalhe['!cols'] = Array(19).fill({ wch: 20 });
+    XLSX.utils.book_append_sheet(wb, wsDetalhe, 'Detalhamento Completo');
 
     const dataHoje = _gpFormatDataISO(new Date());
-    XLSX.writeFile(wb, `Analise_Financeira_Perdas_${dataHoje}.xlsx`);
+    XLSX.writeFile(wb, `Relatorio_Gerencial_Perdas_${dataHoje}.xlsx`);
+};
+
+// =========================================================================
+// EXPORTAÇÃO PDF MODERNO (RESUMIDO EXECUTIVO OU COMPLETO)
+// =========================================================================
+window.exportarPerdasGerencialPDF = function(modo = 'resumido') {
+    const lista = window._gpRegistrosFiltrados;
+    if (!lista || !lista.length) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'info', title: 'Sem dados', text: 'Não há registros para gerar o PDF.', background: '#1e293b', color: '#f8fafc' });
+        } else {
+            alert('Não há registros para gerar o PDF.');
+        }
+        return;
+    }
+
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert('Biblioteca jsPDF não carregada.');
+        return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const isCompleto = modo === 'completo';
+    const doc = new jsPDF({ orientation: isCompleto ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const cfg = _gpGetConfigCliente();
+    const m = window._gpMetricasPeriodo;
+
+    const dataIni = _gpFormatDataBR(document.getElementById('gpFiltroDataIni')?.value);
+    const dataFim = _gpFormatDataBR(document.getElementById('gpFiltroDataFim')?.value);
+
+    let valTot = 0, volTot = 0, minTot = 0, viagTot = 0;
+    let valCli = 0, volCli = 0, minCli = 0;
+    let valSrl = 0, volSrl = 0, minSrl = 0;
+    const porMotivo = {};
+
+    lista.forEach(i => {
+        valTot += i._valorPerdido;
+        volTot += i._volComprometido;
+        minTot += i._minutos;
+        viagTot += i._viagensPerdidas;
+
+        if (i._respCat === 'CLIENTE') { valCli += i._valorPerdido; volCli += i._volComprometido; minCli += i._minutos; }
+        else if (i._respCat === 'SERRANALOG') { valSrl += i._valorPerdido; volSrl += i._volComprometido; minSrl += i._minutos; }
+
+        const mot = String(i.tipo_perda || 'NÃO INFORMADO').toUpperCase();
+        if (!porMotivo[mot]) porMotivo[mot] = { qtd: 0, min: 0, vol: 0, val: 0 };
+        porMotivo[mot].qtd += 1;
+        porMotivo[mot].min += i._minutos;
+        porMotivo[mot].vol += i._volComprometido;
+        porMotivo[mot].val += i._valorPerdido;
+    });
+
+    // Cabeçalho Moderno Escuro
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, pageWidth, 26, 'F');
+    doc.setFillColor(225, 29, 72);
+    doc.rect(0, 26, pageWidth, 1.5, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(`SERRANALOG FLORESTAL — RELATÓRIO DE PERDAS (${isCompleto ? 'COMPLETO' : 'RESUMIDO'})`, 14, 11);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Filial: ${_gpGetFilialNome()}  |  Período: ${dataIni} a ${dataFim}  |  Base: ${m.baseHoras}h/dia  |  Emissão: ${new Date().toLocaleString('pt-BR')}`, 14, 19);
+
+    // Cards KPIs no PDF
+    let y = 33;
+    const cardGap = 4;
+    const cardW = (pageWidth - 28 - cardGap * 3) / 4;
+    const cards = [
+        { titulo: 'VALOR COMPROMETIDO', valor: _gpFormatMoney(valTot), sub: `${lista.length} registros`, cor: [225, 29, 72] },
+        { titulo: 'VOLUME COMPROMETIDO', valor: `${_gpFormatNum(volTot, 1)} m³`, sub: `~ ${_gpFormatNum(viagTot, 1)} viagens`, cor: [217, 119, 6] },
+        { titulo: `PERDA ${cfg.cliente}`, valor: _gpFormatMoney(valCli), sub: `${_gpFormatNum(volCli, 1)} m³ | ${_gpFormatMinutosHHMM(minCli)}`, cor: [2, 132, 199] },
+        { titulo: 'PERDA SERRANALOG', valor: _gpFormatMoney(valSrl), sub: `${_gpFormatNum(volSrl, 1)} m³ | ${_gpFormatMinutosHHMM(minSrl)}`, cor: [126, 34, 206] }
+    ];
+
+    cards.forEach((c, idx) => {
+        const x = 14 + idx * (cardW + cardGap);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(x, y, cardW, 20, 2, 2, 'FD');
+        doc.setFillColor(...c.cor);
+        doc.rect(x, y, cardW, 2, 'F');
+
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(100, 116, 139);
+        doc.text(c.titulo, x + 3, y + 6.5);
+
+        doc.setFontSize(11);
+        doc.setTextColor(...c.cor);
+        doc.text(c.valor, x + 3, y + 13);
+
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+        doc.text(c.sub, x + 3, y + 18);
+    });
+
+    y += 26;
+
+    // Caixa de Parâmetros & Metodologia de Cálculo
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(14, y, pageWidth - 28, 17, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text('PARÂMETROS DO PERÍODO E METODOLOGIA DE CÁLCULO:', 17, y + 5.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(
+        `Caixa Média: ${_gpFormatNum(m.caixaMedia, 2)} m³  |  DMT Média: ${_gpFormatNum(m.dmtMedia, 1)} km  |  Tarifa Média: ${_gpFormatMoney(m.tarifaMedia)}/m³  |  Tempo Parado: ${_gpFormatMinutosHHMM(minTot)}  |  Produtividade Média: ${_gpFormatNum(m.prodHoraMedia, 2)} m³/h`,
+        17, y + 10.5
+    );
+    doc.text(
+        'Fórmula: Volume Comprometido = Horas Paradas × ((Volume Dia ÷ Frotas Ativas Dia) ÷ Base Horas). Valor Comprometido = Volume Comprometido × Tarifa Média do Dia.',
+        17, y + 14.8
+    );
+
+    y += 22;
+
+    // Tabela 1: Ranking por Motivo
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('1. Resumo por Tipo de Perda', 14, y);
+    y += 2;
+
+    const rowsMotivo = Object.entries(porMotivo)
+        .sort((a, b) => b[1].val - a[1].val)
+        .map(([mot, o]) => [
+            mot,
+            String(o.qtd),
+            _gpFormatMinutosHHMM(o.min),
+            `${_gpFormatNum(o.vol, 1)} m³`,
+            _gpFormatMoney(o.val),
+            `${valTot > 0 ? ((o.val / valTot) * 100).toFixed(1) : '0.0'}%`
+        ]);
+
+    doc.autoTable({
+        startY: y,
+        head: [['Tipo de Perda', 'Qtd', 'Tempo Parado', 'Vol. Comprometido', 'Valor Comprometido', '% Total']],
+        body: rowsMotivo,
+        theme: 'striped',
+        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8 },
+        bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+        columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { halign: 'right' } },
+        margin: { left: 14, right: 14 }
+    });
+
+    y = doc.lastAutoTable.finalY + 8;
+
+    // Tabela 2: Base Diária Auditada (Caixa Média, DMT, Tarifa Média)
+    if (y > doc.internal.pageSize.getHeight() - 40) {
+        doc.addPage();
+        y = 18;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('2. Base Diária Auditada (Caixa Média, DMT, Tarifa Média e Perdas)', 14, y);
+    y += 2;
+
+    const rowsDiaria = (window._gpResumoDiarioLista || []).map(d => [
+        _gpFormatDataBR(d.dataKey),
+        String(d.qtdFrotas),
+        String(d.viagens),
+        `${_gpFormatNum(d.volumeReal, 1)} m³`,
+        `${_gpFormatNum(d.caixaMedia, 2)} m³`,
+        `${_gpFormatNum(d.dmtMedia, 1)} km`,
+        _gpFormatMoney(d.tarifaMedia),
+        _gpFormatMinutosHHMM(d.minutosParados),
+        `${_gpFormatNum(d.volComprometido, 1)} m³`,
+        _gpFormatMoney(d.valComprometido)
+    ]);
+
+    doc.autoTable({
+        startY: y,
+        head: [['Data', 'Frotas', 'Viag.', 'Vol. Real', 'Caixa Méd.', 'DMT Méd.', 'Tarifa Méd.', 'H. Paradas', 'Vol. Comp.', 'Valor Comp.']],
+        body: rowsDiaria,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5 },
+        bodyStyles: { fontSize: 7, textColor: [30, 41, 59] },
+        columnStyles: {
+            0: { halign: 'center' }, 1: { halign: 'center' }, 2: { halign: 'center' },
+            3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' },
+            6: { halign: 'right' }, 7: { halign: 'center' }, 8: { halign: 'right' },
+            9: { halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] }
+        },
+        margin: { left: 14, right: 14 }
+    });
+
+    // Se modo for COMPLETO, adiciona a tabela com todos os registros individuais
+    if (isCompleto) {
+        doc.addPage();
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        doc.text('3. Detalhamento Completo de Registros de Perda', 14, 16);
+
+        const rowsDet = lista.map(item => [
+            _gpFormatDataBR(item._keyData),
+            item.turno || '-',
+            item.frota || '-',
+            item.motorista || '-',
+            item.tipo_perda || '-',
+            item.vcc_x_srl || '-',
+            _gpFormatMinutosHHMM(item._minutos),
+            `${_gpFormatNum(item._caixaDia, 2)} m³`,
+            `${_gpFormatNum(item._dmtDia, 1)} km`,
+            _gpFormatMoney(item._tarifaDia),
+            `${_gpFormatNum(item._volComprometido, 1)} m³`,
+            _gpFormatMoney(item._valorPerdido)
+        ]);
+
+        doc.autoTable({
+            startY: 20,
+            head: [['Data', 'Turno', 'Frota', 'Motorista', 'Tipo de Perda', 'Resp.', 'Tempo', 'Caixa Méd.', 'DMT', 'Tarifa', 'Vol. Comp.', 'Valor Comp.']],
+            body: rowsDet,
+            theme: 'striped',
+            headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7.5 },
+            bodyStyles: { fontSize: 6.8, textColor: [30, 41, 59] },
+            columnStyles: {
+                0: { halign: 'center' }, 1: { halign: 'center' }, 5: { halign: 'center' },
+                6: { halign: 'center', fontStyle: 'bold' }, 7: { halign: 'right' }, 8: { halign: 'right' },
+                9: { halign: 'right' }, 10: { halign: 'right' }, 11: { halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] }
+            },
+            margin: { left: 14, right: 14 }
+        });
+    }
+
+    // Rodapé com numeração de páginas
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(7.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text(`Serranalog Florestal — SGC Gerencial`, 14, doc.internal.pageSize.getHeight() - 7);
+        doc.text(`Página ${i} de ${totalPages}`, pageWidth - 32, doc.internal.pageSize.getHeight() - 7);
+    }
+
+    const dataHoje = _gpFormatDataISO(new Date());
+    doc.save(`Relatorio_Perdas_${isCompleto ? 'Completo' : 'Resumido'}_${dataHoje}.pdf`);
 };
