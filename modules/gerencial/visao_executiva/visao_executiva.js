@@ -18,7 +18,7 @@ var exec_cacheDados = {
     maxDateISO: null,
     filiaisDB: [],
     gruasData: [],
-    tarifadoresAtivos: [],
+    tarifadoresTodos: [],
     frotaDB: [],
     osDB: [],
     metasDB: [],
@@ -173,16 +173,35 @@ function exec_getCicloAbertoCarregamento(dataRef) {
     return { inicio, fim };
 }
 
-function exec_selecionarTarifador(tarifadoresAtivos, filialId, tipoConjunto = '', operacao = '') {
-    if (!tarifadoresAtivos || tarifadoresAtivos.length === 0) return null;
+function exec_tabelaVigenteNaData(t, dataKey) {
+    if (!dataKey) return true;
+    const ini = t.data_inicio
+        ? String(t.data_inicio).slice(0, 10)
+        : (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '1900-01-01');
+    const fim = t.data_fim ? String(t.data_fim).slice(0, 10) : '9999-12-31';
+    return dataKey >= ini && dataKey <= fim;
+}
 
+function exec_ordenarTarifadoresMaisRecente(lista) {
+    return [...lista].sort((a, b) => {
+        const iniA = a.data_inicio ? String(a.data_inicio).slice(0, 10) : (a.data_importacao ? String(a.data_importacao).slice(0, 10) : '');
+        const iniB = b.data_inicio ? String(b.data_inicio).slice(0, 10) : (b.data_importacao ? String(b.data_importacao).slice(0, 10) : '');
+        if (iniB !== iniA) return iniB.localeCompare(iniA);
+        return (b.ativo ? 1 : 0) - (a.ativo ? 1 : 0);
+    });
+}
+
+function exec_selecionarNaLista(listaBase, filialId, tipoConjunto = '', operacao = '') {
+    if (!listaBase || listaBase.length === 0) return null;
+
+    const ordenada = exec_ordenarTarifadoresMaisRecente(listaBase);
     const fStr = String(filialId);
     const tipoStr = String(tipoConjunto || '').toUpperCase();
     let termoVeiculo = '';
     if (tipoStr.includes('BI') || tipoStr.includes('BTSD')) termoVeiculo = 'BITREM';
     else if (tipoStr.includes('TRI') || tipoStr.includes('TTSD')) termoVeiculo = 'TRITREM';
 
-    // REGRA EXCLUSIVA FILIAL 6 (EUNÁPOLIS): 3 tarifas ativas (BA TRITREM, MG BITREM, MG TRITREM)
+    // REGRA EXCLUSIVA FILIAL 6 (EUNÁPOLIS): BA TRITREM, MG BITREM, MG TRITREM
     if (fStr === '6') {
         const opAlvo = String(operacao || '').trim().toUpperCase() === 'MG' ? 'MG' : 'BA';
         const veicAlvo = opAlvo === 'BA' ? 'TRITREM' : (termoVeiculo || 'TRITREM');
@@ -201,23 +220,46 @@ function exec_selecionarTarifador(tarifadoresAtivos, filialId, tipoConjunto = ''
             return nUp.includes('TRITREM') || nUp.includes('TRI-TREM');
         };
 
-        let alvo = tarifadoresAtivos.find(t => String(t.filial_id) === '6' && matchOp(t) && matchVeic(t));
-        if (!alvo) alvo = tarifadoresAtivos.find(t => String(t.filial_id) === '6' && matchOp(t));
+        let alvo = ordenada.find(t => String(t.filial_id) === '6' && matchOp(t) && matchVeic(t));
+        if (!alvo) alvo = ordenada.find(t => String(t.filial_id) === '6' && matchOp(t));
         if (alvo) return alvo;
     }
 
     if (termoVeiculo) {
-        let alvo = tarifadoresAtivos.find(t =>
+        let alvo = ordenada.find(t =>
             String(t.filial_id) === fStr && String(t.nome || '').toUpperCase().includes(termoVeiculo)
         );
         if (alvo) return alvo;
     }
 
-    let t = tarifadoresAtivos.find(x => String(x.filial_id) === fStr);
+    let t = ordenada.find(x => String(x.filial_id) === fStr);
     if (t) return t;
-    t = tarifadoresAtivos.find(x => !x.filial_id);
+    t = ordenada.find(x => !x.filial_id);
     if (t) return t;
-    return tarifadoresAtivos[0];
+    return ordenada[0];
+}
+
+function exec_selecionarTarifador(tarifadoresTodos, filialId, tipoConjunto = '', operacao = '', dataViagemKey = '') {
+    if (!tarifadoresTodos || tarifadoresTodos.length === 0) return null;
+
+    // 1. Prioridade máxima: tabela vigente exatamente na data da viagem (ativa ou histórico)
+    if (dataViagemKey) {
+        const vigentesNaData = tarifadoresTodos.filter(t => exec_tabelaVigenteNaData(t, dataViagemKey));
+        if (vigentesNaData.length > 0) {
+            const encontrada = exec_selecionarNaLista(vigentesNaData, filialId, tipoConjunto, operacao);
+            if (encontrada) return encontrada;
+        }
+    }
+
+    // 2. Fallback: tabela ativa atual (para viagens anteriores à primeira data_inicio cadastrada)
+    const ativas = tarifadoresTodos.filter(t => t.ativo === true);
+    if (ativas.length > 0) {
+        const ativa = exec_selecionarNaLista(ativas, filialId, tipoConjunto, operacao);
+        if (ativa) return ativa;
+    }
+
+    // 3. Último fallback: qualquer tabela disponível
+    return exec_selecionarNaLista(tarifadoresTodos, filialId, tipoConjunto, operacao);
 }
 
 function exec_calcularTarifaExata(tarifador, asfalto, terra, distTotalDb = 0, filialId = null) {
@@ -276,8 +318,8 @@ function exec_obterInstanciaECharts(domElement, instanciaAtual) {
     return echarts.init(domElement);
 }
 
-// Pré-calcula todas as viagens uma única vez (cedendo o controle ao navegador a cada 4.000 linhas para nunca travar)
-async function exec_preProcessarViagens(viagensBrutas, gruasData, tarifadoresAtivos, overlaySubtext) {
+// Pré-calcula todas as viagens uma única vez considerando a tarifa vigente na data exata de cada viagem
+async function exec_preProcessarViagens(viagensBrutas, gruasData, tarifadoresTodos, overlaySubtext) {
     const gruasPropriasCache = new Set();
     if (gruasData) {
         gruasData.forEach(g => {
@@ -329,7 +371,7 @@ async function exec_preProcessarViagens(viagensBrutas, gruasData, tarifadoresAti
         const opF6 = isF6 ? exec_identificarOperacaoFilial6(v) : '';
         const isBitrem = tipoConj.includes('BI') || tipoConj.includes('BTSD');
 
-        const tarifador = exec_selecionarTarifador(tarifadoresAtivos, fId, tipoConj, opF6);
+        const tarifador = exec_selecionarTarifador(tarifadoresTodos, fId, tipoConj, opF6, dInfo.key);
         const precoCarregamento = tarifador ? (parseFloat(tarifador.preco_carregamento) || 0) : 0;
 
         let recTransp = 0;
@@ -448,7 +490,6 @@ window.initVisaoExecutiva = async function() {
             if (btnLimparDia) btnLimparDia.classList.toggle('hidden', !val);
 
             if (execDiaDebounceTimer) clearTimeout(execDiaDebounceTimer);
-            // Só dispara quando a data estiver completa e válida (YYYY-MM-DD com ano >= 2020)
             if (val === '') {
                 window.atualizarDadosExecutivos(false);
                 return;
@@ -474,7 +515,7 @@ window.initVisaoExecutiva = async function() {
     
     await exec_carregarFiliaisExecutiva();
     window.atualizarDadosExecutivos(false);
-}
+};
 
 async function exec_carregarFiliaisExecutiva() {
     const currentUser = window.currentUser || {};
@@ -602,6 +643,12 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
             let qFrota = window.supabaseClient.from('frotas_manutencao').select('cavalo, filial_id').eq('status', 'Ativo');
             let qOS = window.supabaseClient.from('ordens_servico').select('placa, filial_id, status, tipo').in('status', ['Aguardando Oficina', 'Em Manutenção', 'Sinistrado']);
             let qMetas = window.supabaseClient.from('metas_gerenciais').select('*');
+            let qTarifadores = window.supabaseClient
+                .from('tarifadores')
+                .select('*')
+                .order('ativo', { ascending: false })
+                .order('data_inicio', { ascending: false })
+                .order('data_importacao', { ascending: false });
 
             let dataInicioHist = new Date(anoAtual, mesAtual - 7, 1);
             let strMinDate = `${dataInicioHist.getFullYear()}-${String(dataInicioHist.getMonth() + 1).padStart(2, '0')}-01`;
@@ -645,7 +692,7 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
             ] = await Promise.all([
                 qFiliais,
                 window.supabaseClient.from('config_gruas').select('codigos, tipo_frente'),
-                window.supabaseClient.from('tarifadores').select('*').eq('ativo', true),
+                qTarifadores,
                 qFrota,
                 qOS,
                 qMetas,
@@ -657,7 +704,7 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
 
             filiaisAll = resFiliais.data || [];
             const gruasData = resGruas.data || [];
-            const tarifadoresAtivos = resTarifadores.data || [];
+            const tarifadoresTodos = resTarifadores.data || [];
             frotaAll = resFrota.data || [];
             osAll = resOS.data || [];
             metasAll = resMetas.data || [];
@@ -706,7 +753,7 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
             }
 
             if (mySeq !== execRequestSeq) return;
-            viagensProcAll = await exec_preProcessarViagens(todasViagensBrutas, gruasData, tarifadoresAtivos, overlaySubtext);
+            viagensProcAll = await exec_preProcessarViagens(todasViagensBrutas, gruasData, tarifadoresTodos, overlaySubtext);
             if (mySeq !== execRequestSeq) return;
 
             exec_cacheDados = {
@@ -716,7 +763,7 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
                 maxDateISO: strMaxDate,
                 filiaisDB: filiaisAll,
                 gruasData: gruasData,
-                tarifadoresAtivos: tarifadoresAtivos,
+                tarifadoresTodos: tarifadoresTodos,
                 frotaDB: frotaAll,
                 osDB: osAll,
                 metasDB: metasAll,
@@ -1346,7 +1393,7 @@ window.atualizarDadosExecutivos = async function(forcarRecarga = false) {
             if (overlay) overlay.classList.add('hidden');
         }
     }
-}
+};
 
 function exec_renderizarGrafico7DiasFixo(dias7, agrupamento7Dias, metaTotalVal, metasPorFilial, filiaisDB) {
     const dom7Dias = document.getElementById('chart7DiasFixoExecutivo');
