@@ -1,0 +1,453 @@
+<!-- ==================== modules/campo/controle_baterias/controle_baterias.html ==================== -->
+<div class="p-4 md:p-6 space-y-6 text-slate-100">
+
+    <!-- CABEÇALHO -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-900/80 border border-slate-700/70 rounded-xl p-5 shadow-lg">
+        <div>
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xl">
+                    <i class="fas fa-car-battery"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-white tracking-tight">Controle de Baterias — Gruas</h2>
+                    <p class="text-xs md:text-sm text-slate-400">Inventário, trocas em campo, programação e monitoramento do ciclo de carga de 72 horas.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="abrirModalNovaBateria()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition flex items-center gap-2 shadow">
+                <i class="fas fa-plus"></i> Nova Bateria
+            </button>
+            <button onclick="abrirModalTrocaBateria()" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition flex items-center gap-2 shadow">
+                <i class="fas fa-exchange-alt"></i> Registrar Troca
+            </button>
+            <button onclick="abrirModalEnviarCarga()" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition flex items-center gap-2 shadow">
+                <i class="fas fa-bolt"></i> Enviar p/ Carga (72h)
+            </button>
+            <button onclick="abrirModalProgramarTroca()" class="px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold transition flex items-center gap-2 shadow">
+                <i class="fas fa-calendar-plus"></i> Programar Troca
+            </button>
+            <button onclick="carregarDadosBaterias(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-sm font-semibold transition" title="Atualizar dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- CARDS KPI -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4">
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-4">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
+                <span>Total Inventário</span>
+                <i class="fas fa-boxes text-slate-400"></i>
+            </div>
+            <div id="kpiBatTotal" class="text-2xl font-extrabold text-white mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Baterias ativas</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-emerald-500/30 rounded-xl p-4">
+            <div class="flex items-center justify-between text-emerald-400 text-xs font-semibold uppercase">
+                <span>Prontas (Estoque)</span>
+                <i class="fas fa-battery-full"></i>
+            </div>
+            <div id="kpiBatEstoque" class="text-2xl font-extrabold text-emerald-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Disponíveis p/ troca</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl p-4">
+            <div class="flex items-center justify-between text-amber-400 text-xs font-semibold uppercase">
+                <span>Em Carga (72h)</span>
+                <i class="fas fa-bolt"></i>
+            </div>
+            <div id="kpiBatCarregando" class="text-2xl font-extrabold text-amber-400 mt-2">0</div>
+            <div id="kpiBatProntasRetirar" class="text-xs text-emerald-400 font-semibold mt-1">0 atingiram 72h</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-blue-500/30 rounded-xl p-4">
+            <div class="flex items-center justify-between text-blue-400 text-xs font-semibold uppercase">
+                <span>Nas Gruas</span>
+                <i class="fas fa-truck-loading"></i>
+            </div>
+            <div id="kpiBatInstaladas" class="text-2xl font-extrabold text-blue-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Em operação</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-purple-500/30 rounded-xl p-4 col-span-2 md:col-span-1">
+            <div class="flex items-center justify-between text-purple-400 text-xs font-semibold uppercase">
+                <span>Programadas</span>
+                <i class="fas fa-calendar-check"></i>
+            </div>
+            <div id="kpiBatProgramadas" class="text-2xl font-extrabold text-purple-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Trocas pendentes</div>
+        </div>
+    </div>
+
+    <!-- NAVEGAÇÃO DE ABAS -->
+    <div class="flex flex-wrap gap-2 border-b border-slate-700/80 pb-2">
+        <button id="tabBtnCarga" onclick="alternarAbaBaterias('carga')" class="bat-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
+            <i class="fas fa-bolt"></i> Sala de Carga (72h)
+        </button>
+        <button id="tabBtnInventario" onclick="alternarAbaBaterias('inventario')" class="bat-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition flex items-center gap-2">
+            <i class="fas fa-list-ul"></i> Inventário &amp; Estoque
+        </button>
+        <button id="tabBtnProgramacao" onclick="alternarAbaBaterias('programacao')" class="bat-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition flex items-center gap-2">
+            <i class="fas fa-calendar-alt"></i> Programação de Trocas
+        </button>
+        <button id="tabBtnHistorico" onclick="alternarAbaBaterias('historico')" class="bat-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition flex items-center gap-2">
+            <i class="fas fa-history"></i> Histórico de Movimentações
+        </button>
+    </div>
+
+    <!-- ==================== ABA 1: SALA DE CARGA (72H) ==================== -->
+    <div id="abaBatCarga" class="bat-tab-pane space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 text-xs md:text-sm text-amber-200">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-info-circle text-amber-400"></i>
+                <span>O ciclo padrão de carga completa é de <strong>72 horas</strong>. Baterias que atingirem 100% ficam destacadas em verde para liberação ao estoque.</span>
+            </div>
+            <span id="batUltimaAtualizacaoCarga" class="text-xs text-slate-400 font-mono"></span>
+        </div>
+
+        <div id="gridBateriasCarregando" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <!-- Cards renderizados via JS -->
+        </div>
+    </div>
+
+    <!-- ==================== ABA 2: INVENTÁRIO & ESTOQUE ==================== -->
+    <div id="abaBatInventario" class="bat-tab-pane hidden space-y-4">
+        <div class="flex flex-col md:flex-row gap-3 bg-slate-900/70 border border-slate-700/70 rounded-xl p-4">
+            <div class="flex-1">
+                <input type="text" id="filtroBatBusca" oninput="renderizarTabelaInventario()" placeholder="Buscar por código, marca, modelo, grua ou quem enviou..." class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <div class="w-full md:w-56">
+                <select id="filtroBatStatus" onchange="renderizarTabelaInventario()" class="w-full px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="">Todos os Status</option>
+                    <option value="ESTOQUE">Pronta no Estoque</option>
+                    <option value="CARREGANDO">Em Carga (72h)</option>
+                    <option value="INSTALADA">Instalada em Grua</option>
+                    <option value="MANUTENCAO">Em Manutenção</option>
+                    <option value="DESCARTADA">Descartada / Baixa</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl overflow-hidden shadow">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 text-xs uppercase border-b border-slate-700">
+                            <th class="p-3.5">Código</th>
+                            <th class="p-3.5">Marca / Modelo</th>
+                            <th class="p-3.5">Especificação</th>
+                            <th class="p-3.5">Status</th>
+                            <th class="p-3.5">Local / Grua Atual</th>
+                            <th class="p-3.5">Enviado Por / Info</th>
+                            <th class="p-3.5 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyBatInventario" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 3: PROGRAMAÇÃO DE TROCAS ==================== -->
+    <div id="abaBatProgramacao" class="bat-tab-pane hidden space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/70 border border-slate-700/70 rounded-xl p-4">
+            <div class="flex items-center gap-3">
+                <select id="filtroProgStatus" onchange="renderizarTabelaProgramacao()" class="px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                    <option value="PENDENTE">Pendentes</option>
+                    <option value="CONCLUIDA">Concluídas</option>
+                    <option value="CANCELADA">Canceladas</option>
+                    <option value="">Todas</option>
+                </select>
+            </div>
+            <button onclick="abrirModalProgramarTroca()" class="px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold transition flex items-center gap-2">
+                <i class="fas fa-plus"></i> Nova Programação
+            </button>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl overflow-hidden shadow">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 text-xs uppercase border-b border-slate-700">
+                            <th class="p-3.5">Data / Hora Programada</th>
+                            <th class="p-3.5">Grua</th>
+                            <th class="p-3.5">Bateria Prevista</th>
+                            <th class="p-3.5">Responsável</th>
+                            <th class="p-3.5">Prioridade</th>
+                            <th class="p-3.5">Status</th>
+                            <th class="p-3.5 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyBatProgramacao" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 4: HISTÓRICO DE MOVIMENTAÇÕES ==================== -->
+    <div id="abaBatHistorico" class="bat-tab-pane hidden space-y-4">
+        <div class="flex flex-col md:flex-row gap-3 bg-slate-900/70 border border-slate-700/70 rounded-xl p-4">
+            <input type="text" id="filtroHistBatBusca" oninput="renderizarTabelaHistorico()" placeholder="Filtrar por grua, código da bateria, enviado por ou responsável..." class="flex-1 px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+            <button onclick="exportarHistoricoBateriasCSV()" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold transition flex items-center gap-2">
+                <i class="fas fa-file-excel"></i> Exportar CSV
+            </button>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl overflow-hidden shadow">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-800/90 text-slate-300 text-xs uppercase border-b border-slate-700">
+                            <th class="p-3.5">Data / Hora</th>
+                            <th class="p-3.5">Tipo</th>
+                            <th class="p-3.5">Grua</th>
+                            <th class="p-3.5">Retirada</th>
+                            <th class="p-3.5">Instalada</th>
+                            <th class="p-3.5">Enviado Por</th>
+                            <th class="p-3.5">Responsável</th>
+                            <th class="p-3.5">Horímetro / Obs.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyBatHistorico" class="divide-y divide-slate-800 text-slate-200">
+                        <!-- Linhas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ==================== MODAL 1: CADASTRAR / EDITAR BATERIA ==================== -->
+<div id="modalBatCadastro" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/70">
+            <h3 id="tituloModalBatCadastro" class="text-lg font-bold text-white"><i class="fas fa-car-battery text-emerald-400 mr-2"></i>Nova Bateria</h3>
+            <button onclick="fecharModalBat('modalBatCadastro')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-5 space-y-4">
+            <input type="hidden" id="batCadId">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Código / Patrimônio *</label>
+                    <input type="text" id="batCadCodigo" placeholder="Ex: BAT-001" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white uppercase">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Status Inicial</label>
+                    <select id="batCadStatus" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                        <option value="ESTOQUE">Pronta no Estoque</option>
+                        <option value="INSTALADA">Instalada em Grua</option>
+                        <option value="CARREGANDO">Em Carga (72h)</option>
+                        <option value="MANUTENCAO">Em Manutenção</option>
+                        <option value="DESCARTADA">Descartada</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Marca</label>
+                    <input type="text" id="batCadMarca" placeholder="Ex: Moura, Heliar..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Modelo</label>
+                    <input type="text" id="batCadModelo" placeholder="Ex: M150BD" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Amperagem</label>
+                    <input type="text" id="batCadAmperagem" placeholder="Ex: 150Ah / 180Ah" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Voltagem</label>
+                    <select id="batCadVoltagem" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                        <option value="12V">12V</option>
+                        <option value="24V">24V</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Grua Atual (se instalada)</label>
+                    <input type="text" id="batCadGrua" list="datalistGruasBateria" placeholder="Ex: GRUA-01" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white uppercase">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Posição na Grua</label>
+                    <input type="text" id="batCadPosicao" placeholder="Ex: Lado Direito / Par" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Observações</label>
+                <textarea id="batCadObs" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></textarea>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 p-4 border-t border-slate-700 bg-slate-800/50">
+            <button onclick="fecharModalBat('modalBatCadastro')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold text-white">Cancelar</button>
+            <button onclick="salvarCadastroBateria()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white">Salvar Bateria</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL 2: REGISTRAR TROCA NA GRUA ==================== -->
+<div id="modalBatTroca" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/70">
+            <h3 class="text-lg font-bold text-white"><i class="fas fa-exchange-alt text-blue-400 mr-2"></i>Registrar Troca de Bateria na Grua</h3>
+            <button onclick="fecharModalBat('modalBatTroca')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            <input type="hidden" id="trocaProgramacaoId">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Grua *</label>
+                    <input type="text" id="trocaGrua" list="datalistGruasBateria" placeholder="Selecione ou digite a Grua" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white uppercase">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Horímetro Atual</label>
+                    <input type="number" step="0.1" id="trocaHorimetro" placeholder="Ex: 12450" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Bateria Retirada da Grua</label>
+                    <select id="trocaBatRetirada" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Bateria Instalada (do Estoque) *</label>
+                    <select id="trocaBatInstalada" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></select>
+                </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                <label class="flex items-center gap-2 text-sm font-semibold text-amber-300 cursor-pointer">
+                    <input type="checkbox" id="trocaEnviarCargaAuto" checked class="w-4 h-4 accent-amber-500">
+                    Já colocar a bateria retirada em CARGA (ciclo de 72 horas)
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Enviado para Carga Por *</label>
+                        <input type="text" id="trocaEnviadoPor" placeholder="Nome de quem enviou" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Local da Carga</label>
+                        <input type="text" id="trocaLocalCarga" value="Sala de Baterias / Oficina" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável pela Troca *</label>
+                    <input type="text" id="trocaResponsavel" placeholder="Mecânico / Eletricista / Operador" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Motivo da Troca</label>
+                    <select id="trocaMotivo" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                        <option value="Troca Programada (Preventiva)">Troca Programada (Preventiva)</option>
+                        <option value="Bateria Descarregada">Bateria Descarregada</option>
+                        <option value="Falha na Partida">Falha na Partida</option>
+                        <option value="Defeito / Substituição">Defeito / Substituição</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Observações</label>
+                <textarea id="trocaObs" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></textarea>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 p-4 border-t border-slate-700 bg-slate-800/50">
+            <button onclick="fecharModalBat('modalBatTroca')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold text-white">Cancelar</button>
+            <button onclick="salvarTrocaBateria()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white">Confirmar Troca</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL 3: ENVIAR PARA CARGA (72H) ==================== -->
+<div id="modalBatCarga" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/70">
+            <h3 class="text-lg font-bold text-white"><i class="fas fa-bolt text-amber-400 mr-2"></i>Enviar Bateria para Carga (72h)</h3>
+            <button onclick="fecharModalBat('modalBatCarga')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Selecione a Bateria *</label>
+                <select id="cargaBatSelect" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Enviado Por *</label>
+                <input type="text" id="cargaEnviadoPor" placeholder="Nome de quem enviou a bateria" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Local / Carregador</label>
+                <input type="text" id="cargaLocal" value="Sala de Baterias / Oficina" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Data e Hora de Início da Carga *</label>
+                <input type="datetime-local" id="cargaInicioDt" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                <p class="text-xs text-amber-400 mt-1">A previsão de carga máxima será calculada automaticamente para +72 horas.</p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 p-4 border-t border-slate-700 bg-slate-800/50">
+            <button onclick="fecharModalBat('modalBatCarga')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold text-white">Cancelar</button>
+            <button onclick="salvarEnvioCarga()" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-sm font-semibold text-white">Iniciar Carga 72h</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL 4: PROGRAMAR TROCA ==================== -->
+<div id="modalBatProgramar" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-800/70">
+            <h3 class="text-lg font-bold text-white"><i class="fas fa-calendar-plus text-purple-400 mr-2"></i>Programar Troca de Bateria</h3>
+            <button onclick="fecharModalBat('modalBatProgramar')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+        <div class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Grua *</label>
+                <input type="text" id="progGrua" list="datalistGruasBateria" placeholder="Ex: GRUA-01" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white uppercase">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Data e Hora Programada *</label>
+                <input type="datetime-local" id="progDataHora" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Bateria Prevista (Opcional)</label>
+                <select id="progBatPrevista" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável</label>
+                    <input type="text" id="progResponsavel" placeholder="Quem fará a troca" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Prioridade</label>
+                    <select id="progPrioridade" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">
+                        <option value="NORMAL">Normal</option>
+                        <option value="ALTA">Alta</option>
+                        <option value="BAIXA">Baixa</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Observações</label>
+                <textarea id="progObs" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white"></textarea>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 p-4 border-t border-slate-700 bg-slate-800/50">
+            <button onclick="fecharModalBat('modalBatProgramar')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold text-white">Cancelar</button>
+            <button onclick="salvarProgramacaoTroca()" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white">Salvar Programação</button>
+        </div>
+    </div>
+</div>
+
+<datalist id="datalistGruasBateria"></datalist>

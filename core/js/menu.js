@@ -19,6 +19,9 @@ window.MAPA_MENUS = [
     { id: 'frota_engate_desengate', label: 'Engate e Desengates', setor: 'Gestão de Frotas', icon: 'fas fa-exchange-alt' },
     { id: 'frota_controle_multas', label: 'Controle de Multas', setor: 'Gestão de Frotas', icon: 'fas fa-file-invoice-dollar' },
 
+    // --- MÓDULO: CAMPO ---
+    { id: 'campo_controle_baterias', label: 'Controle de Baterias', setor: 'Campo', icon: 'fas fa-car-battery' },
+
     { id: 'os', label: 'Gestão de O.S.', setor: 'Manutenção', icon: 'fas fa-clipboard-list' },
     { id: 'historico_os', label: 'Histórico de O.S.', setor: 'Manutenção', icon: 'fas fa-history' },
     { id: 'controle_manutencao', label: 'Controle de Manutenção', setor: 'Manutenção', icon: 'fas fa-cogs' },
@@ -94,7 +97,7 @@ window.MAPA_MENUS = [
     { id: 'gestao_acessos', label: 'Menus e Acessos', setor: 'Configurações', icon: 'fas fa-user-shield' }
 ];
 
-const MAX_SETORES_VISIVEIS = 10;
+const MAX_SETORES_VISIVEIS = 11;
 const ATALHOS_HOME_PREFERIDOS = ['escala', 'os', 'frota_cadastros', 'almoxarifado', 'rh_colaboradores', 'ssma_painel'];
 
 const pageCache = {};
@@ -111,6 +114,9 @@ const ROTAS = {
     'documentos_frota': 'modules/logistica/documentos_frota/documentos_frota.html',
     'abastecimento_gruas': 'modules/logistica/abastecimento_gruas/abastecimento_gruas.html',
     'comboio_abastecimento': 'modules/logistica/comboio_abastecimento/comboio_abastecimento.html',
+
+    // --- ROTAS: CAMPO ---
+    'campo_controle_baterias': 'modules/campo/controle_baterias/controle_baterias.html',
 
     'os': 'modules/manutencao/ordem_servico/os.html',
     'historico_os': 'modules/manutencao/historico_os/historico_os.html',
@@ -192,7 +198,7 @@ const ROTAS = {
     'frota_controle_multas': 'modules/gestao_frotas/controle_multas/controle_multas.html'
 };
 
-const VERSAO_SISTEMA = "1.0.38";
+const VERSAO_SISTEMA = "1.0.39";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -778,6 +784,7 @@ window.getIconSetor = function(setor) {
     const icones = {
         'Logística': 'fas fa-truck',
         'Gestão de Frotas': 'fas fa-truck-moving',
+        'Campo': 'fas fa-tractor',
         'Manutenção': 'fas fa-tools',
         'Almoxarifado': 'fas fa-boxes',
         'RH': 'fas fa-users',
@@ -1085,6 +1092,11 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'caminhoes' && typeof window.renderizarConjuntos === 'function') window.renderizarConjuntos();
         if (pagina === 'abastecimento_gruas' && typeof window.initAbastecimentoGruas === 'function') window.initAbastecimentoGruas();
         if (pagina === 'comboio_abastecimento' && typeof window.initComboioAbastecimento === 'function') window.initComboioAbastecimento();
+
+        // --- INICIALIZADORES: CAMPO ---
+        if (pagina === 'campo_controle_baterias' && typeof window.initCampoControleBaterias === 'function') {
+            window.initCampoControleBaterias();
+        }
 
         if (pagina === 'almoxarifado' && typeof window.renderizarAlmoxarifado === 'function') window.renderizarAlmoxarifado();
         if (pagina === 'almoxarifado_entregas' && typeof window.renderizarAlmoxarifadoEntregas === 'function') window.renderizarAlmoxarifadoEntregas();
