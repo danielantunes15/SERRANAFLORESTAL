@@ -1,0 +1,442 @@
+<div id="entContainerPrincipal" class="max-w-[96rem] mx-auto px-4 md:px-6 py-6 relative text-slate-100 space-y-6">
+
+    <!-- CABEÇALHO EXECUTIVO -->
+    <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-slate-800/60 p-5 rounded-2xl border border-slate-700/60 backdrop-blur-sm gap-4 shadow-xl">
+        <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
+                <i class="fas fa-briefcase text-lg"></i>
+            </div>
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-2xl font-extrabold text-white tracking-tight">Entregáveis Gerenciais</h1>
+                    <span id="entBadgeFilial" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                        Carregando...
+                    </span>
+                </div>
+                <p class="text-xs md:text-sm text-slate-400 font-medium mt-0.5">
+                    Faturamento, Produção, Volume, Onde Deixamos de Ganhar e Planos de Ação
+                </p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <div id="entBadgeTarifador" class="bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-2">
+                <i class="fas fa-calculator"></i>
+                <span id="entTxtTarifador">Carregando Tarifador...</span>
+            </div>
+            <button onclick="window.entToggleModoApresentacao()" id="entBtnApresentacao" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl border border-slate-600 transition shadow-md flex items-center gap-1.5 text-xs" title="Modo Apresentação (Tela Cheia)">
+                <i class="fas fa-tv text-sky-400"></i> Apresentação
+            </button>
+            <button onclick="window.exportarEntregaveisPDF()" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-3 py-2 rounded-xl border border-rose-500 transition shadow-md flex items-center gap-1.5 text-xs">
+                <i class="fas fa-file-pdf"></i> PDF Executivo
+            </button>
+            <button onclick="window.exportarEntregaveisExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl border border-emerald-500 transition shadow-md flex items-center gap-1.5 text-xs">
+                <i class="fas fa-file-excel"></i> Excel
+            </button>
+        </div>
+    </div>
+
+    <!-- BARRA DE FILTROS + ATALHOS RÁPIDOS -->
+    <div class="bg-slate-800/60 backdrop-blur-sm p-4 rounded-2xl border border-slate-700/60 shadow-lg">
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Data Início</label>
+                    <input type="date" id="entDataInicio" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500 transition">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Data Fim</label>
+                    <input type="date" id="entDataFim" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-xs text-white font-semibold outline-none focus:border-sky-500 transition">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1" title="Base horária diária utilizada para valorar horas paradas">Base Horas/Dia</label>
+                    <input type="number" id="entBaseHorasDia" value="24" min="1" max="24" step="0.5" onchange="window.entRecalcularSemRecarregar()" class="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-1.5 text-xs text-amber-300 font-bold outline-none focus:border-amber-400 transition">
+                </div>
+                <div class="flex items-end">
+                    <button onclick="window.carregarDadosEntregaveis()" id="entBtnProcessar" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-1.5 rounded-lg border border-sky-500 transition shadow flex items-center justify-center gap-2 text-xs h-[34px]">
+                        <i class="fas fa-sync-alt" id="entIconProcessar"></i> Processar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Atalhos de Período -->
+            <div class="flex flex-wrap items-center gap-1.5 border-t lg:border-t-0 lg:border-l border-slate-700/60 pt-3 lg:pt-0 lg:pl-4">
+                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Período:</span>
+                <button onclick="window.entAplicarAtalhoData('mes_atual')" data-atalho="mes_atual" class="ent-btn-atalho px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white border border-sky-500 transition">Mês Atual</button>
+                <button onclick="window.entAplicarAtalhoData('7d')" data-atalho="7d" class="ent-btn-atalho px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">7 Dias</button>
+                <button onclick="window.entAplicarAtalhoData('15d')" data-atalho="15d" class="ent-btn-atalho px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">15 Dias</button>
+                <button onclick="window.entAplicarAtalhoData('mes_anterior')" data-atalho="mes_anterior" class="ent-btn-atalho px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">Mês Anterior</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAVEGAÇÃO POR ABAS -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 p-2 rounded-2xl border border-slate-700/60">
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="window.entTrocarAba('geral')" data-tab="geral" class="ent-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 bg-sky-600 text-white shadow-lg">
+                <i class="fas fa-layer-group"></i> Visão Executiva
+            </button>
+            <button onclick="window.entTrocarAba('faturamento')" data-tab="faturamento" class="ent-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800">
+                <i class="fas fa-chart-line"></i> Faturamento & Volume
+            </button>
+            <button onclick="window.entTrocarAba('perdas')" data-tab="perdas" class="ent-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800">
+                <i class="fas fa-hand-holding-usd"></i> Onde Deixamos de Ganhar
+            </button>
+            <button onclick="window.entTrocarAba('planos')" data-tab="planos" class="ent-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800">
+                <i class="fas fa-tasks"></i> Planos de Ação
+                <span id="entBadgeQtdPlanos" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800 text-emerald-400 font-mono">0</span>
+            </button>
+        </div>
+        <div id="entPeriodoResumoTxt" class="text-[11px] font-mono text-slate-400 px-3">
+            Aguardando carregamento...
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 1: VISÃO EXECUTIVA CONSOLIDADA                                    -->
+    <!-- ===================================================================== -->
+    <section id="entSecGeral" class="ent-tab-panel space-y-6">
+
+        <!-- LINHA 1: 4 CARDS EXECUTIVOS -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- Faturamento Realizado -->
+            <div class="bg-slate-800/75 border border-emerald-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-emerald-500"></div>
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Faturamento Realizado</p>
+                        <h3 id="entKpiFatTotal" class="text-2xl font-black text-white font-mono mt-1.5">R$ 0,00</h3>
+                    </div>
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span id="entKpiFatMetaTxt" class="text-slate-400 font-medium">Meta Período: R$ 0,00</span>
+                        <span id="entKpiFatAting" class="font-mono font-bold text-emerald-400">0,0%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                        <div id="entBarFatAting" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-slate-700/60 flex justify-between text-[11px] font-mono">
+                    <span class="text-sky-300">Transp: <b id="entKpiFatTransp">R$ 0,00</b></span>
+                    <span class="text-purple-300">Carreg: <b id="entKpiFatCarreg">R$ 0,00</b></span>
+                </div>
+            </div>
+
+            <!-- Onde Deixamos de Ganhar -->
+            <div class="bg-slate-800/75 border border-rose-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-rose-500"></div>
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Onde Deixamos de Ganhar</p>
+                        <h3 id="entKpiValorPerdido" class="text-2xl font-black text-rose-400 font-mono mt-1.5">R$ 0,00</h3>
+                    </div>
+                    <div class="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                        <i class="fas fa-arrow-trend-down"></i>
+                    </div>
+                </div>
+                <p id="entKpiPerdaSub" class="text-[11px] text-slate-300 font-medium mt-3">
+                    0,0 m³ comprometidos • 00:00 paradas
+                </p>
+                <div class="mt-3 pt-2.5 border-t border-slate-700/60 flex justify-between text-[11px] font-mono">
+                    <span id="entKpiPerdaCli" class="text-sky-300">Cliente: <b>R$ 0,00</b></span>
+                    <span id="entKpiPerdaSrl" class="text-purple-300">Serrana: <b>R$ 0,00</b></span>
+                </div>
+            </div>
+
+            <!-- Faturamento Potencial -->
+            <div class="bg-slate-800/75 border border-amber-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-amber-500"></div>
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Potencial de Faturamento</p>
+                        <h3 id="entKpiFatPotencial" class="text-2xl font-black text-amber-300 font-mono mt-1.5">R$ 0,00</h3>
+                    </div>
+                    <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                        <i class="fas fa-gem"></i>
+                    </div>
+                </div>
+                <p id="entKpiGapPotencial" class="text-[11px] text-slate-300 font-medium mt-3">
+                    Eficiência de captura: 0,0% do potencial
+                </p>
+                <div class="mt-3 pt-2.5 border-t border-slate-700/60 flex justify-between text-[11px] font-mono">
+                    <span class="text-slate-400">Viagens Perdidas:</span>
+                    <span id="entKpiViagensPerdidas" class="text-amber-300 font-bold">≈ 0,0 viagens</span>
+                </div>
+            </div>
+
+            <!-- Volume Consolidado -->
+            <div class="bg-slate-800/75 border border-sky-500/40 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-sky-500"></div>
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Volume Transportado</p>
+                        <h3 id="entKpiVolTransp" class="text-2xl font-black text-sky-300 font-mono mt-1.5">0,0 m³</h3>
+                    </div>
+                    <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                        <i class="fas fa-cubes"></i>
+                    </div>
+                </div>
+                <p id="entKpiVolCarreg" class="text-[11px] text-slate-300 font-medium mt-3">
+                    Volume Carregado: 0,0 m³
+                </p>
+                <div class="mt-3 pt-2.5 border-t border-slate-700/60 flex justify-between text-[11px] font-mono">
+                    <span class="text-sky-300">Viag. Transp: <b id="entKpiViagTransp">0</b></span>
+                    <span class="text-emerald-300">Carreg: <b id="entKpiViagCarreg">0</b></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- FAIXA DE PARÂMETROS OPERACIONAIS -->
+        <div class="bg-slate-800/60 rounded-2xl border border-slate-700/60 p-4 shadow-md grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-center">
+            <div>
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Caixa Média</p>
+                <h4 id="entParamCaixa" class="text-lg font-black text-sky-400 font-mono mt-0.5">0,00 m³</h4>
+                <span class="text-[10px] text-slate-500">por viagem</span>
+            </div>
+            <div class="border-l border-slate-700/60">
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">DMT Média</p>
+                <h4 id="entParamDmt" class="text-lg font-black text-indigo-400 font-mono mt-0.5">0,0 km</h4>
+                <span class="text-[10px] text-slate-500">asfalto + terra</span>
+            </div>
+            <div class="border-l border-slate-700/60">
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Tarifa Média</p>
+                <h4 id="entParamTarifa" class="text-lg font-black text-emerald-400 font-mono mt-0.5">R$ 0,00/m³</h4>
+                <span class="text-[10px] text-slate-500">ponderada</span>
+            </div>
+            <div class="border-l border-slate-700/60">
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Média Diária Fat.</p>
+                <h4 id="entParamMediaDiaFat" class="text-lg font-black text-white font-mono mt-0.5">R$ 0,00</h4>
+                <span id="entParamDiasOperados" class="text-[10px] text-slate-500">0 dias</span>
+            </div>
+            <div class="border-l border-slate-700/60">
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Tempo Parado</p>
+                <h4 id="entParamHorasParadas" class="text-lg font-black text-rose-400 font-mono mt-0.5">00:00</h4>
+                <span id="entParamQtdPerdas" class="text-[10px] text-slate-500">0 ocorrências</span>
+            </div>
+            <div class="border-l border-slate-700/60">
+                <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Cobertura Planos</p>
+                <h4 id="entParamCoberturaPlanos" class="text-lg font-black text-amber-400 font-mono mt-0.5">0%</h4>
+                <span id="entParamPlanosQtd" class="text-[10px] text-slate-500">0 com plano</span>
+            </div>
+        </div>
+
+        <!-- PAINEL EXCLUSIVO FILIAL 6 (BA x MG) -->
+        <div id="entPainelFilial6" class="hidden grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-800/70 border border-sky-500/40 rounded-2xl p-4 flex justify-between items-center shadow-lg">
+                <div>
+                    <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[10px] font-extrabold uppercase">Operação BA</span>
+                    <h4 id="entF6BaTotal" class="text-xl font-black text-white font-mono mt-1.5">R$ 0,00</h4>
+                    <p id="entF6BaDet" class="text-[11px] text-slate-400 font-mono mt-0.5">0 viagens • 0,0 m³</p>
+                </div>
+                <div class="text-right">
+                    <span id="entF6BaShare" class="text-2xl font-black text-sky-400 font-mono">0%</span>
+                    <p class="text-[10px] text-slate-500 uppercase font-bold">Participação</p>
+                </div>
+            </div>
+            <div class="bg-slate-800/70 border border-amber-500/40 rounded-2xl p-4 flex justify-between items-center shadow-lg">
+                <div>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-extrabold uppercase">Operação MG</span>
+                    <h4 id="entF6MgTotal" class="text-xl font-black text-white font-mono mt-1.5">R$ 0,00</h4>
+                    <p id="entF6MgDet" class="text-[11px] text-slate-400 font-mono mt-0.5">0 viagens • 0,0 m³</p>
+                </div>
+                <div class="text-right">
+                    <span id="entF6MgShare" class="text-2xl font-black text-amber-400 font-mono">0%</span>
+                    <p class="text-[10px] text-slate-500 uppercase font-bold">Participação</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- GRÁFICOS DA VISÃO EXECUTIVA (GRID 1/3 + 2/3 COM CLASSES COMPILADAS) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Raio-X Financeiro -->
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-scale-balanced text-emerald-400"></i> Raio-X Financeiro do Período
+                    </h3>
+                </div>
+                <div id="entChartRaioXFinanceiro" style="width: 100%; height: 350px;"></div>
+            </div>
+
+            <!-- Evolução Diária: Faturamento Realizado x Meta x Perda Financeira -->
+            <div class="lg:col-span-2 bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-chart-area text-sky-400"></i> Evolução Diária: Faturamento vs Perdas (R$)
+                    </h3>
+                </div>
+                <div id="entChartEvolucaoExecutivos" style="width: 100%; height: 350px;"></div>
+            </div>
+        </div>
+
+        <!-- RESUMO DOS PRINCIPAIS OFENSORES E DESTAQUES DE PLANO DE AÇÃO -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl">
+                <div class="flex justify-between items-center mb-3 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-fire text-rose-400"></i> Top 5 Ofensores (Onde Mais Perdemos)
+                    </h3>
+                    <button onclick="window.entTrocarAba('perdas')" class="text-[11px] font-bold text-sky-400 hover:text-sky-300">Ver todos <i class="fas fa-arrow-right ml-1"></i></button>
+                </div>
+                <div id="entListaTopOfensores" class="space-y-2.5">
+                    <div class="text-center text-slate-400 text-xs py-8">Carregando ofensores...</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl">
+                <div class="flex justify-between items-center mb-3 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-clipboard-check text-emerald-400"></i> Principais Planos de Ação em Pauta
+                    </h3>
+                    <button onclick="window.entTrocarAba('planos')" class="text-[11px] font-bold text-sky-400 hover:text-sky-300">Ver painel <i class="fas fa-arrow-right ml-1"></i></button>
+                </div>
+                <div id="entListaDestaquesPlanos" class="space-y-2.5 max-h-[320px] overflow-y-auto custom-scrollbar pr-1">
+                    <div class="text-center text-slate-400 text-xs py-8">Carregando planos de ação...</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 2: FATURAMENTO, PRODUÇÃO & VOLUME                                 -->
+    <!-- ===================================================================== -->
+    <section id="entSecFaturamento" class="ent-tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-money-bill-wave text-emerald-400"></i> Faturamento Diário (Transporte + Carregamento)
+                    </h3>
+                </div>
+                <div id="entChartFatDiario" style="width: 100%; height: 350px;"></div>
+            </div>
+
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-cubes text-indigo-400"></i> Volume Diário (m³): Transportado vs Carregado
+                    </h3>
+                </div>
+                <div id="entChartVolDiario" style="width: 100%; height: 350px;"></div>
+            </div>
+        </div>
+
+        <!-- TABELA CONSOLIDADA DIA A DIA -->
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl shadow-xl overflow-hidden border border-slate-700/60">
+            <div class="bg-slate-800/90 px-5 py-3.5 border-b border-slate-700 flex justify-between items-center">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-calendar-alt text-sky-400"></i> Entregáveis Dia a Dia (Produção, Volume, Faturamento e Perdas)
+                </h3>
+                <span id="entStatusTabelaDiaria" class="text-[11px] font-mono text-slate-400 bg-slate-900 px-3 py-1 rounded border border-slate-700">0 dias</span>
+            </div>
+            <div class="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar">
+                <table class="min-w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-900 text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                        <tr>
+                            <th class="px-3 py-3 text-center whitespace-nowrap">Data</th>
+                            <th class="px-3 py-3 text-center whitespace-nowrap">Viag. Transp.</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap text-sky-400">Vol. Transp. (m³)</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap text-indigo-400">Vol. Carreg. (m³)</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap">Caixa Méd.</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap">DMT Méd.</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap text-emerald-400">Fat. Realizado</th>
+                            <th class="px-3 py-3 text-center whitespace-nowrap">H. Paradas</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap text-rose-400">Deixou de Ganhar</th>
+                            <th class="px-3 py-3 text-right whitespace-nowrap text-amber-400">Potencial Dia</th>
+                        </tr>
+                    </thead>
+                    <tbody id="entTbodyDiario" class="divide-y divide-slate-800/80 text-slate-200">
+                        <tr><td colspan="10" class="p-8 text-center text-slate-400">Carregando dados diários...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 3: ONDE DEIXAMOS DE GANHAR (PERDAS)                               -->
+    <!-- ===================================================================== -->
+    <section id="entSecPerdas" class="ent-tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-sort-amount-down text-rose-400"></i> Pareto por Motivo — Onde Deixamos de Ganhar (R$)
+                    </h3>
+                </div>
+                <div id="entChartParetoPerdas" style="width: 100%; height: 350px;"></div>
+            </div>
+
+            <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl p-5 border border-slate-700/60 shadow-xl min-w-0">
+                <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-slate-700/50">
+                    <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-sky-400"></i> Divisão por Responsabilidade (R$)
+                    </h3>
+                </div>
+                <div id="entChartRespPerdas" style="width: 100%; height: 350px;"></div>
+            </div>
+        </div>
+
+        <!-- TABELA RESUMO POR MOTIVO DE PERDA -->
+        <div class="bg-slate-800/60 backdrop-blur-sm rounded-2xl shadow-xl overflow-hidden border border-slate-700/60">
+            <div class="bg-slate-800/90 px-5 py-3.5 border-b border-slate-700 flex justify-between items-center">
+                <h3 class="font-bold text-white text-xs md:text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-list-ol text-amber-400"></i> Matriz Consolidada por Motivo de Perda
+                </h3>
+                <span id="entStatusMotivos" class="text-[11px] font-mono text-slate-400 bg-slate-900 px-3 py-1 rounded border border-slate-700">0 motivos</span>
+            </div>
+            <div class="overflow-x-auto max-h-[460px] overflow-y-auto custom-scrollbar">
+                <table class="min-w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-900 text-slate-400 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                        <tr>
+                            <th class="px-4 py-3">Motivo / Tipo de Perda</th>
+                            <th class="px-4 py-3 text-center">Ocorrências</th>
+                            <th class="px-4 py-3 text-center">Tempo Parado</th>
+                            <th class="px-4 py-3 text-right text-amber-400">Vol. Comprometido</th>
+                            <th class="px-4 py-3 text-right text-rose-400">Valor Deixado de Ganhar</th>
+                            <th class="px-4 py-3 text-right">% do Total</th>
+                            <th class="px-4 py-3 text-center text-emerald-400">Com Plano de Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="entTbodyMotivos" class="divide-y divide-slate-800/80 text-slate-200">
+                        <tr><td colspan="7" class="p-8 text-center text-slate-400">Carregando matriz de perdas...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 4: PLANOS DE AÇÃO                                                 -->
+    <!-- ===================================================================== -->
+    <section id="entSecPlanos" class="ent-tab-panel hidden space-y-5">
+        <!-- Filtros da Aba Planos de Ação -->
+        <div class="bg-slate-800/60 p-4 rounded-2xl border border-slate-700/60 flex flex-wrap items-center gap-3">
+            <div class="flex-1 min-w-[220px]">
+                <input type="text" id="entBuscaPlano" oninput="window.entRenderizarPlanosAcao()" placeholder="Buscar por plano de ação, motivo, frota, motorista ou local..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white outline-none focus:border-sky-500">
+            </div>
+            <select id="entFiltroStatusPlano" onchange="window.entRenderizarPlanosAcao()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none focus:border-sky-500">
+                <option value="COM_PLANO" selected>Somente com Plano de Ação</option>
+                <option value="SEM_PLANO">Pendentes (Sem Plano)</option>
+                <option value="TODOS">Todos os Registros</option>
+            </select>
+            <select id="entFiltroRespPlano" onchange="window.entRenderizarPlanosAcao()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none focus:border-sky-500">
+                <option value="">Todas Responsabilidades</option>
+                <option value="CLIENTE">CLIENTE</option>
+                <option value="SERRANALOG">SERRANALOG</option>
+                <option value="OUTROS">OUTROS</option>
+            </select>
+            <span id="entContadorPlanos" class="text-xs font-mono text-slate-400 bg-slate-900 px-3 py-2 rounded-xl border border-slate-700">0 itens</span>
+        </div>
+
+        <!-- Grid de Cards de Planos de Ação -->
+        <div id="entGridPlanosAcao" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="col-span-full text-center text-slate-400 py-10 text-xs">Carregando planos de ação...</div>
+        </div>
+    </section>
+
+</div>

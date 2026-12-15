@@ -77,6 +77,7 @@ window.MAPA_MENUS = [
     { id: 'configuracoes_gerencial', label: 'Configurações de Metas', setor: 'Monitoramento', icon: 'fas fa-cogs' },
     { id: 'cadastro_up', label: 'Cadastro de UP e Fazendas', setor: 'Monitoramento', icon: 'fas fa-map-marked-alt' },
 
+    { id: 'gerencial_entregaveis', label: 'Entregáveis', setor: 'Gerencial', icon: 'fas fa-briefcase' },
     { id: 'producao_frota', label: 'Produção e Faturamento', setor: 'Gerencial', icon: 'fas fa-money-bill-wave' },
     { id: 'desempenho_frota', label: 'Desempenho da Frota', setor: 'Gerencial', icon: 'fas fa-truck-fast' },
     { id: 'evolucao_fazendas', label: 'Evolução das Fazendas', setor: 'Gerencial', icon: 'fas fa-seedling' },
@@ -165,6 +166,7 @@ const ROTAS = {
     'visao_geral': 'modules/monitoramento/visao_geral/visao_geral.html',
     'desempenho_grua': 'modules/monitoramento/desempenho_grua/desempenho_grua.html',
 
+    'gerencial_entregaveis': 'modules/gerencial/entregaveis/entregaveis.html',
     'producao_frota': 'modules/gerencial/producao_frota/producao_frota.html',
     'desempenho_frota': 'modules/gerencial/desempenho_frota/desempenho_frota.html',
     'evolucao_fazendas': 'modules/gerencial/evolucao_fazendas/evolucao_fazendas.html',
@@ -198,7 +200,7 @@ const ROTAS = {
     'frota_controle_multas': 'modules/gestao_frotas/controle_multas/controle_multas.html'
 };
 
-const VERSAO_SISTEMA = "1.0.39";
+const VERSAO_SISTEMA = "1.0.40";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -1180,6 +1182,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'visao_geral' && typeof window.carregarDadosDashboardAnalitico === 'function') window.carregarDadosDashboardAnalitico();
         if (pagina === 'desempenho_frota' && typeof window.initDesempenhoFrota === 'function') window.initDesempenhoFrota();
         if (pagina === 'desempenho_grua' && typeof window.initDesempenhoGrua === 'function') window.initDesempenhoGrua();
+        if (pagina === 'gerencial_entregaveis' && typeof window.initGerencialEntregaveis === 'function') window.initGerencialEntregaveis();
         if (pagina === 'producao_frota' && typeof window.initProducaoFrota === 'function') window.initProducaoFrota();
         if (pagina === 'evolucao_fazendas' && typeof window.initEvolucaoFazendas === 'function') window.initEvolucaoFazendas();
         if (pagina === 'visao_executiva' && typeof window.initVisaoExecutiva === 'function') window.initVisaoExecutiva();
