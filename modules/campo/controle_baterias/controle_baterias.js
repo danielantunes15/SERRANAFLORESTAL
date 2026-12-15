@@ -59,6 +59,19 @@
         });
     }
 
+    function calcularTempoDecorridoTexto(iso) {
+        if (!iso) return '-';
+        const ms = Math.max(0, Date.now() - new Date(iso).getTime());
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        if (h >= 24) {
+            const dias = Math.floor(h / 24);
+            const hrRest = h % 24;
+            return `${dias}d ${hrRest}h ${String(m).padStart(2, '0')}m`;
+        }
+        return `${h}h ${String(m).padStart(2, '0')}m`;
+    }
+
     function toDatetimeLocalValue(dateObj = new Date()) {
         const pad = n => String(n).padStart(2, '0');
         return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
@@ -148,6 +161,7 @@
                 return;
             }
             window.renderizarPainelGruas();
+            renderizarTransito();
             renderizarSalaCarga();
             atualizarKPIs();
         }, 60000);
@@ -243,6 +257,7 @@
             await carregarGruasAtivas();
             atualizarKPIs();
             window.renderizarPainelGruas();
+            renderizarTransito();
             renderizarSalaCarga();
             window.renderizarTabelaInventario();
             window.renderizarTabelaProgramacao();
@@ -265,6 +280,7 @@
 
         const mapa = {
             gruas: { pane: 'abaBatGruas', btn: 'tabBtnGruas' },
+            transito: { pane: 'abaBatTransito', btn: 'tabBtnTransito' },
             carga: { pane: 'abaBatCarga', btn: 'tabBtnCarga' },
             inventario: { pane: 'abaBatInventario', btn: 'tabBtnInventario' },
             programacao: { pane: 'abaBatProgramacao', btn: 'tabBtnProgramacao' },
@@ -285,6 +301,7 @@
     function atualizarKPIs() {
         const ativas = bateriasCache.filter(b => b.status !== 'DESCARTADA');
         const estoque = bateriasCache.filter(b => b.status === 'ESTOQUE');
+        const transito = bateriasCache.filter(b => b.status === 'EM_TRANSITO');
         const carregando = bateriasCache.filter(b => b.status === 'CARREGANDO');
         const instaladas = bateriasCache.filter(b => b.status === 'INSTALADA');
         const pendentes = programacoesCache.filter(p => p.status === 'PENDENTE');
@@ -304,10 +321,21 @@
         setTxt('kpiBatGruasCriticas', `${criticasGruas} p/ troca urgente`);
         setTxt('kpiBatTotal', ativas.length);
         setTxt('kpiBatEstoque', estoque.length);
+        setTxt('kpiBatTransito', transito.length);
         setTxt('kpiBatCarregando', carregando.length);
         setTxt('kpiBatProntasRetirar', `${prontas72h} atingiram 100%`);
         setTxt('kpiBatInstaladas', instaladas.length);
         setTxt('kpiBatProgramadas', pendentes.length);
+
+        const badgeTransito = document.getElementById('badgeTabTransito');
+        if (badgeTransito) {
+            if (transito.length > 0) {
+                badgeTransito.textContent = transito.length;
+                badgeTransito.classList.remove('hidden');
+            } else {
+                badgeTransito.classList.add('hidden');
+            }
+        }
     }
 
     // ==================== ABA 1: PAINEL DAS GRUAS (DESCARGA 72H) ====================
@@ -449,7 +477,83 @@
         }).join('');
     };
 
-    // ==================== ABA 2: SALA DE CARGA (72H) ====================
+    // ==================== ABA 2: EM TRÂNSITO / RECEBIMENTO ====================
+    function renderizarTransito() {
+        const grid = document.getElementById('gridBateriasTransito');
+        const lblAtt = document.getElementById('batUltimaAtualizacaoTransito');
+        if (!grid) return;
+
+        if (lblAtt) {
+            lblAtt.textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+
+        const lista = bateriasCache
+            .filter(b => b.status === 'EM_TRANSITO')
+            .sort((a, b) => new Date(a.enviado_transito_em || a.updated_at || 0) - new Date(b.enviado_transito_em || b.updated_at || 0));
+
+        if (lista.length === 0) {
+            grid.innerHTML = `
+                <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
+                    <i class="fas fa-truck-moving text-4xl text-slate-600 mb-3"></i>
+                    <p class="font-semibold text-slate-300">Nenhuma bateria em trânsito aguardando recebimento.</p>
+                    <p class="text-xs mt-1">Quando uma bateria for trocada no campo e enviada ao almoxarifado, ela aparecerá aqui para confirmação.</p>
+                </div>
+            `;
+            return;
+        }
+
+        grid.innerHTML = lista.map(b => {
+            const dtSaida = b.enviado_transito_em || b.updated_at;
+            const tempoEmTransito = calcularTempoDecorridoTexto(dtSaida);
+
+            return `
+                <div class="rounded-xl border border-cyan-500/50 bg-slate-900/85 p-5 shadow-lg flex flex-col justify-between gap-4">
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="space-y-1">
+                                <div class="flex items-center flex-wrap gap-2">
+                                    <span class="text-lg font-extrabold text-white">${b.codigo}</span>
+                                    ${renderBadgeConector(b.tipo_conector)}
+                                </div>
+                                <div class="text-xs text-slate-400">${b.marca || '-'} ${b.modelo || ''} • ${b.amperagem || '-'} (${b.voltagem || '12V'})</div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 whitespace-nowrap">
+                                <i class="fas fa-truck-moving mr-1"></i>EM TRÂNSITO
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-950/70 rounded-lg p-3 border border-slate-800">
+                            <div>
+                                <span class="text-slate-500 block">Retirada por (Campo)</span>
+                                <strong class="text-white">${b.retirado_por || b.enviado_carga_por || 'Não informado'}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Quem está levando</span>
+                                <strong class="text-cyan-300">${b.transportador_por || 'Não informado'}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Origem / Grua</span>
+                                <strong class="text-blue-300">${b.origem_transito || 'Campo / Avulso'}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Tempo em Trânsito</span>
+                                <strong class="text-amber-300">${tempoEmTransito}</strong>
+                            </div>
+                            <div class="col-span-2 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                                Saída registrada em: <strong class="text-slate-200">${formatarDataHora(dtSaida)}</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="abrirModalConfirmarRecebimento('${b.id}')" class="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold transition flex items-center justify-center gap-2 shadow">
+                        <i class="fas fa-clipboard-check"></i> Confirmar Recebimento
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ==================== ABA 3: SALA DE CARGA (72H) ====================
     function renderizarSalaCarga() {
         const grid = document.getElementById('gridBateriasCarregando');
         const lblAtt = document.getElementById('batUltimaAtualizacaoCarga');
@@ -468,7 +572,7 @@
                 <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
                     <i class="fas fa-bolt text-4xl text-slate-600 mb-3"></i>
                     <p class="font-semibold text-slate-300">Nenhuma bateria em processo de carga no momento.</p>
-                    <p class="text-xs mt-1">Clique em "Enviar p/ Carga" para iniciar o monitoramento de 72 horas.</p>
+                    <p class="text-xs mt-1">Clique em "Enviar p/ Carga" ou confirme o recebimento de uma bateria em trânsito.</p>
                 </div>
             `;
             return;
@@ -508,8 +612,16 @@
 
                         <div class="grid grid-cols-2 gap-2 text-xs bg-slate-950/60 rounded-lg p-3 border border-slate-800">
                             <div>
-                                <span class="text-slate-500 block">Enviado por</span>
-                                <strong class="text-slate-200">${b.enviado_carga_por || 'Não informado'}</strong>
+                                <span class="text-slate-500 block">Retirou / Enviou</span>
+                                <strong class="text-slate-200">${b.retirado_por || b.enviado_carga_por || 'Não informado'}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Recebido por</span>
+                                <strong class="text-emerald-300">${b.recebido_por || 'Direto na oficina'}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Transportador</span>
+                                <strong class="text-cyan-300">${b.transportador_por || '-'}</strong>
                             </div>
                             <div>
                                 <span class="text-slate-500 block">Local da Carga</span>
@@ -534,7 +646,7 @@
         }).join('');
     }
 
-    // ==================== ABA 3: INVENTÁRIO ====================
+    // ==================== ABA 4: INVENTÁRIO ====================
     window.renderizarTabelaInventario = function() {
         const tbody = document.getElementById('tbodyBatInventario');
         if (!tbody) return;
@@ -547,7 +659,7 @@
             if (statusFiltro && b.status !== statusFiltro) return false;
             if (conectorFiltro && (b.tipo_conector || '') !== conectorFiltro) return false;
             if (!busca) return true;
-            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''} ${b.grua_atual || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
+            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''} ${b.grua_atual || ''} ${b.origem_transito || ''} ${b.retirado_por || ''} ${b.transportador_por || ''} ${b.recebido_por || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
             return txt.includes(busca);
         });
 
@@ -558,6 +670,7 @@
 
         const badgeStatus = (b) => {
             if (b.status === 'ESTOQUE') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300">ESTOQUE</span>`;
+            if (b.status === 'EM_TRANSITO') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300">EM TRÂNSITO</span>`;
             if (b.status === 'INSTALADA') {
                 const d = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
                 const cls = d.nivel === 'critico' ? 'bg-rose-500/20 text-rose-300' : (d.nivel === 'alerta' ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300');
@@ -571,6 +684,14 @@
             return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300">DESCARTADA</span>`;
         };
 
+        const renderRastreioCol = (b) => {
+            const partes = [];
+            if (b.retirado_por || b.enviado_carga_por) partes.push(`Ret: <strong>${b.retirado_por || b.enviado_carga_por}</strong>`);
+            if (b.transportador_por) partes.push(`Lev: <strong class="text-cyan-300">${b.transportador_por}</strong>`);
+            if (b.recebido_por) partes.push(`Rec: <strong class="text-emerald-300">${b.recebido_por}</strong>`);
+            return partes.length > 0 ? partes.join(' • ') : (b.observacoes || '-');
+        };
+
         tbody.innerHTML = filtradas.map(b => `
             <tr class="hover:bg-slate-800/50 transition">
                 <td class="p-3.5 font-extrabold text-white">${b.codigo}</td>
@@ -579,13 +700,22 @@
                 <td class="p-3.5 whitespace-nowrap">${renderBadgeConector(b.tipo_conector)}</td>
                 <td class="p-3.5">${badgeStatus(b)}</td>
                 <td class="p-3.5 text-xs">
-                    ${b.status === 'INSTALADA' ? `<strong class="text-blue-300">${b.grua_atual || '-'}</strong><span class="block text-slate-400">${b.posicao_grua || ''}</span>` : (b.status === 'CARREGANDO' ? `<span class="text-amber-300">${b.local_carga || 'Sala de Carga'}</span>` : 'Almoxarifado / Estoque')}
+                    ${b.status === 'INSTALADA'
+                        ? `<strong class="text-blue-300">${b.grua_atual || '-'}</strong><span class="block text-slate-400">${b.posicao_grua || ''}</span>`
+                        : (b.status === 'EM_TRANSITO'
+                            ? `<span class="text-cyan-300 font-semibold">Vindo de: ${b.origem_transito || 'Campo'}</span>`
+                            : (b.status === 'CARREGANDO'
+                                ? `<span class="text-amber-300">${b.local_carga || 'Sala de Carga'}</span>`
+                                : 'Almoxarifado / Estoque'))}
                 </td>
-                <td class="p-3.5 text-xs text-slate-300">
-                    ${b.enviado_carga_por ? `Env: <strong>${b.enviado_carga_por}</strong>` : (b.observacoes || '-')}
-                </td>
+                <td class="p-3.5 text-xs text-slate-300">${renderRastreioCol(b)}</td>
                 <td class="p-3.5 text-right whitespace-nowrap space-x-1">
-                    ${b.status !== 'CARREGANDO' && b.status !== 'DESCARTADA' ? `<button onclick="abrirModalEnviarCarga('${b.id}')" class="px-2.5 py-1.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-xs font-semibold transition" title="Enviar para Carga 72h"><i class="fas fa-bolt"></i></button>` : ''}
+                    ${b.status === 'EM_TRANSITO'
+                        ? `<button onclick="abrirModalConfirmarRecebimento('${b.id}')" class="px-2.5 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition" title="Confirmar Recebimento"><i class="fas fa-clipboard-check"></i></button>`
+                        : ''}
+                    ${b.status !== 'CARREGANDO' && b.status !== 'EM_TRANSITO' && b.status !== 'DESCARTADA'
+                        ? `<button onclick="abrirModalEnviarCarga('${b.id}')" class="px-2.5 py-1.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-xs font-semibold transition" title="Enviar para Trânsito / Carga"><i class="fas fa-bolt"></i></button>`
+                        : ''}
                     <button onclick="imprimirEtiquetasQRCodeBaterias('${b.id}')" class="px-2.5 py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-semibold transition" title="Imprimir Etiqueta QR Code"><i class="fas fa-qrcode"></i></button>
                     <button onclick="abrirModalNovaBateria('${b.id}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-blue-600 text-slate-200 text-xs font-semibold transition" title="Editar"><i class="fas fa-edit"></i></button>
                     <button onclick="excluirBateria('${b.id}', '${b.codigo}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-rose-600 text-slate-200 text-xs font-semibold transition" title="Excluir"><i class="fas fa-trash"></i></button>
@@ -594,7 +724,7 @@
         `).join('');
     };
 
-    // ==================== ABA 4: PROGRAMAÇÃO DE TROCAS ====================
+    // ==================== ABA 5: PROGRAMAÇÃO DE TROCAS ====================
     window.renderizarTabelaProgramacao = function() {
         const tbody = document.getElementById('tbodyBatProgramacao');
         if (!tbody) return;
@@ -639,7 +769,7 @@
         }).join('');
     };
 
-    // ==================== ABA 5: HISTÓRICO ====================
+    // ==================== ABA 6: HISTÓRICO ====================
     window.renderizarTabelaHistorico = function() {
         const tbody = document.getElementById('tbodyBatHistorico');
         if (!tbody) return;
@@ -647,24 +777,25 @@
         const busca = (document.getElementById('filtroHistBatBusca')?.value || '').trim().toLowerCase();
         const lista = movimentacoesCache.filter(m => {
             if (!busca) return true;
-            const txt = `${m.tipo} ${m.grua || ''} ${m.bateria_retirada_codigo || ''} ${m.bateria_instalada_codigo || ''} ${m.enviado_por || ''} ${m.responsavel_troca || ''} ${m.motivo || ''}`.toLowerCase();
+            const txt = `${m.tipo} ${m.grua || ''} ${m.bateria_retirada_codigo || ''} ${m.bateria_instalada_codigo || ''} ${m.retirado_por || ''} ${m.transportador_por || ''} ${m.recebido_por || ''} ${m.enviado_por || ''} ${m.responsavel_troca || ''} ${m.motivo || ''}`.toLowerCase();
             return txt.includes(busca);
         });
 
         if (lista.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Nenhuma movimentação registrada.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">Nenhuma movimentação registrada.</td></tr>`;
             return;
         }
 
         tbody.innerHTML = lista.map(m => `
             <tr class="hover:bg-slate-800/50 transition text-xs">
                 <td class="p-3.5 whitespace-nowrap text-slate-300">${formatarDataHora(m.data_movimentacao)}</td>
-                <td class="p-3.5 font-bold text-emerald-400">${m.tipo}</td>
+                <td class="p-3.5 font-bold ${m.tipo === 'RECEBIMENTO_ALMOX' ? 'text-cyan-400' : 'text-emerald-400'}">${m.tipo}</td>
                 <td class="p-3.5 font-bold text-blue-300">${m.grua || '-'}</td>
                 <td class="p-3.5 text-amber-300">${m.bateria_retirada_codigo || '-'}</td>
                 <td class="p-3.5 text-emerald-300">${m.bateria_instalada_codigo || '-'}</td>
-                <td class="p-3.5 font-semibold text-white">${m.enviado_por || '-'}</td>
-                <td class="p-3.5 text-slate-300">${m.responsavel_troca || '-'}</td>
+                <td class="p-3.5 font-semibold text-white">${m.retirado_por || m.enviado_por || m.responsavel_troca || '-'}</td>
+                <td class="p-3.5 text-cyan-300 font-semibold">${m.transportador_por || '-'}</td>
+                <td class="p-3.5 text-emerald-300 font-semibold">${m.recebido_por || '-'}</td>
                 <td class="p-3.5 text-slate-400">${m.horimetro_grua ? `Hor: ${m.horimetro_grua} • ` : ''}${m.motivo || ''} ${m.observacoes || ''}</td>
             </tr>
         `).join('');
@@ -767,6 +898,11 @@
             payload.local_carga = 'Sala de Baterias / Oficina';
         }
 
+        if (status === 'EM_TRANSITO' && !id) {
+            payload.enviado_transito_em = agora.toISOString();
+            payload.retirado_por = getUsuarioLogadoNome();
+        }
+
         try {
             const res = id
                 ? await client.from('campo_baterias').update(payload).eq('id', id)
@@ -795,19 +931,42 @@
         }
     };
 
-    // ==================== CARGA 72 HORAS ====================
+    // ==================== ENVIAR PARA TRÂNSITO / CARGA ====================
+    window.alternarModoEnvioCarga = function() {
+        const modo = document.getElementById('cargaModoEnvio')?.value || 'EM_TRANSITO';
+        const wrapLocal = document.getElementById('wrapCargaLocal');
+        const lbl = document.getElementById('lblInfoCarga72h');
+
+        if (modo === 'CARREGANDO') {
+            wrapLocal?.classList.remove('hidden');
+            if (lbl) {
+                lbl.textContent = 'A previsão de carga máxima será calculada automaticamente para +72 horas.';
+                lbl.className = 'text-xs text-amber-400 mt-1';
+            }
+        } else {
+            wrapLocal?.classList.add('hidden');
+            if (lbl) {
+                lbl.textContent = 'A bateria ficará em Trânsito até o almoxarifado confirmar o recebimento.';
+                lbl.className = 'text-xs text-cyan-400 mt-1';
+            }
+        }
+    };
+
     window.abrirModalEnviarCarga = function(batIdPreSelecionada = null) {
         const sel = document.getElementById('cargaBatSelect');
-        const elegiveis = bateriasCache.filter(b => b.status !== 'CARREGANDO' && b.status !== 'DESCARTADA');
+        const elegiveis = bateriasCache.filter(b => b.status !== 'CARREGANDO' && b.status !== 'EM_TRANSITO' && b.status !== 'DESCARTADA');
 
         sel.innerHTML = `<option value="">Selecione a bateria...</option>` +
             elegiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} (${b.status}${b.grua_atual ? ' / ' + b.grua_atual : ''})</option>`).join('');
 
         if (batIdPreSelecionada) sel.value = batIdPreSelecionada;
 
+        document.getElementById('cargaModoEnvio').value = 'EM_TRANSITO';
         document.getElementById('cargaEnviadoPor').value = getUsuarioLogadoNome();
+        document.getElementById('cargaTransportador').value = '';
         document.getElementById('cargaLocal').value = 'Sala de Baterias / Oficina';
         document.getElementById('cargaInicioDt').value = toDatetimeLocalValue(new Date());
+        window.alternarModoEnvioCarga();
 
         abrirModalBat('modalBatCarga');
     };
@@ -815,12 +974,18 @@
     window.salvarEnvioCarga = async function() {
         const client = getClient();
         const batId = document.getElementById('cargaBatSelect').value;
+        const modo = document.getElementById('cargaModoEnvio').value;
         const enviadoPor = document.getElementById('cargaEnviadoPor').value.trim();
+        const transportador = document.getElementById('cargaTransportador').value.trim();
         const localCarga = document.getElementById('cargaLocal').value.trim() || 'Sala de Baterias';
         const inicioVal = document.getElementById('cargaInicioDt').value;
 
         if (!batId || !enviadoPor || !inicioVal) {
-            notificar('Preencha a bateria, quem enviou e a data/hora de início.', 'warning');
+            notificar('Preencha a bateria, quem retirou/enviou e a data/hora.', 'warning');
+            return;
+        }
+        if (modo === 'EM_TRANSITO' && !transportador) {
+            notificar('Informe quem está levando a bateria para o almoxarifado.', 'warning');
             return;
         }
 
@@ -829,36 +994,184 @@
         const fimDate = new Date(inicioDate.getTime() + MS_CICLO_PADRAO);
 
         try {
-            const { error: errUpd } = await client.from('campo_baterias').update({
-                status: 'CARREGANDO',
-                grua_atual: null,
-                instalada_em: null,
-                previsao_troca_em: null,
-                inicio_carga_em: inicioDate.toISOString(),
-                previsao_fim_carga_em: fimDate.toISOString(),
-                enviado_carga_por: enviadoPor,
-                local_carga: localCarga,
-                updated_at: new Date().toISOString()
-            }).eq('id', batId);
+            if (modo === 'EM_TRANSITO') {
+                const { error: errUpd } = await client.from('campo_baterias').update({
+                    status: 'EM_TRANSITO',
+                    grua_atual: null,
+                    instalada_em: null,
+                    previsao_troca_em: null,
+                    inicio_carga_em: null,
+                    previsao_fim_carga_em: null,
+                    retirado_por: enviadoPor,
+                    transportador_por: transportador,
+                    enviado_transito_em: inicioDate.toISOString(),
+                    origem_transito: bat?.grua_atual || 'Campo / Avulso',
+                    recebido_por: null,
+                    recebido_em: null,
+                    enviado_carga_por: enviadoPor,
+                    updated_at: new Date().toISOString()
+                }).eq('id', batId);
+                if (errUpd) throw errUpd;
 
+                await client.from('campo_baterias_movimentacoes').insert([{
+                    filial_id: getFilialAtual(),
+                    tipo: 'ENVIO_TRANSITO',
+                    grua: bat?.grua_atual || null,
+                    bateria_retirada_id: batId,
+                    bateria_retirada_codigo: bat?.codigo || null,
+                    enviado_por: enviadoPor,
+                    retirado_por: enviadoPor,
+                    transportador_por: transportador,
+                    responsavel_troca: getUsuarioLogadoNome(),
+                    data_movimentacao: inicioDate.toISOString(),
+                    observacoes: `Enviada ao almoxarifado por ${enviadoPor} via ${transportador}. Aguardando recebimento.`
+                }]);
+
+                notificar(`Bateria ${bat?.codigo || ''} em trânsito! Aguardando recebimento.`);
+            } else {
+                const { error: errUpd } = await client.from('campo_baterias').update({
+                    status: 'CARREGANDO',
+                    grua_atual: null,
+                    instalada_em: null,
+                    previsao_troca_em: null,
+                    inicio_carga_em: inicioDate.toISOString(),
+                    previsao_fim_carga_em: fimDate.toISOString(),
+                    enviado_carga_por: enviadoPor,
+                    retirado_por: enviadoPor,
+                    transportador_por: transportador || null,
+                    recebido_por: getUsuarioLogadoNome(),
+                    recebido_em: inicioDate.toISOString(),
+                    local_carga: localCarga,
+                    updated_at: new Date().toISOString()
+                }).eq('id', batId);
+                if (errUpd) throw errUpd;
+
+                await client.from('campo_baterias_movimentacoes').insert([{
+                    filial_id: getFilialAtual(),
+                    tipo: 'ENVIO_CARGA',
+                    grua: bat?.grua_atual || null,
+                    bateria_retirada_id: batId,
+                    bateria_retirada_codigo: bat?.codigo || null,
+                    enviado_por: enviadoPor,
+                    retirado_por: enviadoPor,
+                    transportador_por: transportador || null,
+                    recebido_por: getUsuarioLogadoNome(),
+                    responsavel_troca: getUsuarioLogadoNome(),
+                    data_movimentacao: inicioDate.toISOString(),
+                    observacoes: `Início carga 72h em ${localCarga}. Previsão 100%: ${formatarDataHora(fimDate.toISOString())}`
+                }]);
+
+                notificar(`Bateria ${bat?.codigo || ''} enviada para carga (72h)!`);
+            }
+
+            window.fecharModalBat('modalBatCarga');
+            await window.carregarDadosBaterias(false);
+        } catch (err) {
+            notificar('Erro ao enviar bateria: ' + err.message, 'error');
+        }
+    };
+
+    // ==================== CONFIRMAR RECEBIMENTO (ALMOXARIFADO) ====================
+    window.alternarLocalRecebimento = function() {
+        const destino = document.getElementById('recebDestino')?.value || 'CARREGANDO';
+        const wrap = document.getElementById('wrapRecebLocalCarga');
+        if (wrap) {
+            if (destino === 'CARREGANDO') wrap.classList.remove('hidden');
+            else wrap.classList.add('hidden');
+        }
+    };
+
+    window.abrirModalConfirmarRecebimento = function(batId) {
+        const bat = bateriasCache.find(b => b.id === batId);
+        if (!bat) return;
+
+        document.getElementById('recebBatId').value = bat.id;
+        document.getElementById('recebRecebidoPor').value = getUsuarioLogadoNome();
+        document.getElementById('recebDestino').value = 'CARREGANDO';
+        document.getElementById('recebLocalCarga').value = 'Sala de Baterias / Oficina';
+        document.getElementById('recebDataHora').value = toDatetimeLocalValue(new Date());
+        document.getElementById('recebObs').value = '';
+        window.alternarLocalRecebimento();
+
+        const resumo = document.getElementById('recebResumoBat');
+        if (resumo) {
+            resumo.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-extrabold text-white">${bat.codigo}</span>
+                    ${renderBadgeConector(bat.tipo_conector)}
+                </div>
+                <div class="text-slate-400">Origem: <strong class="text-blue-300">${bat.origem_transito || 'Campo'}</strong></div>
+                <div class="text-slate-400">Retirado por: <strong class="text-white">${bat.retirado_por || bat.enviado_carga_por || '-'}</strong></div>
+                <div class="text-slate-400">Levando (Transp.): <strong class="text-cyan-300">${bat.transportador_por || '-'}</strong></div>
+                <div class="text-slate-400">Saída: <strong class="text-slate-200">${formatarDataHora(bat.enviado_transito_em || bat.updated_at)}</strong></div>
+            `;
+        }
+
+        abrirModalBat('modalBatRecebimento');
+    };
+
+    window.salvarConfirmacaoRecebimento = async function() {
+        const client = getClient();
+        const batId = document.getElementById('recebBatId').value;
+        const recebidoPor = document.getElementById('recebRecebidoPor').value.trim();
+        const destino = document.getElementById('recebDestino').value;
+        const localCarga = document.getElementById('recebLocalCarga').value.trim() || 'Sala de Baterias / Oficina';
+        const dataHoraVal = document.getElementById('recebDataHora').value;
+        const obs = document.getElementById('recebObs').value.trim();
+
+        if (!batId || !recebidoPor || !dataHoraVal) {
+            notificar('Informe quem recebeu e a data/hora do recebimento.', 'warning');
+            return;
+        }
+
+        const bat = bateriasCache.find(b => b.id === batId);
+        const dtReceb = new Date(dataHoraVal);
+        const dtFimCarga = new Date(dtReceb.getTime() + MS_CICLO_PADRAO);
+
+        const payload = {
+            status: destino,
+            recebido_por: recebidoPor,
+            recebido_em: dtReceb.toISOString(),
+            updated_at: new Date().toISOString()
+        };
+
+        if (destino === 'CARREGANDO') {
+            payload.inicio_carga_em = dtReceb.toISOString();
+            payload.previsao_fim_carga_em = dtFimCarga.toISOString();
+            payload.local_carga = localCarga;
+        } else {
+            payload.inicio_carga_em = null;
+            payload.previsao_fim_carga_em = null;
+        }
+
+        try {
+            const { error: errUpd } = await client.from('campo_baterias').update(payload).eq('id', batId);
             if (errUpd) throw errUpd;
+
+            const descDestino = destino === 'CARREGANDO'
+                ? `Iniciada carga 72h em ${localCarga} (Prev. 100%: ${formatarDataHora(dtFimCarga.toISOString())}).`
+                : (destino === 'ESTOQUE' ? 'Liberada direto para estoque.' : 'Encaminhada para manutenção.');
 
             await client.from('campo_baterias_movimentacoes').insert([{
                 filial_id: getFilialAtual(),
-                tipo: 'ENVIO_CARGA',
-                grua: bat?.grua_atual || null,
+                tipo: 'RECEBIMENTO_ALMOX',
+                grua: bat?.origem_transito || null,
                 bateria_retirada_id: batId,
                 bateria_retirada_codigo: bat?.codigo || null,
-                enviado_por: enviadoPor,
-                responsavel_troca: getUsuarioLogadoNome(),
-                observacoes: `Início carga 72h em ${localCarga}. Previsão 100%: ${formatarDataHora(fimDate.toISOString())}`
+                enviado_por: bat?.retirado_por || bat?.enviado_carga_por || null,
+                retirado_por: bat?.retirado_por || bat?.enviado_carga_por || null,
+                transportador_por: bat?.transportador_por || null,
+                recebido_por: recebidoPor,
+                responsavel_troca: recebidoPor,
+                data_movimentacao: dtReceb.toISOString(),
+                observacoes: `${descDestino} ${obs}`.trim()
             }]);
 
-            window.fecharModalBat('modalBatCarga');
-            notificar(`Bateria ${bat?.codigo || ''} enviada para carga (72h)!`);
+            window.fecharModalBat('modalBatRecebimento');
+            notificar(`Recebimento da bateria ${bat?.codigo || ''} confirmado por ${recebidoPor}!`);
             await window.carregarDadosBaterias(false);
         } catch (err) {
-            notificar('Erro ao iniciar carga: ' + err.message, 'error');
+            notificar('Erro ao confirmar recebimento: ' + err.message, 'error');
         }
     };
 
@@ -889,7 +1202,10 @@
                 tipo: 'CONCLUSAO_CARGA',
                 bateria_instalada_id: batId,
                 bateria_instalada_codigo: bat.codigo,
-                enviado_por: bat.enviado_carga_por || null,
+                enviado_por: bat.retirado_por || bat.enviado_carga_por || null,
+                retirado_por: bat.retirado_por || bat.enviado_carga_por || null,
+                transportador_por: bat.transportador_por || null,
+                recebido_por: bat.recebido_por || getUsuarioLogadoNome(),
                 responsavel_troca: getUsuarioLogadoNome(),
                 observacoes: `Carga finalizada com ${prog.percentual}% (${prog.textoDecorrido}). Liberada p/ estoque.`
             }]);
@@ -902,6 +1218,15 @@
     };
 
     // ==================== TROCA DE BATERIA NA GRUA ====================
+    window.alternarCamposDestinoTroca = function() {
+        const dest = document.getElementById('trocaDestinoRetirada')?.value || 'EM_TRANSITO';
+        const wrapLocal = document.getElementById('wrapTrocaLocalCarga');
+        if (wrapLocal) {
+            if (dest === 'CARREGANDO') wrapLocal.classList.remove('hidden');
+            else wrapLocal.classList.add('hidden');
+        }
+    };
+
     window.aoSelecionarGruaNaTroca = function() {
         const gruaSel = document.getElementById('trocaGrua')?.value || '';
         const selRet = document.getElementById('trocaBatRetirada');
@@ -935,9 +1260,13 @@
         document.getElementById('trocaGrua').value = progObj && progObj.grua ? progObj.grua : '';
         document.getElementById('trocaDataHora').value = toDatetimeLocalValue(new Date());
         document.getElementById('trocaHorimetro').value = '';
-        document.getElementById('trocaEnviadoPor').value = getUsuarioLogadoNome();
+        document.getElementById('trocaDestinoRetirada').value = 'EM_TRANSITO';
+        document.getElementById('trocaRetiradoPor').value = progObj && progObj.responsavel ? progObj.responsavel : getUsuarioLogadoNome();
+        document.getElementById('trocaTransportador').value = '';
+        document.getElementById('trocaLocalCarga').value = 'Sala de Baterias / Oficina';
         document.getElementById('trocaResponsavel').value = progObj && progObj.responsavel ? progObj.responsavel : getUsuarioLogadoNome();
         document.getElementById('trocaObs').value = progObj && progObj.observacoes ? progObj.observacoes : '';
+        window.alternarCamposDestinoTroca();
 
         if (progObj && progObj.bateria_prevista_id) {
             selInst.value = progObj.bateria_prevista_id;
@@ -961,8 +1290,9 @@
         const dataTrocaVal = document.getElementById('trocaDataHora').value;
         const batRetId = document.getElementById('trocaBatRetirada').value || null;
         const batInstId = document.getElementById('trocaBatInstalada').value || null;
-        const enviarCarga = document.getElementById('trocaEnviarCargaAuto').checked;
-        const enviadoPor = document.getElementById('trocaEnviadoPor').value.trim();
+        const destinoRetirada = document.getElementById('trocaDestinoRetirada').value;
+        const retiradoPor = document.getElementById('trocaRetiradoPor').value.trim();
+        const transportador = document.getElementById('trocaTransportador').value.trim();
         const localCarga = document.getElementById('trocaLocalCarga').value.trim() || 'Sala de Baterias';
         const responsavel = document.getElementById('trocaResponsavel').value.trim();
         const horimetro = document.getElementById('trocaHorimetro').value;
@@ -974,11 +1304,16 @@
             notificar('Informe a Grua, a Bateria Instalada e o Responsável pela troca.', 'warning');
             return;
         }
+        if (batRetId && destinoRetirada === 'EM_TRANSITO' && !transportador) {
+            notificar('Informe quem está levando a bateria retirada para o almoxarifado.', 'warning');
+            return;
+        }
 
         const batRet = batRetId ? bateriasCache.find(b => b.id === batRetId) : null;
         const batInst = bateriasCache.find(b => b.id === batInstId);
         const dtTroca = dataTrocaVal ? new Date(dataTrocaVal) : new Date();
         const dtProxTroca = new Date(dtTroca.getTime() + MS_CICLO_PADRAO);
+        const quemRetirou = retiradoPor || responsavel;
 
         try {
             // 1. Atualiza bateria instalada (inicia ciclo de descarga de 72h)
@@ -989,37 +1324,48 @@
                 previsao_troca_em: dtProxTroca.toISOString(),
                 inicio_carga_em: null,
                 previsao_fim_carga_em: null,
+                enviado_transito_em: null,
+                origem_transito: null,
                 updated_at: new Date().toISOString()
             }).eq('id', batInstId);
             if (errInst) throw errInst;
 
-            // 2. Atualiza bateria retirada (vai p/ carga 72h ou manutenção)
+            // 2. Atualiza bateria retirada conforme destino
             if (batRetId) {
-                const updRet = enviarCarga
-                    ? {
-                        status: 'CARREGANDO',
-                        grua_atual: null,
-                        instalada_em: null,
-                        previsao_troca_em: null,
-                        inicio_carga_em: dtTroca.toISOString(),
-                        previsao_fim_carga_em: dtProxTroca.toISOString(),
-                        enviado_carga_por: enviadoPor || responsavel,
-                        local_carga: localCarga,
-                        updated_at: new Date().toISOString()
-                    }
-                    : {
-                        status: 'MANUTENCAO',
-                        grua_atual: null,
-                        instalada_em: null,
-                        previsao_troca_em: null,
-                        updated_at: new Date().toISOString()
-                    };
+                let updRet = {
+                    grua_atual: null,
+                    instalada_em: null,
+                    previsao_troca_em: null,
+                    retirado_por: quemRetirou,
+                    transportador_por: transportador || null,
+                    enviado_carga_por: quemRetirou,
+                    updated_at: new Date().toISOString()
+                };
+
+                if (destinoRetirada === 'EM_TRANSITO') {
+                    updRet.status = 'EM_TRANSITO';
+                    updRet.enviado_transito_em = dtTroca.toISOString();
+                    updRet.origem_transito = grua;
+                    updRet.inicio_carga_em = null;
+                    updRet.previsao_fim_carga_em = null;
+                    updRet.recebido_por = null;
+                    updRet.recebido_em = null;
+                } else if (destinoRetirada === 'CARREGANDO') {
+                    updRet.status = 'CARREGANDO';
+                    updRet.inicio_carga_em = dtTroca.toISOString();
+                    updRet.previsao_fim_carga_em = dtProxTroca.toISOString();
+                    updRet.local_carga = localCarga;
+                    updRet.recebido_por = getUsuarioLogadoNome();
+                    updRet.recebido_em = dtTroca.toISOString();
+                } else {
+                    updRet.status = 'MANUTENCAO';
+                }
 
                 const { error: errRet } = await client.from('campo_baterias').update(updRet).eq('id', batRetId);
                 if (errRet) throw errRet;
             }
 
-            // 3. Registra movimentação
+            // 3. Registra movimentação com rastreio completo
             await client.from('campo_baterias_movimentacoes').insert([{
                 filial_id: getFilialAtual(),
                 tipo: 'TROCA_GRUA',
@@ -1028,11 +1374,14 @@
                 bateria_retirada_codigo: batRet ? batRet.codigo : null,
                 bateria_instalada_id: batInstId,
                 bateria_instalada_codigo: batInst ? batInst.codigo : null,
-                enviado_por: enviadoPor || responsavel,
+                enviado_por: quemRetirou,
+                retirado_por: quemRetirou,
+                transportador_por: transportador || null,
+                recebido_por: destinoRetirada === 'CARREGANDO' ? getUsuarioLogadoNome() : null,
                 responsavel_troca: responsavel,
                 horimetro_grua: horimetro ? parseFloat(horimetro) : null,
                 motivo,
-                observacoes: obs || null,
+                observacoes: obs || (destinoRetirada === 'EM_TRANSITO' ? 'Bateria retirada enviada ao almoxarifado (aguardando recebimento).' : null),
                 data_movimentacao: dtTroca.toISOString()
             }]);
 
@@ -1042,7 +1391,7 @@
             }
 
             window.fecharModalBat('modalBatTroca');
-            notificar(`Troca registrada na ${grua}! Ciclo de 72h iniciado.`);
+            notificar(`Troca registrada na ${grua}! ${batRetId && destinoRetirada === 'EM_TRANSITO' ? 'Bateria retirada em trânsito.' : 'Ciclo de 72h iniciado.'}`);
             await window.carregarDadosBaterias(false);
         } catch (err) {
             notificar('Erro ao registrar troca: ' + err.message, 'error');
@@ -1128,14 +1477,16 @@
             notificar('Sem registros para exportar.', 'warning');
             return;
         }
-        const headers = ['Data/Hora', 'Tipo', 'Grua', 'Bateria Retirada', 'Bateria Instalada', 'Enviado Por', 'Responsavel', 'Horimetro', 'Motivo', 'Observacoes'];
+        const headers = ['Data/Hora', 'Tipo', 'Grua', 'Bateria Retirada', 'Bateria Instalada', 'Retirou (Campo)', 'Levando (Transportador)', 'Recebeu (Almox)', 'Responsavel', 'Horimetro', 'Motivo', 'Observacoes'];
         const rows = movimentacoesCache.map(m => [
             formatarDataHora(m.data_movimentacao),
             m.tipo,
             m.grua || '',
             m.bateria_retirada_codigo || '',
             m.bateria_instalada_codigo || '',
-            m.enviado_por || '',
+            m.retirado_por || m.enviado_por || '',
+            m.transportador_por || '',
+            m.recebido_por || '',
             m.responsavel_troca || '',
             m.horimetro_grua || '',
             m.motivo || '',
