@@ -2,13 +2,17 @@
     <div class="flex justify-between items-center mb-6 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm flex-wrap gap-4">
         <div class="flex items-center gap-4 flex-wrap">
             <div>
-                <h1 class="text-2xl font-extrabold text-white">QDP - DIF (Auditoria Executiva Suzano vs SGF)</h1>
-                <p class="text-sm text-slate-400 font-medium">Conciliação financeira e operacional automática com diagnóstico de causas e exportação tabulada</p>
+                <h1 class="text-2xl font-extrabold text-white">QDP - DIF (Auditoria Executiva Suzano vs SGC)</h1>
+                <p class="text-sm text-slate-400 font-medium">Conciliação financeira e operacional automática com vigência de tarifas, detecção de reajuste e exportação tabulada</p>
             </div>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
+            <div id="badgeFilialQdp" class="bg-slate-900/90 text-sky-300 border border-sky-500/40 font-bold px-3 py-2 rounded-xl flex items-center gap-2 text-xs shadow-md">
+                <i class="fas fa-building"></i> <span id="nomeFilialQdpDisplay">Filial: Carregando...</span>
+            </div>
+
             <div id="badgeTarifadorQdp" class="bg-indigo-600/20 text-indigo-400 border border-indigo-500/50 font-bold px-3 py-2 rounded-xl flex items-center gap-2 text-xs shadow-md">
-                <i class="fas fa-calculator"></i> <span id="nomeTarifadorQdpDisplay">Carregando Tarifador...</span>
+                <i class="fas fa-calculator"></i> <span id="nomeTarifadorQdpDisplay">Carregando Tarifadores...</span>
             </div>
 
             <!-- Seletor de Coluna Base do QDP (Valor Líquido vs Valor Condição) -->
@@ -62,7 +66,7 @@
             <div class="bg-slate-800/60 border border-sky-500/30 rounded-2xl p-4 shadow-lg relative overflow-hidden cursor-pointer hover:bg-slate-800 transition-all" onclick="filtrarPorCardQdp('OK')">
                 <div class="flex justify-between items-start mb-2">
                     <div>
-                        <p class="text-slate-400 text-[11px] font-bold uppercase tracking-widest">Viagens no SGF (Período)</p>
+                        <p class="text-slate-400 text-[11px] font-bold uppercase tracking-widest">Viagens no SGC (Período)</p>
                         <h3 id="kpi-total-sist" class="text-2xl font-black text-sky-400 mt-1">0</h3>
                     </div>
                     <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 text-sky-400"><i class="fas fa-database"></i></div>
@@ -73,12 +77,12 @@
             <div class="bg-slate-800/60 border border-rose-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden cursor-pointer hover:bg-slate-800 transition-all" onclick="filtrarPorCardQdp('FALTANTE_SGF')">
                 <div class="flex justify-between items-start mb-2">
                     <div>
-                        <p class="text-rose-300 text-[11px] font-bold uppercase tracking-widest">Faltando no SGF</p>
+                        <p class="text-rose-300 text-[11px] font-bold uppercase tracking-widest">Faltando no SGC</p>
                         <h3 id="kpi-faltantes-sgf" class="text-2xl font-black text-rose-400 mt-1">0</h3>
                     </div>
                     <div class="bg-slate-900 p-2 rounded-lg border border-rose-500/30 text-rose-400"><i class="fas fa-exclamation-triangle"></i></div>
                 </div>
-                <p class="text-[11px] font-mono text-rose-300/80" id="sub-faltantes-sgf">Estão no QDP, mas não no SGF</p>
+                <p class="text-[11px] font-mono text-rose-300/80" id="sub-faltantes-sgf">Estão no QDP, mas não no SGC</p>
             </div>
 
             <div class="bg-slate-800/60 border border-purple-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden cursor-pointer hover:bg-slate-800 transition-all" onclick="filtrarPorCardQdp('FALTANTE_QDP')">
@@ -89,7 +93,7 @@
                     </div>
                     <div class="bg-slate-900 p-2 rounded-lg border border-purple-500/30 text-purple-400"><i class="fas fa-search-minus"></i></div>
                 </div>
-                <p class="text-[11px] font-mono text-purple-300/80" id="sub-faltantes-qdp">Estão no SGF, mas faltam no QDP</p>
+                <p class="text-[11px] font-mono text-purple-300/80" id="sub-faltantes-qdp">Estão no SGC, mas faltam no QDP</p>
             </div>
             
             <div class="bg-slate-800/60 border border-amber-500/40 rounded-2xl p-4 shadow-lg relative overflow-hidden cursor-pointer hover:bg-slate-800 transition-all" onclick="filtrarPorCardQdp('DIVERGENTE')">
@@ -100,7 +104,7 @@
                     </div>
                     <div class="bg-slate-900 p-2 rounded-lg border border-amber-500/30 text-amber-400"><i class="fas fa-balance-scale-right"></i></div>
                 </div>
-                <p class="text-[11px] font-mono text-amber-300/80" id="sub-divergentes">Distância, Tarifa, Vol ou Líquido</p>
+                <p class="text-[11px] font-mono text-amber-300/80" id="sub-divergentes">Distância, Tarifa, Reajuste ou Vol</p>
             </div>
             
         </div>
@@ -112,7 +116,7 @@
                 <h4 class="text-xs font-black text-sky-400 font-mono mt-1.5" id="periodoQdpIdentificado">Aguardando planilha...</h4>
             </div>
             <div class="border-r border-slate-700/50 pr-2">
-                <p class="text-[10px] text-emerald-400 uppercase font-bold tracking-wider">Nosso Valor SGF (Deveria Ser)</p>
+                <p class="text-[10px] text-emerald-400 uppercase font-bold tracking-wider">Nosso Valor SGC (Deveria Ser)</p>
                 <h4 class="text-base font-black text-emerald-400 font-mono mt-1" id="valTotalCalculadoSgf">R$ 0,00</h4>
             </div>
             <div class="border-r border-slate-700/50 pr-2" id="boxCardCondicaoQdp">
@@ -128,7 +132,7 @@
                 <h4 class="text-base font-black text-rose-400 font-mono mt-1" id="valDescontoIndevidoQdp">R$ 0,00</h4>
             </div>
             <div>
-                <p class="text-[10px] text-white uppercase font-bold tracking-wider" id="lblTituloDiferencaFin">Diferença (QDP Líquido vs SGF)</p>
+                <p class="text-[10px] text-white uppercase font-bold tracking-wider" id="lblTituloDiferencaFin">Diferença (QDP Líquido vs SGC)</p>
                 <h4 class="text-base font-black text-rose-400 font-mono mt-1" id="valDiferencaFinanceira">R$ 0,00</h4>
                 <p class="text-[10px] font-mono text-slate-400 mt-0.5" id="subDiferencaFinanceira">Falta pagar: R$ 0,00</p>
             </div>
@@ -136,51 +140,68 @@
 
         <!-- DIAGNÓSTICO EXECUTIVO POR CAUSA RAIZ (VISÃO IMEDIATA) -->
         <div id="painelCausasRaizQdp" class="bg-slate-900/70 rounded-xl border border-slate-700/60 p-4 shadow-md hidden">
-            <div class="flex items-center justify-between mb-3 border-b border-slate-800 pb-2">
+            <div class="flex items-center justify-between mb-3 border-b border-slate-800 pb-2 flex-wrap gap-2">
                 <h4 class="text-[11px] font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-2">
                     <i class="fas fa-microscope text-indigo-400"></i> Diagnóstico Executivo: De onde vem a diferença financeira? (Clique para filtrar)
                 </h4>
                 <span class="text-[10px] font-mono text-slate-400">Composição do impacto por causa raiz</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-left">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-left">
                 <div onclick="filtrarPorMotivoDiretoQdp('DESCONTO_LIQUIDO')" class="bg-slate-800/70 hover:bg-slate-800 border border-rose-500/30 rounded-lg p-3 cursor-pointer transition-all">
                     <p class="text-[10px] font-bold text-rose-300 uppercase">1. Corte no Valor Líquido</p>
                     <p id="causa-val-liquido" class="text-sm font-black text-rose-400 font-mono mt-1">R$ 0,00</p>
                     <p id="causa-qtd-liquido" class="text-[10px] text-slate-400 font-mono mt-0.5">0 viagens afetadas</p>
                 </div>
+                <div onclick="filtrarPorMotivoDiretoQdp('REAJUSTE_TARIFA')" class="bg-slate-800/70 hover:bg-slate-800 border border-orange-500/40 rounded-lg p-3 cursor-pointer transition-all">
+                    <p class="text-[10px] font-bold text-orange-300 uppercase">2. Tarifa Antiga (Reajuste)</p>
+                    <p id="causa-val-reajuste" class="text-sm font-black text-orange-400 font-mono mt-1">R$ 0,00</p>
+                    <p id="causa-qtd-reajuste" class="text-[10px] text-slate-400 font-mono mt-0.5">0 viagens c/ tabela antiga</p>
+                </div>
                 <div onclick="filtrarPorMotivoDiretoQdp('TARIFA')" class="bg-slate-800/70 hover:bg-slate-800 border border-amber-500/30 rounded-lg p-3 cursor-pointer transition-all">
-                    <p class="text-[10px] font-bold text-amber-300 uppercase">2. Divergência de Tarifa</p>
+                    <p class="text-[10px] font-bold text-amber-300 uppercase">3. Divergência de Tarifa</p>
                     <p id="causa-val-tarifa" class="text-sm font-black text-amber-400 font-mono mt-1">R$ 0,00</p>
                     <p id="causa-qtd-tarifa" class="text-[10px] text-slate-400 font-mono mt-0.5">0 viagens afetadas</p>
                 </div>
                 <div onclick="filtrarPorMotivoDiretoQdp('DISTANCIA')" class="bg-slate-800/70 hover:bg-slate-800 border border-sky-500/30 rounded-lg p-3 cursor-pointer transition-all">
-                    <p class="text-[10px] font-bold text-sky-300 uppercase">3. Erro Distância (Asf/Ter)</p>
+                    <p class="text-[10px] font-bold text-sky-300 uppercase">4. Erro Distância (Asf/Ter)</p>
                     <p id="causa-val-distancia" class="text-sm font-black text-sky-400 font-mono mt-1">0 viagens</p>
                     <p id="causa-qtd-distancia" class="text-[10px] text-slate-400 font-mono mt-0.5">Impacta raio/tarifa</p>
                 </div>
                 <div onclick="filtrarPorCardQdp('FALTANTE_QDP')" class="bg-slate-800/70 hover:bg-slate-800 border border-purple-500/30 rounded-lg p-3 cursor-pointer transition-all">
-                    <p class="text-[10px] font-bold text-purple-300 uppercase">4. Viagens Faltando no QDP</p>
+                    <p class="text-[10px] font-bold text-purple-300 uppercase">5. Faltando no QDP</p>
                     <p id="causa-val-faltam-qdp" class="text-sm font-black text-purple-400 font-mono mt-1">R$ 0,00</p>
                     <p id="causa-qtd-faltam-qdp" class="text-[10px] text-slate-400 font-mono mt-0.5">0 viagens não pagas</p>
                 </div>
                 <div onclick="filtrarPorCardQdp('FALTANTE_SGF')" class="bg-slate-800/70 hover:bg-slate-800 border border-emerald-500/30 rounded-lg p-3 cursor-pointer transition-all">
-                    <p class="text-[10px] font-bold text-emerald-300 uppercase">5. Viagens Faltando no SGF</p>
+                    <p class="text-[10px] font-bold text-emerald-300 uppercase">6. Faltando no SGC</p>
                     <p id="causa-val-faltam-sgf" class="text-sm font-black text-emerald-400 font-mono mt-1">R$ 0,00</p>
                     <p id="causa-qtd-faltam-sgf" class="text-[10px] text-slate-400 font-mono mt-0.5">0 viagens sem lançamento</p>
                 </div>
             </div>
         </div>
         
-        <!-- BARRA DE FILTROS DA TABELA -->
+        <!-- BARRA DE FILTROS DA TABELA E PERÍODO -->
         <div class="bg-slate-800/60 backdrop-blur-sm p-4 rounded-xl border border-slate-700/50 shadow-lg flex flex-wrap items-end justify-between gap-4 w-full">
-            <div class="flex flex-wrap items-end gap-4">
-                <div class="flex flex-col min-w-[230px]">
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="flex flex-col">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5"><i class="fas fa-calendar-alt text-sky-400"></i> Período SGC (Início / Fim)</label>
+                    <div class="flex items-center gap-1.5">
+                        <input type="date" id="filtroDataIniQdp" class="bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500">
+                        <span class="text-slate-500 text-xs">a</span>
+                        <input type="date" id="filtroDataFimQdp" class="bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500">
+                        <button onclick="reaplicarPeriodoManualQdp()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-1.5 rounded text-xs cursor-pointer transition-all" title="Reaplicar recorte de datas nas viagens do SGC">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col min-w-[210px]">
                     <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5"><i class="fas fa-filter text-sky-400"></i> Status da Conciliação</label>
                     <select id="filtroStatusQdp" onchange="renderizarTabelaQdp()" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500 shadow-inner cursor-pointer w-full">
                         <option value="TODOS">Mostrar Todos os Registros</option>
                         <option value="PROBLEMAS">⚠️ Todos com Erro (Faltantes + Divergentes)</option>
-                        <option value="FALTANTE_SGF">❌ Faltando no SGF (Não lançadas no sistema)</option>
-                        <option value="FALTANTE_QDP">🟣 Faltando no QDP (Lançadas no SGF, sem QDP)</option>
+                        <option value="FALTANTE_SGF">❌ Faltando no SGC (Não lançadas no sistema)</option>
+                        <option value="FALTANTE_QDP">🟣 Faltando no QDP (Lançadas no SGC, sem QDP)</option>
                         <option value="DIVERGENTE">⚖️ Com Divergência (Distância / Tarifa / Valor)</option>
                         <option value="OK">✅ Conciliadas Corretamente (Batidas)</option>
                     </select>
@@ -190,6 +211,7 @@
                     <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5"><i class="fas fa-tags text-amber-400"></i> Motivo Específico</label>
                     <select id="filtroMotivoQdp" onchange="renderizarTabelaQdp()" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs font-bold outline-none focus:border-amber-500 shadow-inner cursor-pointer w-full">
                         <option value="">Todos os Motivos</option>
+                        <option value="REAJUSTE_TARIFA">📈 Tarifa Antiga (Não aplicou Reajuste)</option>
                         <option value="DESCONTO_LIQUIDO">Corte no Valor Líquido (Líquido ≠ Condição)</option>
                         <option value="DISTANCIA">Erro de Distância (Asfalto ou Terra)</option>
                         <option value="TARIFA">Erro de Tarifa (R$/m³)</option>
@@ -198,14 +220,14 @@
                     </select>
                 </div>
 
-                <div class="flex flex-col min-w-[160px]">
+                <div class="flex flex-col min-w-[150px]">
                     <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5"><i class="fas fa-map-marker-alt text-emerald-400"></i> Filtrar UP / Fazenda</label>
                     <select id="filtroUpQdp" onchange="renderizarTabelaQdp()" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs font-bold outline-none focus:border-emerald-500 shadow-inner cursor-pointer w-full">
                         <option value="">Todas as UPs</option>
                     </select>
                 </div>
 
-                <div class="flex flex-col min-w-[220px]">
+                <div class="flex flex-col min-w-[200px]">
                     <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5"><i class="fas fa-search text-indigo-400"></i> Buscar Movimento / Placa</label>
                     <input type="text" id="inputBuscaQdp" oninput="renderizarTabelaQdp()" placeholder="Digite Nº Movimento ou Placa..." class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs font-bold outline-none focus:border-indigo-500 shadow-inner w-full">
                 </div>
@@ -220,7 +242,7 @@
         <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl shadow-2xl overflow-hidden border border-slate-700/50 flex flex-col mt-4">
             <div class="bg-slate-800/80 px-6 py-3.5 border-b border-slate-700 flex justify-between items-center flex-wrap gap-2">
                 <h3 class="font-bold text-white tracking-wide flex items-center text-xs uppercase">
-                    <i class="fas fa-search-dollar text-sky-400 mr-2 text-base"></i> Espelho de Conciliação Linha a Linha (QDP Suzano vs Nossa Base SGF)
+                    <i class="fas fa-search-dollar text-sky-400 mr-2 text-base"></i> Espelho de Conciliação Linha a Linha (QDP Suzano vs Nossa Base SGC)
                 </h3>
                 <span id="infoAbaLidaQdp" class="text-[11px] text-slate-400 font-mono">Nenhuma planilha carregada</span>
             </div>
@@ -233,15 +255,15 @@
                             <th class="px-3 py-3 text-center">Data</th>
                             <th class="px-3 py-3 text-center">Placa</th>
                             <th class="px-3 py-3 text-center">UP</th>
-                            <th class="px-3 py-3 text-center">Volume m³<br><span class="text-[9px] text-slate-500">(QDP / SGF)</span></th>
-                            <th class="px-3 py-3 text-center">Asfalto km<br><span class="text-[9px] text-amber-400/80">(QDP Corrig. / SGF)</span></th>
-                            <th class="px-3 py-3 text-center">Terra km<br><span class="text-[9px] text-amber-400/80">(QDP Corrig. / SGF)</span></th>
+                            <th class="px-3 py-3 text-center">Volume m³<br><span class="text-[9px] text-slate-500">(QDP / SGC)</span></th>
+                            <th class="px-3 py-3 text-center">Asfalto km<br><span class="text-[9px] text-amber-400/80">(QDP Corrig. / SGC)</span></th>
+                            <th class="px-3 py-3 text-center">Terra km<br><span class="text-[9px] text-amber-400/80">(QDP Corrig. / SGC)</span></th>
                             <th class="px-3 py-3 text-center text-sky-300">Tarifa QDP<br><span class="text-[9px] text-slate-400">(Considerada)</span></th>
-                            <th class="px-3 py-3 text-center text-emerald-400">Nossa Tarifa<br><span class="text-[9px] text-slate-400">(Deveria Ser)</span></th>
+                            <th class="px-3 py-3 text-center text-emerald-400">Nossa Tarifa<br><span class="text-[9px] text-slate-400">(Vigência Data)</span></th>
                             <th class="px-3 py-3 text-center">Valor Condição<br><span class="text-[9px] text-slate-500">(QDP s/ Desc.)</span></th>
                             <th class="px-3 py-3 text-center">Valor Líquido<br><span class="text-[9px] text-amber-400/80">(QDP c/ Desc.)</span></th>
-                            <th class="px-3 py-3 text-center text-emerald-400">Nosso Valor<br><span class="text-[9px] text-slate-500">(SGF Deveria)</span></th>
-                            <th class="px-3 py-3 text-center" id="thColunaDifValor">Dif. R$<br><span class="text-[9px] text-slate-400">(QDP - SGF)</span></th>
+                            <th class="px-3 py-3 text-center text-emerald-400">Nosso Valor<br><span class="text-[9px] text-slate-500">(SGC Deveria)</span></th>
+                            <th class="px-3 py-3 text-center" id="thColunaDifValor">Dif. R$<br><span class="text-[9px] text-slate-400">(QDP - SGC)</span></th>
                             <th class="px-3 py-3">Diagnóstico / Motivo da Divergência</th>
                         </tr>
                     </thead>
@@ -250,7 +272,7 @@
                             <td colspan="15" class="text-center p-10 text-slate-500 font-medium tracking-wide">
                                 <i class="fas fa-file-excel text-4xl block mb-3 text-sky-500/50"></i>
                                 Selecione a <b>Base de Cálculo QDP</b> (Valor Líquido ou Valor Condição) e clique em <b>"Importar QDP"</b>.<br/>
-                                <span class="text-xs text-slate-600 mt-1 block">O sistema corrige automaticamente a inversão de Asfalto/Terra do QDP, cruza pelo Nº de Movimento e gera a planilha formatada com bordas e moeda R$.</span>
+                                <span class="text-xs text-slate-600 mt-1 block">O sistema respeita a vigência histórica do Tarifador, sinaliza viagens pagas com tarifa antiga após reajuste e gera a planilha formatada.</span>
                             </td>
                         </tr>
                     </tbody>
@@ -293,6 +315,6 @@
     <div id="loadingOverlayQdp" class="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-900/90 backdrop-blur-md hidden">
         <i class="fas fa-circle-notch fa-spin text-sky-500 text-6xl mb-4"></i>
         <h2 id="loadingTitleQdp" class="text-white text-xl font-bold tracking-widest uppercase">Lendo Planilha QDP...</h2>
-        <p class="text-sky-400 mt-2 font-mono text-xs">Cruzando viagens e tarifas com o banco de dados. Aguarde...</p>
+        <p class="text-sky-400 mt-2 font-mono text-xs">Cruzando viagens e tarifas vigentes com o banco de dados. Aguarde...</p>
     </div>
 </div>

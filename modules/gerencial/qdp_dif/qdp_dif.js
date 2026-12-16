@@ -1,20 +1,65 @@
 // ==========================================
 // modules/gerencial/qdp_dif/qdp_dif.js
-// AUDITORIA EXECUTIVA E COMPARAÇÃO QDP SUZANO vs SGF
+// AUDITORIA EXECUTIVA E COMPARAÇÃO QDP SUZANO vs SGC
+// COM VIGÊNCIA HISTÓRICA DE TARIFAS E DETECÇÃO DE REAJUSTE
 // ==========================================
 
 window.qdpResultadoConciliacao = [];
 window.qdpFaltantesNoQdp = [];
 window.qdpResumoCache = null;
 window.tarifadorQdpAtivo = null;
+window.tarifadoresQdpLista = [];
 window.qdpLinhasBrutasCache = null;
+window.qdpViagensBancoBrutasCache = null;
 window.qdpViagensSgfCache = null;
 window.qdpMetaInfoCache = null;
 
-const CACHE_KEY_QDP_DIF = 'sgf_qdp_dif_audit_cache_v4';
+const CACHE_KEY_QDP_DIF_PREFIX = 'sgc_qdp_dif_audit_cache_v6';
+
+function obterFilialAtivaQDP() {
+    let filialId = null;
+
+    if (typeof window.getFilialAtivaId === 'function') {
+        filialId = window.getFilialAtivaId();
+    } else if (typeof window.obterFilialAtiva === 'function') {
+        const f = window.obterFilialAtiva();
+        filialId = (f && typeof f === 'object') ? (f.id || f.filial_id) : f;
+    }
+
+    if (!filialId && window.filialAtivaId) filialId = window.filialAtivaId;
+    if (!filialId && window.filialSelecionada) filialId = window.filialSelecionada;
+    if (!filialId && window.currentUser && window.currentUser.filial_id) filialId = window.currentUser.filial_id;
+
+    if (!filialId) {
+        filialId = sessionStorage.getItem('filial_ativa_id')
+            || localStorage.getItem('filial_ativa_id')
+            || localStorage.getItem('filial_ativa')
+            || localStorage.getItem('sgf_filial_ativa')
+            || localStorage.getItem('sgc_filial_ativa');
+    }
+
+    if (filialId === null || filialId === undefined) return null;
+    const str = String(filialId).trim();
+    if (!str || str.toUpperCase() === 'CENTRAL' || str.toUpperCase() === 'TODAS' || str.toUpperCase() === 'ALL') {
+        return null;
+    }
+    return str;
+}
+
+function getCacheKeyQdpDif() {
+    const filial = obterFilialAtivaQDP() || 'CENTRAL';
+    return `${CACHE_KEY_QDP_DIF_PREFIX}_${filial}`;
+}
 
 window.initQdpDif = async function() {
-    console.log("[QDP-DIF] Módulo Iniciado.");
+    const filialAtiva = obterFilialAtivaQDP();
+    console.log("[QDP-DIF] Módulo Iniciado. Filial ativa:", filialAtiva || 'CENTRAL');
+
+    const elFilial = document.getElementById('nomeFilialQdpDisplay');
+    if (elFilial) {
+        const nomeFilial = window.currentUser?.filial_nome || window.filialAtivaNome || (filialAtiva ? `ID ${filialAtiva}` : 'CENTRAL (Todas)');
+        elFilial.innerText = `Filial: ${nomeFilial}`;
+    }
 
     carregarBibliotecaXlsxStyle();
 
@@ -94,6 +139,14 @@ function limparPlacaQDP(val) {
     return String(val).toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
 }
 
+function formatarDataIsoParaBrQDP(isoStr) {
+    if (!isoStr) return '-';
+    const s = String(isoStr).slice(0, 10);
+    if (!s.includes('-')) return s;
+    const [y, m, d] = s.split('-');
+    return `${d}/${m}/${y}`;
+}
+
 function mostrarLoadingQdp(show, text = 'Processando...') {
     const overlay = document.getElementById('loadingOverlayQdp');
     const title = document.getElementById('loadingTitleQdp');
@@ -107,6 +160,9 @@ function mostrarLoadingQdp(show, text = 'Processando...') {
     }
 }
 
+// =========================================================
+// CARREGAMENTO DE TODOS OS TARIFADORES (ATIVOS + HISTÓRICO)
+// =========================================================
 async function carregarTarifadorAtivoQdp() {
     const client = getSupabaseClientQDP();
     const displayNome = document.getElementById('nomeTarifadorQdpDisplay');
@@ -114,60 +170,157 @@ async function carregarTarifadorAtivoQdp() {
     if (!client) return;
 
     try {
-        let query = client.from('tarifadores').select('*').eq('ativo', true).limit(1);
-        if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
+        const filialAtiva = obterFilialAtivaQDP();
+        let query = client
+            .from('tarifadores')
+            .select('id, nome, preco_carregamento, data_importacao, data_inicio, data_fim, ativo, filial_id, operacao, dados')
+            .order('data_inicio', { ascending: false })
+            .order('data_importacao', { ascending: false });
+
+        if (filialAtiva) {
+            query = query.or(`filial_id.eq.${filialAtiva},filial_id.is.null`);
+        } else if (typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
 
         const { data, error } = await query;
-        if (!error && data && data.length > 0) {
-            window.tarifadorQdpAtivo = data[0];
-            if (displayNome) displayNome.innerText = `Tarifador Ativo: ${window.tarifadorQdpAtivo.nome}`;
+        if (!error && Array.isArray(data) && data.length > 0) {
+            window.tarifadoresQdpLista = data;
+            const ativas = data.filter(t => t.ativo === true);
+            window.tarifadorQdpAtivo = ativas[0] || data[0];
+
+            const qtdHist = data.length - ativas.length;
+            if (displayNome) {
+                displayNome.innerText = `Tarifador: ${window.tarifadorQdpAtivo.nome} (${ativas.length} ativa(s) / ${qtdHist} hist.)`;
+            }
             if (badge) {
                 badge.className = "bg-emerald-600/20 text-emerald-400 border border-emerald-500/50 font-bold px-3 py-2 rounded-xl flex items-center gap-2 text-xs shadow-md";
             }
         } else {
+            window.tarifadoresQdpLista = [];
             window.tarifadorQdpAtivo = null;
-            if (displayNome) displayNome.innerText = "Sem Tarifador Ativo (Usando CTE/QDP)";
+            if (displayNome) displayNome.innerText = "Sem Tarifador Cadastrado (Usando CTE/QDP)";
         }
     } catch (e) {
-        console.warn("[QDP-DIF] Erro ao buscar tarifador:", e);
+        console.warn("[QDP-DIF] Erro ao buscar tarifadores:", e);
     }
 }
 
-function calcularTarifaPeloTarifadorSGF(asfalto, terra) {
-    if (!window.tarifadorQdpAtivo || !Array.isArray(window.tarifadorQdpAtivo.dados) || window.tarifadorQdpAtivo.dados.length === 0) {
-        return 0;
-    }
+function detectarTipoVeiculoQDP(meioTransporte) {
+    const s = String(meioTransporte || '').toUpperCase();
+    if (s.includes('BTSD') || s.includes('BITREM') || s.includes('BI-TREM')) return 'BITREM';
+    if (s.includes('TTSD') || s.includes('TRITREM') || s.includes('TRI-TREM')) return 'TRITREM';
+    return null;
+}
+
+function calcularValorNaTabelaQDP(tabela, asfalto, terra) {
+    if (!tabela || !Array.isArray(tabela.dados) || tabela.dados.length === 0) return 0;
+
     const asfaltoVal = toNumberQDP(asfalto);
     const terraVal = toNumberQDP(terra);
-    const dadosMatriz = window.tarifadorQdpAtivo.dados;
+    const dados = tabela.dados;
+    const isTabelaRaio = dados[0].is_raio || dados[0].raio_inicial !== undefined;
 
-    if (dadosMatriz[0].is_raio || dadosMatriz[0].raio_inicial !== undefined) {
-        let distanciaTotal = asfaltoVal + terraVal;
-        let distArredondada = Math.round(distanciaTotal * 100) / 100;
-        let faixa = dadosMatriz.find(t => distArredondada >= t.raio_inicial && distArredondada <= t.raio_final);
+    if (isTabelaRaio) {
+        const distanciaTotal = asfaltoVal + terraVal;
+        const distArredondada = Math.round(distanciaTotal * 100) / 100;
+        let faixa = dados.find(t => distArredondada >= t.raio_inicial && distArredondada <= t.raio_final);
         if (!faixa) {
-            let ordenados = [...dadosMatriz].sort((a, b) => a.raio_final - b.raio_final);
+            const ordenados = [...dados].sort((a, b) => a.raio_final - b.raio_final);
             faixa = ordenados.find(t => t.raio_final >= distArredondada) || ordenados[ordenados.length - 1];
         }
         return faixa ? toNumberQDP(faixa.tarifa) : 0;
-    } else {
-        const exato = dadosMatriz.find(t => Math.abs(t.asfalto - asfaltoVal) < 0.01 && Math.abs(t.terra - terraVal) < 0.01);
-        if (exato) return toNumberQDP(exato.tarifa);
-
-        let maisProximo = null;
-        let menorDist = Infinity;
-        for (let i = 0; i < dadosMatriz.length; i++) {
-            const t = dadosMatriz[i];
-            const da = t.asfalto - asfaltoVal;
-            const dt = t.terra - terraVal;
-            const dSq = (da * da) + (dt * dt);
-            if (dSq < menorDist) {
-                menorDist = dSq;
-                maisProximo = t;
-            }
-        }
-        return maisProximo ? toNumberQDP(maisProximo.tarifa) : 0;
     }
+
+    // Lógica Matriz Asfalto x Terra (igual ao tarifador.js)
+    const asfaltoLimites = [...new Set(dados.map(d => d.asfalto))].sort((a, b) => a - b);
+    const terraLimites = [...new Set(dados.map(d => d.terra))].sort((a, b) => a - b);
+    const nomeUpper = String(tabela.nome || '').toUpperCase();
+    const isLencois = nomeUpper.includes('LENCOIS') || nomeUpper.includes('LENÇÓIS');
+
+    let asfaltoFaixa = isLencois
+        ? [...asfaltoLimites].reverse().find(limite => asfaltoVal >= limite)
+        : asfaltoLimites.find(limite => asfaltoVal <= limite);
+
+    let terraFaixa = terraLimites.find(limite => terraVal <= limite);
+
+    if (asfaltoFaixa === undefined) {
+        asfaltoFaixa = isLencois ? asfaltoLimites[0] : asfaltoLimites[asfaltoLimites.length - 1];
+    }
+    if (terraFaixa === undefined) {
+        terraFaixa = terraLimites[terraLimites.length - 1];
+    }
+
+    const exato = dados.find(t => t.asfalto === asfaltoFaixa && t.terra === terraFaixa);
+    if (exato) return toNumberQDP(exato.tarifa);
+
+    let maisProximo = null;
+    let menorDist = Infinity;
+    for (let i = 0; i < dados.length; i++) {
+        const t = dados[i];
+        const dSq = Math.pow(t.asfalto - asfaltoVal, 2) + Math.pow(t.terra - terraVal, 2);
+        if (dSq < menorDist) {
+            menorDist = dSq;
+            maisProximo = t;
+        }
+    }
+    return maisProximo ? toNumberQDP(maisProximo.tarifa) : 0;
+}
+
+// Busca a tabela vigente na data da viagem e a tabela anterior (pré-reajuste), se existir
+function resolverTarifaComVigenciaQDP(asfalto, terra, dataIso, meioTransporte) {
+    const lista = window.tarifadoresQdpLista || [];
+    if (lista.length === 0) {
+        return { tarifa: 0, tabelaVigente: null, tarifaAnterior: 0, tabelaAnterior: null };
+    }
+
+    const filialAtiva = obterFilialAtivaQDP();
+    const tipoVeic = detectarTipoVeiculoQDP(meioTransporte);
+    const dataAlvo = dataIso ? String(dataIso).slice(0, 10) : new Date().toISOString().slice(0, 10);
+
+    const filtrarCandidatas = (usarGlobal, exigirVeiculo) => lista.filter(t => {
+        const matchFilial = usarGlobal
+            ? (t.filial_id === null || t.filial_id === undefined)
+            : (filialAtiva ? String(t.filial_id) === String(filialAtiva) : true);
+        if (!matchFilial) return false;
+        if (exigirVeiculo && tipoVeic) {
+            return String(t.nome || '').toUpperCase().includes(tipoVeic);
+        }
+        return true;
+    });
+
+    let candidatas = filtrarCandidatas(false, true);
+    if (candidatas.length === 0) candidatas = filtrarCandidatas(false, false);
+    if (candidatas.length === 0) candidatas = filtrarCandidatas(true, true);
+    if (candidatas.length === 0) candidatas = filtrarCandidatas(true, false);
+
+    const getIni = t => t.data_inicio ? String(t.data_inicio).slice(0, 10) : (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '1900-01-01');
+    const getFim = t => t.data_fim ? String(t.data_fim).slice(0, 10) : '9999-12-31';
+
+    const vigentes = candidatas.filter(t => dataAlvo >= getIni(t) && dataAlvo <= getFim(t));
+    vigentes.sort((a, b) => {
+        const cmp = getIni(b).localeCompare(getIni(a));
+        if (cmp !== 0) return cmp;
+        return (b.ativo ? 1 : 0) - (a.ativo ? 1 : 0);
+    });
+
+    const tabelaVigente = vigentes[0] || candidatas.find(t => t.ativo) || candidatas[0];
+    const tarifa = calcularValorNaTabelaQDP(tabelaVigente, asfalto, terra);
+
+    // Procura a tabela imediatamente anterior à vigente (para detectar se QDP pagou tarifa pré-reajuste)
+    let tabelaAnterior = null;
+    let tarifaAnterior = 0;
+    if (tabelaVigente) {
+        const iniVigente = getIni(tabelaVigente);
+        const anteriores = candidatas.filter(t => t.id !== tabelaVigente.id && getIni(t) < iniVigente);
+        anteriores.sort((a, b) => getIni(b).localeCompare(getIni(a)));
+        if (anteriores.length > 0) {
+            tabelaAnterior = anteriores[0];
+            tarifaAnterior = calcularValorNaTabelaQDP(tabelaAnterior, asfalto, terra);
+        }
+    }
+
+    return { tarifa, tabelaVigente, tarifaAnterior, tabelaAnterior };
 }
 
 function parseQualquerDataQDP(val) {
@@ -331,6 +484,52 @@ async function handleFileUploadQdp(e) {
     reader.readAsArrayBuffer(file);
 }
 
+function filtrarViagensSgcPorPeriodo(todasViagensBanco, linhasBrutasQdp, minDateObj, maxDateObj) {
+    const minTime = new Date(minDateObj.getFullYear(), minDateObj.getMonth(), minDateObj.getDate(), 0, 0, 0).getTime();
+    const maxTime = new Date(maxDateObj.getFullYear(), maxDateObj.getMonth(), maxDateObj.getDate(), 23, 59, 59).getTime();
+
+    const setMovimentosQdp = new Set(linhasBrutasQdp.map(x => x.nrMovimento));
+    const movimentosVistos = new Set();
+    const viagensSgfNoPeriodo = [];
+
+    todasViagensBanco.forEach(r => {
+        const movLimpo = limparMovimentoQDP(r.movimento);
+        if (movLimpo && movimentosVistos.has(movLimpo)) return;
+
+        const rawDataViagem = (r.dtFimDescarFabrica && r.dtFimDescarFabrica !== '-')
+            ? r.dtFimDescarFabrica
+            : ((r.dataDaBaseExcel && r.dataDaBaseExcel !== '-') ? r.dataDaBaseExcel : r.created_at);
+        const dtObj = parseQualquerDataQDP(rawDataViagem);
+        const ts = dtObj ? dtObj.getTime() : 0;
+
+        const trStr = String(r.transportadora || '').toUpperCase();
+        const isSerrana = trStr.includes('SERRANA');
+
+        const dentroDoPeriodo = (ts >= minTime && ts <= maxTime);
+        const estaNoQdp = setMovimentosQdp.has(movLimpo);
+
+        if ((dentroDoPeriodo && isSerrana) || estaNoQdp) {
+            if (movLimpo) movimentosVistos.add(movLimpo);
+            viagensSgfNoPeriodo.push({
+                id: r.id,
+                filial_id: r.filial_id || null,
+                nrMovimento: movLimpo,
+                placa: limparPlacaQDP(r.placa),
+                transportadora: trStr,
+                up: String(r.up || '').trim().toUpperCase(),
+                dataStr: formatarDataBR_QDP(dtObj),
+                keyData: formatarDataChaveISO_QDP(dtObj),
+                volume: toNumberQDP(r.volumeReal) > 0 ? toNumberQDP(r.volumeReal) : toNumberQDP(r.pesoLiquido),
+                asfalto: toNumberQDP(r.distanciaAsfalto),
+                terra: toNumberQDP(r.distanciaTerra),
+                valor_cte: toNumberQDP(r.valor_cte)
+            });
+        }
+    });
+
+    return viagensSgfNoPeriodo;
+}
+
 async function processarQdpECruzarComBanco(jsonData, fileName, sheetName, headerLineNumber) {
     if (!jsonData || jsonData.length === 0) {
         alert("A aba selecionada na planilha está vazia.");
@@ -415,7 +614,7 @@ async function processarQdpECruzarComBanco(jsonData, fileName, sheetName, header
         return;
     }
 
-    mostrarLoadingQdp(true, `Buscando viagens no SGF (${formatarDataBR_QDP(minDate)} a ${formatarDataBR_QDP(maxDate)})...`);
+    mostrarLoadingQdp(true, `Buscando viagens no SGC (${formatarDataBR_QDP(minDate)} a ${formatarDataBR_QDP(maxDate)})...`);
 
     const client = getSupabaseClientQDP();
     if (!client) {
@@ -424,7 +623,9 @@ async function processarQdpECruzarComBanco(jsonData, fileName, sheetName, header
         return;
     }
 
+    const filialAtiva = obterFilialAtivaQDP();
     let todasViagensBanco = [];
+    const idsVistos = new Set();
     let start = 0;
     const step = 1000;
 
@@ -434,14 +635,16 @@ async function processarQdpECruzarComBanco(jsonData, fileName, sheetName, header
 
     while (true) {
         let query = client.from('historico_viagens')
-            .select('id, movimento, placa, transportadora, volumeReal, pesoLiquido, distanciaAsfalto, distanciaTerra, up, grua, valor_cte, dtFimDescarFabrica, dataDaBaseExcel, created_at')
+            .select('id, filial_id, movimento, placa, transportadora, volumeReal, pesoLiquido, distanciaAsfalto, distanciaTerra, up, grua, valor_cte, dtFimDescarFabrica, dataDaBaseExcel, created_at')
             .gte('created_at', strIsoMin)
+            .order('id', { ascending: true })
             .range(start, start + step - 1);
 
         if (typeof window.aplicarFiltroFilial === 'function') {
             query = window.aplicarFiltroFilial(query);
-        } else if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
-            query = query.eq('filial_id', window.currentUser.filial_id);
+        }
+        if (filialAtiva) {
+            query = query.eq('filial_id', filialAtiva);
         }
 
         const { data: lote, error } = await query;
@@ -452,57 +655,69 @@ async function processarQdpECruzarComBanco(jsonData, fileName, sheetName, header
             return;
         }
         if (!lote || lote.length === 0) break;
-        todasViagensBanco = todasViagensBanco.concat(lote);
+
+        for (const item of lote) {
+            if (filialAtiva && item.filial_id !== undefined && item.filial_id !== null && String(item.filial_id).trim() !== filialAtiva) {
+                continue;
+            }
+            if (item.id !== undefined && item.id !== null) {
+                if (idsVistos.has(item.id)) continue;
+                idsVistos.add(item.id);
+            }
+            todasViagensBanco.push(item);
+        }
+
         if (lote.length < step) break;
         start += step;
     }
 
-    const minTime = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate(), 0, 0, 0).getTime();
-    const maxTime = new Date(maxDate.getFullYear(), maxDate.getMonth(), maxDate.getDate(), 23, 59, 59).getTime();
+    const inpIni = document.getElementById('filtroDataIniQdp');
+    const inpFim = document.getElementById('filtroDataFimQdp');
+    if (inpIni) inpIni.value = formatarDataChaveISO_QDP(minDate);
+    if (inpFim) inpFim.value = formatarDataChaveISO_QDP(maxDate);
 
-    const setMovimentosQdp = new Set(linhasBrutasQdp.map(x => x.nrMovimento));
-
-    const viagensSgfNoPeriodo = [];
-    todasViagensBanco.forEach(r => {
-        const movLimpo = limparMovimentoQDP(r.movimento);
-        const rawDataViagem = (r.dtFimDescarFabrica && r.dtFimDescarFabrica !== '-') ? r.dtFimDescarFabrica : ((r.dataDaBaseExcel && r.dataDaBaseExcel !== '-') ? r.dataDaBaseExcel : r.created_at);
-        const dtObj = parseQualquerDataQDP(rawDataViagem);
-        const ts = dtObj ? dtObj.getTime() : 0;
-
-        const trStr = String(r.transportadora || '').toUpperCase();
-        const isSerrana = trStr.includes('SERRANA');
-
-        const dentroDoPeriodo = (ts >= minTime && ts <= maxTime);
-        const estaNoQdp = setMovimentosQdp.has(movLimpo);
-
-        if ((dentroDoPeriodo && isSerrana) || estaNoQdp) {
-            viagensSgfNoPeriodo.push({
-                id: r.id,
-                nrMovimento: movLimpo,
-                placa: limparPlacaQDP(r.placa),
-                transportadora: trStr,
-                up: String(r.up || '').trim().toUpperCase(),
-                dataStr: formatarDataBR_QDP(dtObj),
-                keyData: formatarDataChaveISO_QDP(dtObj),
-                volume: toNumberQDP(r.volumeReal) > 0 ? toNumberQDP(r.volumeReal) : toNumberQDP(r.pesoLiquido),
-                asfalto: toNumberQDP(r.distanciaAsfalto),
-                terra: toNumberQDP(r.distanciaTerra),
-                valor_cte: toNumberQDP(r.valor_cte)
-            });
-        }
-    });
+    const viagensSgfNoPeriodo = filtrarViagensSgcPorPeriodo(todasViagensBanco, linhasBrutasQdp, minDate, maxDate);
 
     window.qdpLinhasBrutasCache = linhasBrutasQdp;
+    window.qdpViagensBancoBrutasCache = todasViagensBanco;
     window.qdpViagensSgfCache = viagensSgfNoPeriodo;
     window.qdpMetaInfoCache = {
         fileName,
         sheetName,
         headerLineNumber,
+        filialAtiva: filialAtiva || 'CENTRAL',
+        dataIniIso: formatarDataChaveISO_QDP(minDate),
+        dataFimIso: formatarDataChaveISO_QDP(maxDate),
         periodoStr: `${formatarDataBR_QDP(minDate)} até ${formatarDataBR_QDP(maxDate)}`
     };
 
     executarConciliacaoCompleta();
 }
+
+window.reaplicarPeriodoManualQdp = function() {
+    if (!window.qdpLinhasBrutasCache || !window.qdpViagensBancoBrutasCache) {
+        alert("Importe a planilha QDP primeiro.");
+        return;
+    }
+    const iniStr = document.getElementById('filtroDataIniQdp')?.value;
+    const fimStr = document.getElementById('filtroDataFimQdp')?.value;
+    if (!iniStr || !fimStr) {
+        alert("Preencha a Data Início e a Data Fim.");
+        return;
+    }
+    const dIni = parseQualquerDataQDP(iniStr);
+    const dFim = parseQualquerDataQDP(fimStr);
+    if (!dIni || !dFim || dFim < dIni) {
+        alert("Período inválido.");
+        return;
+    }
+
+    window.qdpViagensSgfCache = filtrarViagensSgcPorPeriodo(window.qdpViagensBancoBrutasCache, window.qdpLinhasBrutasCache, dIni, dFim);
+    window.qdpMetaInfoCache.dataIniIso = iniStr;
+    window.qdpMetaInfoCache.dataFimIso = fimStr;
+    window.qdpMetaInfoCache.periodoStr = `${formatarDataBR_QDP(dIni)} até ${formatarDataBR_QDP(dFim)}`;
+    executarConciliacaoCompleta();
+};
 
 window.reprocessarOpcoesQdp = function() {
     if (window.qdpLinhasBrutasCache && window.qdpViagensSgfCache && window.qdpMetaInfoCache) {
@@ -545,6 +760,7 @@ function executarConciliacaoCompleta() {
 
     // Acumuladores financeiros por causa raiz
     let impFinanceiroCorteLiquido = 0;
+    let impFinanceiroReajuste = 0;
     let impFinanceiroTarifa = 0;
     let impFinanceiroVolume = 0;
     let impFinanceiroFaltamSgf = 0;
@@ -583,26 +799,29 @@ function executarConciliacaoCompleta() {
         }
 
         if (!match) {
-            const tarifaDeveriaQdp = calcularTarifaPeloTarifadorSGF(q.asfalto, q.terra);
+            const resTar = resolverTarifaComVigenciaQDP(q.asfalto, q.terra, q.keyData, q.meioTransporte);
+            const tarifaDeveriaQdp = resTar.tarifa;
             countFaltantesSgf++;
             impFinanceiroFaltamSgf += valorQdpEscolhido;
 
             resultado.push({
                 ...q,
                 status: 'FALTANTE_SGF',
-                statusLabel: 'FALTA NO SGF',
+                statusLabel: 'FALTA NO SGC',
                 sist_movimento: '-',
                 sist_volume: 0,
                 sist_asfalto: 0,
                 sist_terra: 0,
                 sist_tarifa: tarifaDeveriaQdp,
+                tabelaAplicada: resTar.tabelaVigente ? resTar.tabelaVigente.nome : '-',
+                usouTarifaAntigaReajuste: false,
                 difTarifa: tarifaDeveriaQdp > 0 ? (q.tarifa - tarifaDeveriaQdp) : 0,
                 sist_valor: 0,
                 difValor: valorQdpEscolhido,
                 difCondicaoVsSgf: q.valorBrutoQdp,
                 difLiquidoVsSgf: q.valorLiquido,
                 flagsErro: ['FALTANTE_SGF'],
-                motivo: 'Viagem consta no QDP da Suzano, mas não foi lançada no SGF'
+                motivo: 'Viagem consta no QDP da Suzano, mas não foi lançada no SGC'
             });
         } else {
             match._usada = true;
@@ -612,7 +831,9 @@ function executarConciliacaoCompleta() {
             const sistVolume = match.volume;
             somaVolSgf += sistVolume;
 
-            let nossaTarifaDeveria = calcularTarifaPeloTarifadorSGF(sistAsfalto, sistTerra);
+            const dataRefTarifa = q.keyData || match.keyData;
+            const resTar = resolverTarifaComVigenciaQDP(sistAsfalto, sistTerra, dataRefTarifa, q.meioTransporte);
+            let nossaTarifaDeveria = resTar.tarifa;
             if (nossaTarifaDeveria === 0 && match.valor_cte > 0 && sistVolume > 0) {
                 nossaTarifaDeveria = match.valor_cte / sistVolume;
             }
@@ -630,6 +851,17 @@ function executarConciliacaoCompleta() {
             const diffCondicaoVsSgf = q.valorBrutoQdp - sistValorBruto;
             const diffLiquidoVsSgf = q.valorLiquido - sistValorBruto;
 
+            // Detecta se o QDP usou a tarifa ANTIGA (pré-reajuste) quando já vigorava tabela nova
+            const usouTarifaAntigaReajuste = (
+                nossaTarifaDeveria > 0 &&
+                Math.abs(diffTarifa) > 0.05 &&
+                resTar.tarifaAnterior > 0 &&
+                Math.abs(q.tarifa - resTar.tarifaAnterior) <= 0.08
+            );
+
+            if (usouTarifaAntigaReajuste) {
+                impFinanceiroReajuste += (diffTarifa * q.volume);
+            }
             impFinanceiroTarifa += (diffTarifa * q.volume);
             impFinanceiroVolume += (diffVol * tarifaReferencia);
 
@@ -637,14 +869,19 @@ function executarConciliacaoCompleta() {
             const flags = [];
 
             if (Math.abs(diffAsf) > 0.5) {
-                motivos.push(`Asfalto diverge (QDP ${q.asfalto.toFixed(2)} vs SGF ${sistAsfalto.toFixed(2)} km)`);
+                motivos.push(`Asfalto diverge (QDP ${q.asfalto.toFixed(2)} vs SGC ${sistAsfalto.toFixed(2)} km)`);
                 flags.push('DISTANCIA');
             }
             if (Math.abs(diffTer) > 0.5) {
-                motivos.push(`Terra diverge (QDP ${q.terra.toFixed(2)} vs SGF ${sistTerra.toFixed(2)} km)`);
+                motivos.push(`Terra diverge (QDP ${q.terra.toFixed(2)} vs SGC ${sistTerra.toFixed(2)} km)`);
                 flags.push('DISTANCIA');
             }
-            if (nossaTarifaDeveria > 0 && Math.abs(diffTarifa) > 0.05) {
+            if (usouTarifaAntigaReajuste) {
+                const dtIniReaj = formatarDataIsoParaBrQDP(resTar.tabelaVigente?.data_inicio);
+                motivos.push(`REAJUSTE: QDP pagou tarifa ANTIGA (R$ ${q.tarifa.toFixed(2)}) após reajuste em ${dtIniReaj} — deveria ser R$ ${tarifaReferencia.toFixed(2)}`);
+                flags.push('REAJUSTE_TARIFA');
+                flags.push('TARIFA');
+            } else if (nossaTarifaDeveria > 0 && Math.abs(diffTarifa) > 0.05) {
                 motivos.push(`Tarifa diverge (QDP R$ ${q.tarifa.toFixed(2)} vs Nossa R$ ${tarifaReferencia.toFixed(2)})`);
                 flags.push('TARIFA');
             }
@@ -666,12 +903,14 @@ function executarConciliacaoCompleta() {
                 resultado.push({
                     ...q,
                     status: 'DIVERGENTE',
-                    statusLabel: 'DIVERGENTE',
+                    statusLabel: usouTarifaAntigaReajuste ? 'TARIFA ANTIGA' : 'DIVERGENTE',
                     sist_movimento: match.nrMovimento,
                     sist_volume: sistVolume,
                     sist_asfalto: sistAsfalto,
                     sist_terra: sistTerra,
                     sist_tarifa: tarifaReferencia,
+                    tabelaAplicada: resTar.tabelaVigente ? resTar.tabelaVigente.nome : '-',
+                    usouTarifaAntigaReajuste,
                     difTarifa: diffTarifa,
                     sist_valor: sistValorBruto,
                     difValor: diffValor,
@@ -691,6 +930,8 @@ function executarConciliacaoCompleta() {
                     sist_asfalto: sistAsfalto,
                     sist_terra: sistTerra,
                     sist_tarifa: tarifaReferencia,
+                    tabelaAplicada: resTar.tabelaVigente ? resTar.tabelaVigente.nome : '-',
+                    usouTarifaAntigaReajuste: false,
                     difTarifa: diffTarifa,
                     sist_valor: sistValorBruto,
                     difValor: diffValor,
@@ -706,7 +947,8 @@ function executarConciliacaoCompleta() {
     const faltantesNoQdp = [];
     viagensSgf.forEach(v => {
         if (!v._usada) {
-            const tarifaEsp = calcularTarifaPeloTarifadorSGF(v.asfalto, v.terra);
+            const resTar = resolverTarifaComVigenciaQDP(v.asfalto, v.terra, v.keyData, null);
+            const tarifaEsp = resTar.tarifa;
             const valEsp = v.volume * tarifaEsp;
             somaVolSgf += v.volume;
             somaCalculadoSgf += valEsp;
@@ -737,13 +979,15 @@ function executarConciliacaoCompleta() {
                 sist_asfalto: v.asfalto,
                 sist_terra: v.terra,
                 sist_tarifa: tarifaEsp,
+                tabelaAplicada: resTar.tabelaVigente ? resTar.tabelaVigente.nome : '-',
+                usouTarifaAntigaReajuste: false,
                 difTarifa: -tarifaEsp,
                 sist_valor: valEsp,
                 difValor: -valEsp,
                 difCondicaoVsSgf: -valEsp,
                 difLiquidoVsSgf: -valEsp,
                 flagsErro: ['FALTANTE_QDP'],
-                motivo: 'Viagem consta no SGF, mas não veio no QDP da Suzano'
+                motivo: 'Viagem consta no SGC, mas não veio no QDP da Suzano'
             };
             faltantesNoQdp.push(itemFaltanteQdp);
             resultado.push(itemFaltanteQdp);
@@ -769,6 +1013,7 @@ function executarConciliacaoCompleta() {
         somaConsideradoQdp,
         somaCalculadoSgf,
         impFinanceiroCorteLiquido,
+        impFinanceiroReajuste,
         impFinanceiroTarifa,
         impFinanceiroVolume,
         impFinanceiroFaltamSgf,
@@ -814,14 +1059,14 @@ function atualizarPainelQdpDif() {
 
     const lblTitDif = document.getElementById('lblTituloDiferencaFin');
     if (lblTitDif) {
-        lblTitDif.innerText = isLiquido ? 'Diferença (QDP Líquido vs SGF)' : 'Diferença (QDP Condição vs SGF)';
+        lblTitDif.innerText = isLiquido ? 'Diferença (QDP Líquido vs SGC)' : 'Diferença (QDP Condição vs SGC)';
     }
 
     const thDif = document.getElementById('thColunaDifValor');
     if (thDif) {
         thDif.innerHTML = isLiquido
-            ? `Dif. R$<br><span class="text-[9px] text-amber-400">(Líq. QDP - SGF)</span>`
-            : `Dif. R$<br><span class="text-[9px] text-sky-400">(Cond. QDP - SGF)</span>`;
+            ? `Dif. R$<br><span class="text-[9px] text-amber-400">(Líq. QDP - SGC)</span>`
+            : `Dif. R$<br><span class="text-[9px] text-sky-400">(Cond. QDP - SGC)</span>`;
     }
 
     const boxCond = document.getElementById('boxCardCondicaoQdp');
@@ -844,10 +1089,10 @@ function atualizarPainelQdpDif() {
     }
     if (elSubDif) {
         if (difSgfMenosQdp > 5) {
-            elSubDif.innerText = `SGF - QDP: Falta ${fmtMoney(difSgfMenosQdp)}`;
+            elSubDif.innerText = `SGC - QDP: Falta ${fmtMoney(difSgfMenosQdp)}`;
             elSubDif.className = "text-[10px] font-mono text-rose-300 font-bold mt-0.5";
         } else if (difSgfMenosQdp < -5) {
-            elSubDif.innerText = `QDP acima do SGF em ${fmtMoney(Math.abs(difSgfMenosQdp))}`;
+            elSubDif.innerText = `QDP acima do SGC em ${fmtMoney(Math.abs(difSgfMenosQdp))}`;
             elSubDif.className = "text-[10px] font-mono text-sky-300 font-bold mt-0.5";
         } else {
             elSubDif.innerText = `Valores conciliados`;
@@ -860,11 +1105,17 @@ function atualizarPainelQdpDif() {
     if (painelCausas) {
         painelCausas.classList.remove('hidden');
         const qtdCorteLiq = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DESCONTO_LIQUIDO')).length;
+        const qtdReajuste = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('REAJUSTE_TARIFA')).length;
         const qtdErroTarifa = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('TARIFA')).length;
         const qtdErroDist = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DISTANCIA')).length;
 
         document.getElementById('causa-val-liquido').innerText = `-${fmtMoney(Math.abs(descontoQdp))}`;
         document.getElementById('causa-qtd-liquido').innerText = `${qtdCorteLiq} viagens com desconto`;
+
+        const elValReaj = document.getElementById('causa-val-reajuste');
+        const elQtdReaj = document.getElementById('causa-qtd-reajuste');
+        if (elValReaj) elValReaj.innerText = `${(r.impFinanceiroReajuste || 0) >= 0 ? '+' : ''}${fmtMoney(r.impFinanceiroReajuste || 0)}`;
+        if (elQtdReaj) elQtdReaj.innerText = `${qtdReajuste} viagens c/ tarifa antiga`;
 
         document.getElementById('causa-val-tarifa').innerText = `${(r.impFinanceiroTarifa || 0) >= 0 ? '+' : ''}${fmtMoney(r.impFinanceiroTarifa || 0)}`;
         document.getElementById('causa-qtd-tarifa').innerText = `${qtdErroTarifa} viagens com tarifa dif.`;
@@ -975,6 +1226,7 @@ window.renderizarTabelaQdp = function() {
     const rowsHtml = filtrados.map(q => {
         let badgeClass = '';
         if (q.status === 'OK') badgeClass = 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50';
+        else if (q.usouTarifaAntigaReajuste) badgeClass = 'bg-orange-500/20 text-orange-300 border-orange-500/60';
         else if (q.status === 'DIVERGENTE') badgeClass = 'bg-amber-500/20 text-amber-400 border-amber-500/50';
         else if (q.status === 'FALTANTE_SGF') badgeClass = 'bg-rose-500/20 text-rose-400 border-rose-500/50';
         else badgeClass = 'bg-purple-500/20 text-purple-400 border-purple-500/50';
@@ -1023,12 +1275,12 @@ window.renderizarTabelaQdp = function() {
             <td class="px-3 py-2.5 text-center font-mono whitespace-nowrap">${strAsf}</td>
             <td class="px-3 py-2.5 text-center font-mono whitespace-nowrap">${strTer}</td>
             <td class="px-3 py-2.5 text-center font-mono font-bold text-sky-300 whitespace-nowrap">${strTarQdp}</td>
-            <td class="px-3 py-2.5 text-center font-mono font-bold ${errTar ? 'text-amber-400' : 'text-emerald-400'} whitespace-nowrap">${strTarSgf}</td>
+            <td class="px-3 py-2.5 text-center font-mono font-bold ${errTar ? (q.usouTarifaAntigaReajuste ? 'text-orange-400' : 'text-amber-400') : 'text-emerald-400'} whitespace-nowrap" title="Tabela aplicada: ${q.tabelaAplicada || '-'}">${strTarSgf}</td>
             <td class="px-3 py-2.5 text-center font-mono whitespace-nowrap ${!isLiquido ? 'text-white font-bold bg-sky-500/5' : 'text-slate-400'}">${strValCondicao}</td>
             <td class="px-3 py-2.5 text-center font-mono whitespace-nowrap ${isLiquido ? 'text-amber-300 font-bold bg-amber-500/5' : 'text-slate-400'}">${strValLiquido}</td>
             <td class="px-3 py-2.5 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">${strValSgf}</td>
             <td class="px-3 py-2.5 text-center font-mono whitespace-nowrap ${corDif}">${q.difValor >= 0 ? '+' : ''}${fmtMoney(q.difValor)}</td>
-            <td class="px-3 py-2.5 text-[11px] font-semibold ${q.status === 'OK' ? 'text-slate-400' : 'text-amber-300'}">${q.motivo}</td>
+            <td class="px-3 py-2.5 text-[11px] font-semibold ${q.status === 'OK' ? 'text-slate-400' : (q.usouTarifaAntigaReajuste ? 'text-orange-300' : 'text-amber-300')}">${q.motivo}</td>
         </tr>`;
     }).join('');
 
@@ -1099,6 +1351,7 @@ window.abrirModalResumoEmailQdp = function() {
     const fmtNum = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const qtdErroDist = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DISTANCIA')).length;
+    const qtdReajuste = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('REAJUSTE_TARIFA')).length;
     const qtdErroTarifa = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('TARIFA')).length;
     const qtdErroVol = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('VOLUME')).length;
     const qtdCorteLiq = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DESCONTO_LIQUIDO')).length;
@@ -1110,7 +1363,6 @@ window.abrirModalResumoEmailQdp = function() {
 
     const resumoUps = montarDadosAgrupadosPorUp();
 
-    // Monta Tabela HTML Rica (Com bordas e cores inline) para colar direto no Outlook / Gmail
     let linhasUpHtml = resumoUps.map(u => {
         const difLiqSgf = u.valorLiquidoQdp - u.valorSgf;
         const difCondSgf = u.valorCondicaoQdp - u.valorSgf;
@@ -1134,16 +1386,16 @@ window.abrirModalResumoEmailQdp = function() {
     const tabelaHtmlEmail = `
         <div id="conteudoHtmlCopiavelEmail" style="font-family: Arial, sans-serif; font-size: 12px; color: #1e293b; background: #ffffff; padding: 16px; border-radius: 8px;">
             <h3 style="margin: 0 0 10px 0; color: #0f172a; font-size: 15px; border-bottom: 2px solid #0f172a; padding-bottom: 6px;">
-                RESUMO EXECUTIVO DE AUDITORIA: QDP SUZANO vs SGF SERRANALOG (${r.metaInfo.periodoStr})
+                RESUMO EXECUTIVO DE AUDITORIA: QDP SUZANO vs SGC SERRANALOG (${r.metaInfo.periodoStr})
             </h3>
             <table style="border-collapse: collapse; width: 100%; margin-bottom: 16px; font-size: 12px;">
                 <thead>
                     <tr style="background-color: #0f172a; color: #ffffff;">
                         <th style="border:1px solid #334155; padding:8px; text-align:left;">INDICADOR FINANCEIRO / OPERACIONAL</th>
-                        <th style="border:1px solid #334155; padding:8px; text-align:center;">NOSSO SGF (DEVERIA SER)</th>
+                        <th style="border:1px solid #334155; padding:8px; text-align:center;">NOSSO SGC (DEVERIA SER)</th>
                         <th style="border:1px solid #334155; padding:8px; text-align:center;">QDP VALOR CONDIÇÃO (S/ DESC.)</th>
                         <th style="border:1px solid #334155; padding:8px; text-align:center;">QDP VALOR LÍQUIDO (CONSIDERADO)</th>
-                        <th style="border:1px solid #334155; padding:8px; text-align:center;">DIFERENÇA (LÍQUIDO - SGF)</th>
+                        <th style="border:1px solid #334155; padding:8px; text-align:center;">DIFERENÇA (LÍQUIDO - SGC)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1158,15 +1410,15 @@ window.abrirModalResumoEmailQdp = function() {
                         <td style="border:1px solid #cbd5e1; padding:7px 8px; font-weight:bold;">Quantidade de Viagens / Volume (m³)</td>
                         <td style="border:1px solid #cbd5e1; padding:7px 8px; text-align:center;">${r.totalSgf} viagens (${fmtNum(r.somaVolSgf || 0)} m³)</td>
                         <td style="border:1px solid #cbd5e1; padding:7px 8px; text-align:center;" colspan="2">${r.totalQdp} viagens (${fmtNum(r.somaVolQdp)} m³)</td>
-                        <td style="border:1px solid #cbd5e1; padding:7px 8px; text-align:center; font-weight:bold;">Faltam no QDP: ${r.countFaltantesQdp} | Faltam no SGF: ${r.countFaltantesSgf}</td>
+                        <td style="border:1px solid #cbd5e1; padding:7px 8px; text-align:center; font-weight:bold;">Faltam no QDP: ${r.countFaltantesQdp} | Faltam no SGC: ${r.countFaltantesSgf}</td>
                     </tr>
                     <tr>
                         <td style="border:1px solid #cbd5e1; padding:7px 8px; font-weight:bold;">Diagnóstico das Divergências</td>
                         <td style="border:1px solid #cbd5e1; padding:7px 8px; text-align:center;" colspan="4">
-                            <b>Corte no Valor Líquido (Condição - Líquido):</b> -${fmtMoney(descontoEntreCondicaoELiquido)} (${qtdCorteLiq} viagens) |
-                            <b>Dif. se usado Valor Condição:</b> ${fmtMoney(difCondicaoVsSgf)} |
+                            <b>Tarifa Antiga (Pós-Reajuste):</b> ${qtdReajuste} viagens (${fmtMoney(r.impFinanceiroReajuste || 0)}) |
+                            <b>Corte no Valor Líquido:</b> -${fmtMoney(descontoEntreCondicaoELiquido)} (${qtdCorteLiq} viagens) |
                             <b>Erros Tarifa:</b> ${qtdErroTarifa} |
-                            <b>Erros Distância:</b> ${qtdErroDist} (Colunas Asfalto/Terra invertidas no QDP)
+                            <b>Erros Distância:</b> ${qtdErroDist}
                         </td>
                     </tr>
                 </tbody>
@@ -1178,17 +1430,17 @@ window.abrirModalResumoEmailQdp = function() {
                     <tr style="background-color: #1e293b; color: #ffffff;">
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">UP</th>
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">Município</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Viagens (QDP/SGF)</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Volume m³ (QDP/SGF)</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Asfalto km (QDP/SGF)</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Terra km (QDP/SGF)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Viagens (QDP/SGC)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Volume m³ (QDP/SGC)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Asfalto km (QDP/SGC)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Terra km (QDP/SGC)</th>
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">Tarifa QDP</th>
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">Nossa Tarifa</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Nosso Valor SGF</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Nosso Valor SGC</th>
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">QDP Condição</th>
                         <th style="border:1px solid #334155; padding:6px; text-align:center;">QDP Líquido</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Dif (Cond - SGF)</th>
-                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Dif (Líq - SGF)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Dif (Cond - SGC)</th>
+                        <th style="border:1px solid #334155; padding:6px; text-align:center;">Dif (Líq - SGC)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1203,7 +1455,7 @@ window.abrirModalResumoEmailQdp = function() {
 
     let linhasUpTexto = resumoUps.map(u => {
         const difTar = u.tarifaQdp - u.nossaTarifa;
-        return `  • UP ${u.up.padEnd(7, ' ')} | Viagens (QDP: ${u.viagensQdp} / SGF: ${u.viagensSgf}) | Dist. QDP (Asf: ${u.asfaltoQdp.toFixed(1)} / Ter: ${u.terraQdp.toFixed(1)} km) vs SGF (Asf: ${u.asfaltoSgf.toFixed(1)} / Ter: ${u.terraSgf.toFixed(1)} km) | Tarifa QDP: ${fmtMoney(u.tarifaQdp)} vs Nossa Tarifa: ${fmtMoney(u.nossaTarifa)} (Dif: ${fmtMoney(difTar)}) | Nosso SGF: ${fmtMoney(u.valorSgf)} | QDP Condição: ${fmtMoney(u.valorCondicaoQdp)} | QDP Líquido: ${fmtMoney(u.valorLiquidoQdp)}`;
+        return `  • UP ${u.up.padEnd(7, ' ')} | Viagens (QDP: ${u.viagensQdp} / SGC: ${u.viagensSgf}) | Dist. QDP (Asf: ${u.asfaltoQdp.toFixed(1)} / Ter: ${u.terraQdp.toFixed(1)} km) vs SGC (Asf: ${u.asfaltoSgf.toFixed(1)} / Ter: ${u.terraSgf.toFixed(1)} km) | Tarifa QDP: ${fmtMoney(u.tarifaQdp)} vs Nossa Tarifa: ${fmtMoney(u.nossaTarifa)} (Dif: ${fmtMoney(difTar)}) | Nosso SGC: ${fmtMoney(u.valorSgf)} | QDP Condição: ${fmtMoney(u.valorCondicaoQdp)} | QDP Líquido: ${fmtMoney(u.valorLiquidoQdp)}`;
     }).join('\n');
 
     const listaFaltantesQdp = window.qdpResultadoConciliacao.filter(x => x.status === 'FALTANTE_QDP');
@@ -1211,41 +1463,39 @@ window.abrirModalResumoEmailQdp = function() {
 
     let blocoFaltantes = '';
     if (listaFaltantesQdp.length > 0) {
-        blocoFaltantes += `\n4. VIAGENS REALIZADAS (SGF) QUE NÃO CONSTAM NO QDP (${listaFaltantesQdp.length} viagens - Impacto: -${fmtMoney(r.impFinanceiroFaltamQdp || 0)}):\n`;
-        blocoFaltantes += listaFaltantesQdp.slice(0, 25).map(v => `  - Mov: ${v.nrMovimento} | Data: ${v.dataStr} | Placa: ${v.placa} | UP: ${v.up} | Vol: ${v.sist_volume.toFixed(2)} m³ | Valor SGF: ${fmtMoney(v.sist_valor)}`).join('\n');
+        blocoFaltantes += `\n4. VIAGENS REALIZADAS (SGC) QUE NÃO CONSTAM NO QDP (${listaFaltantesQdp.length} viagens - Impacto: -${fmtMoney(r.impFinanceiroFaltamQdp || 0)}):\n`;
+        blocoFaltantes += listaFaltantesQdp.slice(0, 25).map(v => `  - Mov: ${v.nrMovimento} | Data: ${v.dataStr} | Placa: ${v.placa} | UP: ${v.up} | Vol: ${v.sist_volume.toFixed(2)} m³ | Valor SGC: ${fmtMoney(v.sist_valor)}`).join('\n');
         if (listaFaltantesQdp.length > 25) blocoFaltantes += `\n  (... e mais ${listaFaltantesQdp.length - 25} viagens na aba '4. Viagens Faltantes' da planilha anexa)`;
     }
     if (listaFaltantesSgf.length > 0) {
-        blocoFaltantes += `\n\n5. VIAGENS NO QDP NÃO LOCALIZADAS NO SGF (${listaFaltantesSgf.length} viagens):\n`;
+        blocoFaltantes += `\n\n5. VIAGENS NO QDP NÃO LOCALIZADAS NO SGC (${listaFaltantesSgf.length} viagens):\n`;
         blocoFaltantes += listaFaltantesSgf.slice(0, 25).map(v => `  - Mov: ${v.nrMovimento} | Data: ${v.dataStr} | Placa: ${v.placa} | UP: ${v.up} | Vol: ${v.volume.toFixed(2)} m³ | Valor Condição QDP: ${fmtMoney(v.valorBrutoQdp)}`).join('\n');
     }
 
     const textoEmail = `Prezados,
 
-Segue o Resumo Executivo da Auditoria e Conciliação do QDP (${r.metaInfo.periodoStr}), cruzando os dados enviados pela Suzano com o nosso controle operacional SGF e Tarifador Vigente:
+Segue o Resumo Executivo da Auditoria e Conciliação do QDP (${r.metaInfo.periodoStr}), cruzando os dados enviados pela Suzano com o nosso controle operacional SGC e Tarifador Vigente (por data de vigência):
 
 ================================================================================
 1. SÍNTESE FINANCEIRA DIRETA (POR QUE OS VALORES NÃO BATEM)
 ================================================================================
-  • Nosso Valor SGF (Deveria Ser): ................... ${fmtMoney(r.somaCalculadoSgf)}
+  • Nosso Valor SGC (Deveria Ser): ................... ${fmtMoney(r.somaCalculadoSgf)}
   • Valor QDP (Coluna 'Valor condição' s/ desconto): . ${fmtMoney(r.somaBrutoQdp)}
   • Valor Líquido QDP (Coluna 'Valor líquido' pago): . ${fmtMoney(r.somaLiqQdp)}
   ------------------------------------------------------------------------------
-  ► DIFERENÇA (Nosso SGF - Valor Líquido QDP): ....... Falta pagar ${fmtMoney(faltaPagarLiquido)} (${fmtMoney(difLiquidoVsSgf)})
+  ► DIFERENÇA (Nosso SGC - Valor Líquido QDP): ....... Falta pagar ${fmtMoney(faltaPagarLiquido)} (${fmtMoney(difLiquidoVsSgf)})
+  ► Viagens com Tarifa Antiga (Pós-Reajuste): ........ ${qtdReajuste} viagens (Impacto: ${fmtMoney(r.impFinanceiroReajuste || 0)})
   ► Desconto aplicado no QDP (Condição - Líquido): ... -${fmtMoney(descontoEntreCondicaoELiquido)} (em ${qtdCorteLiq} viagens)
-  ► Diferença se usado 'Valor condição' (Cond - SGF):  ${difCondicaoVsSgf >= 0 ? '+' : ''}${fmtMoney(difCondicaoVsSgf)}
-
-  * Diagnóstico Principal:
-    1) O QDP está considerando a coluna 'Valor líquido' (${fmtMoney(r.somaLiqQdp)}) com desconto de ${fmtMoney(descontoEntreCondicaoELiquido)}, quando deveria considerar o valor cheio da coluna 'Valor condição' (${fmtMoney(r.somaBrutoQdp)}) sem descontos.
-    2) Na planilha do QDP, as colunas 'Distância Asfalto' e 'Distância Terra' estão invertidas (a coluna Asfalto exibe a quilometragem de Terra e vice-versa).
+  ► Diferença se usado 'Valor condição' (Cond - SGC):  ${difCondicaoVsSgf >= 0 ? '+' : ''}${fmtMoney(difCondicaoVsSgf)}
 
 ================================================================================
 2. BALANÇO DE VIAGENS E CAUSAS OPERACIONAIS (${r.metaInfo.periodoStr})
 ================================================================================
   • Viagens no QDP: ${r.totalQdp.toLocaleString('pt-BR')} viagens (${fmtNum(r.somaVolQdp)} m³)
-  • Viagens no SGF: ${r.totalSgf.toLocaleString('pt-BR')} viagens (${fmtNum(r.somaVolSgf || 0)} m³)
-  • Viagens Faltando no QDP (Realizadas no SGF): ${r.countFaltantesQdp} viagens (-${fmtMoney(r.impFinanceiroFaltamQdp || 0)})
-  • Viagens Faltando no SGF (Apenas no QDP):     ${r.countFaltantesSgf} viagens (+${fmtMoney(r.impFinanceiroFaltamSgf || 0)})
+  • Viagens no SGC: ${r.totalSgf.toLocaleString('pt-BR')} viagens (${fmtNum(r.somaVolSgf || 0)} m³)
+  • Viagens Faltando no QDP (Realizadas no SGC): ${r.countFaltantesQdp} viagens (-${fmtMoney(r.impFinanceiroFaltamQdp || 0)})
+  • Viagens Faltando no SGC (Apenas no QDP):     ${r.countFaltantesSgf} viagens (+${fmtMoney(r.impFinanceiroFaltamSgf || 0)})
+  • Viagens com Tarifa Antiga (Reajuste):        ${qtdReajuste} viagens (Impacto: ${fmtMoney(r.impFinanceiroReajuste || 0)})
   • Viagens com Divergência de Tarifa (R$/m³):   ${qtdErroTarifa} viagens (Impacto: ${fmtMoney(r.impFinanceiroTarifa || 0)})
   • Viagens com Divergência de Distância (km):   ${qtdErroDist} viagens
   • Viagens com Divergência de Volume (m³):      ${qtdErroVol} viagens (Impacto: ${fmtMoney(r.impFinanceiroVolume || 0)})
@@ -1350,14 +1600,13 @@ function estilizarPlanilhaExcelProfissional(ws, jsonData, opcoes = {}) {
         right: { style: "thin", color: { rgb: "334155" } }
     };
 
-    // Identifica o tipo de cada coluna pelo título
     const colTypes = headers.map((h, idx) => {
         const hn = h.toUpperCase();
         if (opcoes.isResumoExecutivo) {
             if (idx === 0 || idx === 1 || idx === 5) return 'TEXT_LEFT';
             return 'AUTO_RESUMO';
         }
-        if (hn.includes('DIAGNÓSTICO') || hn.includes('MOTIVO') || hn.includes('OBSERVAÇÃO') || hn.includes('EXPLICAÇÃO')) return 'TEXT_LEFT';
+        if (hn.includes('DIAGNÓSTICO') || hn.includes('MOTIVO') || hn.includes('OBSERVAÇÃO') || hn.includes('EXPLICAÇÃO') || hn.includes('TABELA APLICADA')) return 'TEXT_LEFT';
         if (hn.includes('(R$)') || hn.includes('VALOR') || hn.includes('TARIFA') || hn.includes('DESCONTO') || hn.includes('IMPACTO') || hn.includes('DIF. (')) return 'CURRENCY';
         if (hn.includes('(M³)') || hn.includes('VOLUME') || hn.includes('(KM)') || hn.includes('ASFALTO') || hn.includes('TERRA')) return 'DECIMAL';
         if (hn.includes('VIAGENS') || hn.includes('FALTAM') || hn.includes('QTD')) return 'INTEGER';
@@ -1429,7 +1678,7 @@ function estilizarPlanilhaExcelProfissional(ws, jsonData, opcoes = {}) {
                 const indicadorNome = String(rowObj[headers[1]] || '').toUpperCase();
                 if (typeof cell.v === 'number') {
                     cell.t = 'n';
-                    if (indicadorNome.includes('(R$)') || indicadorNome.includes('FATURAMENTO') || indicadorNome.includes('FINANCEIR') || indicadorNome.includes('CORTE') || indicadorNome.includes('TARIFA') || indicadorNome.includes('IMPACTO')) {
+                    if (indicadorNome.includes('(R$)') || indicadorNome.includes('FATURAMENTO') || indicadorNome.includes('FINANCEIR') || indicadorNome.includes('CORTE') || indicadorNome.includes('TARIFA') || indicadorNome.includes('IMPACTO') || indicadorNome.includes('REAJUSTE')) {
                         numFmt = 'R$ #,##0.00;[Red]-R$ #,##0.00;"R$ 0,00"';
                         isBold = true;
                         if (cell.v < -0.01) fontColor = "BE123C";
@@ -1441,13 +1690,13 @@ function estilizarPlanilhaExcelProfissional(ws, jsonData, opcoes = {}) {
                 }
             }
 
-            // Destaque suave para a coluna Status
             if (C === 0 && !opcoes.isResumoExecutivo) {
                 const stVal = String(cell.v || '').toUpperCase();
                 isBold = true;
                 if (stVal.includes('CONCILIADA')) { bgRgb = "DCFCE7"; fontColor = "166534"; }
+                else if (stVal.includes('TARIFA ANTIGA')) { bgRgb = "FFEDD5"; fontColor = "9A3412"; }
                 else if (stVal.includes('DIVERGENTE')) { bgRgb = "FEF3C7"; fontColor = "92400E"; }
-                else if (stVal.includes('FALTA NO SGF')) { bgRgb = "FFE4E6"; fontColor = "9F1239"; }
+                else if (stVal.includes('FALTA NO SGC')) { bgRgb = "FFE4E6"; fontColor = "9F1239"; }
                 else if (stVal.includes('FALTA NO QDP')) { bgRgb = "F3E8FF"; fontColor = "6B21A8"; }
             }
 
@@ -1465,7 +1714,6 @@ function estilizarPlanilhaExcelProfissional(ws, jsonData, opcoes = {}) {
         }
     }
 
-    // Calcula largura ideal de cada coluna com folga para máscara R$
     const colWidths = headers.map((k, colIdx) => {
         let maxLen = k.length + 4;
         for (let i = 0; i < Math.min(jsonData.length, 400); i++) {
@@ -1482,7 +1730,6 @@ function estilizarPlanilhaExcelProfissional(ws, jsonData, opcoes = {}) {
     });
     ws['!cols'] = colWidths;
 
-    // Altura das linhas mais confortável para leitura
     const rowsHeights = [{ hpt: 28 }];
     for (let r = 1; r <= range.e.r; r++) {
         rowsHeights.push({ hpt: 20 });
@@ -1508,6 +1755,7 @@ function exportarQdpDifParaExcel() {
     const wb = XLSX.utils.book_new();
 
     const qtdErroDist = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DISTANCIA')).length;
+    const qtdReajuste = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('REAJUSTE_TARIFA')).length;
     const qtdErroTarifa = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('TARIFA')).length;
     const qtdErroVol = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('VOLUME')).length;
     const qtdCorteLiq = window.qdpResultadoConciliacao.filter(x => x.flagsErro && x.flagsErro.includes('DESCONTO_LIQUIDO')).length;
@@ -1523,41 +1771,39 @@ function exportarQdpDifParaExcel() {
     const tarifaMediaCondQdp = r.somaVolQdp > 0 ? (r.somaBrutoQdp / r.somaVolQdp) : 0;
     const tarifaMediaLiqQdp = r.somaVolQdp > 0 ? (r.somaLiqQdp / r.somaVolQdp) : 0;
 
-    // =========================================================================
-    // ABA 1: RESUMO EXECUTIVO COMPLETO (ESTRUTURADO EM BLOCOS CLAROS)
-    // =========================================================================
+    // ABA 1: RESUMO EXECUTIVO COMPLETO
     const abaResumoExecutivo = [
         {
             "Bloco Executivo": "► 1. PARÂMETROS DA AUDITORIA",
             "Indicador / Métrica Analisada": "Período de Emissão Auditado (Data Emisão Mvt)",
-            "Nosso Controle (SGF)": r.metaInfo.periodoStr,
+            "Nosso Controle (SGC)": r.metaInfo.periodoStr,
             "QDP Valor Condição (s/ Desc.)": r.metaInfo.fileName,
             "QDP Valor Líquido (Considerado)": r.modoColunaValor === 'LIQUIDO' ? "Base Ativa: Valor Líquido" : "Base Ativa: Valor Condição",
             "Diferença / Impacto Apurado": r.desinvertido ? "Asfalto/Terra QDP Desinvertido" : "Distâncias Originais",
-            "Diagnóstico Executivo / Explicação Direta": `Tarifador SGF utilizado: ${window.tarifadorQdpAtivo ? window.tarifadorQdpAtivo.nome : 'Padrão CTE'}`
+            "Diagnóstico Executivo / Explicação Direta": `Tarifador SGC com vigência histórica ativa (${(window.tarifadoresQdpLista || []).length} tabela(s) carregadas)`
         },
         {
             "Bloco Executivo": "► 2. BALANÇO OPERACIONAL",
             "Indicador / Métrica Analisada": "Quantidade Total de Viagens no Período",
-            "Nosso Controle (SGF)": r.totalSgf,
+            "Nosso Controle (SGC)": r.totalSgf,
             "QDP Valor Condição (s/ Desc.)": r.totalQdp,
             "QDP Valor Líquido (Considerado)": r.totalQdp,
             "Diferença / Impacto Apurado": r.totalQdp - r.totalSgf,
-            "Diagnóstico Executivo / Explicação Direta": `Conciliadas OK: ${r.countOk} | Faltam no QDP: ${r.countFaltantesQdp} | Faltam no SGF: ${r.countFaltantesSgf}`
+            "Diagnóstico Executivo / Explicação Direta": `Conciliadas OK: ${r.countOk} | Faltam no QDP: ${r.countFaltantesQdp} | Faltam no SGC: ${r.countFaltantesSgf}`
         },
         {
             "Bloco Executivo": "2. BALANÇO OPERACIONAL",
             "Indicador / Métrica Analisada": "Volume Total Transportado (m³)",
-            "Nosso Controle (SGF)": Number((r.somaVolSgf || 0).toFixed(2)),
+            "Nosso Controle (SGC)": Number((r.somaVolSgf || 0).toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(r.somaVolQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(r.somaVolQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((r.somaVolQdp - (r.somaVolSgf || 0)).toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": "Diferença física de volume entre a base QDP e o banco SGF"
+            "Diagnóstico Executivo / Explicação Direta": "Diferença física de volume entre a base QDP e o banco SGC"
         },
         {
             "Bloco Executivo": "2. BALANÇO OPERACIONAL",
             "Indicador / Métrica Analisada": "Caixa Média por Viagem (m³)",
-            "Nosso Controle (SGF)": Number(volMedioSgf.toFixed(2)),
+            "Nosso Controle (SGC)": Number(volMedioSgf.toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(volMedioQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(volMedioQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((volMedioQdp - volMedioSgf).toFixed(2)),
@@ -1566,34 +1812,34 @@ function exportarQdpDifParaExcel() {
         {
             "Bloco Executivo": "► 3. BALANÇO FINANCEIRO (R$)",
             "Indicador / Métrica Analisada": "Faturamento Total Apurado (R$)",
-            "Nosso Controle (SGF)": Number(r.somaCalculadoSgf.toFixed(2)),
+            "Nosso Controle (SGC)": Number(r.somaCalculadoSgf.toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(r.somaBrutoQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(r.somaLiqQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number(difLiquidoVsSgf.toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": `Suzano está pagando pelo Valor Líquido (Falta pagar R$ ${faltaPagarSgfMenosLiq.toLocaleString('pt-BR', {minimumFractionDigits:2})} frente ao SGF)`
+            "Diagnóstico Executivo / Explicação Direta": `Suzano está pagando pelo Valor Líquido (Falta pagar R$ ${faltaPagarSgfMenosLiq.toLocaleString('pt-BR', {minimumFractionDigits:2})} frente ao SGC)`
         },
         {
             "Bloco Executivo": "3. BALANÇO FINANCEIRO (R$)",
             "Indicador / Métrica Analisada": "Diferença se Considerado 'Valor condição' (Sem Desconto) (R$)",
-            "Nosso Controle (SGF)": Number(r.somaCalculadoSgf.toFixed(2)),
+            "Nosso Controle (SGC)": Number(r.somaCalculadoSgf.toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(r.somaBrutoQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(r.somaBrutoQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number(difCondicaoVsSgf.toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": "Caso a Suzano pagasse a coluna 'Valor condição' sem descontos, a diferença seria mínima"
+            "Diagnóstico Executivo / Explicação Direta": "Comparação usando a coluna 'Valor condição' sem descontos"
         },
         {
             "Bloco Executivo": "3. BALANÇO FINANCEIRO (R$)",
             "Indicador / Métrica Analisada": "Tarifa Média Efetiva por m³ (R$)",
-            "Nosso Controle (SGF)": Number(tarifaMediaSgf.toFixed(2)),
+            "Nosso Controle (SGC)": Number(tarifaMediaSgf.toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(tarifaMediaCondQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(tarifaMediaLiqQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((tarifaMediaLiqQdp - tarifaMediaSgf).toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": "Queda na tarifa média efetiva causada pelo corte no Valor Líquido"
+            "Diagnóstico Executivo / Explicação Direta": "Comparação da tarifa média por m³ entre SGC e QDP"
         },
         {
             "Bloco Executivo": "► 4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
             "Indicador / Métrica Analisada": "Causa 1: Corte Indevido no Valor Líquido (Condição - Líquido) (R$)",
-            "Nosso Controle (SGF)": 0,
+            "Nosso Controle (SGC)": 0,
             "QDP Valor Condição (s/ Desc.)": Number(r.somaBrutoQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(r.somaLiqQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((-descontoCondicaoMenosLiq).toFixed(2)),
@@ -1601,8 +1847,17 @@ function exportarQdpDifParaExcel() {
         },
         {
             "Bloco Executivo": "4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
-            "Indicador / Métrica Analisada": "Causa 2: Divergência de Tarifa Unitária (QDP vs Tarifador SGF) (R$)",
-            "Nosso Controle (SGF)": Number(tarifaMediaSgf.toFixed(2)),
+            "Indicador / Métrica Analisada": "Causa 2: QDP usando Tarifa Antiga (Pós-Reajuste) (R$)",
+            "Nosso Controle (SGC)": qtdReajuste,
+            "QDP Valor Condição (s/ Desc.)": 0,
+            "QDP Valor Líquido (Considerado)": 0,
+            "Diferença / Impacto Apurado": Number((r.impFinanceiroReajuste || 0).toFixed(2)),
+            "Diagnóstico Executivo / Explicação Direta": `${qtdReajuste} viagens após a data de reajuste foram pagas com a tabela antiga`
+        },
+        {
+            "Bloco Executivo": "4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
+            "Indicador / Métrica Analisada": "Causa 3: Divergência de Tarifa Unitária Total (QDP vs Tarifador SGC) (R$)",
+            "Nosso Controle (SGC)": Number(tarifaMediaSgf.toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(tarifaMediaCondQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(tarifaMediaCondQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((r.impFinanceiroTarifa || 0).toFixed(2)),
@@ -1610,63 +1865,61 @@ function exportarQdpDifParaExcel() {
         },
         {
             "Bloco Executivo": "4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
-            "Indicador / Métrica Analisada": "Causa 3: Divergência de Volume nas Viagens Conciliadas (R$)",
-            "Nosso Controle (SGF)": Number((r.somaVolSgf || 0).toFixed(2)),
+            "Indicador / Métrica Analisada": "Causa 4: Divergência de Volume nas Viagens Conciliadas (R$)",
+            "Nosso Controle (SGC)": Number((r.somaVolSgf || 0).toFixed(2)),
             "QDP Valor Condição (s/ Desc.)": Number(r.somaVolQdp.toFixed(2)),
             "QDP Valor Líquido (Considerado)": Number(r.somaVolQdp.toFixed(2)),
             "Diferença / Impacto Apurado": Number((r.impFinanceiroVolume || 0).toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": `${qtdErroVol} viagens apresentaram diferença de cubagem (m³) entre QDP e SGF`
+            "Diagnóstico Executivo / Explicação Direta": `${qtdErroVol} viagens apresentaram diferença de cubagem (m³) entre QDP e SGC`
         },
         {
             "Bloco Executivo": "4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
-            "Indicador / Métrica Analisada": "Causa 4: Viagens Realizadas no SGF que Faltam no QDP (R$)",
-            "Nosso Controle (SGF)": r.countFaltantesQdp,
+            "Indicador / Métrica Analisada": "Causa 5: Viagens Realizadas no SGC que Faltam no QDP (R$)",
+            "Nosso Controle (SGC)": r.countFaltantesQdp,
             "QDP Valor Condição (s/ Desc.)": 0,
             "QDP Valor Líquido (Considerado)": 0,
             "Diferença / Impacto Apurado": Number((-(r.impFinanceiroFaltamQdp || 0)).toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": `${r.countFaltantesQdp} viagens estão registradas no nosso SGF mas não vieram no QDP para pagamento`
+            "Diagnóstico Executivo / Explicação Direta": `${r.countFaltantesQdp} viagens estão registradas no nosso SGC mas não vieram no QDP para pagamento`
         },
         {
             "Bloco Executivo": "4. DIAGNÓSTICO POR CAUSA RAIZ (R$)",
-            "Indicador / Métrica Analisada": "Causa 5: Viagens no QDP que Faltam Lançar no SGF (R$)",
-            "Nosso Controle (SGF)": 0,
+            "Indicador / Métrica Analisada": "Causa 6: Viagens no QDP que Faltam Lançar no SGC (R$)",
+            "Nosso Controle (SGC)": 0,
             "QDP Valor Condição (s/ Desc.)": r.countFaltantesSgf,
             "QDP Valor Líquido (Considerado)": r.countFaltantesSgf,
             "Diferença / Impacto Apurado": Number((r.impFinanceiroFaltamSgf || 0).toFixed(2)),
-            "Diagnóstico Executivo / Explicação Direta": `${r.countFaltantesSgf} viagens vieram pagas no QDP mas ainda não constam na base do SGF`
+            "Diagnóstico Executivo / Explicação Direta": `${r.countFaltantesSgf} viagens vieram pagas no QDP mas ainda não constam na base do SGC`
         }
     ];
     const wsResumo = XLSX.utils.json_to_sheet(abaResumoExecutivo);
     estilizarPlanilhaExcelProfissional(wsResumo, abaResumoExecutivo, { isResumoExecutivo: true });
     XLSX.utils.book_append_sheet(wb, wsResumo, "1. Resumo Executivo");
 
-    // =========================================================================
-    // ABA 2: RESUMO TABULADO POR UP / PROJETO (COM LINHA DE TOTAL GERAL)
-    // =========================================================================
+    // ABA 2: RESUMO TABULADO POR UP / PROJETO
     const dadosUpsBrutos = montarDadosAgrupadosPorUp();
     const resumoUps = dadosUpsBrutos.map(u => ({
         "UP / Projeto": u.up,
         "Município": u.municipio,
         "Viagens QDP": u.viagensQdp,
-        "Viagens SGF": u.viagensSgf,
-        "Faltam no SGF": u.faltantesSgf,
+        "Viagens SGC": u.viagensSgf,
+        "Faltam no SGC": u.faltantesSgf,
         "Faltam no QDP": u.faltantesQdp,
         "Com Divergência": u.divergentes,
         "Volume QDP (m³)": Number(u.volQdp.toFixed(2)),
-        "Volume SGF (m³)": Number(u.volSgf.toFixed(2)),
+        "Volume SGC (m³)": Number(u.volSgf.toFixed(2)),
         "Asfalto QDP Corrigido (km)": Number(u.asfaltoQdp.toFixed(2)),
-        "Asfalto SGF (km)": Number(u.asfaltoSgf.toFixed(2)),
+        "Asfalto SGC (km)": Number(u.asfaltoSgf.toFixed(2)),
         "Terra QDP Corrigido (km)": Number(u.terraQdp.toFixed(2)),
-        "Terra SGF (km)": Number(u.terraSgf.toFixed(2)),
+        "Terra SGC (km)": Number(u.terraSgf.toFixed(2)),
         "Tarifa QDP Considerada (R$)": Number(u.tarifaQdp.toFixed(2)),
         "Nossa Tarifa Deveria Ser (R$)": Number(u.nossaTarifa.toFixed(2)),
         "Diferença Tarifa (R$)": Number((u.tarifaQdp - u.nossaTarifa).toFixed(2)),
-        "Nosso Valor SGF (Deveria Ser R$)": Number(u.valorSgf.toFixed(2)),
+        "Nosso Valor SGC (Deveria Ser R$)": Number(u.valorSgf.toFixed(2)),
         "Valor Condição QDP (s/ Desc. R$)": Number(u.valorCondicaoQdp.toFixed(2)),
         "Valor Líquido QDP (c/ Desc. R$)": Number(u.valorLiquidoQdp.toFixed(2)),
         "Desconto QDP (Cond - Líq R$)": Number((u.valorCondicaoQdp - u.valorLiquidoQdp).toFixed(2)),
-        "Dif. (Condição QDP - SGF) (R$)": Number((u.valorCondicaoQdp - u.valorSgf).toFixed(2)),
-        "Dif. (Líquido QDP - SGF) (R$)": Number((u.valorLiquidoQdp - u.valorSgf).toFixed(2))
+        "Dif. (Condição QDP - SGC) (R$)": Number((u.valorCondicaoQdp - u.valorSgf).toFixed(2)),
+        "Dif. (Líquido QDP - SGC) (R$)": Number((u.valorLiquidoQdp - u.valorSgf).toFixed(2))
     }));
 
     if (resumoUps.length > 0) {
@@ -1674,25 +1927,25 @@ function exportarQdpDifParaExcel() {
             "UP / Projeto": "TOTAL GERAL",
             "Município": `${resumoUps.length} UPs`,
             "Viagens QDP": r.totalQdp,
-            "Viagens SGF": r.totalSgf,
-            "Faltam no SGF": r.countFaltantesSgf,
+            "Viagens SGC": r.totalSgf,
+            "Faltam no SGC": r.countFaltantesSgf,
             "Faltam no QDP": r.countFaltantesQdp,
             "Com Divergência": r.countDivergentes,
             "Volume QDP (m³)": Number(r.somaVolQdp.toFixed(2)),
-            "Volume SGF (m³)": Number((r.somaVolSgf || 0).toFixed(2)),
+            "Volume SGC (m³)": Number((r.somaVolSgf || 0).toFixed(2)),
             "Asfalto QDP Corrigido (km)": 0,
-            "Asfalto SGF (km)": 0,
+            "Asfalto SGC (km)": 0,
             "Terra QDP Corrigido (km)": 0,
-            "Terra SGF (km)": 0,
+            "Terra SGC (km)": 0,
             "Tarifa QDP Considerada (R$)": Number(tarifaMediaCondQdp.toFixed(2)),
             "Nossa Tarifa Deveria Ser (R$)": Number(tarifaMediaSgf.toFixed(2)),
             "Diferença Tarifa (R$)": Number((tarifaMediaCondQdp - tarifaMediaSgf).toFixed(2)),
-            "Nosso Valor SGF (Deveria Ser R$)": Number(r.somaCalculadoSgf.toFixed(2)),
+            "Nosso Valor SGC (Deveria Ser R$)": Number(r.somaCalculadoSgf.toFixed(2)),
             "Valor Condição QDP (s/ Desc. R$)": Number(r.somaBrutoQdp.toFixed(2)),
             "Valor Líquido QDP (c/ Desc. R$)": Number(r.somaLiqQdp.toFixed(2)),
             "Desconto QDP (Cond - Líq R$)": Number(descontoCondicaoMenosLiq.toFixed(2)),
-            "Dif. (Condição QDP - SGF) (R$)": Number(difCondicaoVsSgf.toFixed(2)),
-            "Dif. (Líquido QDP - SGF) (R$)": Number(difLiquidoVsSgf.toFixed(2))
+            "Dif. (Condição QDP - SGC) (R$)": Number(difCondicaoVsSgf.toFixed(2)),
+            "Dif. (Líquido QDP - SGC) (R$)": Number(difLiquidoVsSgf.toFixed(2))
         });
 
         const wsUps = XLSX.utils.json_to_sheet(resumoUps);
@@ -1700,7 +1953,6 @@ function exportarQdpDifParaExcel() {
         XLSX.utils.book_append_sheet(wb, wsUps, "2. Resumo por UP");
     }
 
-    // Formatador padrão para as abas de listagem de viagens + Linha de Totalização
     const montarListaFormatadaComTotal = (listaViagens) => {
         const linhas = listaViagens.map(q => ({
             "Status Conciliação": q.statusLabel,
@@ -1710,24 +1962,25 @@ function exportarQdpDifParaExcel() {
             "Tipo Conjunto": q.meioTransporte || '-',
             "UP": q.up || '-',
             "Município Partida": q.municipio || '-',
+            "Tabela Aplicada (SGC)": q.tabelaAplicada || '-',
             "Volume QDP (m³)": Number(q.volume.toFixed(2)),
-            "Volume SGF (m³)": Number(q.sist_volume.toFixed(2)),
+            "Volume SGC (m³)": Number(q.sist_volume.toFixed(2)),
             "Dif. Volume (m³)": Number((q.volume - q.sist_volume).toFixed(2)),
             "Asfalto QDP Corrigido (km)": Number(q.asfalto.toFixed(2)),
-            "Asfalto SGF (km)": Number(q.sist_asfalto.toFixed(2)),
+            "Asfalto SGC (km)": Number(q.sist_asfalto.toFixed(2)),
             "Dif. Asfalto (km)": Number((q.asfalto - q.sist_asfalto).toFixed(2)),
             "Terra QDP Corrigido (km)": Number(q.terra.toFixed(2)),
-            "Terra SGF (km)": Number(q.sist_terra.toFixed(2)),
+            "Terra SGC (km)": Number(q.sist_terra.toFixed(2)),
             "Dif. Terra (km)": Number((q.terra - q.sist_terra).toFixed(2)),
             "Tarifa QDP Considerada (R$)": Number(q.tarifa.toFixed(2)),
             "Nossa Tarifa Deveria Ser (R$)": Number(q.sist_tarifa.toFixed(2)),
             "Dif. Tarifa (R$)": Number((q.difTarifa || 0).toFixed(2)),
-            "Nosso Valor SGF (Deveria Ser R$)": Number(q.sist_valor.toFixed(2)),
+            "Nosso Valor SGC (Deveria Ser R$)": Number(q.sist_valor.toFixed(2)),
             "Valor Condição QDP (s/ Desc. R$)": Number(q.valorBrutoQdp.toFixed(2)),
             "Valor Líquido QDP (c/ Desc. R$)": Number(q.valorLiquido.toFixed(2)),
             "Desconto no QDP (Cond - Líq R$)": Number((q.descontoInternoQdp || 0).toFixed(2)),
-            "Dif. (Valor Condição - SGF R$)": Number((q.difCondicaoVsSgf || 0).toFixed(2)),
-            "Dif. (Valor Líquido - SGF R$)": Number((q.difLiquidoVsSgf || 0).toFixed(2)),
+            "Dif. (Valor Condição - SGC R$)": Number((q.difCondicaoVsSgf || 0).toFixed(2)),
+            "Dif. (Valor Líquido - SGC R$)": Number((q.difLiquidoVsSgf || 0).toFixed(2)),
             "Diagnóstico / Motivo da Divergência": q.motivo
         }));
 
@@ -1749,31 +2002,31 @@ function exportarQdpDifParaExcel() {
                 "Tipo Conjunto": "-",
                 "UP": "-",
                 "Município Partida": "-",
+                "Tabela Aplicada (SGC)": "-",
                 "Volume QDP (m³)": Number(totVolQdp.toFixed(2)),
-                "Volume SGF (m³)": Number(totVolSgf.toFixed(2)),
+                "Volume SGC (m³)": Number(totVolSgf.toFixed(2)),
                 "Dif. Volume (m³)": Number((totVolQdp - totVolSgf).toFixed(2)),
                 "Asfalto QDP Corrigido (km)": 0,
-                "Asfalto SGF (km)": 0,
+                "Asfalto SGC (km)": 0,
                 "Dif. Asfalto (km)": 0,
                 "Terra QDP Corrigido (km)": 0,
-                "Terra SGF (km)": 0,
+                "Terra SGC (km)": 0,
                 "Dif. Terra (km)": 0,
                 "Tarifa QDP Considerada (R$)": 0,
                 "Nossa Tarifa Deveria Ser (R$)": 0,
                 "Dif. Tarifa (R$)": 0,
-                "Nosso Valor SGF (Deveria Ser R$)": Number(totValSgf.toFixed(2)),
+                "Nosso Valor SGC (Deveria Ser R$)": Number(totValSgf.toFixed(2)),
                 "Valor Condição QDP (s/ Desc. R$)": Number(totValCond.toFixed(2)),
                 "Valor Líquido QDP (c/ Desc. R$)": Number(totValLiq.toFixed(2)),
                 "Desconto no QDP (Cond - Líq R$)": Number(totDesc.toFixed(2)),
-                "Dif. (Valor Condição - SGF R$)": Number(totDifCond.toFixed(2)),
-                "Dif. (Valor Líquido - SGF R$)": Number(totDifLiq.toFixed(2)),
+                "Dif. (Valor Condição - SGC R$)": Number(totDifCond.toFixed(2)),
+                "Dif. (Valor Líquido - SGC R$)": Number(totDifLiq.toFixed(2)),
                 "Diagnóstico / Motivo da Divergência": "Soma consolidada dos registros acima"
             });
         }
         return linhas;
     };
 
-    // ABA 3: SOMENTE DIVERGÊNCIAS E DESCONTOS
     const listaErros = window.qdpResultadoConciliacao.filter(q => q.status === 'DIVERGENTE');
     if (listaErros.length > 0) {
         const rowsErros = montarListaFormatadaComTotal(listaErros);
@@ -1782,7 +2035,6 @@ function exportarQdpDifParaExcel() {
         XLSX.utils.book_append_sheet(wb, wsErros, "3. Divergencias e Descontos");
     }
 
-    // ABA 4: VIAGENS FALTANTES (SGF E QDP)
     const listaFaltantes = window.qdpResultadoConciliacao.filter(q => q.status === 'FALTANTE_SGF' || q.status === 'FALTANTE_QDP');
     if (listaFaltantes.length > 0) {
         const rowsFaltantes = montarListaFormatadaComTotal(listaFaltantes);
@@ -1791,7 +2043,6 @@ function exportarQdpDifParaExcel() {
         XLSX.utils.book_append_sheet(wb, wsFaltantes, "4. Viagens Faltantes");
     }
 
-    // ABA 5: BASE COMPLETA CONCILIADA
     const rowsTodos = montarListaFormatadaComTotal(window.qdpResultadoConciliacao);
     const wsTodos = XLSX.utils.json_to_sheet(rowsTodos);
     estilizarPlanilhaExcelProfissional(wsTodos, rowsTodos);
@@ -1808,13 +2059,14 @@ function salvarCacheQdpDif() {
     try {
         const payload = {
             timestamp: Date.now(),
+            filialAtiva: obterFilialAtivaQDP() || 'CENTRAL',
             resumo: window.qdpResumoCache,
             dados: window.qdpResultadoConciliacao,
             linhasBrutas: window.qdpLinhasBrutasCache,
             viagensSgf: window.qdpViagensSgfCache,
             metaInfo: window.qdpMetaInfoCache
         };
-        sessionStorage.setItem(CACHE_KEY_QDP_DIF, JSON.stringify(payload));
+        sessionStorage.setItem(getCacheKeyQdpDif(), JSON.stringify(payload));
     } catch (e) {
         console.warn("[QDP-DIF] Não foi possível salvar no cache de sessão:", e);
     }
@@ -1822,7 +2074,7 @@ function salvarCacheQdpDif() {
 
 function restaurarCacheQdpDif() {
     try {
-        const raw = sessionStorage.getItem(CACHE_KEY_QDP_DIF);
+        const raw = sessionStorage.getItem(getCacheKeyQdpDif());
         if (!raw) return;
         const payload = JSON.parse(raw);
         if (payload && payload.resumo && Array.isArray(payload.dados)) {
@@ -1840,6 +2092,11 @@ function restaurarCacheQdpDif() {
             if (selCol && payload.resumo.modoColunaValor) {
                 selCol.value = payload.resumo.modoColunaValor;
             }
+            const inpIni = document.getElementById('filtroDataIniQdp');
+            const inpFim = document.getElementById('filtroDataFimQdp');
+            if (inpIni && window.qdpMetaInfoCache?.dataIniIso) inpIni.value = window.qdpMetaInfoCache.dataIniIso;
+            if (inpFim && window.qdpMetaInfoCache?.dataFimIso) inpFim.value = window.qdpMetaInfoCache.dataFimIso;
+
             atualizarPainelQdpDif();
         }
     } catch (e) {
@@ -1848,11 +2105,12 @@ function restaurarCacheQdpDif() {
 }
 
 function limparCacheQdpDif() {
-    sessionStorage.removeItem(CACHE_KEY_QDP_DIF);
+    sessionStorage.removeItem(getCacheKeyQdpDif());
     window.qdpResultadoConciliacao = [];
     window.qdpFaltantesNoQdp = [];
     window.qdpResumoCache = null;
     window.qdpLinhasBrutasCache = null;
+    window.qdpViagensBancoBrutasCache = null;
     window.qdpViagensSgfCache = null;
     window.qdpMetaInfoCache = null;
 
