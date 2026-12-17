@@ -8,6 +8,7 @@
     let movimentacoesCache = [];
     let programacoesCache = [];
     let gruasAtivasCache = [];
+    let frotasTransporteCache = [];
     let timerAtualizacao = null;
 
     function getClient() {
@@ -47,6 +48,10 @@
         } else {
             alert(msg);
         }
+    }
+
+    function escAttr(str) {
+        return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
     function formatarDataHora(iso) {
@@ -91,6 +96,18 @@
         return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"><i class="fas fa-plug"></i> ${conector}</span>`;
     }
 
+    function renderIconeBateriaGrafico(percentual, corHex, critico = false) {
+        const fill = Math.max(percentual > 0 ? 8 : 0, Math.min(100, percentual));
+        return `
+            <span class="bat-cell-icon ${critico ? 'bat-critico-pulse' : ''}" title="${percentual}% de carga restante">
+                <span class="bat-cell-body" style="border-color:${corHex};">
+                    <span class="bat-cell-level" style="width:${fill}%; background:${corHex};"></span>
+                </span>
+                <span class="bat-cell-tip" style="background:${corHex};"></span>
+            </span>
+        `;
+    }
+
     // Cálculo de CARGA (0% -> 100% em 72h)
     function calcularProgressoCarga(inicioIso) {
         if (!inicioIso) {
@@ -114,14 +131,19 @@
         };
     }
 
-    // Cálculo de DESCARGA NA GRUA (100% -> 0% em 72h)
+    // Cálculo de DESCARGA NA GRUA (100% -> 0% em 72h) com transição progressiva até vermelho
     function calcularStatusDescarga(instaladaIso) {
         if (!instaladaIso) {
             return {
                 percentualRestante: 100,
-                textoUso: '0h 00m',
+                percentualDescarregado: 0,
+                textoUso: '0h 00m em uso',
                 textoRestante: '72h 00m restantes',
                 nivel: 'ok',
+                statusLabel: 'DESCARREGANDO',
+                corHex: '#10b981',
+                corBgSoft: 'rgba(16, 185, 129, 0.16)',
+                corBorderSoft: 'rgba(16, 185, 129, 0.45)',
                 vencida: false
             };
         }
@@ -130,29 +152,80 @@
         const restanteMs = Math.max(0, MS_CICLO_PADRAO - usoMs);
 
         const percentualRestante = Math.max(0, Math.min(100, Math.round((restanteMs / MS_CICLO_PADRAO) * 100)));
+        const percentualDescarregado = 100 - percentualRestante;
         const horasUso = Math.floor(usoMs / 3600000);
         const minsUso = Math.floor((usoMs % 3600000) / 60000);
         const horasRest = Math.floor(restanteMs / 3600000);
         const minsRest = Math.floor((restanteMs % 3600000) / 60000);
 
         let nivel = 'ok';
-        if (restanteMs === 0 || percentualRestante <= 15) nivel = 'critico';
-        else if (percentualRestante <= 35) nivel = 'alerta';
+        let statusLabel = 'DESCARREGANDO';
+        let corHex = '#10b981'; // Verde
+        let corBgSoft = 'rgba(16, 185, 129, 0.16)';
+        let corBorderSoft = 'rgba(16, 185, 129, 0.45)';
+
+        if (restanteMs === 0 || percentualRestante <= 19) {
+            nivel = 'critico';
+            statusLabel = restanteMs === 0 ? 'DESCARREGADA — TROCAR' : 'CRÍTICA — DESCARREGANDO';
+            corHex = '#ef4444'; // Vermelho intenso
+            corBgSoft = 'rgba(239, 68, 68, 0.18)';
+            corBorderSoft = 'rgba(239, 68, 68, 0.65)';
+        } else if (percentualRestante <= 39) {
+            nivel = 'alerta';
+            statusLabel = 'CARGA BAIXA — DESCARREGANDO';
+            corHex = '#f97316'; // Laranja -> alerta próximo do vermelho
+            corBgSoft = 'rgba(249, 115, 22, 0.18)';
+            corBorderSoft = 'rgba(249, 115, 22, 0.55)';
+        } else if (percentualRestante <= 64) {
+            nivel = 'medio';
+            statusLabel = 'DESCARREGANDO';
+            corHex = '#eab308'; // Amarelo
+            corBgSoft = 'rgba(234, 179, 8, 0.16)';
+            corBorderSoft = 'rgba(234, 179, 8, 0.50)';
+        }
 
         return {
             percentualRestante,
+            percentualDescarregado,
             textoUso: `${horasUso}h ${String(minsUso).padStart(2, '0')}m em uso`,
             textoRestante: restanteMs === 0 ? 'CICLO 72H VENCIDO — TROCAR AGORA' : `${horasRest}h ${String(minsRest).padStart(2, '0')}m restantes`,
             nivel,
+            statusLabel,
+            corHex,
+            corBgSoft,
+            corBorderSoft,
             vencida: restanteMs === 0
         };
     }
+
+    function obterFrotaSelecionada(selectId, inputManualId) {
+        const sel = document.getElementById(selectId);
+        const inp = document.getElementById(inputManualId);
+        if (!sel) return '';
+        if (sel.value === '__OUTRO__') {
+            return (inp?.value || '').trim().toUpperCase();
+        }
+        return (sel.value || '').trim();
+    }
+
+    window.alternarFrotaManual = function(selectId, inputManualId) {
+        const sel = document.getElementById(selectId);
+        const inp = document.getElementById(inputManualId);
+        if (!sel || !inp) return;
+        if (sel.value === '__OUTRO__') {
+            inp.classList.remove('hidden');
+            inp.focus();
+        } else {
+            inp.classList.add('hidden');
+            inp.value = '';
+        }
+    };
 
     // ==================== INICIALIZAÇÃO ====================
     window.initCampoControleBaterias = async function() {
         if (timerAtualizacao) clearInterval(timerAtualizacao);
 
-        await carregarGruasAtivas();
+        await Promise.all([carregarGruasAtivas(), carregarFrotasTransporte()]);
         await window.carregarDadosBaterias(false);
 
         timerAtualizacao = setInterval(() => {
@@ -161,7 +234,7 @@
                 return;
             }
             window.renderizarPainelGruas();
-            renderizarTransito();
+            window.renderizarTransito();
             renderizarSalaCarga();
             atualizarKPIs();
         }, 60000);
@@ -222,6 +295,83 @@
                 if (valorAtual) el.value = valorAtual;
             }
         });
+
+        const selDestino = document.getElementById('envioCampoDestinoGrua');
+        if (selDestino) {
+            const valAtual = selDestino.value;
+            selDestino.innerHTML = `<option value="">Selecione o destino...</option>` +
+                `<option value="RESERVA / FRENTE DE CAMPO">RESERVA / FRENTE DE CAMPO</option>` +
+                gruasAtivasCache.map(g => `<option value="${g}">${g}</option>`).join('');
+            if (valAtual) selDestino.value = valAtual;
+        }
+    }
+
+    async function carregarFrotasTransporte() {
+        const idsSelectsFrota = ['envioCampoFrotaSelect', 'trocaFrotaRetorno', 'cargaFrotaTransporte'];
+        const frotasMap = new Map();
+
+        try {
+            const client = getClient();
+            const filialId = getFilialAtual();
+            if (client) {
+                let query = client
+                    .from('frotas_documentos')
+                    .select('placa, apelido, tipo_veiculo, ativo, data_fim')
+                    .eq('ativo', true)
+                    .is('data_fim', null);
+
+                if (filialId && !isNaN(parseInt(filialId, 10))) {
+                    query = query.eq('filial_id', parseInt(filialId, 10));
+                }
+
+                const { data, error } = await query.order('apelido', { ascending: true });
+                if (!error && data) {
+                    data.forEach(v => {
+                        const tipo = (v.tipo_veiculo || '').trim();
+                        const tipoNorm = tipo.toLowerCase();
+                        // Ignora semirreboques/carretas na lista de veículos de apoio/transporte
+                        if (tipoNorm.includes('semirreboque') || tipoNorm.includes('reboque') || tipoNorm.includes('carreta')) return;
+
+                        const apelido = (v.apelido || '').trim().toUpperCase();
+                        const placa = (v.placa || '').trim().toUpperCase();
+                        let ident = '';
+                        if (apelido && placa && apelido !== placa) {
+                            ident = `${apelido} (${placa})`;
+                        } else {
+                            ident = apelido || placa;
+                        }
+                        if (ident) {
+                            const label = tipo ? `${ident} — ${tipo}` : ident;
+                            frotasMap.set(ident, label);
+                        }
+                    });
+                }
+            }
+        } catch (e) {
+            console.warn('[Controle de Baterias] Erro ao carregar frotas de transporte:', e);
+        }
+
+        bateriasCache.forEach(b => {
+            if (b.frota_transito) {
+                const f = String(b.frota_transito).trim().toUpperCase();
+                if (f && !frotasMap.has(f)) frotasMap.set(f, f);
+            }
+        });
+
+        frotasTransporteCache = [...frotasMap.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR', { numeric: true }));
+
+        const optionsHtml = `<option value="">Selecione a frota / veículo...</option>` +
+            frotasTransporteCache.map(([val, lbl]) => `<option value="${val}">${lbl}</option>`).join('') +
+            `<option value="__OUTRO__">Outro veículo (digitar manualmente)...</option>`;
+
+        idsSelectsFrota.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                const valAtual = el.value;
+                el.innerHTML = optionsHtml;
+                if (valAtual) el.value = valAtual;
+            }
+        });
     }
 
     window.carregarDadosBaterias = async function(feedback = false) {
@@ -254,10 +404,10 @@
             movimentacoesCache = resMov.data || [];
             programacoesCache = resProg.data || [];
 
-            await carregarGruasAtivas();
+            await Promise.all([carregarGruasAtivas(), carregarFrotasTransporte()]);
             atualizarKPIs();
             window.renderizarPainelGruas();
-            renderizarTransito();
+            window.renderizarTransito();
             renderizarSalaCarga();
             window.renderizarTabelaInventario();
             window.renderizarTabelaProgramacao();
@@ -302,6 +452,8 @@
         const ativas = bateriasCache.filter(b => b.status !== 'DESCARTADA');
         const estoque = bateriasCache.filter(b => b.status === 'ESTOQUE');
         const transito = bateriasCache.filter(b => b.status === 'EM_TRANSITO');
+        const transitoIda = transito.filter(b => b.sentido_transito === 'IDA_CAMPO');
+        const transitoRetorno = transito.filter(b => b.sentido_transito !== 'IDA_CAMPO');
         const carregando = bateriasCache.filter(b => b.status === 'CARREGANDO');
         const instaladas = bateriasCache.filter(b => b.status === 'INSTALADA');
         const pendentes = programacoesCache.filter(p => p.status === 'PENDENTE');
@@ -322,6 +474,7 @@
         setTxt('kpiBatTotal', ativas.length);
         setTxt('kpiBatEstoque', estoque.length);
         setTxt('kpiBatTransito', transito.length);
+        setTxt('kpiBatTransitoDetalhe', `${transitoIda.length} p/ campo • ${transitoRetorno.length} p/ receber`);
         setTxt('kpiBatCarregando', carregando.length);
         setTxt('kpiBatProntasRetirar', `${prontas72h} atingiram 100%`);
         setTxt('kpiBatInstaladas', instaladas.length);
@@ -356,6 +509,13 @@
                 String(b.grua_atual || '').trim().toUpperCase() === nomeGrua
             );
 
+            // Verifica se já há bateria a caminho para esta grua
+            const batsACaminho = bateriasCache.filter(b =>
+                b.status === 'EM_TRANSITO' &&
+                b.sentido_transito === 'IDA_CAMPO' &&
+                String(b.destino_transito || '').trim().toUpperCase() === nomeGrua
+            );
+
             let menorPercentual = 101;
             bats.forEach(b => {
                 const st = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
@@ -365,6 +525,7 @@
             return {
                 nomeGrua,
                 baterias: bats,
+                batsACaminho,
                 menorPercentual: bats.length > 0 ? menorPercentual : 999
             };
         }).filter(item => {
@@ -386,11 +547,31 @@
 
         grid.innerHTML = cardsData.map(item => {
             const semBat = item.baterias.length === 0;
-            const bordaCard = semBat
-                ? 'border-slate-700/70 bg-slate-900/60'
-                : (item.menorPercentual <= 15
-                    ? 'border-rose-500/70 bg-rose-950/20'
-                    : (item.menorPercentual <= 35 ? 'border-amber-500/60 bg-amber-950/15' : 'border-emerald-500/40 bg-slate-900/85'));
+            let estiloCard = 'border-color:rgba(51,65,85,0.8); background:rgba(15,23,42,0.75);';
+            let badgeTopo = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">SEM BATERIA</span>`;
+
+            if (!semBat) {
+                if (item.menorPercentual <= 19) {
+                    estiloCard = 'border-color:rgba(239,68,68,0.85); background:rgba(69,10,10,0.32);';
+                    badgeTopo = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bat-critico-pulse" style="background:rgba(239,68,68,0.25); color:#fca5a5; border:1px solid rgba(239,68,68,0.65);"><i class="fas fa-exclamation-triangle mr-1"></i>TROCA URGENTE</span>`;
+                } else if (item.menorPercentual <= 39) {
+                    estiloCard = 'border-color:rgba(249,115,22,0.7); background:rgba(67,20,7,0.24);';
+                    badgeTopo = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background:rgba(249,115,22,0.22); color:#fdba74; border:1px solid rgba(249,115,22,0.55);"><i class="fas fa-arrow-trend-down mr-1"></i>CARGA BAIXA</span>`;
+                } else if (item.menorPercentual <= 64) {
+                    estiloCard = 'border-color:rgba(234,179,8,0.55); background:rgba(15,23,42,0.88);';
+                    badgeTopo = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background:rgba(234,179,8,0.18); color:#fde047; border:1px solid rgba(234,179,8,0.45);"><i class="fas fa-arrow-down mr-1"></i>DESCARREGANDO</span>`;
+                } else {
+                    estiloCard = 'border-color:rgba(16,185,129,0.45); background:rgba(15,23,42,0.88);';
+                    badgeTopo = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background:rgba(16,185,129,0.18); color:#6ee7b7; border:1px solid rgba(16,185,129,0.45);"><i class="fas fa-arrow-down mr-1"></i>DESCARREGANDO</span>`;
+                }
+            }
+
+            const alertaACaminhoHtml = item.batsACaminho.length > 0
+                ? `<div class="rounded-lg px-3 py-2 text-xs flex items-center justify-between gap-2" style="background:rgba(14,165,233,0.12); border:1px solid rgba(14,165,233,0.35); color:#bae6fd;">
+                        <span><i class="fas fa-truck-fast mr-1" style="color:#38bdf8;"></i><strong>${item.batsACaminho[0].codigo}</strong> a caminho na frota <strong>${item.batsACaminho[0].frota_transito || '-'}</strong></span>
+                        <button onclick="abrirModalInstalarDoTransito('${item.batsACaminho[0].id}')" class="px-2 py-0.5 rounded text-[11px] font-bold text-white" style="background:#0284c7;">Instalar</button>
+                   </div>`
+                : '';
 
             const bateriasHtml = semBat
                 ? `<div class="rounded-lg bg-slate-950/60 border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
@@ -401,12 +582,12 @@
                     const st = calcularStatusDescarga(inicioUso);
                     const prevTroca = b.previsao_troca_em || (inicioUso ? new Date(new Date(inicioUso).getTime() + MS_CICLO_PADRAO).toISOString() : null);
 
-                    const corBarra = st.nivel === 'critico' ? 'bg-rose-500' : (st.nivel === 'alerta' ? 'bg-amber-500' : 'bg-emerald-500');
-                    const corTexto = st.nivel === 'critico' ? 'text-rose-400' : (st.nivel === 'alerta' ? 'text-amber-300' : 'text-emerald-400');
-                    const iconBat = st.nivel === 'critico' ? 'fa-battery-empty' : (st.nivel === 'alerta' ? 'fa-battery-quarter' : 'fa-battery-three-quarters');
+                    // Quando chega a 0%, exibe faixa vermelha cheia pulsante para alertar visualmente
+                    const larguraBarra = st.vencida ? 100 : Math.max(4, st.percentualRestante);
+                    const barraClass = `bat-bar-fill-descarga ${st.nivel === 'critico' ? 'bat-critico-pulse' : ''}`;
 
                     return `
-                        <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 space-y-2">
+                        <div class="rounded-lg bg-slate-950/75 p-3 space-y-2.5" style="border:1px solid ${st.corBorderSoft};">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="space-y-1">
                                     <div class="flex items-center flex-wrap gap-1.5">
@@ -415,30 +596,40 @@
                                     </div>
                                     <div class="text-xs text-slate-400">${b.marca || ''} ${b.amperagem || ''}${b.posicao_grua ? ` • Pos: ${b.posicao_grua}` : ''}</div>
                                 </div>
-                                <span class="text-xs font-extrabold ${corTexto} flex items-center gap-1 shrink-0">
-                                    <i class="fas ${iconBat}"></i> ${st.percentualRestante}%
-                                </span>
+                                <div class="text-right shrink-0">
+                                    <div class="flex items-center justify-end gap-1.5">
+                                        ${renderIconeBateriaGrafico(st.percentualRestante, st.corHex, st.nivel === 'critico')}
+                                        <span class="text-sm font-extrabold" style="color:${st.corHex};">${st.percentualRestante}%</span>
+                                    </div>
+                                    <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide" style="background:${st.corBgSoft}; color:${st.corHex};">
+                                        <i class="fas fa-arrow-down mr-0.5"></i>${st.statusLabel}
+                                    </span>
+                                </div>
                             </div>
 
-                            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-                                <div class="${corBarra} h-full transition-all duration-500" style="width: ${st.percentualRestante}%"></div>
+                            <!-- Barra de descarregamento real com CSS inline garantido -->
+                            <div class="space-y-1">
+                                <div class="bat-bar-track" style="${st.vencida ? 'border-color:#ef4444; background:rgba(239,68,68,0.2);' : ''}">
+                                    <div class="${barraClass}" style="width:${larguraBarra}%; background-color:${st.corHex};"></div>
+                                </div>
+                                <div class="flex justify-between text-[11px] text-slate-400">
+                                    <span>${st.textoUso} <strong style="color:${st.corHex};">(-${st.percentualDescarregado}%)</strong></span>
+                                    <span class="font-bold" style="color:${st.corHex};">${st.textoRestante}</span>
+                                </div>
                             </div>
 
-                            <div class="flex justify-between text-[11px] text-slate-400">
-                                <span>${st.textoUso}</span>
-                                <span class="font-semibold ${corTexto}">${st.textoRestante}</span>
-                            </div>
-
-                            <div class="flex justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-800/80">
-                                <span>Trocada: ${formatarDataHora(inicioUso)}</span>
+                            <div class="flex justify-between text-[11px] text-slate-500 pt-1.5 border-t border-slate-800/80">
+                                <span>Instalada: ${formatarDataHora(inicioUso)}</span>
                                 <span>Próx. troca: ${formatarDataHora(prevTroca)}</span>
                             </div>
                         </div>
                     `;
                 }).join('');
 
+            const nomeGruaEsc = escAttr(item.nomeGrua);
+
             return `
-                <div class="rounded-xl border ${bordaCard} p-4 shadow-lg flex flex-col justify-between gap-3">
+                <div class="rounded-xl border p-4 shadow-lg flex flex-col justify-between gap-3" style="${estiloCard}">
                     <div class="space-y-3">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2.5">
@@ -450,14 +641,10 @@
                                     <span class="text-xs text-slate-400">${item.baterias.length} bateria(s) instalada(s)</span>
                                 </div>
                             </div>
-                            ${semBat
-                                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">SEM BATERIA</span>`
-                                : (item.menorPercentual <= 15
-                                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">TROCA URGENTE</span>`
-                                    : (item.menorPercentual <= 35
-                                        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">ATENÇÃO</span>`
-                                        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">OPERANDO</span>`))}
+                            ${badgeTopo}
                         </div>
+
+                        ${alertaACaminhoHtml}
 
                         <div class="space-y-2">
                             ${bateriasHtml}
@@ -465,10 +652,13 @@
                     </div>
 
                     <div class="flex gap-2 pt-1">
-                        <button onclick="abrirModalTrocaPorGrua('${item.nomeGrua}')" class="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                        <button onclick="abrirModalTrocaPorGrua('${nomeGruaEsc}')" class="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
                             <i class="fas fa-exchange-alt"></i> ${semBat ? 'Instalar Bateria' : 'Trocar Bateria'}
                         </button>
-                        <button onclick="abrirModalProgramarPorGrua('${item.nomeGrua}')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-purple-600 border border-slate-600 text-slate-200 hover:text-white text-xs font-semibold transition" title="Programar Troca">
+                        <button onclick="abrirModalEnviarCampo(null, '${nomeGruaEsc}')" style="background:#0e7490;" class="px-3 py-2 rounded-lg hover:opacity-90 text-white text-xs font-semibold transition" title="Enviar Bateria p/ esta Grua">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                        <button onclick="abrirModalProgramarPorGrua('${nomeGruaEsc}')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-purple-600 border border-slate-600 text-slate-200 hover:text-white text-xs font-semibold transition" title="Programar Troca">
                             <i class="fas fa-calendar-plus"></i>
                         </button>
                     </div>
@@ -477,81 +667,184 @@
         }).join('');
     };
 
-    // ==================== ABA 2: EM TRÂNSITO / RECEBIMENTO ====================
-    function renderizarTransito() {
-        const grid = document.getElementById('gridBateriasTransito');
+    // ==================== ABA 2: EM TRÂNSITO (ENVIO P/ CAMPO & RECEBIMENTO) ====================
+    window.renderizarTransito = function() {
+        const gridIda = document.getElementById('gridBateriasIdaCampo');
+        const gridRetorno = document.getElementById('gridBateriasTransito');
+        const secaoIda = document.getElementById('secaoTransitoIdaCampo');
+        const secaoRetorno = document.getElementById('secaoTransitoRetornoAlmox');
         const lblAtt = document.getElementById('batUltimaAtualizacaoTransito');
-        if (!grid) return;
+        if (!gridRetorno || !gridIda) return;
 
         if (lblAtt) {
             lblAtt.textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
         }
 
-        const lista = bateriasCache
-            .filter(b => b.status === 'EM_TRANSITO')
+        const busca = (document.getElementById('filtroTransitoBusca')?.value || '').trim().toLowerCase();
+        const filtroSentido = document.getElementById('filtroTransitoSentido')?.value || '';
+
+        const matchBusca = (b) => {
+            if (!busca) return true;
+            const txt = `${b.codigo} ${b.marca || ''} ${b.tipo_conector || ''} ${b.frota_transito || ''} ${b.destino_transito || ''} ${b.origem_transito || ''} ${b.transportador_por || ''} ${b.retirado_por || ''} ${b.enviado_carga_por || ''}`.toLowerCase();
+            return txt.includes(busca);
+        };
+
+        const listaIda = bateriasCache
+            .filter(b => b.status === 'EM_TRANSITO' && b.sentido_transito === 'IDA_CAMPO' && matchBusca(b))
             .sort((a, b) => new Date(a.enviado_transito_em || a.updated_at || 0) - new Date(b.enviado_transito_em || b.updated_at || 0));
 
-        if (lista.length === 0) {
-            grid.innerHTML = `
-                <div class="col-span-full bg-slate-900/70 border border-slate-700/70 rounded-xl p-10 text-center text-slate-400">
-                    <i class="fas fa-truck-moving text-4xl text-slate-600 mb-3"></i>
-                    <p class="font-semibold text-slate-300">Nenhuma bateria em trânsito aguardando recebimento.</p>
-                    <p class="text-xs mt-1">Quando uma bateria for trocada no campo e enviada ao almoxarifado, ela aparecerá aqui para confirmação.</p>
+        const listaRetorno = bateriasCache
+            .filter(b => b.status === 'EM_TRANSITO' && b.sentido_transito !== 'IDA_CAMPO' && matchBusca(b))
+            .sort((a, b) => new Date(a.enviado_transito_em || a.updated_at || 0) - new Date(b.enviado_transito_em || b.updated_at || 0));
+
+        const elContIda = document.getElementById('contTransitoIdaCampo');
+        const elContRet = document.getElementById('contTransitoRetornoAlmox');
+        if (elContIda) elContIda.textContent = listaIda.length;
+        if (elContRet) elContRet.textContent = listaRetorno.length;
+
+        if (secaoIda) secaoIda.classList.toggle('hidden', filtroSentido === 'RETORNO_ALMOX');
+        if (secaoRetorno) secaoRetorno.classList.toggle('hidden', filtroSentido === 'IDA_CAMPO');
+
+        // Renderiza INDO PARA O CAMPO
+        if (listaIda.length === 0) {
+            gridIda.innerHTML = `
+                <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-700 rounded-xl p-8 text-center text-slate-400">
+                    <i class="fas fa-paper-plane text-3xl text-slate-600 mb-2"></i>
+                    <p class="font-semibold text-slate-300 text-sm">Nenhuma bateria em deslocamento para o campo.</p>
+                    <p class="text-xs mt-1">Clique em <strong>Enviar Bateria p/ Campo</strong> para registrar uma saída do estoque e informar em qual frota está indo.</p>
                 </div>
             `;
-            return;
-        }
+        } else {
+            gridIda.innerHTML = listaIda.map(b => {
+                const dtSaida = b.enviado_transito_em || b.updated_at;
+                const tempoEmTransito = calcularTempoDecorridoTexto(dtSaida);
 
-        grid.innerHTML = lista.map(b => {
-            const dtSaida = b.enviado_transito_em || b.updated_at;
-            const tempoEmTransito = calcularTempoDecorridoTexto(dtSaida);
-
-            return `
-                <div class="rounded-xl border border-cyan-500/50 bg-slate-900/85 p-5 shadow-lg flex flex-col justify-between gap-4">
-                    <div class="space-y-3">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="space-y-1">
-                                <div class="flex items-center flex-wrap gap-2">
-                                    <span class="text-lg font-extrabold text-white">${b.codigo}</span>
-                                    ${renderBadgeConector(b.tipo_conector)}
+                return `
+                    <div class="rounded-xl p-5 shadow-lg flex flex-col justify-between gap-4" style="border:1px solid rgba(14,165,233,0.55); background:rgba(15,23,42,0.88);">
+                        <div class="space-y-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center flex-wrap gap-2">
+                                        <span class="text-lg font-extrabold text-white">${b.codigo}</span>
+                                        ${renderBadgeConector(b.tipo_conector)}
+                                    </div>
+                                    <div class="text-xs text-slate-400">${b.marca || '-'} ${b.modelo || ''} • ${b.amperagem || '-'} (${b.voltagem || '12V'})</div>
                                 </div>
-                                <div class="text-xs text-slate-400">${b.marca || '-'} ${b.modelo || ''} • ${b.amperagem || '-'} (${b.voltagem || '12V'})</div>
+                                <span class="px-2.5 py-1 rounded-full text-xs font-extrabold whitespace-nowrap" style="background:rgba(14,165,233,0.2); color:#7dd3fc; border:1px solid rgba(14,165,233,0.45);">
+                                    <i class="fas fa-paper-plane mr-1"></i>INDO P/ CAMPO
+                                </span>
                             </div>
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 whitespace-nowrap">
-                                <i class="fas fa-truck-moving mr-1"></i>EM TRÂNSITO
-                            </span>
+
+                            <!-- Destaque da Frota transportadora -->
+                            <div class="rounded-lg px-3 py-2 flex items-center justify-between gap-2" style="background:rgba(14,165,233,0.12); border:1px solid rgba(14,165,233,0.35);">
+                                <span class="text-xs text-slate-300"><i class="fas fa-truck mr-1.5" style="color:#38bdf8;"></i>Frota transportando:</span>
+                                <strong class="text-sm font-extrabold" style="color:#7dd3fc;">${b.frota_transito || 'Não informada'}</strong>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-950/70 rounded-lg p-3 border border-slate-800">
+                                <div>
+                                    <span class="text-slate-500 block">Destino (Grua / Frente)</span>
+                                    <strong class="text-blue-300">${b.destino_transito || 'Campo'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Motorista / Portador</span>
+                                    <strong class="text-cyan-300">${b.transportador_por || 'Não informado'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Enviado por (Almox.)</span>
+                                    <strong class="text-white">${b.enviado_carga_por || b.retirado_por || 'Não informado'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Tempo em Trânsito</span>
+                                    <strong class="text-amber-300">${tempoEmTransito}</strong>
+                                </div>
+                                <div class="col-span-2 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                                    Saída do almoxarifado: <strong class="text-slate-200">${formatarDataHora(dtSaida)}</strong>
+                                </div>
+                            </div>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-950/70 rounded-lg p-3 border border-slate-800">
-                            <div>
-                                <span class="text-slate-500 block">Retirada por (Campo)</span>
-                                <strong class="text-white">${b.retirado_por || b.enviado_carga_por || 'Não informado'}</strong>
-                            </div>
-                            <div>
-                                <span class="text-slate-500 block">Quem está levando</span>
-                                <strong class="text-cyan-300">${b.transportador_por || 'Não informado'}</strong>
-                            </div>
-                            <div>
-                                <span class="text-slate-500 block">Origem / Grua</span>
-                                <strong class="text-blue-300">${b.origem_transito || 'Campo / Avulso'}</strong>
-                            </div>
-                            <div>
-                                <span class="text-slate-500 block">Tempo em Trânsito</span>
-                                <strong class="text-amber-300">${tempoEmTransito}</strong>
-                            </div>
-                            <div class="col-span-2 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
-                                Saída registrada em: <strong class="text-slate-200">${formatarDataHora(dtSaida)}</strong>
-                            </div>
+                        <div class="flex gap-2">
+                            <button onclick="abrirModalInstalarDoTransito('${b.id}')" class="flex-1 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs md:text-sm font-bold transition flex items-center justify-center gap-1.5 shadow">
+                                <i class="fas fa-exchange-alt"></i> Instalar na Grua
+                            </button>
+                            <button onclick="cancelarEnvioCampo('${b.id}', '${escAttr(b.codigo)}')" class="px-3 py-2.5 rounded-lg bg-slate-800 hover:bg-rose-600 border border-slate-600 text-slate-200 hover:text-white text-xs font-semibold transition" title="Cancelar envio e retornar ao estoque">
+                                <i class="fas fa-undo"></i>
+                            </button>
                         </div>
                     </div>
+                `;
+            }).join('');
+        }
 
-                    <button onclick="abrirModalConfirmarRecebimento('${b.id}')" class="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold transition flex items-center justify-center gap-2 shadow">
-                        <i class="fas fa-clipboard-check"></i> Confirmar Recebimento
-                    </button>
+        // Renderiza RETORNO AO ALMOXARIFADO
+        if (listaRetorno.length === 0) {
+            gridRetorno.innerHTML = `
+                <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-700 rounded-xl p-8 text-center text-slate-400">
+                    <i class="fas fa-truck-moving text-3xl text-slate-600 mb-2"></i>
+                    <p class="font-semibold text-slate-300 text-sm">Nenhuma bateria retornando ao almoxarifado no momento.</p>
+                    <p class="text-xs mt-1">Quando uma bateria for retirada de uma grua e enviada de volta, ela aparecerá aqui para confirmação de recebimento.</p>
                 </div>
             `;
-        }).join('');
-    }
+        } else {
+            gridRetorno.innerHTML = listaRetorno.map(b => {
+                const dtSaida = b.enviado_transito_em || b.updated_at;
+                const tempoEmTransito = calcularTempoDecorridoTexto(dtSaida);
+
+                return `
+                    <div class="rounded-xl border border-cyan-500/50 bg-slate-900/85 p-5 shadow-lg flex flex-col justify-between gap-4">
+                        <div class="space-y-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center flex-wrap gap-2">
+                                        <span class="text-lg font-extrabold text-white">${b.codigo}</span>
+                                        ${renderBadgeConector(b.tipo_conector)}
+                                    </div>
+                                    <div class="text-xs text-slate-400">${b.marca || '-'} ${b.modelo || ''} • ${b.amperagem || '-'} (${b.voltagem || '12V'})</div>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 whitespace-nowrap">
+                                    <i class="fas fa-truck-moving mr-1"></i>RETORNO ALMOX.
+                                </span>
+                            </div>
+
+                            ${b.frota_transito ? `
+                                <div class="rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 bg-slate-950/80 border border-slate-700 text-xs">
+                                    <span class="text-slate-400"><i class="fas fa-truck mr-1 text-cyan-400"></i>Frota trazendo:</span>
+                                    <strong class="text-cyan-300">${b.frota_transito}</strong>
+                                </div>
+                            ` : ''}
+
+                            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-950/70 rounded-lg p-3 border border-slate-800">
+                                <div>
+                                    <span class="text-slate-500 block">Retirada por (Campo)</span>
+                                    <strong class="text-white">${b.retirado_por || b.enviado_carga_por || 'Não informado'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Quem está levando</span>
+                                    <strong class="text-cyan-300">${b.transportador_por || 'Não informado'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Origem / Grua</span>
+                                    <strong class="text-blue-300">${b.origem_transito || 'Campo / Avulso'}</strong>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block">Tempo em Trânsito</span>
+                                    <strong class="text-amber-300">${tempoEmTransito}</strong>
+                                </div>
+                                <div class="col-span-2 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                                    Saída registrada em: <strong class="text-slate-200">${formatarDataHora(dtSaida)}</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button onclick="abrirModalConfirmarRecebimento('${b.id}')" class="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold transition flex items-center justify-center gap-2 shadow">
+                            <i class="fas fa-clipboard-check"></i> Confirmar Recebimento
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+    };
 
     // ==================== ABA 3: SALA DE CARGA (72H) ====================
     function renderizarSalaCarga() {
@@ -581,7 +874,7 @@
         grid.innerHTML = lista.map(b => {
             const prog = calcularProgressoCarga(b.inicio_carga_em);
             const borda = prog.concluida ? 'border-emerald-500/70 bg-emerald-950/20' : 'border-amber-500/40 bg-slate-900/80';
-            const corBarra = prog.concluida ? 'bg-emerald-500' : 'bg-amber-500';
+            const corBarraHex = prog.concluida ? '#10b981' : '#f59e0b';
             const badge = prog.concluida
                 ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><i class="fas fa-check-circle mr-1"></i>100% PRONTA</span>`
                 : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"><i class="fas fa-bolt mr-1"></i>CARREGANDO (${prog.percentual}%)</span>`;
@@ -601,12 +894,12 @@
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs font-semibold mb-1">
+                            <div class="flex justify-between text-xs font-semibold mb-1.5">
                                 <span class="text-slate-300">Decorrido: ${prog.textoDecorrido} / 72h</span>
-                                <span class="${prog.concluida ? 'text-emerald-400' : 'text-amber-300'}">${prog.textoRestante}</span>
+                                <span style="color:${corBarraHex};">${prog.textoRestante}</span>
                             </div>
-                            <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-                                <div class="${corBarra} h-full transition-all duration-500" style="width: ${prog.percentual}%"></div>
+                            <div class="bat-bar-track">
+                                <div class="bat-bar-fill-carga" style="width:${Math.max(prog.percentual > 0 ? 4 : 0, prog.percentual)}%; background-color:${corBarraHex};"></div>
                             </div>
                         </div>
 
@@ -633,7 +926,7 @@
                             </div>
                             <div>
                                 <span class="text-slate-500 block">Previsão 100% (72h)</span>
-                                <strong class="${prog.concluida ? 'text-emerald-400' : 'text-amber-300'}">${formatarDataHora(b.previsao_fim_carga_em)}</strong>
+                                <strong style="color:${corBarraHex};">${formatarDataHora(b.previsao_fim_carga_em)}</strong>
                             </div>
                         </div>
                     </div>
@@ -656,10 +949,16 @@
         const conectorFiltro = document.getElementById('filtroBatConector')?.value || '';
 
         const filtradas = bateriasCache.filter(b => {
-            if (statusFiltro && b.status !== statusFiltro) return false;
+            if (statusFiltro === 'EM_TRANSITO_CAMPO') {
+                if (!(b.status === 'EM_TRANSITO' && b.sentido_transito === 'IDA_CAMPO')) return false;
+            } else if (statusFiltro === 'EM_TRANSITO_ALMOX') {
+                if (!(b.status === 'EM_TRANSITO' && b.sentido_transito !== 'IDA_CAMPO')) return false;
+            } else if (statusFiltro && b.status !== statusFiltro) {
+                return false;
+            }
             if (conectorFiltro && (b.tipo_conector || '') !== conectorFiltro) return false;
             if (!busca) return true;
-            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''} ${b.grua_atual || ''} ${b.origem_transito || ''} ${b.retirado_por || ''} ${b.transportador_por || ''} ${b.recebido_por || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
+            const txt = `${b.codigo} ${b.marca || ''} ${b.modelo || ''} ${b.tipo_conector || ''} ${b.grua_atual || ''} ${b.origem_transito || ''} ${b.destino_transito || ''} ${b.frota_transito || ''} ${b.retirado_por || ''} ${b.transportador_por || ''} ${b.recebido_por || ''} ${b.enviado_carga_por || ''} ${b.observacoes || ''}`.toLowerCase();
             return txt.includes(busca);
         });
 
@@ -670,11 +969,15 @@
 
         const badgeStatus = (b) => {
             if (b.status === 'ESTOQUE') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300">ESTOQUE</span>`;
-            if (b.status === 'EM_TRANSITO') return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300">EM TRÂNSITO</span>`;
+            if (b.status === 'EM_TRANSITO') {
+                if (b.sentido_transito === 'IDA_CAMPO') {
+                    return `<span class="px-2.5 py-1 rounded-full text-xs font-bold" style="background:rgba(14,165,233,0.2); color:#7dd3fc;">INDO P/ CAMPO</span>`;
+                }
+                return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300">RETORNO ALMOX.</span>`;
+            }
             if (b.status === 'INSTALADA') {
                 const d = calcularStatusDescarga(b.instalada_em || b.updated_at || b.created_at);
-                const cls = d.nivel === 'critico' ? 'bg-rose-500/20 text-rose-300' : (d.nivel === 'alerta' ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300');
-                return `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${cls}">GRUA (${d.percentualRestante}%)</span>`;
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold" style="background:${d.corBgSoft}; color:${d.corHex}; border:1px solid ${d.corBorderSoft};"><i class="fas fa-arrow-down text-[10px]"></i>DESCARG. ${d.percentualRestante}%</span>`;
             }
             if (b.status === 'CARREGANDO') {
                 const p = calcularProgressoCarga(b.inicio_carga_em);
@@ -684,9 +987,25 @@
             return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300">DESCARTADA</span>`;
         };
 
+        const renderLocalCol = (b) => {
+            if (b.status === 'INSTALADA') {
+                return `<strong class="text-blue-300">${b.grua_atual || '-'}</strong><span class="block text-slate-400">${b.posicao_grua || ''}</span>`;
+            }
+            if (b.status === 'EM_TRANSITO') {
+                if (b.sentido_transito === 'IDA_CAMPO') {
+                    return `<strong style="color:#7dd3fc;">Frota: ${b.frota_transito || '-'}</strong><span class="block text-slate-400">Destino: ${b.destino_transito || 'Campo'}</span>`;
+                }
+                return `<span class="text-cyan-300 font-semibold">Vindo de: ${b.origem_transito || 'Campo'}</span>${b.frota_transito ? `<span class="block text-slate-400">Frota: ${b.frota_transito}</span>` : ''}`;
+            }
+            if (b.status === 'CARREGANDO') {
+                return `<span class="text-amber-300">${b.local_carga || 'Sala de Carga'}</span>`;
+            }
+            return 'Almoxarifado / Estoque';
+        };
+
         const renderRastreioCol = (b) => {
             const partes = [];
-            if (b.retirado_por || b.enviado_carga_por) partes.push(`Ret: <strong>${b.retirado_por || b.enviado_carga_por}</strong>`);
+            if (b.retirado_por || b.enviado_carga_por) partes.push(`Env/Ret: <strong>${b.retirado_por || b.enviado_carga_por}</strong>`);
             if (b.transportador_por) partes.push(`Lev: <strong class="text-cyan-300">${b.transportador_por}</strong>`);
             if (b.recebido_por) partes.push(`Rec: <strong class="text-emerald-300">${b.recebido_por}</strong>`);
             return partes.length > 0 ? partes.join(' • ') : (b.observacoes || '-');
@@ -698,27 +1017,25 @@
                 <td class="p-3.5">${b.marca || '-'} <span class="text-slate-400 text-xs block">${b.modelo || ''}</span></td>
                 <td class="p-3.5 text-xs">${b.amperagem || '-'} / ${b.voltagem || '12V'}</td>
                 <td class="p-3.5 whitespace-nowrap">${renderBadgeConector(b.tipo_conector)}</td>
-                <td class="p-3.5">${badgeStatus(b)}</td>
-                <td class="p-3.5 text-xs">
-                    ${b.status === 'INSTALADA'
-                        ? `<strong class="text-blue-300">${b.grua_atual || '-'}</strong><span class="block text-slate-400">${b.posicao_grua || ''}</span>`
-                        : (b.status === 'EM_TRANSITO'
-                            ? `<span class="text-cyan-300 font-semibold">Vindo de: ${b.origem_transito || 'Campo'}</span>`
-                            : (b.status === 'CARREGANDO'
-                                ? `<span class="text-amber-300">${b.local_carga || 'Sala de Carga'}</span>`
-                                : 'Almoxarifado / Estoque'))}
-                </td>
+                <td class="p-3.5 whitespace-nowrap">${badgeStatus(b)}</td>
+                <td class="p-3.5 text-xs">${renderLocalCol(b)}</td>
                 <td class="p-3.5 text-xs text-slate-300">${renderRastreioCol(b)}</td>
                 <td class="p-3.5 text-right whitespace-nowrap space-x-1">
-                    ${b.status === 'EM_TRANSITO'
+                    ${b.status === 'ESTOQUE'
+                        ? `<button onclick="abrirModalEnviarCampo('${b.id}')" style="background:#0891b2;" class="px-2.5 py-1.5 rounded hover:opacity-90 text-white text-xs font-bold transition" title="Enviar para o Campo"><i class="fas fa-paper-plane"></i></button>`
+                        : ''}
+                    ${b.status === 'EM_TRANSITO' && b.sentido_transito === 'IDA_CAMPO'
+                        ? `<button onclick="abrirModalInstalarDoTransito('${b.id}')" class="px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition" title="Instalar na Grua"><i class="fas fa-exchange-alt"></i></button>`
+                        : ''}
+                    ${b.status === 'EM_TRANSITO' && b.sentido_transito !== 'IDA_CAMPO'
                         ? `<button onclick="abrirModalConfirmarRecebimento('${b.id}')" class="px-2.5 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition" title="Confirmar Recebimento"><i class="fas fa-clipboard-check"></i></button>`
                         : ''}
                     ${b.status !== 'CARREGANDO' && b.status !== 'EM_TRANSITO' && b.status !== 'DESCARTADA'
-                        ? `<button onclick="abrirModalEnviarCarga('${b.id}')" class="px-2.5 py-1.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-xs font-semibold transition" title="Enviar para Trânsito / Carga"><i class="fas fa-bolt"></i></button>`
+                        ? `<button onclick="abrirModalEnviarCarga('${b.id}')" class="px-2.5 py-1.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-xs font-semibold transition" title="Enviar para Retorno / Carga"><i class="fas fa-bolt"></i></button>`
                         : ''}
                     <button onclick="imprimirEtiquetasQRCodeBaterias('${b.id}')" class="px-2.5 py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-semibold transition" title="Imprimir Etiqueta QR Code"><i class="fas fa-qrcode"></i></button>
                     <button onclick="abrirModalNovaBateria('${b.id}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-blue-600 text-slate-200 text-xs font-semibold transition" title="Editar"><i class="fas fa-edit"></i></button>
-                    <button onclick="excluirBateria('${b.id}', '${b.codigo}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-rose-600 text-slate-200 text-xs font-semibold transition" title="Excluir"><i class="fas fa-trash"></i></button>
+                    <button onclick="excluirBateria('${b.id}', '${escAttr(b.codigo)}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-rose-600 text-slate-200 text-xs font-semibold transition" title="Excluir"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>
         `).join('');
@@ -777,7 +1094,7 @@
         const busca = (document.getElementById('filtroHistBatBusca')?.value || '').trim().toLowerCase();
         const lista = movimentacoesCache.filter(m => {
             if (!busca) return true;
-            const txt = `${m.tipo} ${m.grua || ''} ${m.bateria_retirada_codigo || ''} ${m.bateria_instalada_codigo || ''} ${m.retirado_por || ''} ${m.transportador_por || ''} ${m.recebido_por || ''} ${m.enviado_por || ''} ${m.responsavel_troca || ''} ${m.motivo || ''}`.toLowerCase();
+            const txt = `${m.tipo} ${m.grua || ''} ${m.frota_transito || ''} ${m.bateria_retirada_codigo || ''} ${m.bateria_instalada_codigo || ''} ${m.retirado_por || ''} ${m.transportador_por || ''} ${m.recebido_por || ''} ${m.enviado_por || ''} ${m.responsavel_troca || ''} ${m.motivo || ''}`.toLowerCase();
             return txt.includes(busca);
         });
 
@@ -786,19 +1103,33 @@
             return;
         }
 
-        tbody.innerHTML = lista.map(m => `
-            <tr class="hover:bg-slate-800/50 transition text-xs">
-                <td class="p-3.5 whitespace-nowrap text-slate-300">${formatarDataHora(m.data_movimentacao)}</td>
-                <td class="p-3.5 font-bold ${m.tipo === 'RECEBIMENTO_ALMOX' ? 'text-cyan-400' : 'text-emerald-400'}">${m.tipo}</td>
-                <td class="p-3.5 font-bold text-blue-300">${m.grua || '-'}</td>
-                <td class="p-3.5 text-amber-300">${m.bateria_retirada_codigo || '-'}</td>
-                <td class="p-3.5 text-emerald-300">${m.bateria_instalada_codigo || '-'}</td>
-                <td class="p-3.5 font-semibold text-white">${m.retirado_por || m.enviado_por || m.responsavel_troca || '-'}</td>
-                <td class="p-3.5 text-cyan-300 font-semibold">${m.transportador_por || '-'}</td>
-                <td class="p-3.5 text-emerald-300 font-semibold">${m.recebido_por || '-'}</td>
-                <td class="p-3.5 text-slate-400">${m.horimetro_grua ? `Hor: ${m.horimetro_grua} • ` : ''}${m.motivo || ''} ${m.observacoes || ''}</td>
-            </tr>
-        `).join('');
+        const corTipo = (tipo) => {
+            if (tipo === 'ENVIO_CAMPO') return 'style="color:#38bdf8;"';
+            if (tipo === 'RECEBIMENTO_ALMOX') return 'class="p-3.5 font-bold text-cyan-400"';
+            if (tipo === 'CANCELAMENTO_ENVIO_CAMPO') return 'class="p-3.5 font-bold text-rose-400"';
+            return 'class="p-3.5 font-bold text-emerald-400"';
+        };
+
+        tbody.innerHTML = lista.map(m => {
+            const transpInfo = [
+                m.frota_transito ? `<span style="color:#7dd3fc;">[${m.frota_transito}]</span>` : '',
+                m.transportador_por || ''
+            ].filter(Boolean).join(' ');
+
+            return `
+                <tr class="hover:bg-slate-800/50 transition text-xs">
+                    <td class="p-3.5 whitespace-nowrap text-slate-300">${formatarDataHora(m.data_movimentacao)}</td>
+                    <td ${m.tipo === 'ENVIO_CAMPO' ? 'class="p-3.5 font-bold" style="color:#38bdf8;"' : corTipo(m.tipo)}>${m.tipo}</td>
+                    <td class="p-3.5 font-bold text-blue-300">${m.grua || '-'}</td>
+                    <td class="p-3.5 text-amber-300">${m.bateria_retirada_codigo || '-'}</td>
+                    <td class="p-3.5 text-emerald-300">${m.bateria_instalada_codigo || '-'}</td>
+                    <td class="p-3.5 font-semibold text-white">${m.retirado_por || m.enviado_por || m.responsavel_troca || '-'}</td>
+                    <td class="p-3.5 text-cyan-300 font-semibold">${transpInfo || '-'}</td>
+                    <td class="p-3.5 text-emerald-300 font-semibold">${m.recebido_por || '-'}</td>
+                    <td class="p-3.5 text-slate-400">${m.horimetro_grua ? `Hor: ${m.horimetro_grua} • ` : ''}${m.motivo || ''} ${m.observacoes || ''}</td>
+                </tr>
+            `;
+        }).join('');
     };
 
     // ==================== MODAIS AUXILIARES ====================
@@ -816,6 +1147,157 @@
             el.classList.add('hidden');
             el.classList.remove('flex');
         }
+    };
+
+    // ==================== ENVIO PARA O CAMPO (NOVO) ====================
+    window.abrirModalEnviarCampo = function(batIdPreSelecionada = null, gruaDestinoPre = '') {
+        const selBat = document.getElementById('envioCampoBatSelect');
+        const disponiveis = bateriasCache.filter(b => b.status === 'ESTOQUE');
+
+        selBat.innerHTML = disponiveis.length > 0
+            ? `<option value="">Selecione a bateria pronta do estoque...</option>` +
+              disponiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('')
+            : `<option value="">Nenhuma bateria pronta disponível no estoque</option>`;
+
+        if (batIdPreSelecionada) selBat.value = batIdPreSelecionada;
+
+        const selFrota = document.getElementById('envioCampoFrotaSelect');
+        const inpFrotaMan = document.getElementById('envioCampoFrotaManual');
+        if (selFrota) selFrota.value = '';
+        if (inpFrotaMan) {
+            inpFrotaMan.value = '';
+            inpFrotaMan.classList.add('hidden');
+        }
+
+        const selDest = document.getElementById('envioCampoDestinoGrua');
+        if (selDest) selDest.value = gruaDestinoPre || '';
+
+        document.getElementById('envioCampoTransportador').value = '';
+        document.getElementById('envioCampoEnviadoPor').value = getUsuarioLogadoNome();
+        document.getElementById('envioCampoDataHora').value = toDatetimeLocalValue(new Date());
+        document.getElementById('envioCampoObs').value = '';
+
+        abrirModalBat('modalBatEnviarCampo');
+    };
+
+    window.salvarEnvioCampo = async function() {
+        const client = getClient();
+        const batId = document.getElementById('envioCampoBatSelect').value;
+        const frota = obterFrotaSelecionada('envioCampoFrotaSelect', 'envioCampoFrotaManual');
+        const destinoGrua = document.getElementById('envioCampoDestinoGrua').value.trim().toUpperCase();
+        const transportador = document.getElementById('envioCampoTransportador').value.trim();
+        const enviadoPor = document.getElementById('envioCampoEnviadoPor').value.trim();
+        const dataHoraVal = document.getElementById('envioCampoDataHora').value;
+        const obs = document.getElementById('envioCampoObs').value.trim();
+
+        if (!batId) {
+            notificar('Selecione a bateria pronta do estoque.', 'warning');
+            return;
+        }
+        if (!frota) {
+            notificar('Informe em qual frota/veículo a bateria está indo para o campo.', 'warning');
+            return;
+        }
+        if (!destinoGrua || !transportador || !enviadoPor || !dataHoraVal) {
+            notificar('Preencha o destino, motorista/portador, responsável pelo envio e data/hora.', 'warning');
+            return;
+        }
+
+        const bat = bateriasCache.find(b => b.id === batId);
+        const dtEnvio = new Date(dataHoraVal);
+
+        try {
+            const { error: errUpd } = await client.from('campo_baterias').update({
+                status: 'EM_TRANSITO',
+                sentido_transito: 'IDA_CAMPO',
+                frota_transito: frota,
+                destino_transito: destinoGrua,
+                origem_transito: 'Almoxarifado / Estoque',
+                grua_atual: null,
+                instalada_em: null,
+                previsao_troca_em: null,
+                inicio_carga_em: null,
+                previsao_fim_carga_em: null,
+                enviado_transito_em: dtEnvio.toISOString(),
+                enviado_carga_por: enviadoPor,
+                retirado_por: enviadoPor,
+                transportador_por: transportador,
+                recebido_por: null,
+                recebido_em: null,
+                updated_at: new Date().toISOString()
+            }).eq('id', batId);
+            if (errUpd) throw errUpd;
+
+            await client.from('campo_baterias_movimentacoes').insert([{
+                filial_id: getFilialAtual(),
+                tipo: 'ENVIO_CAMPO',
+                grua: destinoGrua,
+                frota_transito: frota,
+                bateria_instalada_id: batId,
+                bateria_instalada_codigo: bat?.codigo || null,
+                enviado_por: enviadoPor,
+                retirado_por: enviadoPor,
+                transportador_por: transportador,
+                responsavel_troca: enviadoPor,
+                data_movimentacao: dtEnvio.toISOString(),
+                observacoes: `Enviada p/ campo na frota ${frota} (Destino: ${destinoGrua}) via ${transportador}. ${obs}`.trim()
+            }]);
+
+            window.fecharModalBat('modalBatEnviarCampo');
+            notificar(`Bateria ${bat?.codigo || ''} enviada p/ campo na frota ${frota}!`);
+            await window.carregarDadosBaterias(false);
+            window.alternarAbaBaterias('transito');
+        } catch (err) {
+            notificar('Erro ao registrar envio para o campo: ' + err.message, 'error');
+        }
+    };
+
+    window.cancelarEnvioCampo = async function(batId, codigo) {
+        if (!confirm(`Cancelar o envio da bateria ${codigo} para o campo e retorná-la ao ESTOQUE?`)) return;
+        const client = getClient();
+        try {
+            const { error } = await client.from('campo_baterias').update({
+                status: 'ESTOQUE',
+                sentido_transito: null,
+                frota_transito: null,
+                destino_transito: null,
+                origem_transito: null,
+                enviado_transito_em: null,
+                transportador_por: null,
+                updated_at: new Date().toISOString()
+            }).eq('id', batId);
+            if (error) throw error;
+
+            await client.from('campo_baterias_movimentacoes').insert([{
+                filial_id: getFilialAtual(),
+                tipo: 'CANCELAMENTO_ENVIO_CAMPO',
+                bateria_instalada_id: batId,
+                bateria_instalada_codigo: codigo,
+                responsavel_troca: getUsuarioLogadoNome(),
+                data_movimentacao: new Date().toISOString(),
+                observacoes: 'Envio ao campo cancelado; bateria devolvida ao estoque.'
+            }]);
+
+            notificar(`Envio da bateria ${codigo} cancelado. Retornou ao estoque.`);
+            await window.carregarDadosBaterias(false);
+        } catch (err) {
+            notificar('Erro ao cancelar envio: ' + err.message, 'error');
+        }
+    };
+
+    window.abrirModalInstalarDoTransito = function(batId) {
+        const bat = bateriasCache.find(b => b.id === batId);
+        if (!bat) return;
+        const destinoValido = gruasAtivasCache.includes(String(bat.destino_transito || '').trim().toUpperCase())
+            ? String(bat.destino_transito).trim().toUpperCase()
+            : '';
+
+        window.abrirModalTrocaBateria({
+            grua: destinoValido,
+            bateria_prevista_id: bat.id,
+            responsavel: bat.transportador_por || getUsuarioLogadoNome(),
+            observacoes: bat.frota_transito ? `Recebida no campo via frota ${bat.frota_transito}.` : ''
+        });
     };
 
     // ==================== CRUD BATERIA ====================
@@ -886,6 +1368,9 @@
             const dtInst = instaladaVal ? new Date(instaladaVal) : agora;
             payload.instalada_em = dtInst.toISOString();
             payload.previsao_troca_em = new Date(dtInst.getTime() + MS_CICLO_PADRAO).toISOString();
+            payload.sentido_transito = null;
+            payload.frota_transito = null;
+            payload.destino_transito = null;
         } else {
             payload.instalada_em = null;
             payload.previsao_troca_em = null;
@@ -899,6 +1384,7 @@
         }
 
         if (status === 'EM_TRANSITO' && !id) {
+            payload.sentido_transito = 'RETORNO_ALMOX';
             payload.enviado_transito_em = agora.toISOString();
             payload.retirado_por = getUsuarioLogadoNome();
         }
@@ -931,22 +1417,25 @@
         }
     };
 
-    // ==================== ENVIAR PARA TRÂNSITO / CARGA ====================
+    // ==================== ENVIAR PARA TRÂNSITO (RETORNO) / CARGA ====================
     window.alternarModoEnvioCarga = function() {
         const modo = document.getElementById('cargaModoEnvio')?.value || 'EM_TRANSITO';
         const wrapLocal = document.getElementById('wrapCargaLocal');
+        const wrapFrota = document.getElementById('wrapCargaFrota');
         const lbl = document.getElementById('lblInfoCarga72h');
 
         if (modo === 'CARREGANDO') {
             wrapLocal?.classList.remove('hidden');
+            wrapFrota?.classList.add('hidden');
             if (lbl) {
                 lbl.textContent = 'A previsão de carga máxima será calculada automaticamente para +72 horas.';
                 lbl.className = 'text-xs text-amber-400 mt-1';
             }
         } else {
             wrapLocal?.classList.add('hidden');
+            wrapFrota?.classList.remove('hidden');
             if (lbl) {
-                lbl.textContent = 'A bateria ficará em Trânsito até o almoxarifado confirmar o recebimento.';
+                lbl.textContent = 'A bateria ficará em Trânsito (Retorno) até o almoxarifado confirmar o recebimento.';
                 lbl.className = 'text-xs text-cyan-400 mt-1';
             }
         }
@@ -964,6 +1453,9 @@
         document.getElementById('cargaModoEnvio').value = 'EM_TRANSITO';
         document.getElementById('cargaEnviadoPor').value = getUsuarioLogadoNome();
         document.getElementById('cargaTransportador').value = '';
+        document.getElementById('cargaFrotaTransporte').value = '';
+        const man = document.getElementById('cargaFrotaTransporteManual');
+        if (man) { man.value = ''; man.classList.add('hidden'); }
         document.getElementById('cargaLocal').value = 'Sala de Baterias / Oficina';
         document.getElementById('cargaInicioDt').value = toDatetimeLocalValue(new Date());
         window.alternarModoEnvioCarga();
@@ -977,6 +1469,7 @@
         const modo = document.getElementById('cargaModoEnvio').value;
         const enviadoPor = document.getElementById('cargaEnviadoPor').value.trim();
         const transportador = document.getElementById('cargaTransportador').value.trim();
+        const frota = obterFrotaSelecionada('cargaFrotaTransporte', 'cargaFrotaTransporteManual');
         const localCarga = document.getElementById('cargaLocal').value.trim() || 'Sala de Baterias';
         const inicioVal = document.getElementById('cargaInicioDt').value;
 
@@ -997,6 +1490,9 @@
             if (modo === 'EM_TRANSITO') {
                 const { error: errUpd } = await client.from('campo_baterias').update({
                     status: 'EM_TRANSITO',
+                    sentido_transito: 'RETORNO_ALMOX',
+                    frota_transito: frota || null,
+                    destino_transito: 'Almoxarifado / Oficina',
                     grua_atual: null,
                     instalada_em: null,
                     previsao_troca_em: null,
@@ -1017,6 +1513,7 @@
                     filial_id: getFilialAtual(),
                     tipo: 'ENVIO_TRANSITO',
                     grua: bat?.grua_atual || null,
+                    frota_transito: frota || null,
                     bateria_retirada_id: batId,
                     bateria_retirada_codigo: bat?.codigo || null,
                     enviado_por: enviadoPor,
@@ -1024,13 +1521,16 @@
                     transportador_por: transportador,
                     responsavel_troca: getUsuarioLogadoNome(),
                     data_movimentacao: inicioDate.toISOString(),
-                    observacoes: `Enviada ao almoxarifado por ${enviadoPor} via ${transportador}. Aguardando recebimento.`
+                    observacoes: `Enviada ao almoxarifado por ${enviadoPor} via ${transportador}${frota ? ` (Frota: ${frota})` : ''}. Aguardando recebimento.`
                 }]);
 
-                notificar(`Bateria ${bat?.codigo || ''} em trânsito! Aguardando recebimento.`);
+                notificar(`Bateria ${bat?.codigo || ''} em trânsito de retorno! Aguardando recebimento.`);
             } else {
                 const { error: errUpd } = await client.from('campo_baterias').update({
                     status: 'CARREGANDO',
+                    sentido_transito: null,
+                    frota_transito: null,
+                    destino_transito: null,
                     grua_atual: null,
                     instalada_em: null,
                     previsao_troca_em: null,
@@ -1101,6 +1601,7 @@
                     ${renderBadgeConector(bat.tipo_conector)}
                 </div>
                 <div class="text-slate-400">Origem: <strong class="text-blue-300">${bat.origem_transito || 'Campo'}</strong></div>
+                ${bat.frota_transito ? `<div class="text-slate-400">Frota trazendo: <strong style="color:#7dd3fc;">${bat.frota_transito}</strong></div>` : ''}
                 <div class="text-slate-400">Retirado por: <strong class="text-white">${bat.retirado_por || bat.enviado_carga_por || '-'}</strong></div>
                 <div class="text-slate-400">Levando (Transp.): <strong class="text-cyan-300">${bat.transportador_por || '-'}</strong></div>
                 <div class="text-slate-400">Saída: <strong class="text-slate-200">${formatarDataHora(bat.enviado_transito_em || bat.updated_at)}</strong></div>
@@ -1130,6 +1631,9 @@
 
         const payload = {
             status: destino,
+            sentido_transito: null,
+            frota_transito: null,
+            destino_transito: null,
             recebido_por: recebidoPor,
             recebido_em: dtReceb.toISOString(),
             updated_at: new Date().toISOString()
@@ -1156,6 +1660,7 @@
                 filial_id: getFilialAtual(),
                 tipo: 'RECEBIMENTO_ALMOX',
                 grua: bat?.origem_transito || null,
+                frota_transito: bat?.frota_transito || null,
                 bateria_retirada_id: batId,
                 bateria_retirada_codigo: bat?.codigo || null,
                 enviado_por: bat?.retirado_por || bat?.enviado_carga_por || null,
@@ -1217,13 +1722,18 @@
         }
     };
 
-    // ==================== TROCA DE BATERIA NA GRUA ====================
+    // ==================== TROCA / INSTALAÇÃO DE BATERIA NA GRUA ====================
     window.alternarCamposDestinoTroca = function() {
         const dest = document.getElementById('trocaDestinoRetirada')?.value || 'EM_TRANSITO';
         const wrapLocal = document.getElementById('wrapTrocaLocalCarga');
+        const wrapFrota = document.getElementById('wrapTrocaFrotaRetorno');
         if (wrapLocal) {
             if (dest === 'CARREGANDO') wrapLocal.classList.remove('hidden');
             else wrapLocal.classList.add('hidden');
+        }
+        if (wrapFrota) {
+            if (dest === 'EM_TRANSITO') wrapFrota.classList.remove('hidden');
+            else wrapFrota.classList.add('hidden');
         }
     };
 
@@ -1248,13 +1758,24 @@
         const selInst = document.getElementById('trocaBatInstalada');
 
         const instaladas = bateriasCache.filter(b => b.status === 'INSTALADA' || b.status === 'MANUTENCAO');
+        const emTransitoCampo = bateriasCache.filter(b => b.status === 'EM_TRANSITO' && b.sentido_transito === 'IDA_CAMPO');
         const disponiveis = bateriasCache.filter(b => b.status === 'ESTOQUE');
 
         selRet.innerHTML = `<option value="">Nenhuma / Não cadastrada</option>` +
             instaladas.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} (${b.grua_atual || 'Sem grua'})</option>`).join('');
 
-        selInst.innerHTML = `<option value="">Selecione a bateria pronta do estoque...</option>` +
-            disponiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('');
+        let instOptions = `<option value="">Selecione a bateria a instalar...</option>`;
+        if (emTransitoCampo.length > 0) {
+            instOptions += `<optgroup label="Em Trânsito para o Campo">` +
+                emTransitoCampo.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — Frota: ${b.frota_transito || '-'} (Dest: ${b.destino_transito || 'Campo'})</option>`).join('') +
+                `</optgroup>`;
+        }
+        if (disponiveis.length > 0) {
+            instOptions += `<optgroup label="Prontas no Estoque">` +
+                disponiveis.map(b => `<option value="${b.id}">${b.codigo}${b.tipo_conector ? ' [' + b.tipo_conector + ']' : ''} — ${b.marca || ''} ${b.amperagem || ''}</option>`).join('') +
+                `</optgroup>`;
+        }
+        selInst.innerHTML = instOptions;
 
         document.getElementById('trocaProgramacaoId').value = progObj && progObj.id ? progObj.id : '';
         document.getElementById('trocaGrua').value = progObj && progObj.grua ? progObj.grua : '';
@@ -1263,6 +1784,9 @@
         document.getElementById('trocaDestinoRetirada').value = 'EM_TRANSITO';
         document.getElementById('trocaRetiradoPor').value = progObj && progObj.responsavel ? progObj.responsavel : getUsuarioLogadoNome();
         document.getElementById('trocaTransportador').value = '';
+        document.getElementById('trocaFrotaRetorno').value = '';
+        const man = document.getElementById('trocaFrotaRetornoManual');
+        if (man) { man.value = ''; man.classList.add('hidden'); }
         document.getElementById('trocaLocalCarga').value = 'Sala de Baterias / Oficina';
         document.getElementById('trocaResponsavel').value = progObj && progObj.responsavel ? progObj.responsavel : getUsuarioLogadoNome();
         document.getElementById('trocaObs').value = progObj && progObj.observacoes ? progObj.observacoes : '';
@@ -1293,6 +1817,7 @@
         const destinoRetirada = document.getElementById('trocaDestinoRetirada').value;
         const retiradoPor = document.getElementById('trocaRetiradoPor').value.trim();
         const transportador = document.getElementById('trocaTransportador').value.trim();
+        const frotaRetorno = obterFrotaSelecionada('trocaFrotaRetorno', 'trocaFrotaRetornoManual');
         const localCarga = document.getElementById('trocaLocalCarga').value.trim() || 'Sala de Baterias';
         const responsavel = document.getElementById('trocaResponsavel').value.trim();
         const horimetro = document.getElementById('trocaHorimetro').value;
@@ -1316,7 +1841,7 @@
         const quemRetirou = retiradoPor || responsavel;
 
         try {
-            // 1. Atualiza bateria instalada (inicia ciclo de descarga de 72h)
+            // 1. Atualiza bateria instalada (inicia ciclo de descarga de 72h imediatamente)
             const { error: errInst } = await client.from('campo_baterias').update({
                 status: 'INSTALADA',
                 grua_atual: grua,
@@ -1326,6 +1851,9 @@
                 previsao_fim_carga_em: null,
                 enviado_transito_em: null,
                 origem_transito: null,
+                sentido_transito: null,
+                frota_transito: null,
+                destino_transito: null,
                 updated_at: new Date().toISOString()
             }).eq('id', batInstId);
             if (errInst) throw errInst;
@@ -1344,6 +1872,9 @@
 
                 if (destinoRetirada === 'EM_TRANSITO') {
                     updRet.status = 'EM_TRANSITO';
+                    updRet.sentido_transito = 'RETORNO_ALMOX';
+                    updRet.frota_transito = frotaRetorno || null;
+                    updRet.destino_transito = 'Almoxarifado / Oficina';
                     updRet.enviado_transito_em = dtTroca.toISOString();
                     updRet.origem_transito = grua;
                     updRet.inicio_carga_em = null;
@@ -1352,6 +1883,9 @@
                     updRet.recebido_em = null;
                 } else if (destinoRetirada === 'CARREGANDO') {
                     updRet.status = 'CARREGANDO';
+                    updRet.sentido_transito = null;
+                    updRet.frota_transito = null;
+                    updRet.destino_transito = null;
                     updRet.inicio_carga_em = dtTroca.toISOString();
                     updRet.previsao_fim_carga_em = dtProxTroca.toISOString();
                     updRet.local_carga = localCarga;
@@ -1359,6 +1893,9 @@
                     updRet.recebido_em = dtTroca.toISOString();
                 } else {
                     updRet.status = 'MANUTENCAO';
+                    updRet.sentido_transito = null;
+                    updRet.frota_transito = null;
+                    updRet.destino_transito = null;
                 }
 
                 const { error: errRet } = await client.from('campo_baterias').update(updRet).eq('id', batRetId);
@@ -1370,6 +1907,7 @@
                 filial_id: getFilialAtual(),
                 tipo: 'TROCA_GRUA',
                 grua,
+                frota_transito: frotaRetorno || (batInst?.frota_transito || null),
                 bateria_retirada_id: batRetId,
                 bateria_retirada_codigo: batRet ? batRet.codigo : null,
                 bateria_instalada_id: batInstId,
@@ -1391,7 +1929,7 @@
             }
 
             window.fecharModalBat('modalBatTroca');
-            notificar(`Troca registrada na ${grua}! ${batRetId && destinoRetirada === 'EM_TRANSITO' ? 'Bateria retirada em trânsito.' : 'Ciclo de 72h iniciado.'}`);
+            notificar(`Instalação/Troca registrada na ${grua}! Indicador de descarga 72h iniciado.`);
             await window.carregarDadosBaterias(false);
         } catch (err) {
             notificar('Erro ao registrar troca: ' + err.message, 'error');
@@ -1477,11 +2015,12 @@
             notificar('Sem registros para exportar.', 'warning');
             return;
         }
-        const headers = ['Data/Hora', 'Tipo', 'Grua', 'Bateria Retirada', 'Bateria Instalada', 'Retirou (Campo)', 'Levando (Transportador)', 'Recebeu (Almox)', 'Responsavel', 'Horimetro', 'Motivo', 'Observacoes'];
+        const headers = ['Data/Hora', 'Tipo', 'Grua/Destino', 'Frota Transporte', 'Bateria Retirada', 'Bateria Instalada/Enviada', 'Retirou/Enviou', 'Levando (Transportador)', 'Recebeu (Almox)', 'Responsavel', 'Horimetro', 'Motivo', 'Observacoes'];
         const rows = movimentacoesCache.map(m => [
             formatarDataHora(m.data_movimentacao),
             m.tipo,
             m.grua || '',
+            m.frota_transito || '',
             m.bateria_retirada_codigo || '',
             m.bateria_instalada_codigo || '',
             m.retirado_por || m.enviado_por || '',
@@ -1570,8 +2109,6 @@
                         gap: 4mm;
                         align-items: flex-start;
                     }
-
-                    /* PADRÃO COMPACTA: 65mm x 28mm */
                     .etiqueta-card {
                         width: 65mm;
                         height: 28mm;
@@ -1651,23 +2188,18 @@
                         height: 100%;
                         object-fit: contain;
                     }
-
-                    /* MINI: 50mm x 22mm */
                     body.tam-mini .etiqueta-card { width: 50mm; height: 22mm; padding: 1.5mm 2mm; }
                     body.tam-mini .etiqueta-empresa { font-size: 5.5pt; margin-bottom: 0.5mm; }
                     body.tam-mini .etiqueta-codigo { font-size: 11.5pt; margin-bottom: 0.6mm; }
                     body.tam-mini .etiqueta-conector { font-size: 5.8pt; padding: 0.3mm 1mm; margin-bottom: 0.5mm; }
                     body.tam-mini .etiqueta-spec { font-size: 6pt; }
                     body.tam-mini .etiqueta-qr { width: 17mm; height: 17mm; padding: 0.5mm; }
-
-                    /* MÉDIA: 80mm x 35mm */
                     body.tam-media .etiqueta-card { width: 80mm; height: 35mm; padding: 3mm 3.5mm; }
                     body.tam-media .etiqueta-empresa { font-size: 7.5pt; margin-bottom: 1.2mm; }
                     body.tam-media .etiqueta-codigo { font-size: 18pt; margin-bottom: 1.2mm; }
                     body.tam-media .etiqueta-conector { font-size: 8pt; padding: 0.6mm 2mm; margin-bottom: 1mm; }
                     body.tam-media .etiqueta-spec { font-size: 8.5pt; }
                     body.tam-media .etiqueta-qr { width: 27mm; height: 27mm; padding: 1mm; }
-
                     @media print {
                         body { background: #fff; padding: 4mm; }
                         .toolbar { display: none !important; }
