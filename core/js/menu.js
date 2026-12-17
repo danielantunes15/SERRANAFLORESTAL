@@ -9,7 +9,6 @@ window.MAPA_MENUS = [
     { id: 'alocacao_frota', label: 'Alocação de Frota', setor: 'Logística', icon: 'fas fa-truck' },
     { id: 'caminhoes', label: 'Conjuntos & Caminhões', setor: 'Logística', icon: 'fas fa-truck' },
     { id: 'documentos_frota', label: 'Documentos da Frota', setor: 'Logística', icon: 'fas fa-file-pdf' },
-    { id: 'abastecimento_gruas', label: 'Abastecimento Gruas', setor: 'Logística', icon: 'fas fa-gas-pump' },
     { id: 'comboio_abastecimento', label: 'Abastecimento Comboio', setor: 'Logística', icon: 'fas fa-gas-pump' },
 
     // --- MÓDULO: GESTÃO DE FROTAS ---
@@ -116,7 +115,6 @@ const ROTAS = {
     'alocacao_frota': 'modules/logistica/alocacao_frota/alocacao_frota.html',
     'caminhoes': 'modules/manutencao/caminhoes/caminhoes.html',
     'documentos_frota': 'modules/logistica/documentos_frota/documentos_frota.html',
-    'abastecimento_gruas': 'modules/logistica/abastecimento_gruas/abastecimento_gruas.html',
     'comboio_abastecimento': 'modules/logistica/comboio_abastecimento/comboio_abastecimento.html',
 
     // --- ROTAS: CAMPO ---
@@ -1098,7 +1096,6 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'alocacao' && typeof window.renderizarAlocacao === 'function') window.renderizarAlocacao();
         if (pagina === 'alocacao_frota' && typeof window.renderizarAlocacaoFrota === 'function') window.renderizarAlocacaoFrota();
         if (pagina === 'caminhoes' && typeof window.renderizarConjuntos === 'function') window.renderizarConjuntos();
-        if (pagina === 'abastecimento_gruas' && typeof window.initAbastecimentoGruas === 'function') window.initAbastecimentoGruas();
         if (pagina === 'comboio_abastecimento' && typeof window.initComboioAbastecimento === 'function') window.initComboioAbastecimento();
 
         // --- INICIALIZADORES: CAMPO ---
