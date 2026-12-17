@@ -52,6 +52,7 @@ window.MAPA_MENUS = [
     { id: 'rh_admissao', label: 'Admissão / Pré-Cadastro', setor: 'RH', icon: 'fas fa-user-plus' },
     { id: 'rh_colaboradores', label: 'Colaboradores', setor: 'RH', icon: 'fas fa-id-badge' },
     { id: 'rh_cargos', label: 'Cargos e Salários', setor: 'RH', icon: 'fas fa-briefcase' },
+    { id: 'rh_advertencias', label: 'Advertências & Matriz', setor: 'RH', icon: 'fas fa-gavel' },
     { id: 'rh_escala', label: 'Escala de Colaboradores', setor: 'RH', icon: 'fas fa-calendar-check' },
     { id: 'rh_absenteismo', label: 'Absenteísmo', setor: 'RH', icon: 'fas fa-user-clock' },
     { id: 'rh_banco_horas', label: 'Banco de Horas', setor: 'RH', icon: 'fas fa-business-time' },
@@ -144,6 +145,7 @@ const ROTAS = {
     'rh_admissao': 'modules/rh/admissao/admissao.html',
     'rh_colaboradores': 'modules/rh/colaboradores/colaboradores.html',
     'rh_cargos': 'modules/rh/cargos/cargos.html',
+    'rh_advertencias': 'modules/rh/advertencias/advertencias.html',
     'rh_escala': 'modules/rh/escala/rh_escala.html',
     'rh_absenteismo': 'modules/rh/absenteismo/absenteismo.html',
     'rh_banco_horas': 'modules/rh/banco_horas/banco_horas.html',
@@ -202,7 +204,7 @@ const ROTAS = {
     'frota_controle_multas': 'modules/gestao_frotas/controle_multas/controle_multas.html'
 };
 
-const VERSAO_SISTEMA = "1.0.41";
+const VERSAO_SISTEMA = "1.0.42";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -1160,6 +1162,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'rh_admissao' && typeof window.initRHAdmissao === 'function') window.initRHAdmissao();
         if (pagina === 'rh_colaboradores' && typeof window.initRHColaboradores === 'function') window.initRHColaboradores();
         if (pagina === 'rh_cargos' && typeof window.initRHCargos === 'function') window.initRHCargos();
+        if (pagina === 'rh_advertencias' && typeof window.initRHAdvertencias === 'function') window.initRHAdvertencias();
         if (pagina === 'rh_escala' && typeof window.initRHEscala === 'function') window.initRHEscala();
         if (pagina === 'rh_absenteismo' && typeof window.initRHAbsenteismo === 'function') window.initRHAbsenteismo();
         if (pagina === 'rh_banco_horas' && typeof window.initRHBancoHoras === 'function') window.initRHBancoHoras();

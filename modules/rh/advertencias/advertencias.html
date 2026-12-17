@@ -1,0 +1,448 @@
+<!-- ==================== modules/rh/advertencias/advertencias.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho Corporativo -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-gavel text-amber-400"></i>
+                Gestão de Abordagens, Advertências e Medidas Disciplinares (RH)
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Controle de desvios comportamentais, cálculo automático de reincidência pela Matriz de Consequências Serranalog e emissão de termos formais para assinatura.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="abrirModalAdvertenciaRH()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-plus-circle"></i> Nova Abordagem / Medida
+            </button>
+            <button onclick="exportarAdvertenciasRHExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-file-excel"></i> Exportar Excel
+            </button>
+            <button onclick="carregarAdvertenciasRH()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Recarregar dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs por Nível de Aplicação -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Total Registros</p>
+                <p id="rhAdvKpiTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
+                <i class="fas fa-clipboard-list"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-sky-400 font-bold">Orientação Educ.</p>
+                <p id="rhAdvKpiOrientacao" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <i class="fas fa-comments"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-amber-400 font-bold">Adv. Escrita (1ª/2ª)</p>
+                <p id="rhAdvKpiAdvertencia" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i class="fas fa-file-signature"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-orange-400 font-bold">Suspensões</p>
+                <p id="rhAdvKpiSuspensao" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
+                <i class="fas fa-ban"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-red-400 font-bold">Rescisões</p>
+                <p id="rhAdvKpiRescisao" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                <i class="fas fa-user-slash"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-fuchsia-400 font-bold">Pend. Assinatura</p>
+                <p id="rhAdvKpiPendentes" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-fuchsia-400">
+                <i class="fas fa-pen-nib"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Abas / Submenus Internos -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
+        <button id="tabBtnAdvRegistrosRH" onclick="mudarAbaAdvertenciasRH('registros')" class="px-4 py-2 rounded-lg text-sm font-bold bg-amber-600 text-white transition flex items-center gap-2">
+            <i class="fas fa-gavel"></i> Abordagens & Medidas Disciplinares
+        </button>
+        <button id="tabBtnAdvMatrizRH" onclick="mudarAbaAdvertenciasRH('matriz')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-table"></i> Matriz de Consequências (Serranalog)
+        </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 1: ABORDAGENS & MEDIDAS DISCIPLINARES                 -->
+    <!-- ========================================================= -->
+    <div id="abaAdvRegistrosRH" class="space-y-4">
+        <!-- Filtros -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div class="lg:col-span-2">
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador, Código ou Desvio</label>
+                <input type="text" id="rhAdvBusca" oninput="renderizarTabelaAdvertenciasRH()" placeholder="Nome, matrícula, DVS - 001, placa..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Natureza</label>
+                <select id="rhAdvFiltroNatureza" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todas</option>
+                    <option value="Leve">Leve</option>
+                    <option value="Média">Média</option>
+                    <option value="Grave">Grave</option>
+                    <option value="Gravíssima">Gravíssima</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Nível de Aplicação</label>
+                <select id="rhAdvFiltroNivel" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todos os Níveis</option>
+                    <option value="Orientação Educativa Notificada">Orientação Educativa Notificada</option>
+                    <option value="Advertência Escrita (1ª)">Advertência Escrita (1ª)</option>
+                    <option value="Advertência Escrita (2ª)">Advertência Escrita (2ª)</option>
+                    <option value="Suspensão Temporária do contrato de trabalho">Suspensão Temporária</option>
+                    <option value="Rescisão do Contrato de Trabalho">Rescisão do Contrato</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Status Assinatura</label>
+                <select id="rhAdvFiltroAssinatura" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todos</option>
+                    <option value="Pendente Assinatura">Pendente Assinatura</option>
+                    <option value="Assinado">Assinado</option>
+                    <option value="Recusou Assinar">Recusou Assinar</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Mês / Ano</label>
+                <input type="month" id="rhAdvFiltroMes" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+        </div>
+
+        <!-- Tabela de Medidas -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Data</th>
+                            <th class="px-4 py-3">Colaborador</th>
+                            <th class="px-4 py-3">Código / Desvio</th>
+                            <th class="px-4 py-3 text-center">Natureza</th>
+                            <th class="px-4 py-3 text-center">Ocorr.</th>
+                            <th class="px-4 py-3">Medida Aplicada</th>
+                            <th class="px-4 py-3 text-center">Assinatura</th>
+                            <th class="px-4 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rhAdvTbody" class="divide-y divide-slate-800">
+                        <tr>
+                            <td colspan="8" class="p-8 text-center text-slate-400">Carregando registros disciplinares...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 2: MATRIZ DE CONSEQUÊNCIAS (SERRANALOG)               -->
+    <!-- ========================================================= -->
+    <div id="abaAdvMatrizRH" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-balance-scale text-emerald-400"></i> Matriz de Consequências — Gestão de Desvio de Comportamento
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    Referência oficial Serranalog com todos os desvios cadastrados e os 5 níveis progressivos de aplicação disciplinar.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="rhMatrizBusca" oninput="renderizarTabelaMatrizRH()" placeholder="Buscar código (DVS) ou desvio..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white w-64 focus:outline-none focus:border-emerald-500">
+                <select id="rhMatrizFiltroNatureza" onchange="renderizarTabelaMatrizRH()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todas Naturezas</option>
+                    <option value="Leve">Leve</option>
+                    <option value="Média">Média</option>
+                    <option value="Grave">Grave</option>
+                    <option value="Gravíssima|Nível 1">Gravíssima - Nível 1</option>
+                    <option value="Gravíssima|Nível 2">Gravíssima - Nível 2</option>
+                </select>
+                <button onclick="abrirModalItemMatrizRH()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                    <i class="fas fa-plus"></i> Novo Desvio
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-3 py-3 whitespace-nowrap">Natureza</th>
+                            <th class="px-3 py-3 whitespace-nowrap">Código</th>
+                            <th class="px-3 py-3 min-w-[280px]">Descrição do Desvio</th>
+                            <th class="px-2 py-3 text-center text-sky-300">Orientação Educativa Notificada</th>
+                            <th class="px-2 py-3 text-center text-amber-300">Advertência Escrita (1ª)</th>
+                            <th class="px-2 py-3 text-center text-yellow-300">Advertência Escrita (2ª)</th>
+                            <th class="px-2 py-3 text-center text-orange-300">Suspensão Temporária</th>
+                            <th class="px-2 py-3 text-center text-red-400">Rescisão do Contrato</th>
+                            <th class="px-3 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rhMatrizTbody" class="divide-y divide-slate-800">
+                        <tr>
+                            <td colspan="9" class="p-8 text-center text-slate-400">Carregando Matriz de Consequências...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div id="rhMatrizResumoRodape" class="px-4 py-2.5 bg-slate-950/80 border-t border-slate-800 text-xs text-slate-400">
+                Total de desvios exibidos: 0
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: REGISTRAR / EDITAR ABORDAGEM OU MEDIDA DISCIPLINAR -->
+<!-- ========================================================= -->
+<div id="modalAdvertenciaRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="rhAdvModalTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-gavel text-amber-400"></i> Nova Abordagem / Medida Disciplinar
+            </h3>
+            <button onclick="fecharModalAdvertenciaRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formAdvertenciaRH" onsubmit="salvarAdvertenciaRH(event)" class="p-5 space-y-4 overflow-y-auto flex-1">
+            <input type="hidden" id="rhAdvId">
+
+            <!-- Colaborador e Datas -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Colaborador *</label>
+                    <select id="rhAdvColaborador" required onchange="calcularSugestaoMatrizAdvertenciaRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+                        <option value="">Selecione o colaborador...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Data do Ocorrido *</label>
+                    <input type="date" id="rhAdvDataOcorrencia" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Data da Aplicação *</label>
+                    <input type="date" id="rhAdvDataAplicacao" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <!-- Seleção do Desvio na Matriz -->
+            <div class="bg-slate-950/70 border border-amber-500/30 rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                        <i class="fas fa-balance-scale mr-1"></i> Enquadramento na Matriz de Consequências *
+                    </label>
+                    <input type="text" id="rhAdvFiltroDesvioSelect" oninput="filtrarOpcoesDesvioModalRH()" placeholder="Filtrar código ou palavra-chave..." class="bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-white w-60">
+                </div>
+
+                <select id="rhAdvMatrizId" required onchange="calcularSugestaoMatrizAdvertenciaRH()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Selecione o desvio (DVS) da Matriz...</option>
+                </select>
+
+                <!-- Painel Inteligente de Reincidência -->
+                <div id="rhAdvBoxSugestaoMatriz" class="hidden rounded-lg p-3 text-xs border space-y-1"></div>
+            </div>
+
+            <!-- Nível de Aplicação & Suspensão -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nível de Aplicação (Medida Disciplinar) *</label>
+                    <select id="rhAdvNivelAplicacao" required onchange="aoMudarNivelAplicacaoModalRH()" class="w-full bg-slate-950 border border-amber-500/60 rounded-lg px-3 py-2 text-sm text-amber-200 font-bold">
+                        <option value="Orientação Educativa Notificada">1. Orientação Educativa Notificada (Abordagem)</option>
+                        <option value="Advertência Escrita (1ª)">2. Advertência Escrita (1ª)</option>
+                        <option value="Advertência Escrita (2ª)">3. Advertência Escrita (2ª)</option>
+                        <option value="Suspensão Temporária do contrato de trabalho">4. Suspensão Temporária do contrato de trabalho</option>
+                        <option value="Rescisão do Contrato de Trabalho">5. Rescisão do Contrato de Trabalho</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nº da Ocorrência</label>
+                    <input type="number" min="1" id="rhAdvOcorrenciaNum" value="1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-bold">
+                </div>
+            </div>
+
+            <!-- Campos de Suspensão (exibidos quando for Suspensão) -->
+            <div id="rhAdvBoxSuspensao" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3 bg-orange-500/10 border border-orange-500/30 rounded-lg p-3">
+                <div>
+                    <label class="block text-xs font-semibold text-orange-300 mb-1">Dias de Suspensão</label>
+                    <input type="number" min="1" max="30" id="rhAdvDiasSuspensao" value="1" onchange="calcularRetornoSuspensaoRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-orange-300 mb-1">Início da Suspensão</label>
+                    <input type="date" id="rhAdvDataInicioSusp" onchange="calcularRetornoSuspensaoRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-orange-300 mb-1">Retorno ao Trabalho</label>
+                    <input type="date" id="rhAdvDataRetornoSusp" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <!-- Contexto Operacional -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Placa / Equipamento (Opcional)</label>
+                    <input type="text" id="rhAdvPlaca" placeholder="Ex: ABC-1234 / GRUA 05" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Local / Fazenda / Projeto</label>
+                    <input type="text" id="rhAdvLocal" placeholder="Ex: Pátio Eunápolis / BR-101" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status da Assinatura</label>
+                    <select id="rhAdvStatusAssinatura" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Pendente Assinatura">Pendente Assinatura</option>
+                        <option value="Assinado">Assinado</option>
+                        <option value="Recusou Assinar">Recusou Assinar (2 Testemunhas)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Relato -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Relato Detalhado do Fato / Evidência *</label>
+                <textarea id="rhAdvRelato" required rows="3" placeholder="Descreva objetivamente o ocorrido, horário, evidência (telemetria, câmera, relato de liderança)..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+            </div>
+
+            <!-- Responsáveis e Testemunhas -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Gestor / Aplicador</label>
+                    <input type="text" id="rhAdvAplicadoPor" placeholder="Nome do líder/RH" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Testemunha 1 (Opcional)</label>
+                    <input type="text" id="rhAdvTestemunha1" placeholder="Nome completo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Testemunha 2 (Opcional)</label>
+                    <input type="text" id="rhAdvTestemunha2" placeholder="Nome completo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Observações Internas (RH / Comitê)</label>
+                <input type="text" id="rhAdvObs" placeholder="Observações adicionais..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="fecharModalAdvertenciaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar Registro
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: CADASTRAR / EDITAR ITEM DA MATRIZ DE CONSEQUÊNCIAS -->
+<!-- ========================================================= -->
+<div id="modalItemMatrizRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="rhMatrizModalTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-balance-scale text-emerald-400"></i> Novo Desvio na Matriz
+            </h3>
+            <button onclick="fecharModalItemMatrizRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formItemMatrizRH" onsubmit="salvarItemMatrizRH(event)" class="p-5 space-y-4">
+            <input type="hidden" id="rhMatrizItemId">
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Código *</label>
+                    <input type="text" id="rhMatrizItemCodigo" required placeholder="Ex: DVS - 215" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Natureza *</label>
+                    <select id="rhMatrizItemNatureza" required onchange="aoMudarNaturezaItemMatrizRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Leve">Leve</option>
+                        <option value="Média">Média</option>
+                        <option value="Grave">Grave</option>
+                        <option value="Gravíssima">Gravíssima</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Subnível (Gravíssima)</label>
+                    <select id="rhMatrizItemSubnivel" onchange="aoMudarNaturezaItemMatrizRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="">Não se aplica</option>
+                        <option value="Nível 1">Nível 1 (Suspensão -> Rescisão)</option>
+                        <option value="Nível 2">Nível 2 (Rescisão Imediata)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Descrição do Desvio *</label>
+                <textarea id="rhMatrizItemDescricao" required rows="3" placeholder="Descreva a infração/desvio comportamental..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+            </div>
+
+            <div class="grid grid-cols-5 gap-2 bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-center">
+                <div>
+                    <label class="block text-[10px] text-sky-300 font-bold mb-1">Orient. Educ.</label>
+                    <input type="text" id="rhMatrizN1" placeholder="-" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-center text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-amber-300 font-bold mb-1">Adv. Esc. 1ª</label>
+                    <input type="text" id="rhMatrizN2" placeholder="-" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-center text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-yellow-300 font-bold mb-1">Adv. Esc. 2ª</label>
+                    <input type="text" id="rhMatrizN3" placeholder="-" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-center text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-orange-300 font-bold mb-1">Suspensão</label>
+                    <input type="text" id="rhMatrizN4" placeholder="-" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-center text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-red-400 font-bold mb-1">Rescisão</label>
+                    <input type="text" id="rhMatrizN5" placeholder="-" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-center text-white">
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="fecharModalItemMatrizRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar na Matriz
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
