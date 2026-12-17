@@ -8,7 +8,7 @@
                 Gestão de Abordagens, Advertências e Medidas Disciplinares (RH)
             </h2>
             <p class="text-xs md:text-sm text-slate-400 mt-1">
-                Controle de desvios comportamentais, cálculo automático de reincidência pela Matriz de Consequências Serranalog e emissão de termos formais para assinatura.
+                Controle de desvios comportamentais, cálculo automático pela Matriz de Consequências, emissão da Carta de Advertência e arquivo digital assinado em PDF.
             </p>
         </div>
 
@@ -98,11 +98,13 @@
         </button>
     </div>
 
+    <!-- Input oculto para importação posterior do PDF assinado pela lista -->
+    <input type="file" id="rhAdvInputUploadRapido" accept="application/pdf,.pdf" class="hidden" onchange="processarUploadRapidoCartaRH(event)">
+
     <!-- ========================================================= -->
     <!-- ABA 1: ABORDAGENS & MEDIDAS DISCIPLINARES                 -->
     <!-- ========================================================= -->
     <div id="abaAdvRegistrosRH" class="space-y-4">
-        <!-- Filtros -->
         <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
             <div class="lg:col-span-2">
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador, Código ou Desvio</label>
@@ -144,7 +146,6 @@
             </div>
         </div>
 
-        <!-- Tabela de Medidas -->
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left border-collapse">
@@ -156,7 +157,7 @@
                             <th class="px-4 py-3 text-center">Natureza</th>
                             <th class="px-4 py-3 text-center">Ocorr.</th>
                             <th class="px-4 py-3">Medida Aplicada</th>
-                            <th class="px-4 py-3 text-center">Assinatura</th>
+                            <th class="px-4 py-3 text-center">Assinatura / PDF</th>
                             <th class="px-4 py-3 text-right">Ações</th>
                         </tr>
                     </thead>
@@ -275,11 +276,10 @@
                     <option value="">Selecione o desvio (DVS) da Matriz...</option>
                 </select>
 
-                <!-- Painel Inteligente de Reincidência -->
                 <div id="rhAdvBoxSugestaoMatriz" class="hidden rounded-lg p-3 text-xs border space-y-1"></div>
             </div>
 
-            <!-- Nível de Aplicação & Suspensão -->
+            <!-- Nível de Aplicação & Ocorrência -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div class="md:col-span-2">
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Nível de Aplicação (Medida Disciplinar) *</label>
@@ -297,7 +297,7 @@
                 </div>
             </div>
 
-            <!-- Campos de Suspensão (exibidos quando for Suspensão) -->
+            <!-- Campos de Suspensão -->
             <div id="rhAdvBoxSuspensao" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3 bg-orange-500/10 border border-orange-500/30 rounded-lg p-3">
                 <div>
                     <label class="block text-xs font-semibold text-orange-300 mb-1">Dias de Suspensão</label>
@@ -314,29 +314,33 @@
             </div>
 
             <!-- Contexto Operacional -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Placa / Equipamento (Opcional)</label>
-                    <input type="text" id="rhAdvPlaca" placeholder="Ex: ABC-1234 / GRUA 05" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Cidade da Carta</label>
+                    <input type="text" id="rhAdvCidadeEmissao" value="Mucuri/BA" placeholder="Ex: Mucuri/BA" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Local / Fazenda / Projeto</label>
-                    <input type="text" id="rhAdvLocal" placeholder="Ex: Pátio Eunápolis / BR-101" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Placa / Equipamento</label>
+                    <input type="text" id="rhAdvPlaca" placeholder="Ex: RQV2A64" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status da Assinatura</label>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Local / Fazenda</label>
+                    <input type="text" id="rhAdvLocal" placeholder="Ex: Pátio / BR-101" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status Assinatura</label>
                     <select id="rhAdvStatusAssinatura" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                         <option value="Pendente Assinatura">Pendente Assinatura</option>
                         <option value="Assinado">Assinado</option>
-                        <option value="Recusou Assinar">Recusou Assinar (2 Testemunhas)</option>
+                        <option value="Recusou Assinar">Recusou Assinar (2 Test.)</option>
                     </select>
                 </div>
             </div>
 
             <!-- Relato -->
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Relato Detalhado do Fato / Evidência *</label>
-                <textarea id="rhAdvRelato" required rows="3" placeholder="Descreva objetivamente o ocorrido, horário, evidência (telemetria, câmera, relato de liderança)..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Relato Detalhado do Fato / Evidência (sai no corpo da Carta) *</label>
+                <textarea id="rhAdvRelato" required rows="3" placeholder="Ex: Conforme apurado, em DD/MM/AAAA, às HH:MM, foi constatado por meio das imagens da câmera..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
             </div>
 
             <!-- Responsáveis e Testemunhas -->
@@ -360,11 +364,17 @@
                 <input type="text" id="rhAdvObs" placeholder="Observações adicionais..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
 
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button type="button" onclick="fecharModalAdvertenciaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
-                <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg">
-                    <i class="fas fa-save mr-1"></i> Salvar Registro
-                </button>
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+                <p class="text-[11px] text-slate-400">
+                    <i class="fas fa-info-circle text-amber-400 mr-1"></i>
+                    Após salvar, será exibida a opção para imprimir a Carta e você poderá importar o PDF assinado diretamente na lista.
+                </p>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="button" onclick="fecharModalAdvertenciaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg">
+                        <i class="fas fa-save mr-1"></i> Salvar Registro
+                    </button>
+                </div>
             </div>
         </form>
     </div>
