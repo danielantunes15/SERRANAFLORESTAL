@@ -39,50 +39,75 @@ window.dicionarioCid = {
 };
 
 // =====================================================
-// UTILITÁRIOS DE DATA, DUPLICIDADES E PERÍODOS CONSECUTIVOS
+// UTILITÁRIOS DE DATA (ISOLADOS), DUPLICIDADES E PERÍODOS CONSECUTIVOS
 // =====================================================
-function parseDataIsoLocal(dataIso) {
-    if (!dataIso || typeof dataIso !== 'string') return null;
-    const partes = dataIso.substring(0, 10).split('-');
-    if (partes.length !== 3) return null;
+function normalizarDataIsoAbs(valor) {
+    if (!valor) return '';
+    if (valor instanceof Date && !isNaN(valor.getTime())) {
+        const ano = valor.getFullYear();
+        const mes = String(valor.getMonth() + 1).padStart(2, '0');
+        const dia = String(valor.getDate()).padStart(2, '0');
+        return `${ano}-${mes}-${dia}`;
+    }
+    const texto = String(valor).trim();
+    const matchIso = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (matchIso) {
+        return `${matchIso[1]}-${matchIso[2]}-${matchIso[3]}`;
+    }
+    const matchBr = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (matchBr) {
+        return `${matchBr[3]}-${matchBr[2]}-${matchBr[1]}`;
+    }
+    return '';
+}
+
+function parseDataIsoLocalAbs(dataIso) {
+    const iso = normalizarDataIsoAbs(dataIso);
+    if (!iso) return null;
+    const partes = iso.split('-');
     const ano = parseInt(partes[0], 10);
     const mes = parseInt(partes[1], 10) - 1;
     const dia = parseInt(partes[2], 10);
     if (isNaN(ano) || isNaN(mes) || isNaN(dia)) return null;
-    return new Date(ano, mes, dia);
+    return new Date(ano, mes, dia, 12, 0, 0);
 }
 
-function dateParaIso(dt) {
-    if (!dt) return '';
+function dateParaIsoAbs(dt) {
+    if (!dt || !(dt instanceof Date) || isNaN(dt.getTime())) return '';
     const ano = dt.getFullYear();
     const mes = String(dt.getMonth() + 1).padStart(2, '0');
     const dia = String(dt.getDate()).padStart(2, '0');
     return `${ano}-${mes}-${dia}`;
 }
 
-function somarDiasIso(dataIso, qtdDias) {
-    const dt = parseDataIsoLocal(dataIso);
-    if (!dt) return dataIso;
+function somarDiasIsoAbs(dataIso, qtdDias) {
+    const dt = parseDataIsoLocalAbs(dataIso);
+    if (!dt) return normalizarDataIsoAbs(dataIso) || dataIso;
     dt.setDate(dt.getDate() + qtdDias);
-    return dateParaIso(dt);
+    return dateParaIsoAbs(dt);
 }
 
-function diferencaDiasIso(iniIso, fimIso) {
-    const d1 = parseDataIsoLocal(iniIso);
-    const d2 = parseDataIsoLocal(fimIso);
-    if (!d1 || !d2) return 0;
-    return Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+function diferencaDiasIsoAbs(iniIso, fimIso) {
+    const norm1 = normalizarDataIsoAbs(iniIso);
+    const norm2 = normalizarDataIsoAbs(fimIso);
+    if (!norm1 || !norm2) return 0;
+    const [a1, m1, d1] = norm1.split('-').map(Number);
+    const [a2, m2, d2] = norm2.split('-').map(Number);
+    const utc1 = Date.UTC(a1, m1 - 1, d1);
+    const utc2 = Date.UTC(a2, m2 - 1, d2);
+    return Math.round((utc2 - utc1) / (1000 * 60 * 60 * 24));
 }
 
-function formatarData(dataIso) {
+function formatarDataAbs(dataIso) {
     if (!dataIso) return '-';
-    const partes = String(dataIso).substring(0, 10).split('-');
-    if (partes.length !== 3) return dataIso;
+    const iso = normalizarDataIsoAbs(dataIso);
+    if (!iso) return String(dataIso);
+    const partes = iso.split('-');
     return `${partes[2]}/${partes[1]}/${partes[0]}`;
 }
 
-function obterDiaSemanaCurto(dataIso) {
-    const dt = parseDataIsoLocal(dataIso);
+function obterDiaSemanaCurtoAbs(dataIso) {
+    const dt = parseDataIsoLocalAbs(dataIso);
     if (!dt) return '';
     const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     return dias[dt.getDay()];
@@ -90,17 +115,18 @@ function obterDiaSemanaCurto(dataIso) {
 
 function obterIntervaloRegistroAbs(item) {
     if (!item || !item.data_inicio) return { inicio: '', fim: '' };
-    const inicio = String(item.data_inicio).substring(0, 10);
+    const inicio = normalizarDataIsoAbs(item.data_inicio);
+    if (!inicio) return { inicio: '', fim: '' };
     const ehPeriodo = item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA';
     if (ehPeriodo) {
         const dias = Math.max(1, parseInt(item.dias_afastamento, 10) || 1);
-        const fim = somarDiasIso(inicio, dias - 1);
+        const fim = somarDiasIsoAbs(inicio, dias - 1);
         return { inicio, fim };
     }
     return { inicio, fim: inicio };
 }
 
-function intervalosSeSobrepoem(iniA, fimA, iniB, fimB) {
+function intervalosSeSobrepoemAbs(iniA, fimA, iniB, fimB) {
     if (!iniA || !fimA || !iniB || !fimB) return false;
     return iniA <= fimB && iniB <= fimA;
 }
@@ -127,7 +153,7 @@ window.analisarPeriodosConsecutivosAbs = function(lista) {
     });
 
     Object.keys(porColab).forEach(colabId => {
-        const regs = porColab[colabId].sort((a, b) => String(a.data_inicio).localeCompare(String(b.data_inicio)));
+        const regs = porColab[colabId].sort((a, b) => normalizarDataIsoAbs(a.data_inicio).localeCompare(normalizarDataIsoAbs(b.data_inicio)));
         if (regs.length < 2) return;
 
         let grupoAtual = [regs[0]];
@@ -142,7 +168,7 @@ window.analisarPeriodosConsecutivosAbs = function(lista) {
                 const iv = obterIntervaloRegistroAbs(it);
                 if (iv.fim > maiorFim) maiorFim = iv.fim;
             });
-            const totalDias = Math.max(1, diferencaDiasIso(primeiroInt.inicio, maiorFim) + 1);
+            const totalDias = Math.max(1, diferencaDiasIsoAbs(primeiroInt.inicio, maiorFim) + 1);
             const semAnexoCount = itens.filter(it => !it.anexo_url).length;
             const infoGrupo = {
                 inicio: primeiroInt.inicio,
@@ -160,7 +186,7 @@ window.analisarPeriodosConsecutivosAbs = function(lista) {
         for (let i = 1; i < regs.length; i++) {
             const prox = regs[i];
             const intProx = obterIntervaloRegistroAbs(prox);
-            const limiteConsecutivo = somarDiasIso(fimGrupo, 1);
+            const limiteConsecutivo = somarDiasIsoAbs(fimGrupo, 1);
 
             if (intProx.inicio <= limiteConsecutivo) {
                 grupoAtual.push(prox);
@@ -200,7 +226,7 @@ window.analisarDuplicidadesAbsenteismo = function(lista) {
                 const b = regs[j];
                 const intB = obterIntervaloRegistroAbs(b);
 
-                if (intervalosSeSobrepoem(intA.inicio, intA.fim, intB.inicio, intB.fim)) {
+                if (intervalosSeSobrepoemAbs(intA.inicio, intA.fim, intB.inicio, intB.fim)) {
                     const exato = (a.tipo_registro === b.tipo_registro) && (intA.inicio === intB.inicio);
                     const nivel = exato ? 'EXATO' : 'SOBREPOSTO';
 
@@ -249,12 +275,13 @@ function buscarConflitosParaLancamento(colaboradorId, tipo, datasInicioArray, di
     );
 
     datasInicioArray.forEach(dtIni => {
-        const novoIni = String(dtIni).substring(0, 10);
-        const novoFim = ehPeriodo ? somarDiasIso(novoIni, dias - 1) : novoIni;
+        const novoIni = normalizarDataIsoAbs(dtIni);
+        if (!novoIni) return;
+        const novoFim = ehPeriodo ? somarDiasIsoAbs(novoIni, dias - 1) : novoIni;
 
         existentes.forEach(ex => {
             const intEx = obterIntervaloRegistroAbs(ex);
-            if (intervalosSeSobrepoem(novoIni, novoFim, intEx.inicio, intEx.fim)) {
+            if (intervalosSeSobrepoemAbs(novoIni, novoFim, intEx.inicio, intEx.fim)) {
                 const exato = (ex.tipo_registro === tipo) && (intEx.inicio === novoIni);
                 conflitosEncontrados.push({
                     novaData: novoIni,
@@ -302,8 +329,8 @@ window.verificarConflitoNoModalAbs = function() {
 
     const itensHtml = conflitos.slice(0, 4).map(c => {
         const periodoEx = c.intEx.inicio === c.intEx.fim
-            ? formatarData(c.intEx.inicio)
-            : `${formatarData(c.intEx.inicio)} a ${formatarData(c.intEx.fim)}`;
+            ? formatarDataAbs(c.intEx.inicio)
+            : `${formatarDataAbs(c.intEx.inicio)} a ${formatarDataAbs(c.intEx.fim)}`;
         const rotulo = c.exato ? 'DUPLICIDADE EXATA' : 'SOBREPOSIÇÃO DE DATA';
         return `<li style="margin-top:3px;"><strong>[${rotulo}]</strong> ${nomeAmigavelTipoAbs(c.existente.tipo_registro)} em <strong>${periodoEx}</strong> (${c.existente.motivo || 'Sem motivo'})</li>`;
     }).join('');
@@ -328,7 +355,7 @@ function gerarBadgeConflitoLinha(itemId) {
     if (!info || !info.conflitos || info.conflitos.length === 0) return '';
 
     const resumoTooltip = info.conflitos.map(c => {
-        const per = c.inicio === c.fim ? formatarData(c.inicio) : `${formatarData(c.inicio)} a ${formatarData(c.fim)}`;
+        const per = c.inicio === c.fim ? formatarDataAbs(c.inicio) : `${formatarDataAbs(c.inicio)} a ${formatarDataAbs(c.fim)}`;
         return `${nomeAmigavelTipoAbs(c.tipo)} (${per})`;
     }).join(' | ');
 
@@ -471,23 +498,23 @@ window.aplicarAtalhoPeriodoAbs = function(atalho) {
         inputIni.value = '';
         inputFim.value = '';
     } else if (atalho === 'HOJE') {
-        const iso = dateParaIso(hoje);
+        const iso = dateParaIsoAbs(hoje);
         inputIni.value = iso;
         inputFim.value = iso;
     } else if (atalho === 'MES_ATUAL') {
         const primeiro = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
         const ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
-        inputIni.value = dateParaIso(primeiro);
-        inputFim.value = dateParaIso(ultimo);
+        inputIni.value = dateParaIsoAbs(primeiro);
+        inputFim.value = dateParaIsoAbs(ultimo);
     } else if (atalho === 'MES_ANTERIOR') {
         const primeiro = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
         const ultimo = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
-        inputIni.value = dateParaIso(primeiro);
-        inputFim.value = dateParaIso(ultimo);
+        inputIni.value = dateParaIsoAbs(primeiro);
+        inputFim.value = dateParaIsoAbs(ultimo);
     } else if (atalho === 'ULTIMOS_30') {
         const inicio30 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29);
-        inputIni.value = dateParaIso(inicio30);
-        inputFim.value = dateParaIso(hoje);
+        inputIni.value = dateParaIsoAbs(inicio30);
+        inputFim.value = dateParaIsoAbs(hoje);
     }
 
     window.filtrarAbsenteismo();
@@ -555,16 +582,16 @@ function ordenarListaAbs(lista) {
     const copia = [...lista];
 
     if (criterio === 'DATA_DESC') {
-        copia.sort((a, b) => String(b.data_inicio || '').localeCompare(String(a.data_inicio || '')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+        copia.sort((a, b) => normalizarDataIsoAbs(b.data_inicio).localeCompare(normalizarDataIsoAbs(a.data_inicio)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
     } else if (criterio === 'DATA_ASC') {
-        copia.sort((a, b) => String(a.data_inicio || '').localeCompare(String(b.data_inicio || '')));
+        copia.sort((a, b) => normalizarDataIsoAbs(a.data_inicio).localeCompare(normalizarDataIsoAbs(b.data_inicio)));
     } else if (criterio === 'LANCAMENTO_DESC') {
         copia.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
     } else if (criterio === 'COLAB_ASC') {
         copia.sort((a, b) => {
             const nomeA = a.rh_colaboradores?.nome || '';
             const nomeB = b.rh_colaboradores?.nome || '';
-            return nomeA.localeCompare(nomeB) || String(b.data_inicio || '').localeCompare(String(a.data_inicio || ''));
+            return nomeA.localeCompare(nomeB) || normalizarDataIsoAbs(b.data_inicio).localeCompare(normalizarDataIsoAbs(a.data_inicio));
         });
     }
     return copia;
@@ -601,7 +628,7 @@ window.filtrarAbsenteismo = function() {
             const intervalo = obterIntervaloRegistroAbs(a);
             const iniBusca = dataIniFiltro || '0000-01-01';
             const fimBusca = dataFimFiltro || '9999-12-31';
-            passaData = intervalosSeSobrepoem(intervalo.inicio, intervalo.fim, iniBusca, fimBusca);
+            passaData = intervalosSeSobrepoemAbs(intervalo.inicio, intervalo.fim, iniBusca, fimBusca);
         }
 
         return passaTexto && passaColab && passaSetor && passaData;
@@ -725,7 +752,7 @@ window.renderizarPainelINSS = function(listaBase) {
             : '';
         const statusRetorno = obterStatusRetornoRH(item);
         const badgeStatus = gerarBadgeStatusRetornoRH(statusRetorno);
-        const dataRetornoStr = item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-');
+        const dataRetornoStr = item.data_retorno ? formatarDataAbs(item.data_retorno) : (item.data_fim ? formatarDataAbs(item.data_fim) : '-');
 
         const parecerHtml = item.observacao_retorno_rh
             ? `<div style="color:#e2e8f0; font-size:0.82rem;">${item.observacao_retorno_rh}</div>`
@@ -748,7 +775,7 @@ window.renderizarPainelINSS = function(listaBase) {
                 <b><span style="color:var(--text-secondary); font-size:0.8rem;">${mat}</span> ${nomeColaborador}</b>
             </td>
             <td>
-                <div>${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong style="color:#d8b4fe;">${item.dias_afastamento} dias</strong></div>
+                <div>${formatarDataAbs(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong style="color:#d8b4fe;">${item.dias_afastamento} dias</strong></div>
                 <div style="font-size:0.76rem; color:#60a5fa; margin-top:2px;">Retorno previsto: <strong>${dataRetornoStr}</strong></div>
             </td>
             <td style="text-align:left;">
@@ -822,7 +849,7 @@ window.renderizarPainelAcompanhamentoRH = function(listaBase) {
         const badgeStatus = gerarBadgeStatusRetornoRH(statusRetorno);
         const badgeInssHtml = ehAtestadoINSS(item) ? `<div style="margin-bottom:4px;">${gerarBadgeINSS()}</div>` : '';
 
-        const dataRetornoStr = item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-');
+        const dataRetornoStr = item.data_retorno ? formatarDataAbs(item.data_retorno) : (item.data_fim ? formatarDataAbs(item.data_fim) : '-');
         const parecerHtml = item.observacao_retorno_rh
             ? `<div style="color:#e2e8f0; font-size:0.82rem;">${item.observacao_retorno_rh}</div>`
             : `<span style="color:#64748b; font-style:italic; font-size:0.8rem;">Sem parecer registrado</span>`;
@@ -844,7 +871,7 @@ window.renderizarPainelAcompanhamentoRH = function(listaBase) {
                 <b><span style="color:var(--text-secondary); font-size:0.8rem;">${mat}</span> ${nomeColaborador}</b>
             </td>
             <td>
-                <div>${formatarData(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong>${item.dias_afastamento} dias</strong></div>
+                <div>${formatarDataAbs(item.data_inicio)} <i class="fas fa-arrow-right" style="font-size:0.7rem;"></i> <strong>${item.dias_afastamento} dias</strong></div>
                 <div style="font-size:0.76rem; color:#60a5fa; margin-top:2px;">Retorno previsto: <strong>${dataRetornoStr}</strong></div>
             </td>
             <td style="text-align:left;">
@@ -872,7 +899,7 @@ window.abrirModalAutorizacaoRetornoRH = function(id) {
 
     const nome = item.rh_colaboradores ? item.rh_colaboradores.nome : 'Colaborador';
     const mat = item.rh_colaboradores && item.rh_colaboradores.cod_funcionario ? `[${String(item.rh_colaboradores.cod_funcionario).padStart(4, '0')}] ` : '';
-    const dataRet = item.data_retorno ? formatarData(item.data_retorno) : '-';
+    const dataRet = item.data_retorno ? formatarDataAbs(item.data_retorno) : '-';
     const tagInss = ehAtestadoINSS(item) ? ` ${gerarBadgeINSS()}` : '';
 
     document.getElementById('rhRetornoAbsId').value = item.id;
@@ -883,7 +910,7 @@ window.abrirModalAutorizacaoRetornoRH = function(id) {
     if (resumoEl) {
         resumoEl.innerHTML = `
             <div style="font-size:0.95rem; font-weight:800; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${mat}${nome}${tagInss}</div>
-            <div><strong>Período:</strong> ${formatarData(item.data_inicio)} — <strong>${item.dias_afastamento} dias</strong> (Retorno previsto: ${dataRet})</div>
+            <div><strong>Período:</strong> ${formatarDataAbs(item.data_inicio)} — <strong>${item.dias_afastamento} dias</strong> (Retorno previsto: ${dataRet})</div>
             <div><strong>CID / Motivo:</strong> ${item.cid || 'N/A'} — ${item.motivo || '-'}</div>
         `;
     }
@@ -1052,7 +1079,7 @@ window.gerarRelatorioAbsenteismo = function() {
         const fimBusca = filtroFim || '9999-12-31';
         filtrados = filtrados.filter(x => {
             const intv = obterIntervaloRegistroAbs(x);
-            return intervalosSeSobrepoem(intv.inicio, intv.fim, iniBusca, fimBusca);
+            return intervalosSeSobrepoemAbs(intv.inicio, intv.fim, iniBusca, fimBusca);
         });
     }
 
@@ -1093,9 +1120,9 @@ window.imprimirRelatorioAbsenteismo = function() {
         if (tipoStr === 'LICENCA') tipoStr = 'Licença';
         if (ehAtestadoINSS(item)) tipoStr = 'ATESTADO (INSS)';
 
-        let dataOcorrencia = formatarData(item.data_inicio);
+        let dataOcorrencia = formatarDataAbs(item.data_inicio);
         if ((item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA') && (item.data_retorno || item.data_fim)) {
-            dataOcorrencia += ' até ' + formatarData(item.data_retorno || item.data_fim);
+            dataOcorrencia += ' até ' + formatarDataAbs(item.data_retorno || item.data_fim);
         }
 
         let duracao = '';
@@ -1151,8 +1178,9 @@ window.renderizarDashboardAbsenteismo = function(listaBase) {
         const dias = parseInt(item.quantidade_horas > 0 ? (item.quantidade_horas / 8) : (item.dias_afastamento || 1), 10) || 1;
         totalDiasPerdidos += dias;
 
-        if (item.data_inicio) {
-            const [ano, mes] = item.data_inicio.split('-');
+        const dataIsoNorm = normalizarDataIsoAbs(item.data_inicio);
+        if (dataIsoNorm) {
+            const [ano, mes] = dataIsoNorm.split('-');
             const key = `${ano}-${mes}`;
 
             if (key === mesAtualStr) {
@@ -1294,21 +1322,21 @@ function gerarHtmlBadgeTipoAbs(item) {
 }
 
 function gerarHtmlPeriodoAbs(item) {
-    const diaSem = obterDiaSemanaCurto(item.data_inicio);
+    const diaSem = obterDiaSemanaCurtoAbs(item.data_inicio);
     if (item.tipo_registro === 'ATESTADO' || item.tipo_registro === 'LICENCA') {
-        const ret = item.data_retorno ? formatarData(item.data_retorno) : (item.data_fim ? formatarData(item.data_fim) : '-');
+        const ret = item.data_retorno ? formatarDataAbs(item.data_retorno) : (item.data_fim ? formatarDataAbs(item.data_fim) : '-');
         return `
             <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
-                <span class="abs-date-chip">${formatarData(item.data_inicio)} <span class="abs-weekday">${diaSem}</span> <i class="fas fa-arrow-right" style="font-size:0.65rem; color:#60a5fa;"></i> <strong>${item.dias_afastamento || 1}d</strong></span>
+                <span class="abs-date-chip">${formatarDataAbs(item.data_inicio)} <span class="abs-weekday">${diaSem}</span> <i class="fas fa-arrow-right" style="font-size:0.65rem; color:#60a5fa;"></i> <strong>${item.dias_afastamento || 1}d</strong></span>
                 <span style="font-size:0.72rem; color:#94a3b8;">Retorno: <strong style="color:#60a5fa;">${ret}</strong></span>
             </div>
         `;
     }
     if (item.tipo_registro === 'FALTA') {
-        return `<span class="abs-date-chip">${formatarData(item.data_inicio)} <span class="abs-weekday">${diaSem}</span></span>`;
+        return `<span class="abs-date-chip">${formatarDataAbs(item.data_inicio)} <span class="abs-weekday">${diaSem}</span></span>`;
     }
     return `
-        <span class="abs-date-chip">${formatarData(item.data_inicio)} <span class="abs-weekday">${diaSem}</span></span>
+        <span class="abs-date-chip">${formatarDataAbs(item.data_inicio)} <span class="abs-weekday">${diaSem}</span></span>
         <div style="font-size:0.76rem; color:var(--ccol-green-bright); font-weight:800; margin-top:2px;">${item.quantidade_horas}h</div>
     `;
 }
@@ -1329,7 +1357,7 @@ function gerarHtmlBotaoAnexoAbs(item) {
     }
     const periodo = window.mapaPeriodosConsecutivosAbs[item.id];
     if (periodo && periodo.quantidadeRegistros >= 2 && periodo.semAnexoCount >= 2) {
-        const tooltip = `Período consecutivo detectado (${formatarData(periodo.inicio)} a ${formatarData(periodo.fim)}). Clique para anexar 1 arquivo para todos ou unificar em 1 atestado.`;
+        const tooltip = `Período consecutivo detectado (${formatarDataAbs(periodo.inicio)} a ${formatarDataAbs(periodo.fim)}). Clique para anexar 1 arquivo para todos ou unificar em 1 atestado.`;
         return `<button class="abs-btn-anexar-periodo" onclick="window.abrirModalAnexoAbs('${item.id}')" title="${tooltip}"><i class="fas fa-paperclip"></i> Anexar (${periodo.totalDias}d)</button>`;
     }
     return `<button class="btn-secondary-dark" onclick="window.abrirModalAnexoAbs('${item.id}')" style="padding:4px 8px; font-size:0.75rem; border-radius:4px;"><i class="fas fa-paperclip"></i> Anexar</button>`;
@@ -1466,7 +1494,7 @@ window.renderizarTabelaAbsenteismo = function() {
             }
             const colabNome = item.rh_colaboradores ? item.rh_colaboradores.nome : '<span style="color:#ef4444;">Removido</span>';
             const mat = item.rh_colaboradores && item.rh_colaboradores.cod_funcionario ? `[${String(item.rh_colaboradores.cod_funcionario).padStart(4, '0')}]` : '';
-            const dataExtraFmt = item.data_extra ? item.data_extra.split('-').reverse().join('/') : '-';
+            const dataExtraFmt = item.data_extra ? formatarDataAbs(item.data_extra) : '-';
 
             const btnAnexoExtra = item.anexo_url
                 ? `<a href="${item.anexo_url}" target="_blank" class="btn-primary-blue" style="padding:4px 8px; font-size:0.75rem; text-decoration:none; border-radius:4px;"><i class="fas fa-paperclip"></i> Ver</a>`
@@ -1667,8 +1695,7 @@ window.renderizarMultiDatas = function() {
 
     container.innerHTML = '';
     window.datasMultiplasFalta.sort().forEach(dataStr => {
-        const [ano, mes, dia] = dataStr.split('-');
-        const dataFormatada = `${dia}/${mes}/${ano}`;
+        const dataFormatada = formatarDataAbs(dataStr);
 
         container.innerHTML += `
             <div style="background: rgba(59, 130, 246, 0.2); border: 1px solid var(--ccol-blue-bright); color: #fff; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px;">
@@ -1807,10 +1834,10 @@ window.editarAbsenteismo = function(id) {
     setHtmlSafe('absModalTitulo', '<i class="fas fa-edit" style="color:var(--ccol-blue-bright);"></i> Editar Registro');
     setValueSafe('absEditId', item.id);
     setValueSafe('absColaborador', item.colaborador_id || '');
-    setValueSafe('absDataInicio', item.data_inicio || '');
+    setValueSafe('absDataInicio', normalizarDataIsoAbs(item.data_inicio) || '');
     setValueSafe('absDias', item.dias_afastamento || '');
     setValueSafe('absHoras', item.quantidade_horas || '');
-    setValueSafe('absDataRetorno', item.data_retorno || '');
+    setValueSafe('absDataRetorno', normalizarDataIsoAbs(item.data_retorno) || '');
     setValueSafe('absCid', item.cid || '');
     setValueSafe('absMotivo', item.motivo || '');
     setValueSafe('absMedicoNome', item.medico_nome || '');
@@ -1919,7 +1946,7 @@ window.calcularDataRetornoAbs = function() {
 
     if (!dataEl || !diasEl || !retEl) return;
 
-    const dataStr = dataEl.value;
+    const dataStr = normalizarDataIsoAbs(dataEl.value);
     const dias = parseInt(diasEl.value, 10);
     const ehAtestado = !tipoEl || tipoEl.value === 'ATESTADO';
 
@@ -1931,15 +1958,7 @@ window.calcularDataRetornoAbs = function() {
     }
 
     if (dataStr && !isNaN(dias) && dias > 0) {
-        const [anoStr, mesStr, diaStr] = dataStr.split('-');
-        const dataInicial = new Date(anoStr, mesStr - 1, diaStr);
-        dataInicial.setDate(dataInicial.getDate() + dias);
-
-        const ano = dataInicial.getFullYear();
-        const mes = String(dataInicial.getMonth() + 1).padStart(2, '0');
-        const dia = String(dataInicial.getDate()).padStart(2, '0');
-
-        retEl.value = `${ano}-${mes}-${dia}`;
+        retEl.value = somarDiasIsoAbs(dataStr, dias);
     } else {
         retEl.value = '';
     }
@@ -1963,7 +1982,7 @@ window.salvarAbsenteismo = async function() {
     const editId = editIdEl ? editIdEl.value : '';
 
     const dataIniEl = document.getElementById('absDataInicio');
-    const dataInputVal = dataIniEl ? dataIniEl.value : '';
+    const dataInputVal = dataIniEl ? normalizarDataIsoAbs(dataIniEl.value) : '';
 
     let datasParaSalvar = [];
 
@@ -2000,7 +2019,7 @@ window.salvarAbsenteismo = async function() {
     const conflitos = buscarConflitosParaLancamento(colaboradorId, tipo, datasParaSalvar, diasInformados, editId);
     if (conflitos.length > 0) {
         const resumoLista = conflitos.slice(0, 5).map(c => {
-            const per = c.intEx.inicio === c.intEx.fim ? formatarData(c.intEx.inicio) : `${formatarData(c.intEx.inicio)} a ${formatarData(c.intEx.fim)}`;
+            const per = c.intEx.inicio === c.intEx.fim ? formatarDataAbs(c.intEx.inicio) : `${formatarDataAbs(c.intEx.inicio)} a ${formatarDataAbs(c.intEx.fim)}`;
             return `• ${nomeAmigavelTipoAbs(c.existente.tipo_registro)} em ${per} (${c.existente.motivo || 'Sem motivo'})`;
         }).join('\n');
 
@@ -2062,6 +2081,9 @@ window.salvarAbsenteismo = async function() {
         };
 
         const diasAfastamento = ehAtestadoOuLicenca ? (getValSafe('absDias', true) || 1) : null;
+        const dataRetornoCalculada = ehAtestadoOuLicenca
+            ? (somarDiasIsoAbs(dataInputVal, diasAfastamento) || normalizarDataIsoAbs(getValSafe('absDataRetorno')) || null)
+            : null;
         const precisaAutorizacaoRH = tipo === 'ATESTADO' && diasAfastamento > 7;
         const ehINSS = tipo === 'ATESTADO' && diasAfastamento >= 15;
 
@@ -2072,7 +2094,7 @@ window.salvarAbsenteismo = async function() {
                 tipo_registro: tipo,
                 data_inicio: dataInputVal,
                 dias_afastamento: diasAfastamento,
-                data_retorno: ehAtestadoOuLicenca ? getValSafe('absDataRetorno') : null,
+                data_retorno: dataRetornoCalculada,
                 quantidade_horas: !ehAtestadoOuLicenca ? getValSafe('absHoras', false, true) : 0,
                 cid: tipo === 'ATESTADO' ? (getValSafe('absCid') || '').toUpperCase() : null,
                 motivo: motivo,
@@ -2104,9 +2126,9 @@ window.salvarAbsenteismo = async function() {
                 const dados = {
                     colaborador_id: colaboradorId,
                     tipo_registro: tipo,
-                    data_inicio: dataOcorrencia,
+                    data_inicio: normalizarDataIsoAbs(dataOcorrencia),
                     dias_afastamento: diasAfastamento,
-                    data_retorno: ehAtestadoOuLicenca ? getValSafe('absDataRetorno') : null,
+                    data_retorno: dataRetornoCalculada,
                     quantidade_horas: !ehAtestadoOuLicenca ? getValSafe('absHoras', false, true) : 0,
                     cid: tipo === 'ATESTADO' ? (getValSafe('absCid') || '').toUpperCase() : null,
                     motivo: motivo,
@@ -2184,7 +2206,7 @@ window.abrirModalAnexoAbs = function(id) {
     if (periodo && periodo.quantidadeRegistros >= 2 && blocoPeriodo && listaDiasEl) {
         const nomeColab = periodo.itens[0]?.rh_colaboradores?.nome || 'Colaborador';
         if (tituloPeriodoEl) {
-            tituloPeriodoEl.textContent = `Período consecutivo detectado: ${formatarData(periodo.inicio)} a ${formatarData(periodo.fim)} (${periodo.totalDias} dias)`;
+            tituloPeriodoEl.textContent = `Período consecutivo detectado: ${formatarDataAbs(periodo.inicio)} a ${formatarDataAbs(periodo.fim)} (${periodo.totalDias} dias)`;
         }
 
         listaDiasEl.innerHTML = periodo.itens.map(it => {
@@ -2196,7 +2218,7 @@ window.abrirModalAnexoAbs = function(id) {
                 <label class="abs-periodo-item" style="cursor:pointer;">
                     <div style="display:flex; align-items:center; gap:8px;">
                         <input type="checkbox" class="chkDiaPeriodoAnexo" value="${it.id}" ${checked}>
-                        <span><strong>${formatarData(it.data_inicio)}</strong> (${obterDiaSemanaCurto(it.data_inicio)}) — ${nomeAmigavelTipoAbs(it.tipo_registro)}</span>
+                        <span><strong>${formatarDataAbs(it.data_inicio)}</strong> (${obterDiaSemanaCurtoAbs(it.data_inicio)}) — ${nomeAmigavelTipoAbs(it.tipo_registro)}</span>
                     </div>
                     ${statusAnexo}
                 </label>
@@ -2278,7 +2300,7 @@ window.salvarAnexoAbs = async function() {
         if (modo === 'UNIFICAR_ATESTADO' && idsSelecionados.length >= 2) {
             const itensSelecionados = (window.listaAbsenteismo || [])
                 .filter(it => idsSelecionados.includes(String(it.id)))
-                .sort((a, b) => String(a.data_inicio).localeCompare(String(b.data_inicio)));
+                .sort((a, b) => normalizarDataIsoAbs(a.data_inicio).localeCompare(normalizarDataIsoAbs(b.data_inicio)));
 
             const primeiro = itensSelecionados[0];
             let maiorFim = obterIntervaloRegistroAbs(primeiro).fim;
@@ -2287,9 +2309,9 @@ window.salvarAnexoAbs = async function() {
                 if (iv.fim > maiorFim) maiorFim = iv.fim;
             });
 
-            const dataInicioUnif = String(primeiro.data_inicio).substring(0, 10);
-            const totalDias = Math.max(1, diferencaDiasIso(dataInicioUnif, maiorFim) + 1);
-            const dataRetornoUnif = somarDiasIso(maiorFim, 1);
+            const dataInicioUnif = normalizarDataIsoAbs(primeiro.data_inicio);
+            const totalDias = Math.max(1, diferencaDiasIsoAbs(dataInicioUnif, maiorFim) + 1);
+            const dataRetornoUnif = somarDiasIsoAbs(maiorFim, 1);
             const precisaAutRH = totalDias > 7;
             const ehINSS = totalDias >= 15;
 
@@ -2329,7 +2351,7 @@ window.salvarAnexoAbs = async function() {
             }
 
             if (typeof window.registrarLogAuditoria === 'function') {
-                window.registrarLogAuditoria('RH', 'Absenteísmo', `Período de ${totalDias} dias (${formatarData(dataInicioUnif)} a ${formatarData(maiorFim)}) unificado em 1 único Atestado com anexo.`, 'Info');
+                window.registrarLogAuditoria('RH', 'Absenteísmo', `Período de ${totalDias} dias (${formatarDataAbs(dataInicioUnif)} a ${formatarDataAbs(maiorFim)}) unificado em 1 único Atestado com anexo.`, 'Info');
             }
         } else {
             const { error: updateError } = await window.supabaseClient
@@ -2419,7 +2441,7 @@ window.editarBancoHorasAbs = async function(id) {
             color: '#fff',
             html:
                 `<label style="text-align:left; display:block; margin-top:10px; color:#94a3b8;">Data da Extra:</label>` +
-                `<input id="swal-data" type="date" class="swal2-input" style="width: 80%; background:#0f172a; color:#fff;" value="${item.data_extra || ''}">` +
+                `<input id="swal-data" type="date" class="swal2-input" style="width: 80%; background:#0f172a; color:#fff;" value="${normalizarDataIsoAbs(item.data_extra) || ''}">` +
                 `<label style="text-align:left; display:block; margin-top:10px; color:#94a3b8;">Veículo / Atividade:</label>` +
                 `<input id="swal-ativ" type="text" class="swal2-input" style="width: 80%; background:#0f172a; color:#fff;" placeholder="Veículo/Atividade" value="${item.caminhao_placa || ''}">` +
                 `<label style="text-align:left; display:block; margin-top:10px; color:#94a3b8;">Turno Realizado:</label>` +
@@ -2453,7 +2475,7 @@ window.editarBancoHorasAbs = async function(id) {
 };
 
 window.excluirConvocadoExtra = async function(id, dataBH, colabNome) {
-    if (!confirm(`Deseja remover a convocação extra do motorista ${colabNome} no dia ${dataBH.split('-').reverse().join('/')}?`)) return;
+    if (!confirm(`Deseja remover a convocação extra do motorista ${colabNome} no dia ${formatarDataAbs(dataBH)}?`)) return;
 
     try {
         await window.supabaseClient.from('rh_banco_horas').delete().eq('id', id);
