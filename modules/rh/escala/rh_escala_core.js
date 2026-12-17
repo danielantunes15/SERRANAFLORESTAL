@@ -5,7 +5,7 @@ window.__rhEscalaState = {
     setoresMap: {},
     escalasMap: {},      // Exceções/overrides manuais do mês: `${colaborador_id}_${YYYY-MM-DD}` -> registro
     configMap: {},       // Regra contínua (virada automática): `${colaborador_id}` -> config
-    letrasMap: {},       // Letras base da filial: `A` -> { letra, modelo_escala, jornada_horas, horario, data_inicio, ... }
+    letrasMap: {},       // Letras base da filial: `A` -> { letra, modelo_escala, jornada_horas, horario, intervalo_almoco_min, data_inicio, ... }
     extrasBHMap: {},     // Registros do rh_banco_horas no mês: `${colaborador_id}_${YYYY-MM-DD}` -> registro BH
     absenteismoMap: {},  // Registros do rh_absenteismo (ATESTADO/LICENCA/FALTA): `${colaborador_id}_${YYYY-MM-DD}` -> registro Abs
     feriasMap: {},       // Registros do rh_ferias (Aprovada/Em Gozo/Concluída): `${colaborador_id}_${YYYY-MM-DD}` -> registro Férias
@@ -37,7 +37,12 @@ const RH_ESCALA_STATUS_CONFIG = {
     'TR':  { label: 'TR',  bg: 'bg-teal-600/30 hover:bg-teal-600/50',       border: 'border-teal-500/40',    text: 'text-teal-200',    desc: 'Treinamento',               xlsBg: '#ccfbf1', xlsColor: '#115e59' }
 };
 
+// Regras da EC nº 141/2026 (Vigência operacional a partir de 17/12/2026)
+const DATA_VIGENCIA_EC141 = '2026-12-17';
+const LIMITE_SEMANAL_ANTIGO = 44;
+const LIMITE_SEMANAL_EC141 = 42;
 const HORARIO_ADM_PADRAO = '07:00-17:00 (Sex 07:00-16:00)';
+const HORARIO_ADM_EC141 = '07:30-16:50';
 
 function getSupabaseClientRHEscala() {
     if (window.supabaseClient) return window.supabaseClient;
@@ -91,14 +96,99 @@ function formatarDataBRRHEscala(iso) {
 
 function parseHorasJornadaRH(jornadaStr) {
     if (!jornadaStr) return 0;
-    const m = String(jornadaStr).match(/(\d+)/);
-    return m ? parseInt(m[1], 10) : 0;
+    const m = String(jornadaStr).match(/(\d+(?:[.,]\d+)?)/);
+    return m ? parseFloat(m[1].replace(',', '.')) : 0;
 }
 
 function adicionarDiasISORH(dataStr, dias) {
     const dt = new Date(dataStr + 'T00:00:00');
     dt.setDate(dt.getDate() + dias);
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function getLimiteSemanalPorDataRH(dataStr) {
+    return (dataStr && dataStr >= DATA_VIGENCIA_EC141) ? LIMITE_SEMANAL_EC141 : LIMITE_SEMANAL_ANTIGO;
+}
+
+function formatarIntervaloAlmocoRH(minutos) {
+    const min = (minutos === null || minutos === undefined || minutos === '') ? 60 : parseInt(minutos, 10);
+    if (min <= 0) return 'Sem int.';
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
+
+function formatarHorasMinutosRH(horasDecimais) {
+    if (!horasDecimais || horasDecimais <= 0) return '0h';
+    const totalMin = Math.round(horasDecimais * 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
+
+function calcularHorasLiquidasTurnoRH(turnoStr, intervaloMin, jornadaFallback) {
+    const intMin = (intervaloMin === null || intervaloMin === undefined || intervaloMin === '') ? 60 : parseInt(intervaloMin, 10);
+    if (turnoStr) {
+        const match = String(turnoStr).match(/(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})/);
+        if (match) {
+            const iniMin = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+            let fimMin = parseInt(match[3], 10) * 60 + parseInt(match[4], 10);
+            if (fimMin <= iniMin) fimMin += 24 * 60;
+            const brutoMin = fimMin - iniMin;
+            const liquidoMin = Math.max(0, brutoMin - intMin);
+            return liquidoMin / 60;
+        }
+    }
+    return parseHorasJornadaRH(jornadaFallback);
+}
+
+function getDataReferenciaSemanalRH() {
+    const { ano, mes, diasNoMes, diaDestacado } = window.__rhEscalaState;
+    if (diaDestacado) return diaDestacado;
+
+    const hojeStr = getDataHojeISORHEscala();
+    const prefixoMes = `${ano}-${String(mes).padStart(2, '0')}`;
+    if (hojeStr.startsWith(prefixoMes)) return hojeStr;
+
+    return `${prefixoMes}-${String(Math.min(17, diasNoMes)).padStart(2, '0')}`;
+}
+
+function calcularCargaSemanalColaboradorRH(colabId, dataRefStr) {
+    const ref = dataRefStr || getDataReferenciaSemanalRH();
+    const dtRef = new Date(ref + 'T00:00:00');
+    const dow = dtRef.getDay(); // 0 = Dom ... 6 = Sáb
+    const inicioSemana = adicionarDiasISORH(ref, -dow);
+    const fimSemana = adicionarDiasISORH(inicioSemana, 6);
+
+    let horasSemanais = 0;
+    let diasTrabalhados = 0;
+    let diasFolga = 0;
+
+    for (let i = 0; i < 7; i++) {
+        const dStr = adicionarDiasISORH(inicioSemana, i);
+        const reg = calcularEscalaDiaAutomaticaRH(colabId, dStr);
+        if (reg && ['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(reg.status)) {
+            diasTrabalhados++;
+            horasSemanais += (typeof reg.horas_liquidas === 'number'
+                ? reg.horas_liquidas
+                : calcularHorasLiquidasTurnoRH(reg.turno, reg.intervalo_almoco_min, reg.jornada_horas));
+        } else if (reg && ['F', 'DSR', 'FER'].includes(reg.status)) {
+            diasFolga++;
+        }
+    }
+
+    const limiteSemanal = getLimiteSemanalPorDataRH(ref);
+    const excedeu = horasSemanais > (limiteSemanal + 0.01);
+
+    return {
+        horasSemanais,
+        limiteSemanal,
+        excedeu,
+        diasTrabalhados,
+        diasFolga,
+        inicioSemana,
+        fimSemana
+    };
 }
 
 // ==================== CONGELAR DIAS ANTERIORES À VIGÊNCIA ====================
@@ -129,6 +219,7 @@ async function congelarDiasAntesVigenciaRH(cfgAnt, colab, usuario, dataVigenciaS
         const turnoTipo = cfgAnt.turno_tipo || 'D';
         const jornada = cfgAnt.jornada_horas || '12h';
         const horario = cfgAnt.horario || '06:00-18:00';
+        const almocoMin = (cfgAnt.intervalo_almoco_min !== null && cfgAnt.intervalo_almoco_min !== undefined) ? parseInt(cfgAnt.intervalo_almoco_min, 10) : 60;
         const agora = new Date().toISOString();
         const vigFmt = formatarDataBRRHEscala(dataVigenciaStr);
 
@@ -155,8 +246,13 @@ async function congelarDiasAntesVigenciaRH(cfgAnt, colab, usuario, dataVigenciaS
             let turnoDia = isFolga ? null : horario;
             let jornadaDia = isFolga ? '-' : jornada;
             if (!isFolga && horario === HORARIO_ADM_PADRAO) {
-                turnoDia = dow === 5 ? '07:00-16:00' : '07:00-17:00';
-                jornadaDia = dow === 5 ? '8h' : '9h';
+                if (dataStr >= DATA_VIGENCIA_EC141) {
+                    turnoDia = HORARIO_ADM_EC141;
+                    jornadaDia = '8h20';
+                } else {
+                    turnoDia = dow === 5 ? '07:00-16:00' : '07:00-17:00';
+                    jornadaDia = dow === 5 ? '8h' : '9h';
+                }
             }
 
             registros.push({
@@ -167,6 +263,7 @@ async function congelarDiasAntesVigenciaRH(cfgAnt, colab, usuario, dataVigenciaS
                 jornada_horas: jornadaDia,
                 modelo_escala: modelo,
                 turno: turnoDia,
+                intervalo_almoco_min: isFolga ? 0 : almocoMin,
                 observacao: `Histórico preservado (vigência nova em ${vigFmt})`,
                 updated_by: usuario,
                 updated_at: agora
@@ -194,10 +291,13 @@ function gerarOpcoesHorariosRH(jornada) {
             opcoes.push({ value: `${ini}-${fim}`, label: `${ini} às ${fim} (12h - ${periodo})` });
         }
     } else if (jornada === '8h') {
-        opcoes.push({ value: HORARIO_ADM_PADRAO, label: '07:00 às 17:00 | Sex 07:00 às 16:00 (Adm Padrão)' });
-        opcoes.push({ value: '07:00-17:00', label: '07:00 às 17:00 (Adm Seg-Qui)' });
-        opcoes.push({ value: '07:00-16:00', label: '07:00 às 16:00 (Adm Sexta / 8h)' });
-        opcoes.push({ value: '08:00-17:00', label: '08:00 às 17:00 (8h + 1h Int.)' });
+        opcoes.push({ value: HORARIO_ADM_EC141, label: '07:30 às 16:50 (ADM EC 141 - 1h Almoço / 41h40 sem)' });
+        opcoes.push({ value: HORARIO_ADM_PADRAO, label: '07:00-17:00 (Sex 16:00) -> 07:30-16:50 após 17/12/2026' });
+        opcoes.push({ value: '07:00-17:20', label: '07:00 às 17:20 (2h Almoço / 8h20 líq)' });
+        opcoes.push({ value: '07:00-17:00', label: '07:00 às 17:00 (1h ou 2h Almoço)' });
+        opcoes.push({ value: '07:00-16:00', label: '07:00 às 16:00 (1h Almoço / 8h líq)' });
+        opcoes.push({ value: '08:00-18:00', label: '08:00 às 18:00 (2h Almoço / 8h líq)' });
+        opcoes.push({ value: '08:00-17:00', label: '08:00 às 17:00 (1h Almoço / 8h líq)' });
         for (let h = 0; h < 24; h++) {
             const ini = String(h).padStart(2, '0') + ':00';
             const fim = String((h + 8) % 24).padStart(2, '0') + ':00';
@@ -230,7 +330,7 @@ window.popularHorariosSelectRH = function(idSelectJornada, idSelectHorario, valo
     } else if (jornada === '12h') {
         selHorario.value = '06:00-18:00';
     } else if (jornada === '8h') {
-        selHorario.value = HORARIO_ADM_PADRAO;
+        selHorario.value = HORARIO_ADM_EC141;
     }
 };
 
@@ -251,16 +351,18 @@ function analisarPosicaoCicloRH(modelo, dataAncoraStr, dataAlvoStr) {
     const dtAncora = new Date(dataAncoraStr + 'T00:00:00');
     const dow = dtAlvo.getDay();
     const diffDias = Math.floor((dtAlvo - dtAncora) / (1000 * 60 * 60 * 24));
+    const isEC141 = dataAlvoStr >= DATA_VIGENCIA_EC141;
 
     if (modelo === '5x2') {
         const isFds = (dow === 0 || dow === 6);
         const diasAteSeg = dow === 6 ? 2 : (dow === 0 ? 1 : 0);
+        const horarioTxt = isEC141 ? '07:30 às 16:50' : (dow === 5 ? '07:00 às 16:00' : '07:00 às 17:00');
         return {
             trabalhando: !isFds,
-            resumoDia: isFds ? 'Final de Semana (Folga ADM)' : (dow === 5 ? 'Sexta ADM (07h-16h)' : 'Dia Útil ADM (07h-17h)'),
+            resumoDia: isFds ? 'Final de Semana (Folga ADM)' : `Dia Útil ADM (${horarioTxt})`,
             proximoInicioCiclo: adicionarDiasISORH(dataAlvoStr, diasAteSeg),
             ajuste: isFds
-                ? `Inicia na segunda-feira (${formatarDataBRRHEscala(adicionarDiasISORH(dataAlvoStr, diasAteSeg))}) das 07:00 às 17:00.`
+                ? `Inicia na segunda-feira (${formatarDataBRRHEscala(adicionarDiasISORH(dataAlvoStr, diasAteSeg))}) das ${horarioTxt}.`
                 : `Encaixe imediato! Já inicia trabalhando em ${formatarDataBRRHEscala(dataAlvoStr)} e folga no sábado/domingo.`
         };
     }
@@ -331,6 +433,8 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
             status: 'FE',
             jornada_horas: '-',
             turno: null,
+            intervalo_almoco_min: 0,
+            horas_liquidas: 0,
             observacao: `Férias (${feriasReg.status}) • ${formatarDataBRRHEscala(feriasReg.data_inicio)} a ${formatarDataBRRHEscala(feriasReg.data_fim)}`,
             origem: 'FERIAS',
             ferias_id: feriasReg.id
@@ -354,6 +458,8 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
             status: statusAbs,
             jornada_horas: '-',
             turno: null,
+            intervalo_almoco_min: 0,
+            horas_liquidas: 0,
             observacao: descAbs,
             origem: 'ABSENTEISMO',
             abs_id: absReg.id,
@@ -364,7 +470,17 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
     // 3. Prioridade para lançamentos/exceções manuais ou histórico congelado no banco (rh_escalas)
     const manual = window.__rhEscalaState.escalasMap[key];
     if (manual) {
-        return { ...manual, origem: 'MANUAL' };
+        const isFolgaMan = ['F', 'DSR', 'FER', 'FE', 'AT', 'LIC', 'FA'].includes(manual.status);
+        const almocoMan = (manual.intervalo_almoco_min !== null && manual.intervalo_almoco_min !== undefined)
+            ? parseInt(manual.intervalo_almoco_min, 10)
+            : 60;
+        const hrsLiqMan = isFolgaMan ? 0 : calcularHorasLiquidasTurnoRH(manual.turno, almocoMan, manual.jornada_horas);
+        return {
+            ...manual,
+            intervalo_almoco_min: isFolgaMan ? 0 : almocoMan,
+            horas_liquidas: hrsLiqMan,
+            origem: 'MANUAL'
+        };
     }
 
     // 4. Verifica data de admissão e data de desligamento do colaborador
@@ -376,6 +492,8 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
             status: 'NAO_ADMITIDO',
             jornada_horas: '-',
             turno: null,
+            intervalo_almoco_min: 0,
+            horas_liquidas: 0,
             observacao: `Colaborador ainda não admitido (Admissão em ${formatarDataBRRHEscala(colab.data_admissao)})`,
             origem: 'PRE_ADMISSAO'
         };
@@ -387,6 +505,8 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
             status: 'DESLIGADO',
             jornada_horas: '-',
             turno: null,
+            intervalo_almoco_min: 0,
+            horas_liquidas: 0,
             observacao: `Colaborador desligado em ${formatarDataBRRHEscala(colab.data_desligamento)}`,
             origem: 'POS_DESLIGAMENTO'
         };
@@ -434,16 +554,29 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
 
     let turnoDia = isFolga ? null : cfg.horario;
     let jornadaDia = isFolga ? '-' : cfg.jornada_horas;
+    let almocoMin = (cfg.intervalo_almoco_min !== null && cfg.intervalo_almoco_min !== undefined)
+        ? parseInt(cfg.intervalo_almoco_min, 10)
+        : 60;
 
-    if (!isFolga && cfg.horario === HORARIO_ADM_PADRAO) {
-        if (dow === 5) {
-            turnoDia = '07:00-16:00';
-            jornadaDia = '8h';
-        } else {
-            turnoDia = '07:00-17:00';
-            jornadaDia = '9h';
+    // Transição automática do ADM em 17/12/2026 (preservando o passado)
+    if (!isFolga && (cfg.horario === HORARIO_ADM_PADRAO || cfg.horario === HORARIO_ADM_EC141)) {
+        if (dataStr >= DATA_VIGENCIA_EC141) {
+            turnoDia = HORARIO_ADM_EC141;
+            almocoMin = 60;
+            jornadaDia = '8h20';
+        } else if (cfg.horario === HORARIO_ADM_PADRAO) {
+            if (dow === 5) {
+                turnoDia = '07:00-16:00';
+                jornadaDia = '8h';
+            } else {
+                turnoDia = '07:00-17:00';
+                jornadaDia = '9h';
+            }
+            almocoMin = 60;
         }
     }
+
+    const horasLiquidas = isFolga ? 0 : calcularHorasLiquidasTurnoRH(turnoDia, almocoMin, jornadaDia);
 
     return {
         colaborador_id: String(colabId),
@@ -452,6 +585,8 @@ function calcularEscalaDiaAutomaticaRH(colabId, dataStr) {
         jornada_horas: jornadaDia,
         modelo_escala: cfg.modelo_escala,
         turno: turnoDia,
+        intervalo_almoco_min: isFolga ? 0 : almocoMin,
+        horas_liquidas: horasLiquidas,
         observacao: null,
         updated_by: cfg.updated_by,
         updated_at: cfg.updated_at,

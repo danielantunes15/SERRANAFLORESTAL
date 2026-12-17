@@ -118,8 +118,10 @@ window.exportarEscalaRHExcel = function() {
 
     const mesStr = String(mes).padStart(2, '0');
     const hojeStr = getDataHojeISORHEscala();
+    const dataRefSemanal = getDataReferenciaSemanalRH();
+    const limiteRef = getLimiteSemanalPorDataRH(dataRefSemanal);
     const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-    const totalColunas = 6 + diasNoMes + 9;
+    const totalColunas = 7 + diasNoMes + 10;
 
     const grupos = {};
     filtrados.forEach(c => {
@@ -132,7 +134,7 @@ window.exportarEscalaRHExcel = function() {
     let geralTrab = 0, geralFolg = 0, geralFerias = 0, geralAtest = 0, geralLicencas = 0, geralFaltas = 0, geralExtras = 0, geralHhtHoje = 0, geralHhtMes = 0;
 
     let html = `
-    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="[http://www.w3.org/TR/REC-html40](http://www.w3.org/TR/REC-html40)">
     <head>
         <meta charset="UTF-8">
         <style>
@@ -155,7 +157,7 @@ window.exportarEscalaRHExcel = function() {
             </tr>
             <tr>
                 <td colspan="${totalColunas}" class="subtitle">
-                    Gerado em ${new Date().toLocaleString('pt-BR')} | Total de Colaboradores: ${filtrados.length} | Legenda: D=Dia | N=Noite | T=Adm | EX=Extra | F=Folga | DSR=Descanso | FER=Feriado | FE=Férias | AT=Atestado | LIC=Licença | FA=Falta | PRÉ=Pré-Admissão
+                    Gerado em ${new Date().toLocaleString('pt-BR')} | Total de Colaboradores: ${filtrados.length} | Limite Semanal Ref (${formatarDataBRRHEscala(dataRefSemanal)}): ${limiteRef}h | Legenda: D=Dia | N=Noite | T=Adm | EX=Extra | F=Folga | DSR=Descanso | FER=Feriado | FE=Férias | AT=Atestado | LIC=Licença | FA=Falta
                 </td>
             </tr>
     `;
@@ -167,6 +169,7 @@ window.exportarEscalaRHExcel = function() {
     headerColsHtml += '<th class="col-header">Letra</th>';
     headerColsHtml += '<th class="col-header">Escala</th>';
     headerColsHtml += '<th class="col-header">Horário</th>';
+    headerColsHtml += '<th class="col-header">Almoço</th>';
 
     for (let d = 1; d <= diasNoMes; d++) {
         const dt = new Date(ano, mes - 1, d);
@@ -177,6 +180,7 @@ window.exportarEscalaRHExcel = function() {
         headerColsHtml += `<th class="${cls}">${String(d).padStart(2, '0')}<br>${fer ? 'FER' : diasSemana[dow]}</th>`;
     }
 
+    headerColsHtml += `<th class="col-header">Sem. (${limiteRef}h)</th>`;
     headerColsHtml += '<th class="col-header">Trab</th>';
     headerColsHtml += '<th class="col-header">Folg</th>';
     headerColsHtml += '<th class="col-header">Férias</th>';
@@ -199,7 +203,13 @@ window.exportarEscalaRHExcel = function() {
             const nomeSetor = getNomeSetorRHEscala(c.setor_id);
             const letraTxt = cfgColab && cfgColab.letra ? cfgColab.letra : '-';
             const escalaTxt = cfgColab ? `${cfgColab.modelo_escala} (${cfgColab.jornada_horas})` : '-';
-            const horarioTxt = cfgColab ? (cfgColab.horario === HORARIO_ADM_PADRAO ? '07:00-17:00 (Sex 16:00)' : cfgColab.horario) : '-';
+            const horarioTxt = cfgColab
+                ? (cfgColab.horario === HORARIO_ADM_PADRAO
+                    ? (dataRefSemanal >= DATA_VIGENCIA_EC141 ? '07:30-16:50' : '07:00-17:00 (Sex 16:00)')
+                    : cfgColab.horario)
+                : '-';
+            const almocoTxt = cfgColab ? formatarIntervaloAlmocoRH(cfgColab.intervalo_almoco_min) : '-';
+            const cargaSem = calcularCargaSemanalColaboradorRH(c.id, dataRefSemanal);
 
             let totalTrab = 0, totalFolg = 0, totalFerias = 0, totalAtest = 0, totalLicencas = 0, totalFaltas = 0, totalExtras = 0, totalHhtHoje = 0, totalHhtMes = 0;
 
@@ -210,6 +220,7 @@ window.exportarEscalaRHExcel = function() {
             html += `<td><strong>${letraTxt}</strong></td>`;
             html += `<td>${escalaTxt}</td>`;
             html += `<td>${horarioTxt}</td>`;
+            html += `<td>${almocoTxt}</td>`;
 
             for (let d = 1; d <= diasNoMes; d++) {
                 const dataStr = `${ano}-${mesStr}-${String(d).padStart(2, '0')}`;
@@ -229,7 +240,9 @@ window.exportarEscalaRHExcel = function() {
                     if (reg) {
                         if (['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {
                             totalTrab++;
-                            const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8);
+                            const hrs = typeof reg.horas_liquidas === 'number'
+                                ? reg.horas_liquidas
+                                : (parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8));
                             totalHhtMes += hrs;
                             if (dataStr <= hojeStr) totalHhtHoje += hrs;
                         } else if (['F', 'DSR', 'FER'].includes(st)) {
@@ -258,6 +271,10 @@ window.exportarEscalaRHExcel = function() {
             geralHhtHoje += totalHhtHoje;
             geralHhtMes += totalHhtMes;
 
+            const semBg = cargaSem.excedeu ? '#fee2e2' : '#e0f2fe';
+            const semColor = cargaSem.excedeu ? '#991b1b' : '#075985';
+
+            html += `<td style="background-color:${semBg}; color:${semColor}; font-weight:bold;">${formatarHorasMinutosRH(cargaSem.horasSemanais)}</td>`;
             html += `<td style="background-color:#ecfdf5; color:#065f46; font-weight:bold;">${totalTrab}</td>`;
             html += `<td style="background-color:#f0f9ff; color:#075985;">${totalFolg}</td>`;
             html += `<td style="background-color:#fffbeb; color:#92400e;">${totalFerias}</td>`;
@@ -265,15 +282,15 @@ window.exportarEscalaRHExcel = function() {
             html += `<td style="background-color:#f5f3ff; color:#5b21b6;">${totalLicencas}</td>`;
             html += `<td style="background-color:#fef2f2; color:#991b1b;">${totalFaltas}</td>`;
             html += `<td style="background-color:#fdf4ff; color:#86198f; font-weight:bold;">${totalExtras}</td>`;
-            html += `<td style="background-color:#fefce8; color:#854d0e; font-weight:bold;">${totalHhtHoje}h</td>`;
-            html += `<td style="background-color:#f8fafc; color:#0f172a; font-weight:bold;">${totalHhtMes}h</td>`;
+            html += `<td style="background-color:#fefce8; color:#854d0e; font-weight:bold;">${formatarHorasMinutosRH(totalHhtHoje)}</td>`;
+            html += `<td style="background-color:#f8fafc; color:#0f172a; font-weight:bold;">${formatarHorasMinutosRH(totalHhtMes)}</td>`;
             html += '</tr>';
         });
     });
 
     html += `
         <tr>
-            <td colspan="${6 + diasNoMes}" class="total-row" style="text-align:right; padding-right:12px;">TOTAL GERAL (${filtrados.length} COLABORADORES):</td>
+            <td colspan="${7 + diasNoMes + 1}" class="total-row" style="text-align:right; padding-right:12px;">TOTAL GERAL (${filtrados.length} COLABORADORES):</td>
             <td class="total-row">${geralTrab}</td>
             <td class="total-row">${geralFolg}</td>
             <td class="total-row">${geralFerias}</td>
@@ -281,8 +298,8 @@ window.exportarEscalaRHExcel = function() {
             <td class="total-row">${geralLicencas}</td>
             <td class="total-row">${geralFaltas}</td>
             <td class="total-row">${geralExtras}</td>
-            <td class="total-row">${geralHhtHoje}h</td>
-            <td class="total-row">${geralHhtMes}h</td>
+            <td class="total-row">${formatarHorasMinutosRH(geralHhtHoje)}</td>
+            <td class="total-row">${formatarHorasMinutosRH(geralHhtMes)}</td>
         </tr>
         </table>
     </body>

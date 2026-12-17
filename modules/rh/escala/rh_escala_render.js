@@ -94,17 +94,11 @@ window.limparDiaEspecificoEscalaRH = function() {
 function isColaboradorAtivoParaEscalaRH(c) {
     if (!c) return false;
 
-    // Bloqueia registros marcados como excluídos ou soft-deleted
     if (c.excluido === true || c.excluido === 1 || String(c.excluido).toLowerCase() === 'true') return false;
     if (c.deleted_at) return false;
-
-    // Bloqueia registros com flag ativo falsa
     if (c.ativo === false || c.ativo === 0 || String(c.ativo).toLowerCase() === 'false') return false;
-
-    // Bloqueia registros que já possuem data de desligamento preenchida
     if (c.data_desligamento && String(c.data_desligamento).trim() !== '') return false;
 
-    // Normaliza o status removendo espaços e acentos
     const st = String(c.status || 'ATIVO')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -156,7 +150,7 @@ window.carregarEscalaRH = async function() {
     window.__rhEscalaState.diasNoMes = diasNoMes;
 
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, escalas, férias, atestados, licenças e faltas...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 7}" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando colaboradores, escalas, férias, atestados, licenças e faltas...</td></tr>`;
     }
 
     try {
@@ -305,7 +299,7 @@ window.carregarEscalaRH = async function() {
     } catch (err) {
         console.error('[RH Escala] Erro ao carregar:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-6 text-center text-red-400">Erro ao carregar dados: ${err.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${diasNoMes + 7}" class="p-6 text-center text-red-400">Erro ao carregar dados: ${err.message}</td></tr>`;
         }
     }
 };
@@ -401,7 +395,9 @@ function atualizarKPIsEscalaRH() {
             const dataStr = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const reg = calcularEscalaDiaAutomaticaRH(c.id, dataStr);
             if (reg && ['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(reg.status)) {
-                const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(reg.status) ? 12 : 8);
+                const hrs = typeof reg.horas_liquidas === 'number'
+                    ? reg.horas_liquidas
+                    : (parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(reg.status) ? 12 : 8));
                 totalHHTMes += hrs;
                 if (dataStr <= hojeStr) {
                     totalHHTAteHoje += hrs;
@@ -422,7 +418,7 @@ function atualizarKPIsEscalaRH() {
 
     const elHHT = document.getElementById('rhEscalaKpiHHTMes');
     if (elHHT) {
-        elHHT.innerHTML = `${totalHHTAteHoje.toLocaleString('pt-BR')}h <span class="block text-[10px] font-semibold text-slate-400">Previsto mês: ${totalHHTMes.toLocaleString('pt-BR')}h</span>`;
+        elHHT.innerHTML = `${Math.round(totalHHTAteHoje).toLocaleString('pt-BR')}h <span class="block text-[10px] font-semibold text-slate-400">Previsto mês: ${Math.round(totalHHTMes).toLocaleString('pt-BR')}h</span>`;
     }
 }
 
@@ -471,10 +467,12 @@ window.renderizarTabelaEscalaRH = function() {
 
     const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     const hojeStr = getDataHojeISORHEscala();
+    const dataRefSemanal = getDataReferenciaSemanalRH();
+    const limiteRef = getLimiteSemanalPorDataRH(dataRefSemanal);
 
     let thHtml = '<tr>';
     thHtml += '<th class="sticky left-0 z-20 bg-slate-950 border-b border-r border-slate-800 px-3 py-2.5 text-left min-w-[260px] text-white font-bold">Colaborador</th>';
-    thHtml += '<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2.5 text-left min-w-[155px] text-slate-300 font-semibold">Letra / Escala</th>';
+    thHtml += '<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2.5 text-left min-w-[165px] text-slate-300 font-semibold">Letra / Escala / Almoço</th>';
 
     for (let d = 1; d <= diasNoMes; d++) {
         const dt = new Date(ano, mes - 1, d);
@@ -498,6 +496,7 @@ window.renderizarTabelaEscalaRH = function() {
             <div class="text-[10px] opacity-80">${feriado ? 'FER' : diasSemana[dow]}</div>
         </th>`;
     }
+    thHtml += `<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2 text-center text-sky-300 font-bold whitespace-nowrap" title="Carga Horária Semanal (Semana de ${formatarDataBRRHEscala(dataRefSemanal)} • Limite: ${limiteRef}h)">Sem. (${limiteRef}h)</th>`;
     thHtml += '<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2 text-center text-emerald-400 font-bold" title="Dias Trabalhados no Mês">Trab</th>';
     thHtml += '<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2 text-center text-cyan-400 font-bold" title="Folgas / DSR / Feriados">Folg</th>';
     thHtml += '<th class="bg-slate-950 border-b border-r border-slate-800 px-2 py-2 text-center text-amber-300 font-bold" title="Horas Trabalhadas Acumuladas Até Hoje">HHT Hoje</th>';
@@ -506,7 +505,7 @@ window.renderizarTabelaEscalaRH = function() {
     thead.innerHTML = thHtml;
 
     if (paginaSlice.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 6}" class="p-8 text-center text-slate-400">Nenhum colaborador encontrado para os filtros aplicados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 7}" class="p-8 text-center text-slate-400">Nenhum colaborador encontrado para os filtros aplicados.</td></tr>`;
         return;
     }
 
@@ -519,7 +518,7 @@ window.renderizarTabelaEscalaRH = function() {
             funcaoAtual = funcao;
             const totalNaFuncao = filtrados.filter(x => (x.funcao || 'Sem Função Definida') === funcao).length;
             tbHtml += `<tr class="bg-slate-950/90 border-y border-slate-700/80">
-                <td colspan="${diasNoMes + 6}" class="px-3 py-2 text-xs font-extrabold text-emerald-400 uppercase tracking-wider">
+                <td colspan="${diasNoMes + 7}" class="px-3 py-2 text-xs font-extrabold text-emerald-400 uppercase tracking-wider">
                     <i class="fas fa-briefcase mr-2"></i>${funcao}
                     <span class="ml-2 px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 text-[10px] font-bold">${totalNaFuncao} colab.</span>
                 </td>
@@ -534,13 +533,26 @@ window.renderizarTabelaEscalaRH = function() {
             ? `<span class="px-1.5 py-0.5 rounded bg-blue-600/30 border border-blue-500/40 text-blue-200 font-extrabold text-[10px] mr-1">${cfgColab.letra}</span>`
             : '';
 
-        const horarioResumo = cfgColab
-            ? (cfgColab.horario === HORARIO_ADM_PADRAO ? '07h-17h (Sex 16h)' : cfgColab.horario)
-            : '';
+        let horarioResumo = '';
+        if (cfgColab) {
+            if (cfgColab.horario === HORARIO_ADM_PADRAO) {
+                horarioResumo = dataRefSemanal >= DATA_VIGENCIA_EC141 ? '07:30-16:50' : '07h-17h (Sex 16h)';
+            } else {
+                horarioResumo = cfgColab.horario;
+            }
+        }
+        const almocoResumo = cfgColab ? formatarIntervaloAlmocoRH(cfgColab.intervalo_almoco_min) : '';
 
         const resumoEscala = cfgColab
-            ? `<div class="text-white font-bold text-[11px] flex items-center">${badgeLetra}${cfgColab.modelo_escala} (${cfgColab.jornada_horas})</div><div class="text-[10px] text-emerald-400">${horarioResumo}</div>`
+            ? `<div class="text-white font-bold text-[11px] flex items-center">${badgeLetra}${cfgColab.modelo_escala} (${cfgColab.jornada_horas})</div>
+               <div class="text-[10px] text-emerald-400">${horarioResumo} <span class="text-amber-300 ml-1">• Int: ${almocoResumo}</span></div>`
             : `<span class="text-slate-500 text-[11px]">Sem padrão</span>`;
+
+        const cargaSem = calcularCargaSemanalColaboradorRH(c.id, dataRefSemanal);
+        const clsSem = cargaSem.excedeu
+            ? 'text-red-300 bg-red-950/50 font-extrabold'
+            : 'text-sky-300 bg-slate-950/40 font-bold';
+        const titleSem = `Semana: ${formatarDataBRRHEscala(cargaSem.inicioSemana)} a ${formatarDataBRRHEscala(cargaSem.fimSemana)} | ${formatarHorasMinutosRH(cargaSem.horasSemanais)} / Limite ${cargaSem.limiteSemanal}h (${cargaSem.diasTrabalhados}d trab, ${cargaSem.diasFolga}d folga)`;
 
         let totalTrab = 0, totalFolg = 0, totalHorasMes = 0, totalHorasAteHoje = 0;
 
@@ -598,7 +610,9 @@ window.renderizarTabelaEscalaRH = function() {
             if (reg) {
                 if (['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {
                     totalTrab++;
-                    const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8);
+                    const hrs = typeof reg.horas_liquidas === 'number'
+                        ? reg.horas_liquidas
+                        : (parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(st) ? 12 : 8));
                     totalHorasMes += hrs;
                     if (dataStr <= hojeStr) {
                         totalHorasAteHoje += hrs;
@@ -608,8 +622,10 @@ window.renderizarTabelaEscalaRH = function() {
                 }
             }
 
+            const almocoTitle = (reg && reg.intervalo_almoco_min > 0) ? ` | Almoço: ${formatarIntervaloAlmocoRH(reg.intervalo_almoco_min)}` : '';
+            const hrsTitle = (reg && reg.horas_liquidas > 0) ? ` | Líq: ${formatarHorasMinutosRH(reg.horas_liquidas)}` : '';
             const title = reg
-                ? `${cfg ? cfg.desc : st}${reg.jornada_horas && reg.jornada_horas !== '-' ? ' (' + reg.jornada_horas + ')' : ''}${reg.turno ? ' | ' + reg.turno : ''}${extraBH ? ' | ★ EXTRA NO BANCO DE HORAS' : ''}${reg.origem === 'FERIAS' ? ' | ★ INTEGRADO COM FÉRIAS' : ''}${reg.origem === 'ABSENTEISMO' ? ' | ★ INTEGRADO COM ABSENTEÍSMO' : ''}${reg.observacao ? ' | ' + reg.observacao : ''}`
+                ? `${cfg ? cfg.desc : st}${reg.turno ? ' | ' + reg.turno : ''}${almocoTitle}${hrsTitle}${extraBH ? ' | ★ EXTRA NO BANCO DE HORAS' : ''}${reg.origem === 'FERIAS' ? ' | ★ INTEGRADO COM FÉRIAS' : ''}${reg.origem === 'ABSENTEISMO' ? ' | ★ INTEGRADO COM ABSENTEÍSMO' : ''}${reg.observacao ? ' | ' + reg.observacao : ''}`
                 : 'Sem escala neste dia (Clique para definir)';
 
             if (cfg) {
@@ -636,10 +652,11 @@ window.renderizarTabelaEscalaRH = function() {
             }
         }
 
+        tbHtml += `<td title="${titleSem}" class="border-r border-slate-800 px-2 py-1.5 text-center whitespace-nowrap ${clsSem}">${formatarHorasMinutosRH(cargaSem.horasSemanais)}</td>`;
         tbHtml += `<td class="border-r border-slate-800 px-2 py-1.5 text-center font-bold text-emerald-300 bg-slate-950/40">${totalTrab}</td>`;
         tbHtml += `<td class="border-r border-slate-800 px-2 py-1.5 text-center font-bold text-cyan-300 bg-slate-950/40">${totalFolg}</td>`;
-        tbHtml += `<td class="border-r border-slate-800 px-2 py-1.5 text-center font-extrabold text-amber-300 bg-slate-950/40">${totalHorasAteHoje}h</td>`;
-        tbHtml += `<td class="px-2 py-1.5 text-center font-extrabold text-white bg-slate-950/40">${totalHorasMes}h</td>`;
+        tbHtml += `<td class="border-r border-slate-800 px-2 py-1.5 text-center font-extrabold text-amber-300 bg-slate-950/40">${formatarHorasMinutosRH(totalHorasAteHoje)}</td>`;
+        tbHtml += `<td class="px-2 py-1.5 text-center font-extrabold text-white bg-slate-950/40">${formatarHorasMinutosRH(totalHorasMes)}</td>`;
         tbHtml += '</tr>';
     });
 
@@ -673,7 +690,9 @@ window.renderizarPainelAcompanhamentoRH = function() {
             const dStr = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const reg = calcularEscalaDiaAutomaticaRH(c.id, dStr);
             if (reg && ['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(reg.status)) {
-                const hrs = parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(reg.status) ? 12 : 8);
+                const hrs = typeof reg.horas_liquidas === 'number'
+                    ? reg.horas_liquidas
+                    : (parseHorasJornadaRH(reg.jornada_horas) || (['D', 'N'].includes(reg.status) ? 12 : 8));
                 grupos[f].hhtMes += hrs;
                 if (dStr <= hojeStr) grupos[f].hhtAteHoje += hrs;
             }
@@ -701,8 +720,8 @@ window.renderizarPainelAcompanhamentoRH = function() {
             <td class="px-4 py-2.5 text-center text-amber-300">${g.ausente}</td>
             <td class="px-4 py-2.5 text-center font-bold text-fuchsia-300">${g.extrasMes}</td>
             <td class="px-4 py-2.5 text-right font-extrabold text-emerald-300">
-                ${g.hhtAteHoje.toLocaleString('pt-BR')}h
-                <span class="block text-[10px] text-slate-400 font-normal">Prev: ${g.hhtMes.toLocaleString('pt-BR')}h</span>
+                ${Math.round(g.hhtAteHoje).toLocaleString('pt-BR')}h
+                <span class="block text-[10px] text-slate-400 font-normal">Prev: ${Math.round(g.hhtMes).toLocaleString('pt-BR')}h</span>
             </td>
         </tr>`;
     }).join('');
@@ -713,7 +732,7 @@ window.renderizarPainelAcompanhamentoRH = function() {
             <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
                 <div class="flex items-center justify-between border-b border-slate-800 pb-2">
                     <h4 class="font-bold text-white text-sm truncate" title="${f}">${f}</h4>
-                    <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">${g.hhtAteHoje.toLocaleString('pt-BR')}h / ${g.hhtMes.toLocaleString('pt-BR')}h</span>
+                    <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">${Math.round(g.hhtAteHoje).toLocaleString('pt-BR')}h / ${Math.round(g.hhtMes).toLocaleString('pt-BR')}h</span>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                     <div class="bg-blue-500/10 border border-blue-500/30 rounded-lg p-2.5 flex items-center justify-between">

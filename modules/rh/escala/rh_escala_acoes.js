@@ -85,7 +85,7 @@ async function sincronizarExtraBancoHorasRH(colab, dataStr, turno, atividade) {
         motorista_id: colab.id,
         data_extra: dataStr,
         caminhao_placa: atividade || 'Extra / Feriado (Escala RH)',
-        turno: turno || '07:00-17:00',
+        turno: turno || HORARIO_ADM_EC141,
         filial_id: colab.filial_id || getFilialAtualRHEscala()
     };
 
@@ -218,12 +218,16 @@ function renderizarTabelaLetrasRH() {
         const badgeHoje = analiseHoje.trabalhando
             ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">${analiseHoje.resumoDia}</span>`
             : `<span class="px-2 py-0.5 rounded bg-slate-700/70 text-slate-200 border border-slate-600 font-bold">${analiseHoje.resumoDia}</span>`;
+        const almocoTxt = formatarIntervaloAlmocoRH(l.intervalo_almoco_min);
 
         return `<tr class="hover:bg-slate-800/40">
             <td class="px-4 py-2.5"><span class="px-2.5 py-1 rounded bg-blue-600/25 border border-blue-500/40 text-blue-200 font-extrabold text-xs">${l.letra}</span></td>
             <td class="px-4 py-2.5 text-slate-200 font-semibold">${l.descricao || '-'}</td>
             <td class="px-4 py-2.5 text-white font-bold">${l.modelo_escala} (${l.jornada_horas})</td>
-            <td class="px-4 py-2.5 text-emerald-300 font-semibold">${l.horario}</td>
+            <td class="px-4 py-2.5">
+                <div class="text-emerald-300 font-semibold">${l.horario}</div>
+                <div class="text-[10px] text-amber-300">Almoço: ${almocoTxt}</div>
+            </td>
             <td class="px-4 py-2.5 text-white font-bold">${formatarDataBRRHEscala(l.data_inicio)}</td>
             <td class="px-4 py-2.5 text-[11px]">${badgeHoje}</td>
             <td class="px-4 py-2.5 text-right space-x-1">
@@ -245,6 +249,8 @@ window.editarLetraBaseRH = function(letraCod) {
     document.getElementById('rhLetraModelo').value = l.modelo_escala;
     document.getElementById('rhLetraJornada').value = l.jornada_horas;
     window.popularHorariosSelectRH('rhLetraJornada', 'rhLetraHorario', l.horario);
+    const selAlmoco = document.getElementById('rhLetraAlmoco');
+    if (selAlmoco) selAlmoco.value = String((l.intervalo_almoco_min !== null && l.intervalo_almoco_min !== undefined) ? l.intervalo_almoco_min : 60);
     document.getElementById('rhLetraDataInicio').value = l.data_inicio;
     document.getElementById('rhLetraDescricao').value = l.descricao || '';
     document.getElementById('rhLetraRespeitarFeriados').checked = Boolean(l.respeitar_feriados);
@@ -258,6 +264,7 @@ window.salvarLetraBaseRH = async function() {
     const modelo = document.getElementById('rhLetraModelo').value;
     const jornada = document.getElementById('rhLetraJornada').value;
     const horario = document.getElementById('rhLetraHorario').value;
+    const almocoMin = parseInt(document.getElementById('rhLetraAlmoco')?.value ?? '60', 10);
     const dataInicio = document.getElementById('rhLetraDataInicio').value;
     const descricao = (document.getElementById('rhLetraDescricao').value || '').trim();
     const respeitarFeriados = document.getElementById('rhLetraRespeitarFeriados').checked;
@@ -276,6 +283,7 @@ window.salvarLetraBaseRH = async function() {
         modelo_escala: modelo,
         jornada_horas: jornada,
         horario: horario,
+        intervalo_almoco_min: isNaN(almocoMin) ? 60 : almocoMin,
         data_inicio: dataInicio,
         respeitar_feriados: respeitarFeriados,
         updated_by: getUsuarioLogadoNomeRHEscala(),
@@ -493,9 +501,11 @@ window.clicarCelulaEscalaRH = async function(colabId, dataStr) {
     if (pincel !== 'MODAL') {
         const [st, jornada, turno] = pincel.split('|');
         const fer = window.__rhEscalaState.feriadosMapMes[dataStr];
+        const cfg = window.__rhEscalaState.configMap[String(colabId)];
+        const almocoPadrao = (cfg && cfg.intervalo_almoco_min !== null && cfg.intervalo_almoco_min !== undefined) ? parseInt(cfg.intervalo_almoco_min, 10) : 60;
         const gerarBH = (st === 'EX');
         const ativBH = fer ? `Feriado Trabalhado (${fer.nome})` : 'Extra / Feriado (Escala RH)';
-        await salvarRegistroDiretoEscalaRH(colabId, dataStr, st, jornada || '-', turno || '', 'Edição rápida (Pincel)', gerarBH, ativBH);
+        await salvarRegistroDiretoEscalaRH(colabId, dataStr, st, jornada || '-', turno || '', 'Edição rápida (Pincel)', gerarBH, ativBH, almocoPadrao);
         return;
     }
 
@@ -526,12 +536,20 @@ window.clicarCelulaEscalaRH = async function(colabId, dataStr) {
 
     const statusInicial = reg && reg.status !== 'NAO_ADMITIDO' && reg.status !== 'DESLIGADO' ? reg.status : (fer ? 'FER' : 'D');
     const jornadaAtual = reg && reg.jornada_horas && reg.jornada_horas !== '-'
-        ? (reg.jornada_horas === '9h' ? '8h' : reg.jornada_horas)
+        ? (['9h', '8h20'].includes(reg.jornada_horas) ? '8h' : reg.jornada_horas)
         : '8h';
 
     document.getElementById('rhEscalaModalStatus').value = statusInicial;
     document.getElementById('rhEscalaModalJornada').value = jornadaAtual;
     window.popularHorariosSelectRH('rhEscalaModalJornada', 'rhEscalaModalTurno', reg?.turno || '');
+    const selAlmoco = document.getElementById('rhEscalaModalAlmoco');
+    if (selAlmoco) {
+        const cfg = window.__rhEscalaState.configMap[String(colabId)];
+        const valAlmoco = (reg && reg.intervalo_almoco_min !== null && reg.intervalo_almoco_min !== undefined && reg.intervalo_almoco_min > 0)
+            ? reg.intervalo_almoco_min
+            : ((cfg && cfg.intervalo_almoco_min !== null && cfg.intervalo_almoco_min !== undefined) ? cfg.intervalo_almoco_min : 60);
+        selAlmoco.value = String(valAlmoco);
+    }
     document.getElementById('rhEscalaModalObs').value = reg ? (reg.observacao || '') : '';
 
     const avisoBH = document.getElementById('rhAvisoExtraExistenteBH');
@@ -567,15 +585,16 @@ window.salvarDiaEscalaRH = async function() {
     const status = document.getElementById('rhEscalaModalStatus').value;
     const jornada = document.getElementById('rhEscalaModalJornada').value;
     const turno = document.getElementById('rhEscalaModalTurno').value;
+    const almocoMin = parseInt(document.getElementById('rhEscalaModalAlmoco')?.value ?? '60', 10);
     const obs = document.getElementById('rhEscalaModalObs').value.trim();
     const gerarExtraBH = document.getElementById('rhEscalaModalGerarExtraBH')?.checked || false;
     const atividadeBH = (document.getElementById('rhEscalaModalAtividadeBH')?.value || '').trim();
 
-    await salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, turno, obs, gerarExtraBH, atividadeBH);
+    await salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, turno, obs, gerarExtraBH, atividadeBH, isNaN(almocoMin) ? 60 : almocoMin);
     window.fecharModalDiaEscalaRH();
 };
 
-async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, turno, obs, gerarExtraBH = false, atividadeBH = '') {
+async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, turno, obs, gerarExtraBH = false, atividadeBH = '', almocoMin = 60) {
     const client = getSupabaseClientRHEscala();
     if (!client) return;
 
@@ -620,6 +639,7 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
                 status: status,
                 jornada_horas: isFolga ? '-' : (jornada || '8h'),
                 turno: isFolga ? null : (turno || null),
+                intervalo_almoco_min: isFolga ? 0 : almocoMin,
                 observacao: obs || null,
                 updated_by: usuario,
                 updated_at: agora
@@ -662,7 +682,7 @@ async function salvarRegistroDiretoEscalaRH(colabId, dataStr, status, jornada, t
                 jornada_nova: payload.jornada_horas,
                 turno_anterior: regAnterior?.turno || null,
                 turno_novo: payload.turno,
-                observacao: obs || (acaoHist === 'ALTERACAO_HORARIO' ? `Horário alterado de ${regAnterior?.turno || '-'} para ${payload.turno || '-'}` : (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : ((status === 'AT' || status === 'FA') ? 'Sincronizado com Absenteísmo' : null))),
+                observacao: obs || (acaoHist === 'ALTERACAO_HORARIO' ? `Horário alterado de ${regAnterior?.turno || '-'} para ${payload.turno || '-'} (Almoço: ${formatarIntervaloAlmocoRH(almocoMin)})` : (gerarExtraBH ? 'Lançado/Editado no Banco de Horas' : ((status === 'AT' || status === 'FA') ? 'Sincronizado com Absenteísmo' : null))),
                 alterado_por: usuario,
                 alterado_em: agora
             }]);
@@ -721,6 +741,7 @@ window.executarTrocaEscalaRH = async function() {
                 status: regB.status,
                 jornada_horas: regB.jornada_horas,
                 turno: regB.turno,
+                intervalo_almoco_min: regB.intervalo_almoco_min ?? 60,
                 observacao: notaTroca,
                 updated_by: usuario,
                 updated_at: agora
@@ -732,6 +753,7 @@ window.executarTrocaEscalaRH = async function() {
                 status: regA.status,
                 jornada_horas: regA.jornada_horas,
                 turno: regA.turno,
+                intervalo_almoco_min: regA.intervalo_almoco_min ?? 60,
                 observacao: notaTroca,
                 updated_by: usuario,
                 updated_at: agora
@@ -801,6 +823,7 @@ window.executarTrocaEscalaRH = async function() {
                 status: regB.status,
                 jornada_horas: regB.jornada_horas,
                 turno: regB.turno,
+                intervalo_almoco_min: regB.intervalo_almoco_min ?? 60,
                 observacao: notaA,
                 updated_by: usuario,
                 updated_at: agora
@@ -812,6 +835,7 @@ window.executarTrocaEscalaRH = async function() {
                 status: regA.status,
                 jornada_horas: regA.jornada_horas,
                 turno: regA.turno,
+                intervalo_almoco_min: regA.intervalo_almoco_min ?? 60,
                 observacao: notaB,
                 updated_by: usuario,
                 updated_at: agora
@@ -886,6 +910,8 @@ window.aoMudarLetraLoteRH = function() {
         document.getElementById('rhLoteModelo').value = cfgLetra.modelo_escala;
         document.getElementById('rhLoteJornada').value = cfgLetra.jornada_horas;
         window.popularHorariosSelectRH('rhLoteJornada', 'rhLoteHorario', cfgLetra.horario);
+        const selAlmoco = document.getElementById('rhLoteAlmoco');
+        if (selAlmoco) selAlmoco.value = String((cfgLetra.intervalo_almoco_min !== null && cfgLetra.intervalo_almoco_min !== undefined) ? cfgLetra.intervalo_almoco_min : 60);
         document.getElementById('rhLoteDataInicio').value = cfgLetra.data_inicio;
         document.getElementById('rhLoteRespeitarFeriados').checked = Boolean(cfgLetra.respeitar_feriados);
     }
@@ -935,6 +961,8 @@ window.abrirModalGerarEscalaLoteRH = function() {
 
     document.getElementById('rhLoteLetra').value = '';
     document.getElementById('rhLoteDataEntrada').value = getDataHojeISORHEscala();
+    const selAlmoco = document.getElementById('rhLoteAlmoco');
+    if (selAlmoco) selAlmoco.value = '60';
     const inpInicio = document.getElementById('rhLoteDataInicio');
     if (inpInicio) inpInicio.value = `${ano}-${String(mes).padStart(2, '0')}-01`;
 
@@ -964,10 +992,14 @@ window.abrirModalConfigIndividualRH = function(colabId) {
         document.getElementById('rhLoteModelo').value = cfg.modelo_escala || '4x2';
         document.getElementById('rhLoteJornada').value = cfg.jornada_horas || '12h';
         window.popularHorariosSelectRH('rhLoteJornada', 'rhLoteHorario', cfg.horario || '');
+        const selAlmoco = document.getElementById('rhLoteAlmoco');
+        if (selAlmoco) selAlmoco.value = String((cfg.intervalo_almoco_min !== null && cfg.intervalo_almoco_min !== undefined) ? cfg.intervalo_almoco_min : 60);
         document.getElementById('rhLoteDataInicio').value = cfg.data_ancora || `${ano}-${String(mes).padStart(2, '0')}-01`;
         document.getElementById('rhLoteRespeitarFeriados').checked = Boolean(cfg.respeitar_feriados);
     } else {
         document.getElementById('rhLoteLetra').value = '';
+        const selAlmoco = document.getElementById('rhLoteAlmoco');
+        if (selAlmoco) selAlmoco.value = '60';
         document.getElementById('rhLoteDataInicio').value = `${ano}-${String(mes).padStart(2, '0')}-01`;
         document.getElementById('rhLoteRespeitarFeriados').checked = false;
         window.aoMudarModeloLoteRH();
@@ -996,6 +1028,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
     const modelo = document.getElementById('rhLoteModelo').value;
     const jornada = document.getElementById('rhLoteJornada').value;
     const horario = document.getElementById('rhLoteHorario').value;
+    const almocoMin = parseInt(document.getElementById('rhLoteAlmoco')?.value ?? '60', 10);
     const dataAncora = document.getElementById('rhLoteDataInicio').value;
     const dataVigencia = document.getElementById('rhLoteDataEntrada')?.value || getDataHojeISORHEscala();
     const respeitarFeriados = document.getElementById('rhLoteRespeitarFeriados')?.checked || false;
@@ -1025,6 +1058,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
     const usuario = getUsuarioLogadoNomeRHEscala();
     const agora = new Date().toISOString();
     const vigFmt = formatarDataBRRHEscala(dataVigencia);
+    const almocoVal = isNaN(almocoMin) ? 60 : almocoMin;
 
     const configs = [];
     const logsLote = [];
@@ -1040,7 +1074,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
                 await congelarDiasAntesVigenciaRH(cfgAnt, c, usuario, dataVigencia);
             }
 
-            const soMudouHorario = cfgAnt && cfgAnt.modelo_escala === modelo && (cfgAnt.letra || null) === (letra || null) && cfgAnt.horario !== horario;
+            const soMudouHorario = cfgAnt && cfgAnt.modelo_escala === modelo && (cfgAnt.letra || null) === (letra || null) && (cfgAnt.horario !== horario || (cfgAnt.intervalo_almoco_min ?? 60) !== almocoVal);
 
             configs.push({
                 filial_id: c.filial_id || getFilialAtualRHEscala(),
@@ -1049,6 +1083,7 @@ window.executarGeracaoLoteEscalaRH = async function() {
                 modelo_escala: modelo,
                 jornada_horas: jornada,
                 horario: horario,
+                intervalo_almoco_min: almocoVal,
                 turno_tipo: turnoTipo,
                 data_ancora: dataAncora,
                 respeitar_feriados: respeitarFeriados,
@@ -1067,13 +1102,13 @@ window.executarGeracaoLoteEscalaRH = async function() {
                 data_escala: dataVigencia,
                 acao: acaoLog,
                 status_anterior: cfgAnt ? `${cfgAnt.letra ? '[' + cfgAnt.letra + '] ' : ''}${cfgAnt.modelo_escala} (${cfgAnt.horario})` : null,
-                status_novo: `${letra ? '[' + letra + '] ' : ''}${modelo} (${horario})`,
+                status_novo: `${letra ? '[' + letra + '] ' : ''}${modelo} (${horario} | Almoço ${formatarIntervaloAlmocoRH(almocoVal)})`,
                 jornada_anterior: cfgAnt?.jornada_horas || null,
                 jornada_nova: jornada,
                 turno_anterior: cfgAnt?.horario || null,
                 turno_novo: horario,
                 modelo_escala: modelo,
-                observacao: `${obsLote || (soMudouHorario ? `Mudança de horário: ${cfgAnt.horario} -> ${horario}` : `Escala contínua ${letra ? 'Letra ' + letra + ' - ' : ''}${modelo}`)} • Vigente a partir de ${vigFmt}`,
+                observacao: `${obsLote || (soMudouHorario ? `Mudança de horário/almoço: ${cfgAnt.horario} -> ${horario} (Almoço ${formatarIntervaloAlmocoRH(almocoVal)})` : `Escala contínua ${letra ? 'Letra ' + letra + ' - ' : ''}${modelo}`)} • Vigente a partir de ${vigFmt}`,
                 alterado_por: usuario,
                 alterado_em: agora
             });
