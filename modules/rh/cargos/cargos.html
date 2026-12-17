@@ -1,0 +1,274 @@
+<!-- ==================== modules/rh/cargos/cargos.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho Corporativo -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-briefcase text-emerald-400"></i>
+                Gestão de Cargos, Funções e Salários (RH)
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Cadastro de estrutura salarial, CBO, adicionais (periculosidade/insalubridade), carga horária semanal e requisitos por função.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="abrirModalCargoRH()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-plus"></i> Novo Cargo / Função
+            </button>
+            <button onclick="exportarCargosRHExcel()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-file-excel"></i> Exportar Excel
+            </button>
+            <button onclick="carregarCargosRH()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Recarregar dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs Corporativos -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Cargos Ativos</p>
+                <p id="rhCargosKpiTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i class="fas fa-sitemap"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Média Salarial Base</p>
+                <p id="rhCargosKpiMedia" class="text-2xl font-extrabold text-white mt-1">R$ 0,00</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                <i class="fas fa-chart-line"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Colaboradores Vinculados</p>
+                <p id="rhCargosKpiColabs" class="text-2xl font-extrabold text-white mt-1">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                <i class="fas fa-users"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Folha Base Estimada</p>
+                <p id="rhCargosKpiFolha" class="text-2xl font-extrabold text-emerald-400 mt-1">R$ 0,00</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i class="fas fa-money-bill-wave"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Cargo ou CBO</label>
+            <input type="text" id="rhCargosBusca" oninput="renderizarTabelaCargosRH()" placeholder="Ex: Motorista, Mecânico, 7825-10..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Nível Hierárquico</label>
+            <select id="rhCargosFiltroNivel" onchange="renderizarTabelaCargosRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                <option value="">Todos os Níveis</option>
+                <option value="Operacional">Operacional</option>
+                <option value="Técnico / Manutenção">Técnico / Manutenção</option>
+                <option value="Administrativo">Administrativo</option>
+                <option value="Liderança / Supervisão">Liderança / Supervisão</option>
+                <option value="Gerência / Diretoria">Gerência / Diretoria</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Setor Padrão</label>
+            <select id="rhCargosFiltroSetor" onchange="renderizarTabelaCargosRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                <option value="">Todos os Setores</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+            <select id="rhCargosFiltroStatus" onchange="renderizarTabelaCargosRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                <option value="">Todos</option>
+                <option value="Ativo" selected>Ativos</option>
+                <option value="Inativo">Inativos</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Tabela de Cargos -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                    <tr>
+                        <th class="px-4 py-3">Cargo / Função</th>
+                        <th class="px-4 py-3">CBO</th>
+                        <th class="px-4 py-3">Setor / Nível</th>
+                        <th class="px-4 py-3 text-center">Carga Horária</th>
+                        <th class="px-4 py-3 text-right">Salário Base</th>
+                        <th class="px-4 py-3 text-center">Adicionais</th>
+                        <th class="px-4 py-3 text-right">Remun. Total</th>
+                        <th class="px-4 py-3 text-center">Efetivo</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="rhCargosTbody" class="divide-y divide-slate-800">
+                    <tr>
+                        <td colspan="10" class="p-8 text-center text-slate-400">Carregando cargos e salários...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: CADASTRAR / EDITAR CARGO E SALÁRIO                 -->
+<!-- ========================================================= -->
+<div id="modalCargoRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="rhCargoModalTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-briefcase text-emerald-400"></i> Novo Cargo / Função
+            </h3>
+            <button onclick="fecharModalCargoRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formCargoRH" onsubmit="salvarCargoRH(event)" class="p-5 space-y-4 overflow-y-auto flex-1">
+            <input type="hidden" id="rhCargoId">
+
+            <!-- Bloco 1: Identificação -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nome do Cargo / Função *</label>
+                    <input type="text" id="rhCargoNome" required placeholder="Ex: Motorista Carreteiro Tritrem" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">CBO</label>
+                    <input type="text" id="rhCargoCbo" placeholder="Ex: 7825-10" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nível Hierárquico</label>
+                    <select id="rhCargoNivel" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Operacional">Operacional</option>
+                        <option value="Técnico / Manutenção">Técnico / Manutenção</option>
+                        <option value="Administrativo">Administrativo</option>
+                        <option value="Liderança / Supervisão">Liderança / Supervisão</option>
+                        <option value="Gerência / Diretoria">Gerência / Diretoria</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Setor Padrão</label>
+                    <select id="rhCargoSetor" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="">Sem setor fixo</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+                    <select id="rhCargoStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Ativo">Ativo</option>
+                        <option value="Inativo">Inativo</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Bloco 2: Estrutura Salarial -->
+            <div class="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                        <i class="fas fa-dollar-sign mr-1"></i> Remuneração & Adicionais
+                    </h4>
+                    <span class="text-xs text-slate-300">
+                        Total Estimado: <strong id="rhCargoPreviewTotal" class="text-emerald-300 text-sm">R$ 0,00</strong>
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Salário Base (R$) *</label>
+                        <input type="number" step="0.01" min="0" id="rhCargoSalarioBase" required oninput="atualizarPreviewRemuneracaoCargoRH()" placeholder="0.00" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Gratificação / Adic. (R$)</label>
+                        <input type="number" step="0.01" min="0" id="rhCargoAdicionalFuncao" oninput="atualizarPreviewRemuneracaoCargoRH()" placeholder="0.00" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Insalubridade (%)</label>
+                        <select id="rhCargoInsalubridade" onchange="atualizarPreviewRemuneracaoCargoRH()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="0">Não se aplica (0%)</option>
+                            <option value="10">Grau Mínimo (10%)</option>
+                            <option value="20">Grau Médio (20%)</option>
+                            <option value="40">Grau Máximo (40%)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end pb-2">
+                        <label class="flex items-center gap-2 text-xs text-amber-300 font-semibold cursor-pointer">
+                            <input type="checkbox" id="rhCargoPericulosidade" onchange="atualizarPreviewRemuneracaoCargoRH()" class="rounded bg-slate-900 border-slate-700 text-amber-500">
+                            Periculosidade (30%)
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bloco 3: Jornada e Requisitos -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Carga Horária Semanal (h)</label>
+                    <input type="number" min="1" max="60" id="rhCargoCargaHoraria" value="42" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Escolaridade Mínima</label>
+                    <select id="rhCargoEscolaridade" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="">Não especificada</option>
+                        <option value="Fundamental Incompleto">Fundamental Incompleto</option>
+                        <option value="Fundamental Completo">Fundamental Completo</option>
+                        <option value="Ensino Médio Completo">Ensino Médio Completo</option>
+                        <option value="Curso Técnico">Curso Técnico</option>
+                        <option value="Superior Incompleto">Superior Incompleto</option>
+                        <option value="Superior Completo">Superior Completo</option>
+                        <option value="Pós-Graduação / MBA">Pós-Graduação / MBA</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">CNH Exigida</label>
+                    <select id="rhCargoCnh" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="Não exigida">Não exigida</option>
+                        <option value="Categoria B">Categoria B</option>
+                        <option value="Categoria C">Categoria C</option>
+                        <option value="Categoria D">Categoria D</option>
+                        <option value="Categoria E">Categoria E</option>
+                        <option value="Categoria E + MOPP">Categoria E + MOPP</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Descrição Sumária das Atividades</label>
+                    <textarea id="rhCargoDescricao" rows="3" placeholder="Principais responsabilidades do cargo..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Requisitos / Cursos / NRs Obrigatórias</label>
+                    <textarea id="rhCargoRequisitos" rows="3" placeholder="Ex: NR-11, NR-12, NR-35, Direção Defensiva, experiência mínima..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="fecharModalCargoRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar Cargo
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
