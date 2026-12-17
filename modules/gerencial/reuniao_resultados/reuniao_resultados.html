@@ -1,13 +1,135 @@
-<div class="action-bar" style="animation: terminalFadeIn 0.3s ease-out; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: space-between; margin-bottom: 18px;">
-    <h2 style="color: #fff; margin: 0; font-size: 1.6rem;">
-        <i class="fas fa-chalkboard-user" style="color: var(--ccol-blue-bright);"></i> Reunião de Resultados
-    </h2>
-</div>
+<!-- ==================== modules/gerencial/reuniao_resultados/reuniao_resultados.html ==================== -->
+<div id="rrRoot" class="rr-root">
 
-<div class="content-panel" style="padding: 40px 24px; text-align: center; animation: terminalFadeIn 0.4s ease-out;">
-    <i class="fas fa-layer-group" style="font-size: 2.6rem; color: var(--ccol-blue-bright); margin-bottom: 14px; display: block;"></i>
-    <h3 style="color: #fff; margin: 0 0 8px 0;">Estrutura de Apresentação Criada</h3>
-    <p id="rrStatusBase" style="color: #94a3b8; font-size: 0.92rem; max-width: 560px; margin: 0 auto;">
-        Este painel está pronto para receber os indicadores e apresentações consolidados de todos os setores.
-    </p>
+    <!-- HUD mínimo exibido apenas no Modo Apresentação (Tela Cheia) -->
+    <div class="rr-present-hud">
+        <div class="rr-hud-left">
+            <img src="assets/logo.png" alt="Serranalog Florestal" class="rr-hud-logo" onerror="this.style.display='none'">
+            <div>
+                <div class="rr-hud-title">Reunião de Resultados</div>
+                <div class="rr-hud-sub" id="rrHudContexto">Período atual • Todas as Filiais</div>
+            </div>
+        </div>
+        <div class="rr-hud-right">
+            <span class="rr-meta-chip" id="rrHudAtalhos" title="Atalhos disponíveis">
+                <i class="fas fa-keyboard"></i> ← → • 1-8 • ESC
+            </span>
+            <button type="button" class="rr-btn" onclick="window.RR.abrirNotas()" title="Abrir pauta / anotações deste slide">
+                <i class="fas fa-sticky-note"></i> Pauta
+            </button>
+            <button type="button" class="rr-btn" onclick="window.RR.exportarSlidePdf()" title="Exportar slide atual em PDF">
+                <i class="fas fa-file-pdf"></i> PDF
+            </button>
+            <button type="button" class="rr-btn rr-btn-danger" onclick="window.RR.sairModoApresentacao()" title="Sair do modo apresentação (Esc)">
+                <i class="fas fa-compress"></i> Sair
+            </button>
+        </div>
+    </div>
+
+    <!-- Cabeçalho normal (modo Abas) -->
+    <div class="rr-topbar">
+        <div class="rr-brand">
+            <div class="rr-brand-icon">
+                <i class="fas fa-chalkboard-user"></i>
+            </div>
+            <div>
+                <h2>Reunião de Resultados</h2>
+                <p>Apresentação executiva consolidada de todos os setores da operação</p>
+            </div>
+        </div>
+
+        <div class="rr-actions">
+            <button type="button" class="rr-btn" onclick="window.RR.atualizarSlideAtual()" title="Recarregar dados do slide atual">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+            <button type="button" class="rr-btn" onclick="window.RR.abrirNotas()" title="Abrir pauta e anotações do slide">
+                <i class="fas fa-sticky-note"></i> Pauta
+            </button>
+            <button type="button" class="rr-btn rr-btn-emerald" onclick="window.RR.exportarSlidePdf()" title="Exportar slide atual em PDF paisagem">
+                <i class="fas fa-file-pdf"></i> Exportar PDF
+            </button>
+            <button type="button" class="rr-btn rr-btn-primary" onclick="window.RR.entrarModoApresentacao()" title="Abrir apresentação em tela cheia (Atalho: F)">
+                <i class="fas fa-expand"></i> Apresentar
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra Global de Filtros -->
+    <div class="rr-filter-bar">
+        <div class="rr-pills-wrap">
+            <span class="rr-filter-label"><i class="fas fa-calendar-alt"></i> Período:</span>
+            <button type="button" class="rr-pill" id="rrPill_ULTIMOS_7" onclick="window.RR.aplicarAtalhoPeriodo('ULTIMOS_7')">Últimos 7d</button>
+            <button type="button" class="rr-pill active" id="rrPill_MES_ATUAL" onclick="window.RR.aplicarAtalhoPeriodo('MES_ATUAL')">Este Mês</button>
+            <button type="button" class="rr-pill" id="rrPill_MES_ANTERIOR" onclick="window.RR.aplicarAtalhoPeriodo('MES_ANTERIOR')">Mês Anterior</button>
+            <button type="button" class="rr-pill" id="rrPill_ULTIMOS_30" onclick="window.RR.aplicarAtalhoPeriodo('ULTIMOS_30')">Últimos 30d</button>
+            <button type="button" class="rr-pill" id="rrPill_ANO_ATUAL" onclick="window.RR.aplicarAtalhoPeriodo('ANO_ATUAL')">Ano Atual</button>
+        </div>
+
+        <div class="rr-filter-controls">
+            <div class="rr-input-group">
+                <label for="rrDataInicio">De</label>
+                <input type="date" id="rrDataInicio" onchange="window.RR.onMudarDataManual()">
+            </div>
+            <div class="rr-input-group">
+                <label for="rrDataFim">Até</label>
+                <input type="date" id="rrDataFim" onchange="window.RR.onMudarDataManual()">
+            </div>
+            <div class="rr-input-group">
+                <label for="rrFilial"><i class="fas fa-building"></i></label>
+                <select id="rrFilial" onchange="window.RR.onMudarFilial()">
+                    <option value="TODAS">Todas as Filiais</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Abas dos 8 Slides -->
+    <div id="rrTabsNav" class="rr-tabs-strip" role="tablist" aria-label="Setores da Reunião de Resultados"></div>
+
+    <!-- Palco do Slide Ativo -->
+    <section id="rrSlideCard" class="rr-slide-card" aria-live="polite"></section>
+
+    <!-- Rodapé de Navegação dos Slides -->
+    <div class="rr-nav-footer">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <button type="button" id="rrBtnPrev" class="rr-btn" onclick="window.RR.irParaAnterior()">
+                <i class="fas fa-chevron-left"></i> Anterior
+            </button>
+            <span class="rr-counter-label" id="rrSlideCounter">1 / 8</span>
+        </div>
+
+        <div id="rrDotsNav" class="rr-dots"></div>
+
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="rr-autoplay-wrap" title="Avanço automático em reuniões ou TV">
+                <i class="fas fa-play" id="rrAutoplayIcon"></i>
+                <select id="rrAutoplaySelect" onchange="window.RR.definirAutoplay(this.value)">
+                    <option value="0">Auto: Off</option>
+                    <option value="15">15s</option>
+                    <option value="30">30s</option>
+                    <option value="60">60s</option>
+                </select>
+            </div>
+            <button type="button" id="rrBtnNext" class="rr-btn rr-btn-primary" onclick="window.RR.irParaProximo()">
+                Próximo <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Gaveta de Pauta / Anotações por Slide -->
+    <aside id="rrNotesDrawer" class="rr-notes-drawer" aria-label="Pauta e anotações do slide">
+        <div class="rr-notes-head">
+            <h4><i class="fas fa-sticky-note" style="color: #fbbf24;"></i> <span id="rrNotesTitle">Pauta do Slide</span></h4>
+            <button type="button" class="rr-icon-btn" onclick="window.RR.fecharNotas()" title="Fechar">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="rr-notes-body">
+            <textarea id="rrNotesTextarea" placeholder="Registre observações, pontos de discussão ou decisões tomadas neste slide..." oninput="window.RR.salvarNotaAtual()"></textarea>
+            <p class="rr-notes-hint">
+                <i class="fas fa-info-circle"></i> Rascunho salvo automaticamente neste navegador por slide e período (na Parte 8 podemos gravar no Supabase).
+            </p>
+        </div>
+    </aside>
+
 </div>
