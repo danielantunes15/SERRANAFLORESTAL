@@ -1,0 +1,491 @@
+// ==================== modules/rh/advertencias/advertencias_registros.js ====================
+
+import {
+    advState,
+    getFilialAtual,
+    getUsuarioLogadoNome,
+    getDataHojeISO,
+    formatarDataBR,
+    escapeHtml,
+    getBadgeNatureza,
+    getBadgeNivelAplicacao,
+    getAdvertenciasFiltradas,
+    salvarAdvertenciaDB,
+    excluirAdvertenciaDB,
+    uploadPdfAssinadoDB,
+    obterUrlPdfAssinadoDB
+} from './advertencias_core.js';
+
+import { imprimirTermoAdvertenciaRH } from './advertencias_carta.js';
+
+// -------------------- SELECTS DO MODAL --------------------
+export function preencherSelectColaboradores() {
+    const sel = document.getElementById('rhAdvColaborador');
+    if (!sel) return;
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">Selecione o colaborador...</option>' +
+        advState.colaboradores.map(c => {
+            const mat = c.cod_funcionario ? `[${String(c.cod_funcionario).padStart(4, '0')}] ` : '';
+            return `<option value="${c.id}">${mat}${escapeHtml(c.nome)} (${escapeHtml(c.funcao || '-')})</option>`;
+        }).join('');
+    sel.value = atual;
+}
+
+export function preencherSelectDesviosModal(filtroTexto = '', valorManter = '') {
+    const sel = document.getElementById('rhAdvMatrizId');
+    if (!sel) return;
+    const termo = String(filtroTexto || '').trim().toLowerCase();
+    const lista = advState.matriz.filter(m => {
+        if (!termo) return true;
+        return String(m.codigo || '').toLowerCase().includes(termo) ||
+               String(m.descricao || '').toLowerCase().includes(termo) ||
+               String(m.natureza || '').toLowerCase().includes(termo);
+    });
+
+    sel.innerHTML = '<option value="">Selecione o desvio (DVS) da Matriz...</option>' +
+        lista.map(m => {
+            const nat = m.subnivel ? `${m.natureza} ${m.subnivel}` : m.natureza;
+            const descCurta = m.descricao.length > 95 ? m.descricao.slice(0, 92) + '...' : m.descricao;
+            return `<option value="${m.id}">[${m.codigo}] (${nat}) — ${escapeHtml(descCurta)}</option>`;
+        }).join('');
+
+    if (valorManter) sel.value = String(valorManter);
+}
+
+export function filtrarOpcoesDesvioModalRH() {
+    const termo = document.getElementById('rhAdvFiltroDesvioSelect')?.value || '';
+    const atual = document.getElementById('rhAdvMatrizId')?.value || '';
+    preencherSelectDesviosModal(termo, atual);
+}
+
+// -------------------- KPIS & TABELA --------------------
+export function atualizarKPIsAdvertencias() {
+    const lista = advState.advertencias || [];
+    let orientacao = 0, advertencia = 0, suspensao = 0, rescisao = 0, pendentes = 0;
+
+    lista.forEach(a => {
+        const n = String(a.nivel_aplicacao || '');
+        if (n.includes('Orientação')) orientacao++;
+        else if (n.includes('Advertência')) advertencia++;
+        else if (n.includes('Suspensão')) suspensao++;
+        else if (n.includes('Rescisão')) rescisao++;
+        if (a.status_assinatura === 'Pendente Assinatura') pendentes++;
+    });
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('rhAdvKpiTotal', lista.length);
+    setTxt('rhAdvKpiOrientacao', orientacao);
+    setTxt('rhAdvKpiAdvertencia', advertencia);
+    setTxt('rhAdvKpiSuspensao', suspensao);
+    setTxt('rhAdvKpiRescisao', rescisao);
+    setTxt('rhAdvKpiPendentes', pendentes);
+}
+
+export function renderizarTabelaAdvertenciasRH() {
+    const tbody = document.getElementById('rhAdvTbody');
+    if (!tbody) return;
+
+    const filtradas = getAdvertenciasFiltradas();
+    if (filtradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400">Nenhum registro encontrado. Clique em "Nova Abordagem / Medida" para lançar.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtradas.map(a => {
+        const badgeAss = a.status_assinatura === 'Assinado'
+            ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">Assinado</span>'
+            : (a.status_assinatura === 'Recusou Assinar'
+                ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30 font-bold text-[10px]">Recusou (Test.)</span>'
+                : '<span class="px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 font-bold text-[10px]">Pendente</span>');
+
+        const temPdf = Boolean(a.arquivo_assinado_url || a.arquivo_assinado_path);
+        const blocoPdf = temPdf
+            ? `<div class="mt-1.5 flex items-center justify-center gap-1">
+                    <button onclick="visualizarPdfAdvertenciaRH(${a.id})" class="px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Abrir PDF assinado">
+                        <i class="fas fa-file-pdf"></i> Ver PDF
+                    </button>
+                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] transition" title="Substituir PDF assinado">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+               </div>`
+            : `<div class="mt-1.5">
+                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-2 py-0.5 rounded bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/40 text-amber-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Importar carta assinada em PDF">
+                        <i class="fas fa-upload"></i> Importar PDF
+                    </button>
+               </div>`;
+
+        const infoSusp = (a.nivel_aplicacao && a.nivel_aplicacao.includes('Suspensão') && a.dias_suspensao > 0)
+            ? `<div class="text-[10px] text-orange-300 mt-0.5">${a.dias_suspensao} dia(s) • Retorno: ${formatarDataBR(a.data_retorno_suspensao)}</div>`
+            : '';
+
+        return `<tr class="hover:bg-slate-800/40 transition">
+            <td class="px-4 py-3 whitespace-nowrap">
+                <div class="text-white font-bold">${formatarDataBR(a.data_ocorrencia)}</div>
+                <div class="text-[10px] text-slate-400">Aplic: ${formatarDataBR(a.data_aplicacao)}</div>
+            </td>
+            <td class="px-4 py-3">
+                <div class="text-white font-bold">${escapeHtml(a.colaborador_nome)}</div>
+                <div class="text-[10px] text-slate-400">${a.colaborador_matricula ? 'Mat: ' + escapeHtml(a.colaborador_matricula) + ' • ' : ''}${escapeHtml(a.colaborador_funcao || '-')}</div>
+            </td>
+            <td class="px-4 py-3 max-w-[290px]">
+                <div class="text-amber-300 font-mono font-bold">${escapeHtml(a.codigo_desvio || '-')}</div>
+                <div class="text-slate-300 truncate" title="${escapeHtml(a.descricao_desvio || '')}">${escapeHtml(a.descricao_desvio || '-')}</div>
+                ${a.placa_equipamento ? `<div class="text-[10px] text-slate-400">Equip/Placa: ${escapeHtml(a.placa_equipamento)}</div>` : ''}
+            </td>
+            <td class="px-4 py-3 text-center">${getBadgeNatureza(a.natureza_desvio, a.subnivel_desvio)}</td>
+            <td class="px-4 py-3 text-center">
+                <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-white font-extrabold">${a.ocorrencia_numero || 1}ª</span>
+            </td>
+            <td class="px-4 py-3">
+                ${getBadgeNivelAplicacao(a.nivel_aplicacao)}
+                ${infoSusp}
+            </td>
+            <td class="px-4 py-3 text-center">
+                <div>${badgeAss}</div>
+                ${blocoPdf}
+            </td>
+            <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                <button onclick="imprimirTermoAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 rounded text-xs font-semibold" title="Imprimir Carta de Advertência">
+                    <i class="fas fa-print"></i>
+                </button>
+                <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 rounded text-xs font-semibold" title="${temPdf ? 'Substituir PDF Assinado' : 'Importar PDF Assinado'}">
+                    <i class="fas fa-file-upload"></i>
+                </button>
+                <button onclick="abrirModalAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs font-semibold" title="Editar">
+                    <i class="fas fa-edit"></i>
+                </button>
+                <button onclick="excluirAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs font-semibold" title="Excluir">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+// -------------------- UPLOAD & VISUALIZAÇÃO DE PDF --------------------
+export function abrirUploadPdfAdvertenciaRH(id) {
+    const input = document.getElementById('rhAdvInputUploadRapido');
+    if (!input) return;
+    advState.uploadTargetId = id;
+    input.value = '';
+    input.click();
+}
+
+export async function processarUploadRapidoCartaRH(event) {
+    const file = event?.target?.files?.[0];
+    const id = advState.uploadTargetId;
+    advState.uploadTargetId = null;
+
+    if (!file || !id) return;
+
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) {
+        if (typeof Swal !== 'undefined') Swal.fire('Arquivo inválido', 'Por favor, selecione um arquivo no formato PDF (.pdf).', 'warning');
+        else alert('Por favor, selecione um arquivo no formato PDF (.pdf).');
+        event.target.value = '';
+        return;
+    }
+
+    const reg = advState.advertencias.find(a => String(a.id) === String(id));
+    if (!reg) return;
+
+    try {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Importando PDF...',
+                text: 'Enviando a carta assinada, aguarde.',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+        }
+
+        await uploadPdfAssinadoDB(reg, file);
+        await window.carregarAdvertenciasRH?.();
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire('PDF importado!', 'A carta assinada foi vinculada ao registro com sucesso.', 'success');
+        }
+    } catch (err) {
+        console.error('[RH Advertências] Erro ao importar PDF:', err);
+        if (typeof Swal !== 'undefined') Swal.fire('Erro ao importar PDF', err.message || 'Falha ao enviar o arquivo.', 'error');
+        else alert('Erro ao importar PDF: ' + err.message);
+    } finally {
+        event.target.value = '';
+    }
+}
+
+export async function visualizarPdfAdvertenciaRH(id) {
+    const reg = advState.advertencias.find(a => String(a.id) === String(id));
+    if (!reg) return;
+
+    const url = await obterUrlPdfAssinadoDB(reg);
+    if (!url) {
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Nenhum arquivo PDF encontrado para este registro.', 'info');
+        return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+// -------------------- MOTOR INTELIGENTE DE REINCIDÊNCIA --------------------
+function determinarNivelPelaMatriz(itemMatriz, numeroOcorrencia) {
+    if (!itemMatriz) return 'Orientação Educativa Notificada';
+    const n = Math.max(1, parseInt(numeroOcorrencia, 10) || 1);
+    const nStr = `${n}ª`;
+
+    if (itemMatriz.nivel_1_orientacao === nStr) return 'Orientação Educativa Notificada';
+    if (itemMatriz.nivel_2_adv_1 === nStr) return 'Advertência Escrita (1ª)';
+    if (itemMatriz.nivel_3_adv_2 === nStr) return 'Advertência Escrita (2ª)';
+    if (itemMatriz.nivel_4_suspensao === nStr) return 'Suspensão Temporária do contrato de trabalho';
+    if (itemMatriz.nivel_5_rescisao === nStr) return 'Rescisão do Contrato de Trabalho';
+
+    return 'Rescisão do Contrato de Trabalho';
+}
+
+export function calcularSugestaoMatrizAdvertenciaRH() {
+    const colabId = document.getElementById('rhAdvColaborador')?.value;
+    const matrizId = document.getElementById('rhAdvMatrizId')?.value;
+    const editId = document.getElementById('rhAdvId')?.value;
+    const box = document.getElementById('rhAdvBoxSugestaoMatriz');
+
+    if (!box) return;
+    if (!matrizId) {
+        box.classList.add('hidden');
+        return;
+    }
+
+    const item = advState.matriz.find(m => String(m.id) === String(matrizId));
+    if (!item) {
+        box.classList.add('hidden');
+        return;
+    }
+
+    let anterioresMesmoDesvio = 0;
+    let totalHistoricoColab = 0;
+    if (colabId) {
+        advState.advertencias.forEach(a => {
+            if (editId && String(a.id) === String(editId)) return;
+            if (String(a.colaborador_id) === String(colabId)) {
+                totalHistoricoColab++;
+                if (String(a.matriz_id) === String(item.id) || a.codigo_desvio === item.codigo) {
+                    anterioresMesmoDesvio++;
+                }
+            }
+        });
+    }
+
+    const proxOcorrencia = anterioresMesmoDesvio + 1;
+    const medidaSugerida = determinarNivelPelaMatriz(item, proxOcorrencia);
+
+    if (!editId) {
+        document.getElementById('rhAdvOcorrenciaNum').value = proxOcorrencia;
+        document.getElementById('rhAdvNivelAplicacao').value = medidaSugerida;
+        aoMudarNivelAplicacaoModalRH();
+    }
+
+    const natLabel = item.subnivel ? `${item.natureza} (${item.subnivel})` : item.natureza;
+    const clsBox = item.natureza.startsWith('Gravíssima')
+        ? 'rounded-lg p-3 text-xs border space-y-1 bg-red-500/15 border-red-500/40 text-red-100'
+        : (item.natureza === 'Grave'
+            ? 'rounded-lg p-3 text-xs border space-y-1 bg-orange-500/15 border-orange-500/40 text-orange-100'
+            : 'rounded-lg p-3 text-xs border space-y-1 bg-amber-500/10 border-amber-500/30 text-amber-100');
+
+    box.className = clsBox;
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 font-bold">
+            <span><i class="fas fa-robot mr-1"></i> Sugestão da Matriz (${escapeHtml(item.codigo)} • ${escapeHtml(natLabel)})</span>
+            <span class="px-2 py-0.5 rounded bg-slate-900/80 text-white">${proxOcorrencia}ª ocorrência neste desvio</span>
+        </div>
+        <p><strong>Medida Prevista:</strong> <span class="underline">${escapeHtml(medidaSugerida)}</span></p>
+        <p class="text-[11px] opacity-85">Histórico do colaborador: ${anterioresMesmoDesvio} registro(s) anterior(es) neste mesmo código • ${totalHistoricoColab} registro(s) disciplinar(es) no total.</p>
+    `;
+}
+
+export function aoMudarNivelAplicacaoModalRH() {
+    const nivel = document.getElementById('rhAdvNivelAplicacao')?.value || '';
+    const boxSusp = document.getElementById('rhAdvBoxSuspensao');
+    if (boxSusp) boxSusp.classList.toggle('hidden', !nivel.includes('Suspensão'));
+}
+
+export function calcularRetornoSuspensaoRH() {
+    const dias = parseInt(document.getElementById('rhAdvDiasSuspensao')?.value || '0', 10);
+    const inicio = document.getElementById('rhAdvDataInicioSusp')?.value;
+    const inpRetorno = document.getElementById('rhAdvDataRetornoSusp');
+    if (!inicio || !inpRetorno || dias <= 0) return;
+
+    const dt = new Date(inicio + 'T00:00:00');
+    dt.setDate(dt.getDate() + dias);
+    inpRetorno.value = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+// -------------------- MODAL CRUD --------------------
+export function abrirModalAdvertenciaRH(id = null) {
+    const form = document.getElementById('formAdvertenciaRH');
+    if (form) form.reset();
+
+    document.getElementById('rhAdvId').value = '';
+    document.getElementById('rhAdvFiltroDesvioSelect').value = '';
+    preencherSelectDesviosModal('');
+
+    const hoje = getDataHojeISO();
+    document.getElementById('rhAdvDataOcorrencia').value = hoje;
+    document.getElementById('rhAdvDataAplicacao').value = hoje;
+    document.getElementById('rhAdvAplicadoPor').value = getUsuarioLogadoNome();
+    document.getElementById('rhAdvStatusAssinatura').value = 'Pendente Assinatura';
+    document.getElementById('rhAdvBoxSugestaoMatriz')?.classList.add('hidden');
+
+    const titulo = document.getElementById('rhAdvModalTitulo');
+
+    if (id) {
+        const reg = advState.advertencias.find(a => String(a.id) === String(id));
+        if (reg) {
+            if (titulo) titulo.innerHTML = `<i class="fas fa-edit text-blue-400"></i> Editar Medida Disciplinar #${reg.id}`;
+            document.getElementById('rhAdvId').value = reg.id;
+            document.getElementById('rhAdvColaborador').value = reg.colaborador_id || '';
+            document.getElementById('rhAdvDataOcorrencia').value = reg.data_ocorrencia || hoje;
+            document.getElementById('rhAdvDataAplicacao').value = reg.data_aplicacao || hoje;
+            document.getElementById('rhAdvMatrizId').value = reg.matriz_id || '';
+            document.getElementById('rhAdvNivelAplicacao').value = reg.nivel_aplicacao || 'Orientação Educativa Notificada';
+            document.getElementById('rhAdvOcorrenciaNum').value = reg.ocorrencia_numero || 1;
+            document.getElementById('rhAdvDiasSuspensao').value = reg.dias_suspensao || 1;
+            document.getElementById('rhAdvDataInicioSusp').value = reg.data_inicio_suspensao || '';
+            document.getElementById('rhAdvDataRetornoSusp').value = reg.data_retorno_suspensao || '';
+            document.getElementById('rhAdvPlaca').value = reg.placa_equipamento || '';
+            document.getElementById('rhAdvLocal').value = reg.local_ocorrencia || '';
+            document.getElementById('rhAdvStatusAssinatura').value = reg.status_assinatura || 'Pendente Assinatura';
+            document.getElementById('rhAdvRelato').value = reg.relato_detalhado || '';
+            document.getElementById('rhAdvAplicadoPor').value = reg.aplicado_por || '';
+            document.getElementById('rhAdvTestemunha1').value = reg.testemunha_1 || '';
+            document.getElementById('rhAdvTestemunha2').value = reg.testemunha_2 || '';
+            document.getElementById('rhAdvObs').value = reg.observacoes || '';
+            document.getElementById('rhAdvCidadeEmissao').value = reg.cidade_emissao || 'Mucuri/BA';
+            calcularSugestaoMatrizAdvertenciaRH();
+        }
+    } else if (titulo) {
+        titulo.innerHTML = '<i class="fas fa-gavel text-amber-400"></i> Nova Abordagem / Medida Disciplinar';
+    }
+
+    aoMudarNivelAplicacaoModalRH();
+
+    const modal = document.getElementById('modalAdvertenciaRH');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+export function fecharModalAdvertenciaRH() {
+    const modal = document.getElementById('modalAdvertenciaRH');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+export async function salvarAdvertenciaRH(event) {
+    event.preventDefault();
+
+    const id = document.getElementById('rhAdvId').value;
+    const colabId = document.getElementById('rhAdvColaborador').value;
+    const matrizId = document.getElementById('rhAdvMatrizId').value;
+    const colab = advState.colaboradores.find(c => String(c.id) === String(colabId));
+    const itemMatriz = advState.matriz.find(m => String(m.id) === String(matrizId));
+
+    if (!colab || !itemMatriz) {
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Selecione o colaborador e o desvio da Matriz de Consequências.', 'warning');
+        return;
+    }
+
+    const nivel = document.getElementById('rhAdvNivelAplicacao').value;
+    const isSusp = nivel.includes('Suspensão');
+    const usuario = getUsuarioLogadoNome();
+
+    const payload = {
+        filial_id: colab.filial_id || getFilialAtual(),
+        colaborador_id: String(colab.id),
+        colaborador_nome: colab.nome || '',
+        colaborador_matricula: colab.cod_funcionario ? String(colab.cod_funcionario) : null,
+        colaborador_funcao: colab.funcao || null,
+        colaborador_cpf: colab.cpf || null,
+        data_ocorrencia: document.getElementById('rhAdvDataOcorrencia').value,
+        data_aplicacao: document.getElementById('rhAdvDataAplicacao').value,
+        matriz_id: itemMatriz.id,
+        codigo_desvio: itemMatriz.codigo,
+        natureza_desvio: itemMatriz.natureza,
+        subnivel_desvio: itemMatriz.subnivel || null,
+        descricao_desvio: itemMatriz.descricao,
+        ocorrencia_numero: parseInt(document.getElementById('rhAdvOcorrenciaNum').value, 10) || 1,
+        nivel_aplicacao: nivel,
+        dias_suspensao: isSusp ? (parseInt(document.getElementById('rhAdvDiasSuspensao').value, 10) || 1) : 0,
+        data_inicio_suspensao: isSusp ? (document.getElementById('rhAdvDataInicioSusp').value || null) : null,
+        data_retorno_suspensao: isSusp ? (document.getElementById('rhAdvDataRetornoSusp').value || null) : null,
+        placa_equipamento: (document.getElementById('rhAdvPlaca').value || '').trim() || null,
+        local_ocorrencia: (document.getElementById('rhAdvLocal').value || '').trim() || null,
+        relato_detalhado: (document.getElementById('rhAdvRelato').value || '').trim(),
+        aplicado_por: (document.getElementById('rhAdvAplicadoPor').value || '').trim() || usuario,
+        testemunha_1: (document.getElementById('rhAdvTestemunha1').value || '').trim() || null,
+        testemunha_2: (document.getElementById('rhAdvTestemunha2').value || '').trim() || null,
+        status_assinatura: document.getElementById('rhAdvStatusAssinatura').value || 'Pendente Assinatura',
+        observacoes: (document.getElementById('rhAdvObs').value || '').trim() || null,
+        cidade_emissao: (document.getElementById('rhAdvCidadeEmissao').value || 'Mucuri/BA').trim(),
+        updated_by: usuario,
+        updated_at: new Date().toISOString()
+    };
+
+    if (!id) payload.created_by = usuario;
+
+    try {
+        let registroSalvoId = await salvarAdvertenciaDB(id, payload);
+
+        fecharModalAdvertenciaRH();
+        await window.carregarAdvertenciasRH?.();
+
+        if (!registroSalvoId) {
+            const regMaisRecente = (advState.advertencias || [])
+                .filter(a => String(a.colaborador_id) === String(colabId) && String(a.matriz_id) === String(itemMatriz.id))
+                .sort((a, b) => (b.id || 0) - (a.id || 0))[0];
+            registroSalvoId = regMaisRecente?.id || null;
+        }
+
+        if (typeof Swal !== 'undefined' && registroSalvoId) {
+            const res = await Swal.fire({
+                title: id ? 'Registro atualizado!' : 'Registro criado com sucesso!',
+                html: `A medida disciplinar de <strong>${escapeHtml(colab.nome)}</strong> foi salva.<br><span style="font-size:12px; color:#94a3b8;">Após colher as assinaturas, importe o arquivo PDF diretamente na lista.</span>`,
+                icon: 'success',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-print mr-1"></i> Imprimir Carta de Advertência',
+                cancelButtonText: 'Fechar',
+                confirmButtonColor: '#059669'
+            });
+            if (res.isConfirmed) {
+                imprimirTermoAdvertenciaRH(registroSalvoId);
+            }
+        } else if (typeof Swal !== 'undefined') {
+            Swal.fire('Salvo!', 'Medida disciplinar registrada com sucesso.', 'success');
+        }
+    } catch (err) {
+        console.error('[RH Advertências] Erro ao salvar:', err);
+        if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Falha ao salvar registro: ' + err.message, 'error');
+    }
+}
+
+export async function excluirAdvertenciaRH(id) {
+    const reg = advState.advertencias.find(a => String(a.id) === String(id));
+
+    const confirmar = typeof Swal !== 'undefined'
+        ? (await Swal.fire({
+            title: 'Excluir registro disciplinar?',
+            text: 'Esta ação removerá permanentemente o lançamento e o PDF anexado (se houver).',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, excluir',
+            cancelButtonText: 'Cancelar'
+        })).isConfirmed
+        : confirm('Deseja excluir este registro disciplinar?');
+
+    if (!confirmar) return;
+
+    try {
+        await excluirAdvertenciaDB(id, reg?.arquivo_assinado_path || null);
+        await window.carregarAdvertenciasRH?.();
+        if (typeof Swal !== 'undefined') Swal.fire('Excluído!', 'Registro removido com sucesso.', 'success');
+    } catch (err) {
+        if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Erro ao excluir: ' + err.message, 'error');
+    }
+}
