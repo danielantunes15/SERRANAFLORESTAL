@@ -89,6 +89,7 @@ window.MAPA_MENUS = [
     { id: 'sla', label: 'SLA', setor: 'Gerencial', icon: 'fas fa-chart-line' },
     { id: 'qdp_dif', label: 'QDP - DIF', setor: 'Gerencial', icon: 'fas fa-chart-bar' },
     { id: 'gerencial_perdas', label: 'Perdas', setor: 'Gerencial', icon: 'fas fa-hand-holding-usd' },
+    { id: 'gerencial_reuniao_resultados', label: 'Reunião de Resultados', setor: 'Gerencial', icon: 'fas fa-chalkboard-user' },
 
     // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
     { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
@@ -180,6 +181,7 @@ const ROTAS = {
     'sla': 'modules/gerencial/sla/sla.html',
     'qdp_dif': 'modules/gerencial/qdp_dif/qdp_dif.html',
     'gerencial_perdas': 'modules/gerencial/perdas/perdas.html',
+    'gerencial_reuniao_resultados': 'modules/gerencial/reuniao_resultados/reuniao_resultados.html',
 
     'jornadas': 'modules/monitoramento/jornadas/jornadas.html',
     'historico_producao': 'modules/monitoramento/historico/historico.html',
@@ -204,7 +206,7 @@ const ROTAS = {
     'frota_controle_multas': 'modules/gestao_frotas/controle_multas/controle_multas.html'
 };
 
-const VERSAO_SISTEMA = "1.0.42";
+const VERSAO_SISTEMA = "1.0.43";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -1197,6 +1199,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'sla' && typeof window.initSLA === 'function') window.initSLA();
         if (pagina === 'qdp_dif' && typeof window.initQdpDif === 'function') window.initQdpDif();
         if (pagina === 'gerencial_perdas' && typeof window.initGerencialPerdas === 'function') window.initGerencialPerdas();
+        if (pagina === 'gerencial_reuniao_resultados' && typeof window.initGerencialReuniaoResultados === 'function') window.initGerencialReuniaoResultados();
 
         if (pagina === 'jornadas' && typeof window.initJornadas === 'function') window.initJornadas();
         if (pagina === 'historico_producao' && typeof window.initHistoricoProducao === 'function') window.initHistoricoProducao();
