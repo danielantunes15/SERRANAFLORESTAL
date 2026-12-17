@@ -4,6 +4,8 @@ const COMBOIO_OFFLINE_KEY = 'sgc_comboio_fila_offline_v1';
 const COMBOIO_CACHE_AUX_KEY = 'sgc_comboio_cache_aux_v1';
 const COMBOIO_CACHE_REG_KEY = 'sgc_comboio_cache_reg_v1';
 
+window._chartComboioGruas = null;
+
 window.comboioState = {
     registros: [],
     frotasGrua: [],
@@ -11,7 +13,8 @@ window.comboioState = {
     operadores: [],
     comboistas: [],
     todosColaboradores: [],
-    sincronizando: false
+    sincronizando: false,
+    painelGruasAberto: true
 };
 
 // Regras de normalidade (usadas tanto nos alertas da tabela/cards quanto no bloqueio do formulário)
@@ -22,7 +25,8 @@ window.REGRAS_COMBOIO = {
         litrosMin: 10,
         litrosMax: 500,
         consumoMin: 5,   // L/h
-        consumoMax: 25   // L/h
+        consumoMax: 25,  // L/h
+        metaMedia: 13    // Meta visual (< 13 verde, >= 13 vermelho)
     },
     FROTA_LEVE: {
         kmMin: 1,
@@ -32,6 +36,81 @@ window.REGRAS_COMBOIO = {
         consumoMin: 3,   // km/L
         consumoMax: 25   // km/L
     }
+};
+
+// Normaliza o código da grua para evitar duplicidade no painel (ex: "GSR0003 - GSR0003" e "GSR003" -> "GSR0003")
+window.normalizarChaveGruaComboio = function(equipamento) {
+    let txt = String(equipamento || 'NÃO IDENTIFICADA').trim().toUpperCase();
+    if (txt.includes(' - ')) {
+        txt = txt.split(' - ')[0].trim();
+    }
+    txt = txt.replace(/\s+/g, '');
+    const match = txt.match(/^([A-Z]+?)0*(\d+)$/);
+    if (match) {
+        const prefixo = match[1];
+        const numero = match[2].padStart(4, '0');
+        return `${prefixo}${numero}`;
+    }
+    return txt;
+};
+
+window.aplicarFiltroMesComboio = function() {
+    const inpMes = document.getElementById('filtroComboioMes');
+    const inpIni = document.getElementById('filtroComboioDataIni');
+    const inpFim = document.getElementById('filtroComboioDataFim');
+    if (!inpMes) return;
+
+    const val = inpMes.value; // Formato YYYY-MM
+    if (!val) {
+        if (inpIni) inpIni.value = '';
+        if (inpFim) inpFim.value = '';
+        window.carregarAbastecimentosComboio();
+        return;
+    }
+
+    const [anoStr, mesStr] = val.split('-');
+    const ano = parseInt(anoStr, 10);
+    const mes = parseInt(mesStr, 10);
+    if (!ano || !mes) return;
+
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    if (inpIni) inpIni.value = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    if (inpFim) inpFim.value = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`;
+
+    window.carregarAbastecimentosComboio();
+};
+
+window.aoAlterarDataManualComboio = function() {
+    const inpMes = document.getElementById('filtroComboioMes');
+    if (inpMes) inpMes.value = '';
+    window.carregarAbastecimentosComboio();
+};
+
+window.aplicarAtalhoPeriodoComboio = function(tipo) {
+    const inpMes = document.getElementById('filtroComboioMes');
+    const inpIni = document.getElementById('filtroComboioDataIni');
+    const inpFim = document.getElementById('filtroComboioDataFim');
+    const hoje = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    if (tipo === 'hoje') {
+        const hojeStr = fmt(hoje);
+        if (inpMes) inpMes.value = '';
+        if (inpIni) inpIni.value = hojeStr;
+        if (inpFim) inpFim.value = hojeStr;
+    } else if (tipo === 'mes_atual') {
+        const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        const fimMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+        if (inpMes) inpMes.value = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+        if (inpIni) inpIni.value = fmt(inicioMes);
+        if (inpFim) inpFim.value = fmt(fimMes);
+    } else if (tipo === 'tudo') {
+        if (inpMes) inpMes.value = '';
+        if (inpIni) inpIni.value = '';
+        if (inpFim) inpFim.value = '';
+    }
+
+    window.carregarAbastecimentosComboio();
 };
 
 window.lerFilaOfflineComboio = function() {
@@ -186,6 +265,9 @@ if (!window._comboioOnlineListenerRegistrado) {
     window.addEventListener('offline', () => {
         window.atualizarIndicadorOfflineComboio();
     });
+    window.addEventListener('resize', () => {
+        if (window._chartComboioGruas) window._chartComboioGruas.resize();
+    });
 }
 
 window.toggleFiltrosMobileComboio = function() {
@@ -193,6 +275,236 @@ window.toggleFiltrosMobileComboio = function() {
     if (!bloco) return;
     bloco.classList.toggle('hidden');
     bloco.classList.toggle('flex');
+};
+
+window.togglePainelGruasComboio = function() {
+    window.comboioState.painelGruasAberto = !window.comboioState.painelGruasAberto;
+    const conteudo = document.getElementById('conteudoPainelGruasComboio');
+    const icone = document.getElementById('iconeTogglePainelGruas');
+    const txt = document.getElementById('txtTogglePainelGruas');
+
+    if (conteudo) conteudo.classList.toggle('hidden', !window.comboioState.painelGruasAberto);
+    if (icone) icone.className = window.comboioState.painelGruasAberto ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
+    if (txt) txt.textContent = window.comboioState.painelGruasAberto ? 'Recolher' : 'Expandir';
+
+    if (window.comboioState.painelGruasAberto && window._chartComboioGruas) {
+        setTimeout(() => window._chartComboioGruas.resize(), 100);
+    }
+};
+
+window.filtrarPorGruaPainelComboio = function(equipamento) {
+    const inpBusca = document.getElementById('filtroComboioBusca');
+    const selCat = document.getElementById('filtroComboioCategoria');
+    if (!inpBusca) return;
+
+    const atual = window.normalizarChaveGruaComboio(inpBusca.value);
+    const alvo = window.normalizarChaveGruaComboio(equipamento);
+
+    if (inpBusca.value.trim() && atual === alvo) {
+        inpBusca.value = '';
+        if (selCat && selCat.value === 'GRUA') selCat.value = 'TODOS';
+    } else {
+        inpBusca.value = alvo;
+        if (selCat) selCat.value = 'GRUA';
+    }
+
+    window.renderizarTabelaComboio();
+};
+
+window.renderizarPainelGruasComboio = function() {
+    const kpiContainer = document.getElementById('kpiContainerGruasComboio');
+    const chartContainer = document.getElementById('graficoConsumoGruasComboio');
+    const infoPeriodo = document.getElementById('infoPeriodoPainelGruasComboio');
+    const infoGrafico = document.getElementById('infoGraficoGruasComboio');
+    if (!kpiContainer) return;
+
+    const dataIni = document.getElementById('filtroComboioDataIni')?.value;
+    const dataFim = document.getElementById('filtroComboioDataFim')?.value;
+    const fmtBr = (iso) => {
+        if (!iso) return '';
+        const [y, m, d] = iso.split('-');
+        return `${d}/${m}/${y}`;
+    };
+
+    const regGruas = (window.comboioState.registros || []).filter(r => r.categoria === 'GRUA');
+    const periodoTxt = (dataIni && dataFim)
+        ? `(${fmtBr(dataIni)} a ${fmtBr(dataFim)} • ${regGruas.length} registros)`
+        : (dataIni
+            ? `(A partir de ${fmtBr(dataIni)} • ${regGruas.length} registros)`
+            : (dataFim
+                ? `(Até ${fmtBr(dataFim)} • ${regGruas.length} registros)`
+                : `(Todo o Período • ${regGruas.length} registros)`));
+
+    if (infoPeriodo) infoPeriodo.textContent = periodoTxt;
+    if (infoGrafico) infoGrafico.textContent = periodoTxt;
+
+    if (!regGruas.length) {
+        kpiContainer.innerHTML = '<div style="color:#94a3b8; font-size:0.9rem;">Sem abastecimentos de grua no período selecionado.</div>';
+        if (window._chartComboioGruas) window._chartComboioGruas.clear();
+        return;
+    }
+
+    const buscaRaw = (document.getElementById('filtroComboioBusca')?.value || '').trim();
+    const buscaAtual = buscaRaw ? window.normalizarChaveGruaComboio(buscaRaw) : '';
+    const horasMax = window.REGRAS_COMBOIO.GRUA.horasMax;
+    const metaMedia = window.REGRAS_COMBOIO.GRUA.metaMedia || 13;
+
+    const mapaGruas = {};
+    let totalLtsGlobal = 0;
+    let totalLtsValidosGlobal = 0;
+    let totalHorasGlobal = 0;
+
+    regGruas.forEach(r => {
+        const nome = window.normalizarChaveGruaComboio(r.equipamento);
+        if (!mapaGruas[nome]) {
+            mapaGruas[nome] = { nome, ltsTotal: 0, ltsValidos: 0, horas: 0, count: 0 };
+        }
+
+        const litros = Number(r.litros_abastecidos) || 0;
+        const horas = Number(r.horas_total) || 0;
+
+        mapaGruas[nome].ltsTotal += litros;
+        mapaGruas[nome].count += 1;
+        totalLtsGlobal += litros;
+
+        if (horas > 0 && horas <= horasMax && litros > 0) {
+            mapaGruas[nome].ltsValidos += litros;
+            mapaGruas[nome].horas += horas;
+            totalLtsValidosGlobal += litros;
+            totalHorasGlobal += horas;
+        }
+    });
+
+    const rankingMaquinas = Object.values(mapaGruas)
+        .map(m => ({
+            nome: m.nome,
+            lts: m.ltsTotal,
+            horas: m.horas,
+            media: m.horas > 0 ? (m.ltsValidos / m.horas) : 0
+        }))
+        .sort((a, b) => {
+            if (a.media === 0 && b.media === 0) return a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true });
+            if (a.media === 0) return 1;
+            if (b.media === 0) return -1;
+            return a.media - b.media;
+        });
+
+    const mediaGlobalNum = totalHorasGlobal > 0 ? (totalLtsValidosGlobal / totalHorasGlobal) : 0;
+    const mediaGlobal = mediaGlobalNum.toFixed(2);
+
+    let corGlobal = '#fff';
+    let iconeGlobal = '';
+    let borderCorGlobal = 'rgba(255,255,255,0.2)';
+
+    if (mediaGlobalNum > 0) {
+        if (mediaGlobalNum < metaMedia) {
+            corGlobal = '#10b981';
+            borderCorGlobal = '#10b981';
+            iconeGlobal = `<i class="fas fa-check-circle" style="color: #10b981; font-size: 1.5rem; margin-left: 10px;" title="Dentro da Meta (< ${metaMedia} LTS/H)"></i>`;
+        } else {
+            corGlobal = '#ef4444';
+            borderCorGlobal = '#ef4444';
+            iconeGlobal = `<i class="fas fa-times-circle" style="color: #ef4444; font-size: 1.5rem; margin-left: 10px;" title="Fora da Meta (>= ${metaMedia} LTS/H)"></i>`;
+        }
+    }
+
+    let htmlKpi = `
+        <div style="background: linear-gradient(135deg, rgba(16,185,129,0.1), rgba(16,185,129,0.02)); padding: 18px; border-radius: 10px; border-left: 4px solid ${borderCorGlobal}; border-top: 1px solid rgba(16,185,129,0.2); border-bottom: 1px solid rgba(16,185,129,0.2); border-right: 1px solid rgba(16,185,129,0.2); text-align: center; display: flex; flex-direction: column; justify-content: center;">
+            <div style="color: #94a3b8; font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Média Global (Todas)</div>
+            <div style="color: ${corGlobal}; font-size: 2rem; font-weight: 800; margin: 10px 0; display: flex; justify-content: center; align-items: center;">
+                ${mediaGlobal} <span style="font-size:0.95rem; color:#94a3b8; font-weight:600; margin-left: 5px;">LTS/H</span> ${iconeGlobal}
+            </div>
+            <div style="font-size: 0.82rem; color: #ffffff; font-weight: 600; background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); width: fit-content; margin: 0 auto;">
+                ${totalLtsGlobal.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} L totais / ${totalHorasGlobal.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} H totais
+            </div>
+        </div>
+    `;
+
+    rankingMaquinas.forEach((maqData, index) => {
+        const mediaMaqNum = maqData.media;
+        const mediaMaq = mediaMaqNum.toFixed(2);
+        const posicao = index + 1;
+        const selecionada = buscaAtual === maqData.nome;
+        const equipSafe = maqData.nome.replace(/'/g, "\\'");
+
+        let corValor = '#fff';
+        let iconeStatus = '';
+
+        if (mediaMaqNum > 0) {
+            if (mediaMaqNum < metaMedia) {
+                corValor = '#10b981';
+                iconeStatus = `<i class="fas fa-check-circle" style="color: #10b981; font-size: 1.2rem; margin-left: 8px;" title="Dentro da Meta (< ${metaMedia} LTS/H)"></i>`;
+            } else {
+                corValor = '#ef4444';
+                iconeStatus = `<i class="fas fa-times-circle" style="color: #ef4444; font-size: 1.2rem; margin-left: 8px;" title="Fora da Meta (>= ${metaMedia} LTS/H)"></i>`;
+            }
+        }
+
+        const borderStyle = selecionada
+            ? '1px solid #10b981; box-shadow: 0 0 0 1px rgba(16,185,129,0.5); background: rgba(16,185,129,0.08);'
+            : '1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.02);';
+
+        htmlKpi += `
+            <div onclick="window.filtrarPorGruaPainelComboio('${equipSafe}')" title="Clique para filtrar esta grua na lista"
+                style="${borderStyle} padding: 15px; border-radius: 10px; text-align: center; position: relative; cursor: pointer; transition: transform 0.15s ease;">
+                <div style="position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.1); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: bold; color: #94a3b8;">${posicao}º</div>
+
+                <div style="color: #38bdf8; font-size: 0.95rem; font-weight: 700; margin-bottom: 10px; text-align: left; padding-right: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${maqData.nome}</div>
+
+                <div style="color: ${corValor}; font-size: 1.6rem; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: center; align-items: center;">
+                    ${mediaMaq} <span style="font-size:0.8rem; color:#94a3b8; margin-left:4px;">LTS/H</span> ${iconeStatus}
+                </div>
+                <div style="font-size: 0.82rem; color: #ffffff; background: rgba(0,0,0,0.4); padding: 6px; border-radius: 6px; font-weight: 600; border: 1px solid rgba(255,255,255,0.1);">
+                    ${maqData.lts.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} L / ${maqData.horas.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} H
+                </div>
+            </div>
+        `;
+    });
+
+    kpiContainer.innerHTML = htmlKpi;
+
+    // Renderização do Gráfico Comparativo (ECharts)
+    if (chartContainer && typeof echarts !== 'undefined') {
+        if (window._chartComboioGruas) window._chartComboioGruas.dispose();
+        window._chartComboioGruas = echarts.init(chartContainer);
+
+        const categorias = rankingMaquinas.map(m => m.nome);
+        const arrayLts = rankingMaquinas.map(m => Number(m.lts.toFixed(1)));
+        const arrayLtsH = rankingMaquinas.map(m => Number(m.media.toFixed(2)));
+
+        const option = {
+            backgroundColor: 'transparent',
+            tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+            legend: { data: ['Volume Total (LTS)', 'Média (LTS / H)'], textStyle: { color: '#e2e8f0' }, bottom: 0 },
+            grid: { left: '3%', right: '3%', bottom: '12%', top: '16%', containLabel: true },
+            xAxis: [{ type: 'category', data: categorias, axisLabel: { color: '#94a3b8', interval: 0, rotate: 15 }, axisPointer: { type: 'shadow' } }],
+            yAxis: [
+                { type: 'value', name: 'Litros (L)', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                { type: 'value', name: 'Média LTS/H', nameTextStyle: { color: '#94a3b8' }, axisLabel: { color: '#94a3b8' }, splitLine: { show: false }, min: function(value) { return Math.max(0, Math.floor(value.min - 2)); } }
+            ],
+            series: [
+                {
+                    name: 'Volume Total (LTS)', type: 'bar', yAxisIndex: 0, barWidth: '40%',
+                    itemStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: '#3b82f6' }, { offset: 1, color: '#1d4ed8' }
+                        ]),
+                        borderRadius: [4, 4, 0, 0]
+                    },
+                    data: arrayLts
+                },
+                {
+                    name: 'Média (LTS / H)', type: 'line', yAxisIndex: 1, symbolSize: 8,
+                    itemStyle: { color: '#10b981' },
+                    lineStyle: { width: 3, shadowColor: 'rgba(16,185,129,0.4)', shadowBlur: 10 },
+                    label: { show: true, position: 'top', color: '#10b981', formatter: '{c}', fontWeight: 'bold', backgroundColor: 'rgba(0,0,0,0.6)', padding: [4, 6], borderRadius: 4 },
+                    data: arrayLtsH
+                }
+            ]
+        };
+
+        window._chartComboioGruas.setOption(option);
+    }
 };
 
 window.analisarAnomaliaComboio = function(r) {
@@ -272,8 +584,12 @@ window.initComboioAbastecimento = async function() {
     const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
     const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+    const inpMes = document.getElementById('filtroComboioMes');
     const inpIni = document.getElementById('filtroComboioDataIni');
     const inpFim = document.getElementById('filtroComboioDataFim');
+    if (inpMes && !inpMes.value && !inpIni?.value && !inpFim?.value) {
+        inpMes.value = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    }
     if (inpIni && !inpIni.value) inpIni.value = fmt(inicioMes);
     if (inpFim && !inpFim.value) inpFim.value = fmt(hoje);
 
@@ -489,6 +805,7 @@ window.filtrarApenasAnomaliasComboio = function() {
 
 window.getRegistrosFiltradosComboio = function() {
     const busca = (document.getElementById('filtroComboioBusca')?.value || '').toLowerCase().trim();
+    const buscaNormGrua = busca ? window.normalizarChaveGruaComboio(busca) : '';
     const cat = document.getElementById('filtroComboioCategoria')?.value || 'TODOS';
     const st = document.getElementById('filtroComboioStatus')?.value || 'TODOS';
 
@@ -503,6 +820,7 @@ window.getRegistrosFiltradosComboio = function() {
         return (
             (r.inspection_id || '').toLowerCase().includes(busca) ||
             (r.equipamento || '').toLowerCase().includes(busca) ||
+            (r.categoria === 'GRUA' && window.normalizarChaveGruaComboio(r.equipamento) === buscaNormGrua) ||
             (r.operador || '').toLowerCase().includes(busca) ||
             (r.comboista || '').toLowerCase().includes(busca)
         );
@@ -512,6 +830,8 @@ window.getRegistrosFiltradosComboio = function() {
 window.renderizarTabelaComboio = function() {
     const tbody = document.getElementById('tabelaComboioBody');
     const mobileList = document.getElementById('listaComboioMobile');
+
+    window.renderizarPainelGruasComboio();
 
     const lista = window.getRegistrosFiltradosComboio();
     window.atualizarKPIsComboio(lista);
