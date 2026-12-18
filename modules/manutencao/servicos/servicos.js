@@ -1,6 +1,13 @@
 // ==================== modules/manutencao/servicos/servicos.js ====================
 
 let mOS_Atual = null;
+let mOS_ModalPlacaAtual = '';
+let mOS_ModalPrevisaoSalva = false;
+let mOS_ModalServicosCount = 0;
+let mOS_ModalPecasCount = 0;
+let mOS_SubAbaModal = 'servicos';
+let mOS_Enviando = { previsao: false, servico: false, peca: false, kit: false };
+
 let mOS_PecasCache = [];
 let mOS_PecasMap = {};
 let mOS_KitsCache = [];
@@ -11,6 +18,7 @@ let mOS_FrotasMap = {};
 let mOS_AbaAtiva = 'aceite';
 let mOS_ApenasMinhas = false;
 let mOS_FiltroStatusReq = '';
+let mOS_FiltroRapido = 'todos';
 let mOS_StatusReqAnterior = {};
 let timerAutoRefreshServicos = null;
 let mapaSOSMecanicoInstance = null;
@@ -20,7 +28,16 @@ let mMecanicosCache = [];
 window.itensKitRevisaoAtual = [];
 window.kitRevisaoContexto = {};
 
-// ==================== HELPERS DE TEMPO / SLA, PLACA E SOM ====================
+// ==================== HELPERS DE SEGURANÇA, TEMPO / SLA, PLACA E SOM ====================
+function escapeHtmlServicos(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function normalizarPlacaServicos(valor) {
     return String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
 }
@@ -155,7 +172,7 @@ async function carregarFrotasAtualizadasServicos() {
         });
     });
 
-    // 2. Carretas Unificadas (GO / RMT) livres ou cadastradas (O.S. aberta apenas no GO)
+    // 2. Carretas Unificadas (GO / RMT) livres ou cadastradas
     unificadas.forEach(u => {
         const numGo = normalizarTextoServicos(u.numero_go);
         if (!numGo) return;
@@ -180,7 +197,7 @@ async function carregarFrotasAtualizadasServicos() {
         });
     });
 
-    // 3. Fallback: Semirreboques agrupados por GO em frotas_documentos (caso ainda não unificados)
+    // 3. Fallback: Semirreboques agrupados por GO em frotas_documentos
     Object.entries(semirreboquesPorGo).forEach(([goKey, placasArr]) => {
         const objDocGo = {
             id: `DOC_GO_${goKey}`,
@@ -194,7 +211,7 @@ async function carregarFrotasAtualizadasServicos() {
         registrarChaveGO(goKey, objDocGo);
     });
 
-    // 4. Demais veículos de frotas_documentos (Cavalos livres, Gruas, Comboios, Pranchas, Frota Leve)
+    // 4. Demais veículos de frotas_documentos
     docs.forEach(d => {
         const ident = normalizarPlacaServicos(d.placa) || normalizarTextoServicos(d.numero_go) || normalizarTextoServicos(d.apelido);
         if (!ident || mOS_FrotasMap[ident]) return;
@@ -214,6 +231,18 @@ async function carregarFrotasAtualizadasServicos() {
 function normalizarDataLocal(dataStr) {
     if (!dataStr || dataStr === 'null' || dataStr === 'undefined') return '';
     return String(dataStr).trim().replace(' ', 'T').replace('Z', '').replace(/\+00(:00)?$/, '');
+}
+
+function formatarPrevisaoCurta(dataStr) {
+    const norm = normalizarDataLocal(dataStr);
+    if (!norm) return '';
+    const d = new Date(norm);
+    if (isNaN(d.getTime())) return '';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm} ${hh}:${mi}`;
 }
 
 function calcularTempoDecorrido(dataStr) {
@@ -297,10 +326,9 @@ window.renderizarTelaServicos = async function(mostrarToast = false, silencioso 
             })());
         }
 
-        // Atualiza peças sempre no refresh manual ou se cache vazio para manter saldos reais
         if (mOS_PecasCache.length === 0 || mostrarToast) {
             promessasIniciais.push((async () => {
-                let qPecas = window.supabaseClient.from('almoxarifado_pecas').select('*');
+                let qPecas = window.supabaseClient.from('almoxarifado_pecas').select('*').order('nome');
                 if (typeof window.aplicarFiltroFilial === 'function') qPecas = window.aplicarFiltroFilial(qPecas);
                 const { data } = await qPecas;
                 mOS_PecasCache = data || [];
@@ -311,14 +339,13 @@ window.renderizarTelaServicos = async function(mostrarToast = false, silencioso 
 
         if (mOS_KitsCache.length === 0 || mostrarToast) {
             promessasIniciais.push((async () => {
-                let qKits = window.supabaseClient.from('almoxarifado_kits').select('*');
+                let qKits = window.supabaseClient.from('almoxarifado_kits').select('*').order('nome');
                 if (typeof window.aplicarFiltroFilial === 'function') qKits = window.aplicarFiltroFilial(qKits);
                 const { data } = await qKits;
                 mOS_KitsCache = data || [];
             })());
         }
 
-        // Carrega frotas e engates atualizados (cache vazio ou refresh manual)
         if (mOS_FrotasCache.length === 0 || mostrarToast) {
             promessasIniciais.push(carregarFrotasAtualizadasServicos());
         }
@@ -349,7 +376,7 @@ window.renderizarTelaServicos = async function(mostrarToast = false, silencioso 
             mOS_Requisicoes = [];
         }
 
-        // Detecta se alguma peça mudou de Pendente para Aprovado durante auto-refresh
+        // Detecta peças recém-aprovadas no auto-refresh
         if (silencioso && Object.keys(mOS_StatusReqAnterior).length > 0) {
             const recemAprovadas = mOS_Requisicoes.filter(r =>
                 r.status === 'Aprovado' && mOS_StatusReqAnterior[r.id] === 'Pendente'
@@ -407,6 +434,13 @@ window.mecanicoToggleMinhasOS = function(ativo) {
     mecanicoRenderizarTabelas();
 };
 
+window.mecanicoSetFiltroRapido = function(tipo, btn) {
+    mOS_FiltroRapido = tipo;
+    document.querySelectorAll('.serv-chip-filter').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    mecanicoRenderizarTabelas();
+};
+
 window.mecanicoFiltrarStatusReq = function(status, btn) {
     mOS_FiltroStatusReq = status;
     document.querySelectorAll('.req-filter-btn').forEach(b => b.classList.remove('active'));
@@ -418,10 +452,10 @@ window.mecanicoFiltrarStatusReq = function(status, btn) {
 window.mecanicoMudarAba = function(aba) {
     mOS_AbaAtiva = aba;
     
-    document.getElementById('btnAbaAceite').classList.toggle('active', aba === 'aceite');
-    document.getElementById('btnAbaAbertas').classList.toggle('active', aba === 'abertas');
-    document.getElementById('btnAbaRequisicoes').classList.toggle('active', aba === 'requisicoes');
-    document.getElementById('btnAbaSOS').classList.toggle('active-sos', aba === 'sos');
+    document.getElementById('btnAbaAceite')?.classList.toggle('active', aba === 'aceite');
+    document.getElementById('btnAbaAbertas')?.classList.toggle('active', aba === 'abertas');
+    document.getElementById('btnAbaRequisicoes')?.classList.toggle('active', aba === 'requisicoes');
+    document.getElementById('btnAbaSOS')?.classList.toggle('active-sos', aba === 'sos');
     
     document.getElementById('divServAceite').style.display = aba === 'aceite' ? 'flex' : 'none';
     document.getElementById('divServAbertas').style.display = aba === 'abertas' ? 'flex' : 'none';
@@ -430,6 +464,9 @@ window.mecanicoMudarAba = function(aba) {
 
     const lblMinhas = document.getElementById('lblApenasMinhasOS');
     if (lblMinhas) lblMinhas.style.display = aba === 'abertas' ? 'inline-flex' : 'none';
+
+    const quickBar = document.getElementById('servQuickFiltersBar');
+    if (quickBar) quickBar.style.display = aba === 'abertas' ? 'flex' : 'none';
     
     if (aba === 'sos') setTimeout(() => mecanicoInicializarMapaSOS(), 300);
     mecanicoRenderizarTabelas();
@@ -451,7 +488,7 @@ window.mecanicoInicializarMapaSOS = function() {
             if (match) {
                 const lat = parseFloat(match[1]); const lng = parseFloat(match[2]);
                 const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
-                const popupMsg = `<div style="text-align:center;"><b>🚨 S.O.S O.S #${os.numero_os || os.id}</b><br><b>Frota/Placa:</b> ${frotaPlaca}<br><a href="${parts[0].trim()}" target="_blank">Abrir GPS</a></div>`;
+                const popupMsg = `<div style="text-align:center;"><b>🚨 S.O.S O.S #${os.numero_os || os.id}</b><br><b>Frota/Placa:</b> ${escapeHtmlServicos(frotaPlaca)}<br><a href="${parts[0].trim()}" target="_blank">Abrir GPS</a></div>`;
                 L.marker([lat, lng]).addTo(mapaSOSMecanicoInstance).bindPopup(popupMsg);
                 bounds.push([lat, lng]);
             }
@@ -462,15 +499,19 @@ window.mecanicoInicializarMapaSOS = function() {
 };
 
 function mecanicoAtualizarContadores() {
-    document.getElementById('countAceite').innerText = mOS_ListaGeral.filter(os =>
+    const elAceite = document.getElementById('countAceite');
+    const elAbertas = document.getElementById('countAbertas');
+    const elReq = document.getElementById('countRequisicoes');
+    const elSOS = document.getElementById('countSOS');
+
+    if (elAceite) elAceite.innerText = mOS_ListaGeral.filter(os =>
         os.status !== 'Em Manutenção' &&
         os.status !== 'Agendada' &&
         !(os.tipo && os.tipo.startsWith('S.O.S'))
     ).length;
-    
-    document.getElementById('countAbertas').innerText = mOS_ListaGeral.filter(os => os.status === 'Em Manutenção').length;
-    document.getElementById('countRequisicoes').innerText = mOS_Requisicoes.filter(r => r.status === 'Pendente' || !r.status).length;
-    document.getElementById('countSOS').innerText = mOS_ListaGeral.filter(os => os.tipo && os.tipo.startsWith('S.O.S')).length;
+    if (elAbertas) elAbertas.innerText = mOS_ListaGeral.filter(os => os.status === 'Em Manutenção').length;
+    if (elReq) elReq.innerText = mOS_Requisicoes.filter(r => r.status === 'Pendente' || !r.status).length;
+    if (elSOS) elSOS.innerText = mOS_ListaGeral.filter(os => os.tipo && os.tipo.startsWith('S.O.S')).length;
 }
 
 function mecanicoObterInfoFrota(placa) {
@@ -479,11 +520,11 @@ function mecanicoObterInfoFrota(placa) {
     if (!frota) return '';
     if (!frota.go && !frota.carreta1 && !frota.carreta2 && !frota.carreta3) return '';
     
-    let html = `<div style="font-size: 0.85rem; color: #94a3b8; margin-top: 5px; margin-bottom: 8px; background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">`;
-    if (frota.go) html += `<span><strong style="color: #cbd5e1;">GO:</strong> ${frota.go}</span>`;
-    if (frota.carreta1) html += `<span><strong style="color: #cbd5e1;">C1:</strong> ${frota.carreta1}</span>`;
-    if (frota.carreta2) html += `<span><strong style="color: #cbd5e1;">C2:</strong> ${frota.carreta2}</span>`;
-    if (frota.carreta3) html += `<span><strong style="color: #cbd5e1;">C3:</strong> ${frota.carreta3}</span>`;
+    let html = `<div style="font-size: 0.82rem; color: #94a3b8; margin-top: 4px; margin-bottom: 6px; background: rgba(0,0,0,0.22); padding: 6px 10px; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">`;
+    if (frota.go) html += `<span><strong style="color: #e2e8f0;">GO:</strong> ${escapeHtmlServicos(frota.go)}</span>`;
+    if (frota.carreta1) html += `<span><strong style="color: #e2e8f0;">C1:</strong> ${escapeHtmlServicos(frota.carreta1)}</span>`;
+    if (frota.carreta2) html += `<span><strong style="color: #e2e8f0;">C2:</strong> ${escapeHtmlServicos(frota.carreta2)}</span>`;
+    if (frota.carreta3) html += `<span><strong style="color: #e2e8f0;">C3:</strong> ${escapeHtmlServicos(frota.carreta3)}</span>`;
     html += `</div>`;
     return html;
 }
@@ -513,25 +554,30 @@ window.mecanicoRenderizarTabelas = function() {
         );
         
         if (osDisp.length === 0) {
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:20px;">Nenhuma O.S. aguardando aceite.</p>';
+            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:24px;">Nenhuma O.S. aguardando aceite.</p>';
             return;
         }
 
         container.innerHTML = osDisp.map(os => {
             const tempoEspera = calcularTempoDecorrido(os.data_abertura);
             const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
+            const placaEsc = escapeHtmlServicos(os.placa || '');
             return `
             <div class="tablet-card" style="border-left: 5px solid #3b82f6;">
-                <div class="card-header-flex">
-                    <span class="card-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa;">#${os.numero_os || os.id}</span>
-                    <span class="sla-pill" title="Tempo aguardando atendimento"><i class="fas fa-stopwatch"></i> ${tempoEspera}</span>
+                <div>
+                    <div class="card-header-flex">
+                        <span class="card-badge" style="background: rgba(59, 130, 246, 0.22); color: #93c5fd;">#${os.numero_os || os.id}</span>
+                        <span class="sla-pill" title="Tempo aguardando atendimento"><i class="fas fa-stopwatch"></i> ${tempoEspera}</span>
+                    </div>
+                    <div class="card-placa">${escapeHtmlServicos(frotaPlaca)}</div>
+                    ${mecanicoObterInfoFrota(os.placa)}
+                    <div class="card-info-text"><strong style="color:#fff;">Motorista:</strong> ${escapeHtmlServicos(os.motorista || '-')}</div>
+                    <div class="card-problema-box"><strong>Problema:</strong> ${escapeHtmlServicos(os.problema || 'Sem descrição')}</div>
                 </div>
-                <div class="card-placa">${frotaPlaca} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal; vertical-align:middle;">(${os.status})</span></div>
-                ${mecanicoObterInfoFrota(os.placa)}
-                <div class="card-info-text"><strong style="color:#fff;">Mot:</strong> ${os.motorista || '-'}</div>
-                <div class="card-info-text" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"><strong>Problema:</strong> ${os.problema || 'Sem descrição'}</div>
                 <div class="card-actions">
-                    <button class="btn-acao-grande" style="background: #10b981; color: white;" onclick="abrirModalAssumirOS(${os.id}, '${os.placa}')"><i class="fas fa-hand-holding-medical"></i> Assumir Serviço</button>
+                    <button class="btn-acao-grande" style="background: #10b981; color: white;" onclick="abrirModalAssumirOS(${os.id}, '${placaEsc}')">
+                        <i class="fas fa-hand-holding-medical"></i> Assumir Serviço
+                    </button>
                 </div>
             </div>`;
         }).join('');
@@ -542,11 +588,22 @@ window.mecanicoRenderizarTabelas = function() {
         const abertasOs = mOS_ListaGeral.filter(os => {
             if (os.status !== 'Em Manutenção') return false;
             if (mOS_ApenasMinhas && os.mecanico_responsavel !== usuarioAtual) return false;
-            return matchBuscaOS(os);
+            if (!matchBuscaOS(os)) return false;
+
+            if (mOS_FiltroRapido === 'atrasadas') {
+                return verificarPrevisaoEstourada(os.previsao_entrega);
+            }
+            if (mOS_FiltroRapido === 'peca_pendente') {
+                return mOS_Requisicoes.some(r => String(r.os_id) === String(os.id) && (r.status === 'Pendente' || !r.status));
+            }
+            if (mOS_FiltroRapido === 'peca_pronta') {
+                return mOS_Requisicoes.some(r => String(r.os_id) === String(os.id) && r.status === 'Aprovado');
+            }
+            return true;
         });
         
         if (abertasOs.length === 0) {
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:20px;">Não há O.S. em execução para o filtro atual.</p>';
+            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:24px;">Não há O.S. em execução para o filtro atual.</p>';
             return;
         }
 
@@ -556,29 +613,53 @@ window.mecanicoRenderizarTabelas = function() {
             const colorBorder = atrasada ? '#ef4444' : (isSOS ? '#f97316' : '#10b981');
             const meucard = os.mecanico_responsavel === usuarioAtual;
             const tempoParado = calcularTempoDecorrido(os.data_inicio_manutencao || os.data_abertura);
-            const qtdPendOS = mOS_Requisicoes.filter(r => String(r.os_id) === String(os.id) && (r.status === 'Pendente' || !r.status)).length;
+            const reqsOS = mOS_Requisicoes.filter(r => String(r.os_id) === String(os.id));
+            const qtdPendOS = reqsOS.filter(r => r.status === 'Pendente' || !r.status).length;
+            const qtdProntaOS = reqsOS.filter(r => r.status === 'Aprovado').length;
             const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
+            const placaEsc = escapeHtmlServicos(os.placa || '');
+            const prevCurta = formatarPrevisaoCurta(os.previsao_entrega);
 
             return `
-            <div class="tablet-card ${atrasada ? 'card-atrasada' : ''}" style="border-left: 6px solid ${colorBorder}; ${meucard ? 'background: rgba(16, 185, 129, 0.06);' : ''}">
-                <div class="card-header-flex">
-                    <span class="card-badge" style="background: ${colorBorder};">#${os.numero_os || os.id} ${atrasada ? 'ATRASADA' : (isSOS ? 'S.O.S' : 'EM EXECUÇÃO')}</span>
-                    <span class="sla-pill ${atrasada ? 'atraso' : ''}"><i class="fas fa-stopwatch"></i> ${tempoParado}</span>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                    <div class="card-placa" style="color: ${colorBorder};">${frotaPlaca}</div>
-                    ${qtdPendOS > 0 ? `<span class="card-badge" style="background:#f59e0b; font-size:0.75rem;"><i class="fas fa-box-open"></i> ${qtdPendOS} peça(s) pend.</span>` : ''}
-                </div>
-                <div style="color:#94a3b8; font-size:0.85rem; margin-bottom:6px;">Responsável: <strong style="color:#fff;">${os.mecanico_responsavel || '-'}</strong></div>
-                ${mecanicoObterInfoFrota(os.placa)}
-                <div class="card-info-text" style="min-height: 38px; overflow: hidden; text-overflow: ellipsis;">${os.problema || 'Sem descrição'}</div>
-                
-                <div style="border-top: 1px solid #334155; margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 10px;">
-                    <div class="card-actions row-tablet" style="margin-top: 0;">
-                        <button class="btn-acao-grande" style="background: #3b82f6; color: white; font-size:1rem;" onclick="mecanicoAbrirApontamento(${os.id}, '${os.placa}', '${os.previsao_entrega || ''}')"><i class="fas fa-edit"></i> Preencher</button>
-                        <button class="btn-acao-grande" style="background: #10b981; color: white; font-size:1rem;" onclick="abrirModalFinalizarOS(${os.id}, '${os.placa}')"><i class="fas fa-flag-checkered"></i> Finalizar</button>
+            <div class="tablet-card ${atrasada ? 'card-atrasada' : ''}" style="border-left: 6px solid ${colorBorder}; ${meucard ? 'background: linear-gradient(180deg, rgba(16, 185, 129, 0.1) 0%, #172033 100%);' : ''}">
+                <div>
+                    <div class="card-header-flex">
+                        <span class="card-badge" style="background: ${colorBorder};">#${os.numero_os || os.id} ${atrasada ? 'ATRASADA' : (isSOS ? 'S.O.S' : 'EM EXECUÇÃO')}</span>
+                        <span class="sla-pill ${atrasada ? 'atraso' : ''}"><i class="fas fa-stopwatch"></i> ${tempoParado}</span>
                     </div>
-                    <button style="background:transparent; border:1px solid #ef4444; color:#ef4444; padding:11px; border-radius:10px; font-weight:bold; width:100%; display:flex; justify-content:center; align-items:center; gap:8px; cursor:pointer;" onclick="mecanicoDevolverOS(${os.id}, '${os.placa}')"><i class="fas fa-undo"></i> Devolver O.S.</button>
+
+                    <div class="card-placa" style="color: ${atrasada ? '#f87171' : (isSOS ? '#fb923c' : '#60a5fa')};">${escapeHtmlServicos(frotaPlaca)}</div>
+
+                    <div class="card-meta-row">
+                        <span style="color:#94a3b8; font-size:0.84rem;"><i class="fas fa-user-wrench"></i> <strong style="color:#f8fafc;">${escapeHtmlServicos(os.mecanico_responsavel || '-')}</strong></span>
+                        ${prevCurta
+                            ? `<span class="sla-pill ${atrasada ? 'atraso' : ''}" style="font-size:0.74rem;"><i class="fas fa-calendar-check"></i> Prev: ${prevCurta}</span>`
+                            : `<span class="sla-pill" style="border-color:#f59e0b; color:#fde68a; font-size:0.74rem;"><i class="fas fa-exclamation-circle"></i> Sem previsão</span>`
+                        }
+                    </div>
+
+                    ${(qtdProntaOS > 0 || qtdPendOS > 0) ? `
+                    <div class="card-meta-row">
+                        ${qtdProntaOS > 0 ? `<span class="card-badge card-badge-pronta"><i class="fas fa-check-circle"></i> ${qtdProntaOS} peça(s) pronta(s)</span>` : ''}
+                        ${qtdPendOS > 0 ? `<span class="card-badge card-badge-pendente"><i class="fas fa-box-open"></i> ${qtdPendOS} pend. almox.</span>` : ''}
+                    </div>` : ''}
+
+                    ${mecanicoObterInfoFrota(os.placa)}
+                    <div class="card-problema-box">${escapeHtmlServicos(os.problema || 'Sem descrição')}</div>
+                </div>
+                
+                <div class="card-actions">
+                    <button class="btn-acao-grande" style="background: linear-gradient(90deg, #4f46e5 0%, #3b82f6 100%); color: white;" onclick="mecanicoAbrirApontamento(${os.id}, '${placaEsc}', '${escapeHtmlServicos(os.previsao_entrega || '')}')">
+                        <i class="fas fa-edit"></i> Preencher Oficina
+                    </button>
+                    <div class="card-secondary-actions">
+                        <button class="btn-card-secondary" style="background: #10b981; color: white;" onclick="abrirModalFinalizarOS(${os.id}, '${placaEsc}')">
+                            <i class="fas fa-flag-checkered"></i> Finalizar
+                        </button>
+                        <button class="btn-card-secondary btn-card-devolver" title="Devolver O.S. para disponíveis" onclick="mecanicoDevolverOS(${os.id}, '${placaEsc}')">
+                            <i class="fas fa-undo"></i> Devolver
+                        </button>
+                    </div>
                 </div>
             </div>`;
         }).join('');
@@ -600,7 +681,7 @@ window.mecanicoRenderizarTabelas = function() {
         });
 
         if (filtradas.length === 0) {
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:20px;">Nenhuma requisição encontrada para este filtro.</p>';
+            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:24px;">Nenhuma requisição encontrada para este filtro.</p>';
             return;
         }
 
@@ -618,16 +699,16 @@ window.mecanicoRenderizarTabelas = function() {
             return `
             <div class="tablet-card" style="background: ${bgCor}; border-color: ${borderCor}; padding: 14px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; gap:8px;">
-                    <strong style="color:#fff;">O.S. #${r.os_id || 'N/A'} • <span style="color:#60a5fa;">${placaOS}</span></strong>
-                    <span style="background:${borderCor}; color:#fff; padding:3px 9px; border-radius:6px; font-size:0.78rem; font-weight:bold;">${st}</span>
+                    <strong style="color:#fff;">O.S. #${r.os_id || 'N/A'} • <span style="color:#60a5fa;">${escapeHtmlServicos(placaOS)}</span></strong>
+                    <span style="background:${borderCor}; color:#fff; padding:3px 9px; border-radius:6px; font-size:0.78rem; font-weight:bold;">${escapeHtmlServicos(st)}</span>
                 </div>
-                <div style="color:#f8fafc; font-size:1.05rem; font-weight:bold; margin-bottom:6px;">${pecaCod}${pecaNome}</div>
+                <div style="color:#f8fafc; font-size:1.02rem; font-weight:bold; margin-bottom:6px;">${escapeHtmlServicos(pecaCod + pecaNome)}</div>
                 <div style="display:flex; justify-content:space-between; color:#cbd5e1; font-size:0.9rem;">
                     <span>Qtd: <strong>${r.quantidade}</strong></span>
-                    <span>Local: <strong>${r.compartimento || 'GERAL'}</strong></span>
+                    <span>Local: <strong>${escapeHtmlServicos(r.compartimento || 'GERAL')}</strong></span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-                    <span style="color:#94a3b8; font-size:0.8rem;"><i class="fas fa-user"></i> ${r.mecanico || 'Não registrado'}</span>
+                    <span style="color:#94a3b8; font-size:0.8rem;"><i class="fas fa-user"></i> ${escapeHtmlServicos(r.mecanico || 'Não registrado')}</span>
                     ${st === 'Pendente' ? `<button type="button" onclick="mecanicoCancelarPeca(${r.id})" style="background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5; padding:5px 10px; border-radius:6px; font-size:0.8rem; font-weight:700; cursor:pointer;"><i class="fas fa-trash"></i> Cancelar</button>` : ''}
                 </div>
             </div>`;
@@ -638,13 +719,14 @@ window.mecanicoRenderizarTabelas = function() {
         const sosAbertas = mOS_ListaGeral.filter(os => os.tipo && os.tipo.startsWith('S.O.S') && matchBuscaOS(os));
         
         if (sosAbertas.length === 0) {
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:20px;">Nenhum chamado S.O.S em aberto.</p>';
+            container.innerHTML = '<p style="text-align:center; color:#94a3b8; width:100%; grid-column:1/-1; padding:24px;">Nenhum chamado S.O.S em aberto.</p>';
             return;
         }
 
         container.innerHTML = sosAbertas.map(os => {
             const local = os.localizacao_sos || '';
             const frotaPlaca = mecanicoFormatarFrotaPlaca(os.placa);
+            const placaEsc = escapeHtmlServicos(os.placa || '');
             let linkMapa = ''; let ref = '';
             if (local.includes('http')) {
                 const partes = local.split(' | Ref: ');
@@ -654,22 +736,24 @@ window.mecanicoRenderizarTabelas = function() {
 
             let acaoHTML = '';
             if (os.status === 'Aguardando Oficina' || os.status === 'Aberta' || os.status === 'Pendente') {
-                acaoHTML = `<button class="btn-acao-grande" style="background: #10b981; color: white;" onclick="abrirModalAssumirOS(${os.id}, '${os.placa}')">🚗 ASSUMIR SOCORRO</button>`;
+                acaoHTML = `<button class="btn-acao-grande" style="background: #10b981; color: white;" onclick="abrirModalAssumirOS(${os.id}, '${placaEsc}')">🚗 ASSUMIR SOCORRO</button>`;
             } else if (os.status === 'Em Manutenção') {
-                acaoHTML = `<div style="background:#3b82f6; color:#fff; padding:10px; border-radius:8px; text-align:center; font-weight:bold;">EM ATEND. (${os.mecanico_responsavel})</div>`;
+                acaoHTML = `<div style="background:#3b82f6; color:#fff; padding:10px; border-radius:8px; text-align:center; font-weight:bold;">EM ATEND. (${escapeHtmlServicos(os.mecanico_responsavel)})</div>`;
             }
 
             return `
             <div class="tablet-card" style="border-left: 5px solid #f97316; background: #1e293b;">
-                <div class="card-header-flex">
-                    <span class="card-badge" style="background: #f97316;">S.O.S #${os.numero_os || os.id}</span>
-                    <span class="sla-pill"><i class="fas fa-stopwatch"></i> ${calcularTempoDecorrido(os.data_abertura)}</span>
+                <div>
+                    <div class="card-header-flex">
+                        <span class="card-badge" style="background: #f97316;">S.O.S #${os.numero_os || os.id}</span>
+                        <span class="sla-pill"><i class="fas fa-stopwatch"></i> ${calcularTempoDecorrido(os.data_abertura)}</span>
+                    </div>
+                    <div class="card-placa" style="color: #f97316;">${escapeHtmlServicos(frotaPlaca)} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">(${escapeHtmlServicos(os.status)})</span></div>
+                    ${mecanicoObterInfoFrota(os.placa)}
+                    <div class="card-problema-box"><strong>Problema:</strong> ${escapeHtmlServicos(os.problema || 'Sem descrição')}</div>
+                    ${ref ? `<div class="card-info-text"><strong>Ref:</strong> ${escapeHtmlServicos(ref)}</div>` : ''}
+                    ${linkMapa ? `<a href="${linkMapa}" target="_blank" style="background:rgba(59,130,246,0.12); color:#60a5fa; padding:10px; border-radius:8px; text-align:center; text-decoration:none; font-weight:bold; margin: 8px 0; display:block;"><i class="fas fa-map-marker-alt"></i> ABRIR GPS NO CELULAR</a>` : ''}
                 </div>
-                <div class="card-placa" style="color: #f97316;">${frotaPlaca} <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">(${os.status})</span></div>
-                ${mecanicoObterInfoFrota(os.placa)}
-                <div class="card-info-text"><strong>Problema:</strong> ${os.problema}</div>
-                ${ref ? `<div class="card-info-text"><strong>Ref:</strong> ${ref}</div>` : ''}
-                ${linkMapa ? `<a href="${linkMapa}" target="_blank" style="background:rgba(59,130,246,0.1); color:#60a5fa; padding:10px; border-radius:8px; text-align:center; text-decoration:none; font-weight:bold; margin: 10px 0; display:block;"><i class="fas fa-map-marker-alt"></i> ABRIR GPS NO CELULAR</a>` : ''}
                 <div class="card-actions">${acaoHTML}</div>
             </div>`;
         }).join('');
@@ -691,7 +775,7 @@ window.abrirModalAssumirOS = function(id, placa) {
     const listaMecs = [...mMecanicosCache];
     if (!listaMecs.includes(userAtual)) { listaMecs.push(userAtual); listaMecs.sort(); }
 
-    select.innerHTML = listaMecs.map(nome => `<option value="${nome}">${nome}</option>`).join('');
+    select.innerHTML = listaMecs.map(nome => `<option value="${escapeHtmlServicos(nome)}">${escapeHtmlServicos(nome)}</option>`).join('');
     select.value = userAtual;
     modal.style.display = 'flex';
 };
@@ -724,7 +808,7 @@ window.confirmarAssumirOS = async function(e) {
         }).eq('id', id);
         if (error) throw error;
         
-        Swal.fire({ icon: 'success', title: 'Sucesso', text: 'O.S. Assumida com sucesso!', background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false });
+        Swal.fire({ icon: 'success', title: 'Sucesso', text: 'O.S. Assumida com sucesso!', background: '#1e293b', color: '#fff', timer: 1600, showConfirmButton: false });
         fecharModalAssumirOS();
         await renderizarTelaServicos();
         mecanicoMudarAba('abertas');
@@ -744,13 +828,22 @@ window.abrirModalFinalizarOS = function(id, placa) {
 };
 window.fecharModalFinalizarOS = () => document.getElementById('modalFinalizarOS').style.display = 'none';
 
+window.mecanicoFinalizarPeloModal = function() {
+    if (!mOS_Atual) return;
+    const osId = mOS_Atual;
+    const placa = mOS_ModalPlacaAtual;
+    const modal = document.getElementById('modalApontamentoOS');
+    if (modal) modal.style.display = 'none';
+    mOS_Atual = null;
+    abrirModalFinalizarOS(osId, placa);
+};
+
 window.mecanicoConfirmarFinalizacao = async function(e) {
     e.preventDefault();
     const id = document.getElementById('finOsId').value;
     const dataConclusao = document.getElementById('finDataConclusao').value;
     const obsOficina = document.getElementById('finObservacoes').value.trim();
 
-    // Trava de segurança: verifica peças pendentes e mão de obra lançada
     let avisos = [];
     const pecasPendentes = mOS_Requisicoes.filter(r => String(r.os_id) === String(id) && (r.status === 'Pendente' || !r.status));
     if (pecasPendentes.length > 0) {
@@ -788,7 +881,7 @@ window.mecanicoConfirmarFinalizacao = async function(e) {
         }).eq('id', id);
         if (error) throw error;
 
-        Swal.fire({ icon: 'success', title: 'Concluída!', text: 'O.S. Finalizada com sucesso!', background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false });
+        Swal.fire({ icon: 'success', title: 'Concluída!', text: 'O.S. Finalizada com sucesso!', background: '#1e293b', color: '#fff', timer: 1600, showConfirmButton: false });
         fecharModalFinalizarOS();
         await renderizarTelaServicos();
     } catch (err) {
@@ -819,41 +912,244 @@ window.mecanicoDevolverOS = async function(id, placa) {
     }
 };
 
-// ==================== MODAL APONTAMENTO ====================
+// ==================== MODAL APONTAMENTO + TRAVAS SEQUENCIAIS (1 -> 2 -> 3) ====================
+window.mecanicoSincronizarProfissionalGlobal = function(nome) {
+    const selectServico = document.getElementById('aponMecanicoServico');
+    const selectPeca = document.getElementById('aponMecanicoPeca');
+    if (selectServico) selectServico.value = nome;
+    if (selectPeca) selectPeca.value = nome;
+};
+
+window.mecanicoMarcarPrevisaoAlterada = function() {
+    const badge = document.getElementById('badgeStatusPrevisao');
+    const btnSalvar = document.getElementById('btnSalvarPrevisaoOS');
+    if (badge) {
+        badge.innerText = 'Clique em Salvar';
+        badge.style.background = 'rgba(245, 158, 11, 0.25)';
+        badge.style.color = '#fde68a';
+    }
+    if (btnSalvar) btnSalvar.style.background = '#f59e0b';
+};
+
+window.mecanicoMudarSubAbaModal = function(aba) {
+    if (aba === 'pecas' && (!mOS_ModalPrevisaoSalva || mOS_ModalServicosCount === 0)) {
+        const msg = !mOS_ModalPrevisaoSalva
+            ? 'Salve primeiro a Previsão de Término (1º Passo) e lance a Mão de Obra (2º Passo).'
+            : 'Lance ao menos 1 serviço na Mão de Obra (2º Passo) para liberar Peças e Kits.';
+        Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: msg, showConfirmButton: false, timer: 2800, background: '#1e293b', color: '#fff' });
+        return;
+    }
+    mOS_SubAbaModal = aba;
+    const btnServ = document.getElementById('btnMobTabServicos');
+    const btnPecas = document.getElementById('btnMobTabPecas');
+    const boxServ = document.getElementById('boxMaoDeObra');
+    const boxPecas = document.getElementById('boxPecasKits');
+
+    if (btnServ) btnServ.classList.toggle('active', aba === 'servicos');
+    if (btnPecas) btnPecas.classList.toggle('active', aba === 'pecas');
+    if (boxServ) boxServ.classList.toggle('mobile-hidden', aba !== 'servicos');
+    if (boxPecas) boxPecas.classList.toggle('mobile-hidden', aba !== 'pecas');
+};
+
+window.mecanicoFocarEtapa = function(num) {
+    if (num === 1) {
+        const el = document.getElementById('aponPrevisaoGlobal');
+        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+    } else if (num === 2) {
+        if (!mOS_ModalPrevisaoSalva) {
+            Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Salve a Previsão de Término primeiro!', showConfirmButton: false, timer: 2200, background: '#1e293b', color: '#fff' });
+            return;
+        }
+        mecanicoMudarSubAbaModal('servicos');
+        const el = document.getElementById('aponDescServico');
+        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+    } else if (num === 3) {
+        if (!mOS_ModalPrevisaoSalva || mOS_ModalServicosCount === 0) {
+            const msg = !mOS_ModalPrevisaoSalva
+                ? 'Salve a Previsão de Término e lance a Mão de Obra primeiro!'
+                : 'Lance ao menos 1 serviço na Mão de Obra primeiro!';
+            Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: msg, showConfirmButton: false, timer: 2400, background: '#1e293b', color: '#fff' });
+            return;
+        }
+        mecanicoMudarSubAbaModal('pecas');
+        const el = document.getElementById('pesquisaPeca');
+        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+    }
+};
+
+function mecanicoAtualizarTravasModal() {
+    const passo1Ok = mOS_ModalPrevisaoSalva;
+    const passo2Ok = passo1Ok && mOS_ModalServicosCount > 0;
+
+    // 1. Stepper visual no topo
+    const st1 = document.getElementById('stepperEtapa1');
+    const st2 = document.getElementById('stepperEtapa2');
+    const st3 = document.getElementById('stepperEtapa3');
+    const num1 = document.getElementById('stepperNum1');
+    const num2 = document.getElementById('stepperNum2');
+    const num3 = document.getElementById('stepperNum3');
+    const sub1 = document.getElementById('stepperSub1');
+    const sub2 = document.getElementById('stepperSub2');
+    const sub3 = document.getElementById('stepperSub3');
+
+    if (st1) {
+        st1.className = `stepper-item ${passo1Ok ? 'step-done' : 'step-active'}`;
+        if (num1) num1.innerHTML = passo1Ok ? '<i class="fas fa-check"></i>' : '1';
+        if (sub1) sub1.innerText = passo1Ok ? 'Salva ✓' : 'Obrigatório';
+    }
+
+    if (st2) {
+        st2.className = `stepper-item ${passo2Ok ? 'step-done' : (passo1Ok ? 'step-active' : 'step-locked')}`;
+        if (num2) num2.innerHTML = passo2Ok ? '<i class="fas fa-check"></i>' : (passo1Ok ? '2' : '<i class="fas fa-lock"></i>');
+        if (sub2) sub2.innerText = passo2Ok ? `${mOS_ModalServicosCount} lançado(s) ✓` : (passo1Ok ? 'Preencha agora' : 'Bloqueado');
+    }
+
+    if (st3) {
+        st3.className = `stepper-item ${passo2Ok ? (mOS_ModalPecasCount > 0 ? 'step-done' : 'step-active') : 'step-locked'}`;
+        if (num3) num3.innerHTML = passo2Ok ? (mOS_ModalPecasCount > 0 ? '<i class="fas fa-check"></i>' : '3') : '<i class="fas fa-lock"></i>';
+        if (sub3) sub3.innerText = passo2Ok ? (mOS_ModalPecasCount > 0 ? `${mOS_ModalPecasCount} item(ns)` : 'Liberado ✓') : 'Bloqueado';
+    }
+
+    // 2. Card Etapa 1
+    const cardEtapa1 = document.getElementById('cardEtapa1Previsao');
+    const badgePrev = document.getElementById('badgeStatusPrevisao');
+    const btnSalvarPrev = document.getElementById('btnSalvarPrevisaoOS');
+    if (cardEtapa1) {
+        cardEtapa1.classList.toggle('etapa-pendente', !passo1Ok);
+        cardEtapa1.classList.toggle('etapa-concluida', passo1Ok);
+    }
+    if (badgePrev) {
+        badgePrev.innerText = passo1Ok ? 'Salva ✓' : 'Obrigatório';
+        badgePrev.style.background = passo1Ok ? 'rgba(16, 185, 129, 0.22)' : 'rgba(245, 158, 11, 0.22)';
+        badgePrev.style.color = passo1Ok ? '#6ee7b7' : '#fde68a';
+    }
+    if (btnSalvarPrev) btnSalvarPrev.style.background = '#4f46e5';
+
+    // 3. Card Etapa 2 (Mão de Obra)
+    const box2 = document.getElementById('boxMaoDeObra');
+    const badge2 = document.getElementById('badgeStatusEtapa2');
+    if (box2) {
+        box2.classList.toggle('etapa-bloqueada', !passo1Ok);
+        box2.classList.toggle('etapa-ativa', passo1Ok && !passo2Ok);
+    }
+    if (badge2) {
+        if (!passo1Ok) {
+            badge2.innerText = '🔒 Bloqueado';
+            badge2.style.background = 'rgba(148,163,184,0.18)';
+            badge2.style.color = '#cbd5e1';
+        } else if (passo2Ok) {
+            badge2.innerText = `✓ ${mOS_ModalServicosCount} lançado(s)`;
+            badge2.style.background = 'rgba(16,185,129,0.22)';
+            badge2.style.color = '#6ee7b7';
+        } else {
+            badge2.innerText = 'Obrigatório p/ Peças';
+            badge2.style.background = 'rgba(99,102,241,0.25)';
+            badge2.style.color = '#c7d2fe';
+        }
+    }
+
+    // 4. Card Etapa 3 (Peças e Kits)
+    const box3 = document.getElementById('boxPecasKits');
+    const badge3 = document.getElementById('badgeStatusEtapa3');
+    const lockMsg3 = document.getElementById('lockMsgEtapa3');
+    const mobIconLock = document.getElementById('mobIconLockPecas');
+
+    if (box3) {
+        box3.classList.toggle('etapa-bloqueada', !passo2Ok);
+        box3.classList.toggle('etapa-liberada-pecas', passo2Ok);
+    }
+    if (badge3) {
+        if (!passo2Ok) {
+            badge3.innerText = '🔒 Bloqueado';
+            badge3.style.background = 'rgba(148,163,184,0.18)';
+            badge3.style.color = '#cbd5e1';
+        } else {
+            badge3.innerText = '✓ Liberado';
+            badge3.style.background = 'rgba(16,185,129,0.22)';
+            badge3.style.color = '#6ee7b7';
+        }
+    }
+    if (lockMsg3) {
+        lockMsg3.innerHTML = !passo1Ok
+            ? 'Preencha e salve a <strong>Previsão de Término</strong> (1º Passo) e lance a <strong>Mão de Obra</strong> (2º Passo) para liberar Peças e Kits.'
+            : 'Lance ao menos <strong>1 serviço na Mão de Obra</strong> (2º Passo) para liberar a requisição de Peças e Kits.';
+    }
+    if (mobIconLock) {
+        mobIconLock.className = passo2Ok ? 'fas fa-cubes' : 'fas fa-lock';
+    }
+
+    // Contadores mobile e rodapé
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+    setTxt('mobCountServ', mOS_ModalServicosCount);
+    setTxt('mobCountPecas', mOS_ModalPecasCount);
+    setTxt('footerCountServicos', mOS_ModalServicosCount);
+    setTxt('footerCountPecas', mOS_ModalPecasCount);
+
+    // Se no mobile estiver na aba peças e o usuário apagou todos os serviços, volta para serviços
+    if (!passo2Ok && mOS_SubAbaModal === 'pecas') {
+        mecanicoMudarSubAbaModal('servicos');
+    }
+}
+
 window.mecanicoAbrirApontamento = async function(id, placa, previsao) {
     mOS_Atual = id;
+    mOS_ModalPlacaAtual = placa || '';
+    mOS_ModalServicosCount = 0;
+    mOS_ModalPecasCount = 0;
+
+    const osAtual = mOS_ListaGeral.find(o => String(o.id) === String(id));
     const elPlaca = document.getElementById('apontPlaca');
     if (elPlaca) elPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
+
+    const elNumOS = document.getElementById('apontNumeroOSBadge');
+    if (elNumOS) elNumOS.innerText = `O.S. #${osAtual?.numero_os || id}`;
+
+    const elSLA = document.getElementById('apontTempoSLABadge');
+    if (elSLA) {
+        const tempo = calcularTempoDecorrido(osAtual?.data_inicio_manutencao || osAtual?.data_abertura);
+        const atrasada = verificarPrevisaoEstourada(osAtual?.previsao_entrega || previsao);
+        elSLA.innerHTML = `<i class="fas fa-stopwatch"></i> ${tempo}`;
+        elSLA.classList.toggle('atraso', atrasada);
+    }
+
+    const elProb = document.getElementById('apontProblemaTexto');
+    if (elProb) elProb.innerText = osAtual?.problema || 'Sem descrição registrada.';
     
     const userAtual = mecanicoPegarUsuario();
     const listaMecs = [...mMecanicosCache];
     if (!listaMecs.includes(userAtual)) { listaMecs.push(userAtual); listaMecs.sort(); }
-    const optionsHtml = listaMecs.map(nome => `<option value="${nome}">${nome}</option>`).join('');
+    const optionsHtml = listaMecs.map(nome => `<option value="${escapeHtmlServicos(nome)}">${escapeHtmlServicos(nome)}</option>`).join('');
 
+    const selGlobal = document.getElementById('aponMecanicoGlobal');
     const selectServico = document.getElementById('aponMecanicoServico');
     const selectPeca = document.getElementById('aponMecanicoPeca');
+    if (selGlobal) { selGlobal.innerHTML = optionsHtml; selGlobal.value = userAtual; }
     if (selectServico) { selectServico.innerHTML = optionsHtml; selectServico.value = userAtual; }
     if (selectPeca) { selectPeca.innerHTML = optionsHtml; selectPeca.value = userAtual; }
     
     const inputPrev = document.getElementById('aponPrevisaoGlobal');
-    if (inputPrev) {
-        const osAtual = mOS_ListaGeral.find(o => String(o.id) === String(id));
-        const prevRef = (osAtual && osAtual.previsao_entrega) ? osAtual.previsao_entrega : previsao;
-        const prevNorm = normalizarDataLocal(prevRef);
-        inputPrev.value = prevNorm ? prevNorm.slice(0, 16) : '';
-    }
-    
+    const prevRef = (osAtual && osAtual.previsao_entrega) ? osAtual.previsao_entrega : previsao;
+    const prevNorm = normalizarDataLocal(prevRef);
+    mOS_ModalPrevisaoSalva = Boolean(prevNorm);
+    if (inputPrev) inputPrev.value = prevNorm ? prevNorm.slice(0, 16) : '';
+
+    // Abre o modal IMEDIATAMENTE usando cache
+    mecanicoMudarSubAbaModal('servicos');
+    mecanicoAtualizarTravasModal();
+
     const modal = document.getElementById('modalApontamentoOS');
     if (modal) modal.style.display = 'flex';
-    
-    // Sempre sincroniza os engates atuais antes de montar os compartimentos
-    await carregarFrotasAtualizadasServicos();
-    if (elPlaca) elPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
+
+    // Carrega frota apenas se ainda não estiver no cache (ganho de velocidade)
+    if (mOS_FrotasCache.length === 0 || !obterFrotaNoMapaServicos(placa)) {
+        await carregarFrotasAtualizadasServicos();
+        if (elPlaca) elPlaca.innerText = mecanicoFormatarFrotaPlaca(placa);
+    }
 
     mecanicoCarregarPecas();
     mecanicoCarregarKits();
     mecanicoMontarPlacasTritrem(placa);
-    mecanicoAtualizarTabelasModal();
+    await mecanicoAtualizarTabelasModal();
 };
 
 window.mecanicoAplicarAtalhoPrevisao = function(atalho) {
@@ -879,94 +1175,145 @@ window.mecanicoAlterarQtdAvulsa = function(delta) {
     inp.value = novo;
 };
 
+// Chips clicáveis de 1 toque para Compartimentos (Mão de Obra e Peças)
+window.mecanicoToggleChipServico = function(btn) {
+    btn.classList.toggle('selected');
+};
+
+window.mecanicoSelecionarChipPeca = function(btn, valor) {
+    document.querySelectorAll('#aponChipsCompartimentoPeca .comp-chip-peca').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    const hid = document.getElementById('aponCompartimentoPeca');
+    if (hid) hid.value = valor;
+};
+
 function mecanicoMontarPlacasTritrem(placaPrincipal) {
     const divChecks = document.getElementById('aponCheckboxesServico');
-    const selP = document.getElementById('aponCompartimentoPeca');
+    const divChipsPeca = document.getElementById('aponChipsCompartimentoPeca');
+    const hidCompPeca = document.getElementById('aponCompartimentoPeca');
     const data = obterFrotaNoMapaServicos(placaPrincipal);
-    const baseStyle = "background:rgba(255,255,255,0.05); padding:10px 14px; border-radius:8px; border:1px solid #475569; display:flex; align-items:center; gap:10px; font-weight:bold; cursor:pointer;";
 
     const identCavalo = (data && data.cavalo && normalizarPlacaServicos(data.cavalo) !== normalizarPlacaServicos(placaPrincipal))
         ? data.cavalo
         : placaPrincipal;
 
-    let htmlChecks = `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="FROTA (${identCavalo})" checked style="transform: scale(1.4);"> 🚚 FROTA (${identCavalo})</label>`;
-    let optsPeca = `<option value="FROTA - ${identCavalo}">FROTA (${identCavalo})</option>`;
-    
+    const opcoes = [
+        { label: `🚚 FROTA (${identCavalo})`, valServ: `FROTA (${identCavalo})`, valPeca: `FROTA - ${identCavalo}` }
+    ];
+
     if (data) {
-        if (data.carreta1) {
-            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="1ª C (${data.carreta1})" style="transform: scale(1.4);"> 🔗 1ª C (${data.carreta1})</label>`;
-            optsPeca += `<option value="1ª C - ${data.carreta1}">1ª C (${data.carreta1})</option>`;
-        }
-        if (data.carreta2) {
-            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="2ª C (${data.carreta2})" style="transform: scale(1.4);"> 🔗 2ª C (${data.carreta2})</label>`;
-            optsPeca += `<option value="2ª C - ${data.carreta2}">2ª C (${data.carreta2})</option>`;
-        }
-        if (data.carreta3) {
-            htmlChecks += `<label style="${baseStyle}"><input type="checkbox" class="chk-comp-servico" value="3ª C (${data.carreta3})" style="transform: scale(1.4);"> 🔗 3ª C (${data.carreta3})</label>`;
-            optsPeca += `<option value="3ª C - ${data.carreta3}">3ª C (${data.carreta3})</option>`;
-        }
+        if (data.carreta1) opcoes.push({ label: `🔗 1ª C (${data.carreta1})`, valServ: `1ª C (${data.carreta1})`, valPeca: `1ª C - ${data.carreta1}` });
+        if (data.carreta2) opcoes.push({ label: `🔗 2ª C (${data.carreta2})`, valServ: `2ª C (${data.carreta2})`, valPeca: `2ª C - ${data.carreta2}` });
+        if (data.carreta3) opcoes.push({ label: `🔗 3ª C (${data.carreta3})`, valServ: `3ª C (${data.carreta3})`, valPeca: `3ª C - ${data.carreta3}` });
     }
-    
-    if (divChecks) divChecks.innerHTML = htmlChecks;
-    if (selP) selP.innerHTML = optsPeca;
+
+    if (divChecks) {
+        divChecks.innerHTML = opcoes.map((op, idx) => `
+            <button type="button" class="comp-chip comp-chip-servico ${idx === 0 ? 'selected' : ''}" data-value="${escapeHtmlServicos(op.valServ)}" onclick="mecanicoToggleChipServico(this)">
+                ${escapeHtmlServicos(op.label)}
+            </button>
+        `).join('');
+    }
+
+    if (divChipsPeca) {
+        divChipsPeca.innerHTML = opcoes.map((op, idx) => `
+            <button type="button" class="comp-chip comp-chip-peca ${idx === 0 ? 'selected' : ''}" onclick="mecanicoSelecionarChipPeca(this, '${escapeHtmlServicos(op.valPeca)}')">
+                ${escapeHtmlServicos(op.label)}
+            </button>
+        `).join('');
+    }
+    if (hidCompPeca) hidCompPeca.value = opcoes[0].valPeca;
 }
 
 window.mecanicoSalvarPrevisaoOS = async function() {
+    if (mOS_Enviando.previsao) return;
     const inputPrev = document.getElementById('aponPrevisaoGlobal');
     if (!inputPrev || !inputPrev.value) {
-        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Defina a data e hora previstas.', background: '#1e293b', color: '#fff' });
+        Swal.fire({ icon: 'warning', title: 'Obrigatório', text: 'Defina a data e hora da Previsão de Término para continuar.', background: '#1e293b', color: '#fff' });
         return;
     }
 
     const valorPrevisao = inputPrev.value;
+    const btn = document.getElementById('btnSalvarPrevisaoOS');
+    mOS_Enviando.previsao = true;
+    if (btn) btn.disabled = true;
 
-    const { error } = await window.supabaseClient
-        .from('ordens_servico')
-        .update({ previsao_entrega: valorPrevisao })
-        .eq('id', mOS_Atual);
+    try {
+        const { error } = await window.supabaseClient
+            .from('ordens_servico')
+            .update({ previsao_entrega: valorPrevisao })
+            .eq('id', mOS_Atual);
 
-    if (error) {
-        console.error('Erro ao salvar previsão:', error);
-        Swal.fire({ icon: 'error', title: 'Erro ao salvar', text: error.message || 'Não foi possível salvar a previsão de término.', background: '#1e293b', color: '#fff' });
-        return;
+        if (error) {
+            console.error('Erro ao salvar previsão:', error);
+            Swal.fire({ icon: 'error', title: 'Erro ao salvar', text: error.message || 'Não foi possível salvar a previsão de término.', background: '#1e293b', color: '#fff' });
+            return;
+        }
+
+        const eraPendente = !mOS_ModalPrevisaoSalva;
+        mOS_ModalPrevisaoSalva = true;
+
+        const osLocal = mOS_ListaGeral.find(o => String(o.id) === String(mOS_Atual));
+        if (osLocal) osLocal.previsao_entrega = valorPrevisao;
+
+        mecanicoAtualizarTravasModal();
+
+        Swal.fire({
+            toast: true, position: 'top-end', icon: 'success',
+            title: eraPendente ? 'Previsão salva! Mão de Obra liberada.' : 'Previsão atualizada!',
+            background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false
+        });
+
+        if (eraPendente) {
+            const inputDesc = document.getElementById('aponDescServico');
+            if (inputDesc) setTimeout(() => inputDesc.focus(), 120);
+        }
+    } finally {
+        mOS_Enviando.previsao = false;
+        if (btn) btn.disabled = false;
     }
-
-    const osLocal = mOS_ListaGeral.find(o => String(o.id) === String(mOS_Atual));
-    if (osLocal) osLocal.previsao_entrega = valorPrevisao;
-    mecanicoRenderizarTabelas();
-
-    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Previsão salva!', background: '#1e293b', color: '#fff', timer: 1500, showConfirmButton: false });
 };
 
 window.mecanicoAddTextoServico = function(texto) {
+    if (!mOS_ModalPrevisaoSalva) {
+        Swal.fire({ icon: 'warning', title: '1º Passo Obrigatório', text: 'Salve a Previsão de Término antes de lançar a Mão de Obra.', background: '#1e293b', color: '#fff' });
+        return;
+    }
     const input = document.getElementById('aponDescServico');
-    if (input) input.value = input.value ? `${input.value}, ${texto}` : texto;
+    if (input) {
+        input.value = input.value ? `${input.value}, ${texto}` : texto;
+        input.focus();
+    }
 };
 
 window.mecanicoAddServico = async function() {
+    if (mOS_Enviando.servico) return;
+
+    // Trava 1: Previsão obrigatória
+    if (!mOS_ModalPrevisaoSalva) {
+        Swal.fire({ icon: 'warning', title: '1º Passo Obrigatório', text: 'Salve a Previsão de Término no topo antes de lançar a Mão de Obra.', background: '#1e293b', color: '#fff' });
+        return;
+    }
+
     const elDesc = document.getElementById('aponDescServico');
-    const elPrev = document.getElementById('aponPrevisaoGlobal');
     const elMecServ = document.getElementById('aponMecanicoServico');
     if (!elDesc) return;
     
     const desc = elDesc.value.trim();
     const mecExecutante = elMecServ ? elMecServ.value : mecanicoPegarUsuario();
-    
-    if (elPrev && !elPrev.value) {
-        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Defina a Previsão no topo antes de adicionar serviços.', background: '#1e293b', color: '#fff' });
-        return;
-    }
-    const checks = document.querySelectorAll('.chk-comp-servico:checked');
+    const chipsMarcados = document.querySelectorAll('#aponCheckboxesServico .comp-chip-servico.selected');
+
     if (!desc) {
-        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Descreva o serviço ou selecione um atalho.', background: '#1e293b', color: '#fff' });
+        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Descreva o serviço ou toque em um atalho.', background: '#1e293b', color: '#fff' });
+        elDesc.focus();
         return;
     }
-    if (checks.length === 0) {
-        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Marque ao menos um compartimento.', background: '#1e293b', color: '#fff' });
+    if (chipsMarcados.length === 0) {
+        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Selecione ao menos um compartimento.', background: '#1e293b', color: '#fff' });
         return;
     }
 
-    const comps = Array.from(checks).map(c => c.value).join(' / ');
+    const comps = Array.from(chipsMarcados).map(c => c.getAttribute('data-value')).join(' / ');
     let insertData = {
         os_id: mOS_Atual,
         descricao: `[${comps}] ${desc}`,
@@ -974,21 +1321,65 @@ window.mecanicoAddServico = async function() {
         mecanico: mecExecutante
     };
     if (typeof window.injetarFilial === 'function') insertData = window.injetarFilial(insertData);
-    
-    await window.supabaseClient.from('os_servicos_executados').insert([insertData]);
-    elDesc.value = '';
-    mecanicoAtualizarTabelasModal();
+
+    const btn = document.getElementById('btnLancarServico');
+    mOS_Enviando.servico = true;
+    if (btn) btn.disabled = true;
+
+    try {
+        const eraPrimeiroServico = mOS_ModalServicosCount === 0;
+        const { error } = await window.supabaseClient.from('os_servicos_executados').insert([insertData]);
+        if (error) throw error;
+
+        elDesc.value = '';
+        await mecanicoAtualizarTabelasModal();
+
+        Swal.fire({
+            toast: true, position: 'top-end', icon: 'success',
+            title: eraPrimeiroServico ? 'Serviço lançado! Peças e Kits liberados.' : 'Serviço lançado!',
+            background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false
+        });
+    } catch (err) {
+        Swal.fire({ icon: 'error', title: 'Erro', text: 'Não foi possível lançar o serviço.', background: '#1e293b', color: '#fff' });
+    } finally {
+        mOS_Enviando.servico = false;
+        if (btn) btn.disabled = false;
+    }
 };
+
+function mecanicoValidarTravaPecas() {
+    if (!mOS_ModalPrevisaoSalva) {
+        Swal.fire({
+            icon: 'warning',
+            title: '1º Passo Obrigatório',
+            text: 'Defina e salve a Previsão de Término antes de prosseguir.',
+            background: '#1e293b', color: '#fff'
+        });
+        return false;
+    }
+    if (mOS_ModalServicosCount === 0) {
+        Swal.fire({
+            icon: 'warning',
+            title: '2º Passo Obrigatório',
+            text: 'Informe qual serviço está sendo feito na Mão de Obra antes de requisitar Peças ou Kits.',
+            background: '#1e293b', color: '#fff'
+        });
+        return false;
+    }
+    return true;
+}
 
 function mecanicoCarregarKits() {
     const selectKit = document.getElementById('aponKitSelecionado');
     if (!selectKit) return;
     selectKit.innerHTML = '<option value="">Selecione um KIT...</option>' +
-        mOS_KitsCache.map(k => `<option value="${k.id}">${k.nome}</option>`).join('');
+        mOS_KitsCache.map(k => `<option value="${k.id}">${escapeHtmlServicos(k.nome)}</option>`).join('');
 }
 
-// ==================== REVISÃO E LANÇAMENTO DE KIT (COM ESTOQUE E STEPPER) ====================
+// ==================== REVISÃO E LANÇAMENTO DE KIT ====================
 window.mecanicoAddKit = function() {
+    if (!mecanicoValidarTravaPecas()) return;
+
     const kitId = document.getElementById('aponKitSelecionado').value;
     const elComp = document.getElementById('aponCompartimentoPeca');
     const elMecPeca = document.getElementById('aponMecanicoPeca');
@@ -1051,7 +1442,7 @@ window.renderizarItensKitRevisao = function() {
         return `
         <div style="padding:12px; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center; gap: 10px; flex-wrap:wrap;">
             <div style="flex: 1; min-width:180px; line-height: 1.3;">
-                <strong style="color:#fff; font-size: 0.95rem;">${codigo}${item.nome}</strong><br>
+                <strong style="color:#fff; font-size: 0.95rem;">${escapeHtmlServicos(codigo + item.nome)}</strong><br>
                 ${badgeSaldo}
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -1075,6 +1466,9 @@ window.mecanicoRemoverItemKitRevisao = function(index) {
 };
 
 window.mecanicoConfirmarKitRevisao = async function() {
+    if (mOS_Enviando.kit) return;
+    if (!mecanicoValidarTravaPecas()) return;
+
     if (window.itensKitRevisaoAtual.length === 0) {
         Swal.fire({ icon: 'warning', title: 'Atenção', text: 'O KIT está vazio.', background: '#1e293b', color: '#fff' });
         return;
@@ -1098,31 +1492,45 @@ window.mecanicoConfirmarKitRevisao = async function() {
 
     if (inserts.length === 0) return;
 
-    const res = await window.supabaseClient.from('os_pecas_utilizadas').insert(inserts);
-    if (res.error) {
-        Swal.fire({ icon: 'error', title: 'Erro', text: "Erro ao requisitar KIT: " + res.error.message, background: '#1e293b', color: '#fff' });
-        return;
-    }
+    const btn = document.getElementById('btnConfirmarKitRevisao');
+    mOS_Enviando.kit = true;
+    if (btn) btn.disabled = true;
 
-    window.fecharModalRevisaoKit();
-    Swal.fire({ icon: 'success', title: 'Lançado!', text: 'KIT requisitado com sucesso ao almoxarifado.', background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false });
-    renderizarTelaServicos();
-    mecanicoAtualizarTabelasModal();
+    try {
+        const { data: insertedRows, error } = await window.supabaseClient.from('os_pecas_utilizadas').insert(inserts).select();
+        if (error) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: "Erro ao requisitar KIT: " + error.message, background: '#1e293b', color: '#fff' });
+            return;
+        }
+
+        if (insertedRows && insertedRows.length > 0) {
+            mOS_Requisicoes = [...insertedRows, ...mOS_Requisicoes];
+            insertedRows.forEach(r => { mOS_StatusReqAnterior[r.id] = r.status || 'Pendente'; });
+            mecanicoAtualizarContadores();
+        }
+
+        window.fecharModalRevisaoKit();
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'KIT requisitado ao almoxarifado!', background: '#1e293b', color: '#fff', timer: 1800, showConfirmButton: false });
+        await mecanicoAtualizarTabelasModal();
+    } finally {
+        mOS_Enviando.kit = false;
+        if (btn) btn.disabled = false;
+    }
 };
 
-// ==================== AUTOCOMPLETE DE PEÇAS ====================
+// ==================== AUTOCOMPLETE DE PEÇAS (RÁPIDO 100ms + BOTÃO +1) ====================
 window.mecanicoToggleLista = function() {
     const container = document.getElementById('listaPecasCustom');
     const inputPeca = document.getElementById('pesquisaPeca');
     if (!container || !inputPeca) return;
     if (container.style.display === 'block') container.style.display = 'none';
-    else { inputPeca.focus(); mecanicoFiltrarPecasDebounced(true); }
+    else { inputPeca.focus(); mecanicoFiltrarPecasExec(true); }
 };
 
 let timerPecasDebounce;
 window.mecanicoFiltrarPecasDebounced = function(forcarMostrar = false) {
     clearTimeout(timerPecasDebounce);
-    timerPecasDebounce = setTimeout(() => mecanicoFiltrarPecasExec(forcarMostrar), 250);
+    timerPecasDebounce = setTimeout(() => mecanicoFiltrarPecasExec(forcarMostrar), 100);
 };
 
 window.mecanicoFiltrarPecas = function(forcarMostrar = false) {
@@ -1150,7 +1558,7 @@ function mecanicoFiltrarPecasExec(forcarMostrar = false) {
     let msgLimite = '';
     if (filtradas.length > 50 && termo === "") {
         filtradas = filtradas.slice(0, 50);
-        msgLimite = `<div style="padding:10px; text-align:center; color:#fbbf24; font-size:0.85rem; background:rgba(245, 158, 11, 0.1); border-bottom:1px solid #334155;">Mostrando as primeiras 50 peças. Digite para buscar.</div>`;
+        msgLimite = `<div style="padding:8px 10px; text-align:center; color:#fbbf24; font-size:0.82rem; background:rgba(245, 158, 11, 0.1); border-bottom:1px solid #334155;">Mostrando as primeiras 50 peças. Digite para filtrar.</div>`;
     }
 
     if (filtradas.length === 0) {
@@ -1159,14 +1567,19 @@ function mecanicoFiltrarPecasExec(forcarMostrar = false) {
         container.innerHTML = msgLimite + filtradas.map(x => {
             const codigo = x.codigo ? x.codigo : '';
             const corEst = parseFloat(x.quantidade || 0) > 0 ? '#10b981' : '#f87171';
+            const nomeEscJs = String(x.nome || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const codEscJs = String(codigo).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return `
-            <div class="peca-item" onclick="mecanicoSelecionarPecaCustom(${x.id}, '${x.nome.replace(/'/g, "\\'")}', '${codigo}')">
+            <div class="peca-item" onclick="mecanicoSelecionarPecaCustom(${x.id}, '${nomeEscJs}', '${codEscJs}')">
                 <div class="peca-item-info">
-                    <span class="peca-item-nome">${x.nome}</span>
-                    ${codigo ? `<span class="peca-item-codigo"><i class="fas fa-barcode"></i> ${codigo}</span>` : ''}
+                    <span class="peca-item-nome">${escapeHtmlServicos(x.nome)}</span>
+                    ${codigo ? `<span class="peca-item-codigo"><i class="fas fa-barcode"></i> ${escapeHtmlServicos(codigo)}</span>` : ''}
                 </div>
-                <div class="peca-item-estoque" style="color:${corEst};">
-                    <i class="fas fa-box"></i> ${x.quantidade} ${x.unidade || 'UN'}
+                <div class="peca-item-right">
+                    <span class="peca-item-estoque" style="color:${corEst};">
+                        <i class="fas fa-box"></i> ${x.quantidade} ${escapeHtmlServicos(x.unidade || 'UN')}
+                    </span>
+                    <button type="button" class="btn-peca-quick-add" title="Requisitar 1 unidade direto" onclick="event.stopPropagation(); mecanicoAddPecaRapida(${x.id})">+1</button>
                 </div>
             </div>`;
         }).join('');
@@ -1206,27 +1619,19 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// ==================== ADICIONAR / CANCELAR PEÇA E LISTAR ====================
-window.mecanicoAddPeca = async function() {
-    const elPecaId = document.getElementById('aponPecaId');
+// ==================== ADICIONAR (+1 RÁPIDO OU AVULSA) / CANCELAR PEÇA ====================
+async function mecanicoInserirPecaInterno(pecaId, qtd) {
+    if (mOS_Enviando.peca) return;
+    if (!mecanicoValidarTravaPecas()) return;
+
     const elComp = document.getElementById('aponCompartimentoPeca');
     const elMecPeca = document.getElementById('aponMecanicoPeca');
-    const elQtd = document.getElementById('aponQtdPeca');
-    if (!elPecaId || !elQtd) return;
-
-    const pecaIdVal = elPecaId.value;
     const comp = elComp ? elComp.value : 'GERAL';
     const mecSolicitante = elMecPeca ? elMecPeca.value : mecanicoPegarUsuario();
-    const qtd = parseFloat(elQtd.value);
-
-    if (!pecaIdVal || qtd <= 0) {
-        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Pesquise e SELECIONE a peça na lista, e informe a quantidade.', background: '#1e293b', color: '#fff' });
-        return;
-    }
 
     let insertPeca = {
         os_id: mOS_Atual,
-        peca_id: Number(pecaIdVal),
+        peca_id: Number(pecaId),
         quantidade: qtd,
         compartimento: comp,
         status: 'Pendente',
@@ -1234,17 +1639,60 @@ window.mecanicoAddPeca = async function() {
     };
     if (typeof window.injetarFilial === 'function') insertPeca = window.injetarFilial(insertPeca);
 
-    const res = await window.supabaseClient.from('os_pecas_utilizadas').insert([insertPeca]);
-    if (res.error) {
-        Swal.fire({ icon: 'error', title: 'Erro', text: "Erro ao requisitar peça: " + res.error.message, background: '#1e293b', color: '#fff' });
+    const btn = document.getElementById('btnAddPecaAvulsa');
+    mOS_Enviando.peca = true;
+    if (btn) btn.disabled = true;
+
+    try {
+        const { data: insertedRows, error } = await window.supabaseClient.from('os_pecas_utilizadas').insert([insertPeca]).select();
+        if (error) {
+            Swal.fire({ icon: 'error', title: 'Erro', text: "Erro ao requisitar peça: " + error.message, background: '#1e293b', color: '#fff' });
+            return;
+        }
+
+        if (insertedRows && insertedRows.length > 0) {
+            mOS_Requisicoes = [...insertedRows, ...mOS_Requisicoes];
+            insertedRows.forEach(r => { mOS_StatusReqAnterior[r.id] = r.status || 'Pendente'; });
+            mecanicoAtualizarContadores();
+        }
+
+        const elQtd = document.getElementById('aponQtdPeca');
+        if (elQtd) elQtd.value = '1';
+        mecanicoLimparPesquisaPeca();
+
+        const pecaObj = mOS_PecasMap[Number(pecaId)];
+        Swal.fire({
+            toast: true, position: 'top-end', showConfirmButton: false, timer: 1600,
+            background: '#1e293b', color: '#fff', icon: 'success',
+            title: pecaObj ? `${qtd}x ${pecaObj.nome} solicitada!` : 'Peça solicitada!'
+        });
+
+        await mecanicoAtualizarTabelasModal();
+    } finally {
+        mOS_Enviando.peca = false;
+        if (btn) btn.disabled = false;
+    }
+}
+
+window.mecanicoAddPecaRapida = async function(pecaId) {
+    await mecanicoInserirPecaInterno(pecaId, 1);
+};
+
+window.mecanicoAddPeca = async function() {
+    if (!mecanicoValidarTravaPecas()) return;
+    const elPecaId = document.getElementById('aponPecaId');
+    const elQtd = document.getElementById('aponQtdPeca');
+    if (!elPecaId || !elQtd) return;
+
+    const pecaIdVal = elPecaId.value;
+    const qtd = parseFloat(elQtd.value);
+
+    if (!pecaIdVal || isNaN(qtd) || qtd <= 0) {
+        Swal.fire({ icon: 'warning', title: 'Atenção', text: 'Pesquise e SELECIONE a peça na lista, e informe a quantidade.', background: '#1e293b', color: '#fff' });
         return;
     }
 
-    elQtd.value = '1';
-    mecanicoLimparPesquisaPeca();
-    Swal.fire({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1800, background: '#1e293b', color: '#fff', icon: 'success', title: 'Peça solicitada!' });
-    renderizarTelaServicos();
-    mecanicoAtualizarTabelasModal();
+    await mecanicoInserirPecaInterno(pecaIdVal, qtd);
 };
 
 window.mecanicoCancelarPeca = async function(reqId) {
@@ -1263,48 +1711,71 @@ window.mecanicoCancelarPeca = async function(reqId) {
         Swal.fire({ icon: 'error', title: 'Erro', text: 'Não foi possível cancelar a requisição.', background: '#1e293b', color: '#fff' });
         return;
     }
-    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Requisição cancelada!', showConfirmButton: false, timer: 1600, background: '#1e293b', color: '#fff' });
-    if (mOS_Atual) mecanicoAtualizarTabelasModal();
-    renderizarTelaServicos();
+
+    mOS_Requisicoes = mOS_Requisicoes.filter(r => String(r.id) !== String(reqId));
+    mecanicoAtualizarContadores();
+
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Requisição cancelada!', showConfirmButton: false, timer: 1500, background: '#1e293b', color: '#fff' });
+    if (mOS_Atual) {
+        await mecanicoAtualizarTabelasModal();
+    } else {
+        mecanicoRenderizarTabelas();
+    }
 };
 
+// ==================== ATUALIZAÇÃO PARALELA DO MODAL ====================
 async function mecanicoAtualizarTabelasModal() {
-    const { data: s } = await window.supabaseClient.from('os_servicos_executados').select('*').eq('os_id', mOS_Atual).order('id');
+    if (!mOS_Atual) return;
+
+    const [resServ, resPecas] = await Promise.all([
+        window.supabaseClient.from('os_servicos_executados').select('*').eq('os_id', mOS_Atual).order('id'),
+        window.supabaseClient.from('os_pecas_utilizadas').select('*').eq('os_id', mOS_Atual).order('id')
+    ]);
+
+    const s = resServ.data || [];
+    const p = resPecas.data || [];
+
+    mOS_ModalServicosCount = s.length;
+    mOS_ModalPecasCount = p.length;
+
     const tabelaServicos = document.getElementById('tabelaServicosLancados');
     if (tabelaServicos) {
-        tabelaServicos.innerHTML = (s && s.length > 0) ? s.map(item => `
-            <div style="padding:12px; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center;">
-                <div style="flex: 1; padding-right: 10px;">
-                    <strong style="color:#fff; font-size: 0.95rem;">${item.descricao}</strong>
-                    <span style="color:#94a3b8; font-size:0.8rem; display:block; margin-top:4px;"><i class="fas fa-user-wrench"></i> ${item.mecanico || mecanicoPegarUsuario()}</span>
+        tabelaServicos.innerHTML = s.length > 0 ? s.map(item => `
+            <div style="padding:11px 12px; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div style="flex: 1; padding-right: 8px;">
+                    <strong style="color:#fff; font-size: 0.94rem;">${escapeHtmlServicos(item.descricao)}</strong>
+                    <span style="color:#94a3b8; font-size:0.78rem; display:block; margin-top:3px;"><i class="fas fa-user-wrench"></i> ${escapeHtmlServicos(item.mecanico || mecanicoPegarUsuario())}</span>
                 </div>
-                <button type="button" onclick="mecanicoRemoverServico(${item.id})" style="background:transparent; border:none; color:#ef4444; font-size:1.35rem; padding:5px; cursor:pointer;"><i class="fas fa-trash"></i></button>
+                <button type="button" onclick="mecanicoRemoverServico(${item.id})" title="Remover serviço" style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.4); border-radius:8px; color:#f87171; font-size:1.05rem; padding:7px 10px; cursor:pointer;"><i class="fas fa-trash"></i></button>
             </div>
-        `).join('') : '<p style="padding:15px; text-align:center; color:#94a3b8;">Nenhum serviço lançado.</p>';
+        `).join('') : '<p style="padding:15px; text-align:center; color:#94a3b8; font-size:0.9rem;">Nenhum serviço lançado ainda.</p>';
     }
 
-    const { data: p } = await window.supabaseClient.from('os_pecas_utilizadas').select('*').eq('os_id', mOS_Atual).order('id');
     const tabelaPecas = document.getElementById('tabelaPecasLancadas');
     if (tabelaPecas) {
-        tabelaPecas.innerHTML = (p && p.length > 0) ? p.map(item => {
+        tabelaPecas.innerHTML = p.length > 0 ? p.map(item => {
             const pecaObj = mOS_PecasMap[item.peca_id];
             const pNome = pecaObj ? pecaObj.nome : 'Peça Indisponível';
             const pCodigo = (pecaObj && pecaObj.codigo) ? `[${pecaObj.codigo}] ` : '';
             const st = item.status || 'Pendente';
             const corBadge = st === 'Pendente' ? '#f59e0b' : (st === 'Aprovado' ? '#10b981' : '#ef4444');
             return `
-            <div style="padding:12px; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="padding:11px 12px; border-bottom:1px solid #334155; display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 <div style="flex: 1;">
-                    <span style="color:#10b981; font-weight:bold; font-size:0.8rem;">[${item.compartimento || 'GERAL'}]</span> <strong style="color:#fff;">${item.quantidade}x ${pCodigo}${pNome}</strong>
-                    <span style="color:#94a3b8; font-size:0.8rem; display:block; margin-top:4px;"><i class="fas fa-user"></i> Solicitado por: ${item.mecanico || mecanicoPegarUsuario()}</span>
+                    <span style="color:#34d399; font-weight:bold; font-size:0.78rem;">[${escapeHtmlServicos(item.compartimento || 'GERAL')}]</span>
+                    <strong style="color:#fff; font-size:0.93rem;">${item.quantidade}x ${escapeHtmlServicos(pCodigo + pNome)}</strong>
+                    <span style="color:#94a3b8; font-size:0.78rem; display:block; margin-top:3px;"><i class="fas fa-user"></i> ${escapeHtmlServicos(item.mecanico || mecanicoPegarUsuario())}</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <span style="background:${corBadge}; color:#fff; padding:4px 8px; border-radius:4px; font-size:0.78rem; font-weight:bold;">${st}</span>
-                    ${st === 'Pendente' ? `<button type="button" onclick="mecanicoCancelarPeca(${item.id})" title="Cancelar pedido" style="background:transparent; border:none; color:#ef4444; font-size:1.25rem; padding:4px; cursor:pointer;"><i class="fas fa-trash"></i></button>` : ''}
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <span style="background:${corBadge}; color:#fff; padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:800;">${escapeHtmlServicos(st)}</span>
+                    ${st === 'Pendente' ? `<button type="button" onclick="mecanicoCancelarPeca(${item.id})" title="Cancelar pedido" style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.4); border-radius:8px; color:#f87171; font-size:1rem; padding:6px 9px; cursor:pointer;"><i class="fas fa-trash"></i></button>` : ''}
                 </div>
             </div>`;
-        }).join('') : '<p style="padding:15px; text-align:center; color:#94a3b8;">Nenhuma peça requisitada.</p>';
+        }).join('') : '<p style="padding:15px; text-align:center; color:#94a3b8; font-size:0.9rem;">Nenhuma peça requisitada.</p>';
     }
+
+    // Atualiza as travas em tempo real (libera/bloqueia Peças e Kits automaticamente)
+    mecanicoAtualizarTravasModal();
 }
 
 async function mecanicoCarregarPecas() {
@@ -1321,7 +1792,7 @@ async function mecanicoCarregarPecas() {
     if (selectCat) {
         const categorias = [...new Set(mOS_PecasCache.map(p => p.categoria).filter(Boolean))].sort();
         selectCat.innerHTML = '<option value="">Buscar em Todas</option>' +
-            categorias.map(c => `<option value="${c}">${c}</option>`).join('');
+            categorias.map(c => `<option value="${escapeHtmlServicos(c)}">${escapeHtmlServicos(c)}</option>`).join('');
         selectCat.value = '';
     }
     mecanicoLimparPesquisaPeca();
@@ -1331,6 +1802,7 @@ window.mecanicoFecharModal = () => {
     const modal = document.getElementById('modalApontamentoOS');
     if (modal) modal.style.display = 'none';
     mOS_Atual = null;
+    mOS_ModalPlacaAtual = '';
     renderizarTelaServicos();
 };
 
@@ -1351,10 +1823,10 @@ window.mecanicoRemoverServico = async (id) => {
         icon: 'warning', showCancelButton: true,
         background: '#1e293b', color: '#fff',
         confirmButtonColor: '#ef4444', cancelButtonColor: '#475569',
-        confirmButtonText: 'Sim, Remover'
+        confirmButtonText: 'Sim, Remover', cancelButtonText: 'Cancelar'
     });
     if (res.isConfirmed) {
         await window.supabaseClient.from('os_servicos_executados').delete().eq('id', id);
-        mecanicoAtualizarTabelasModal();
+        await mecanicoAtualizarTabelasModal();
     }
 };
