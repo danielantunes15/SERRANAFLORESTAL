@@ -284,7 +284,7 @@ window.carregarFiltrosBaseRelatoriosRH = async function() {
         if (typeof db !== 'undefined' && typeof db.getColaboradores === 'function') {
             colabs = await db.getColaboradores();
         } else {
-            let qColab = client.from('colaboradores').select('*').order('nome', { ascending: true });
+            let qColab = client.from('rh_colaboradores').select('*').order('nome', { ascending: true });
             if (filialId !== null) qColab = qColab.eq('filial_id', filialId);
             const { data } = await qColab;
             colabs = data || [];
@@ -815,7 +815,7 @@ function construirRelatorioTurnover(todosColabs, filtros) {
                     funcao,
                     setor,
                     relCalcularTempoCasa(c.data_admissao, c.data_desligamento),
-                    c.motivo_desligamento || c.status || 'Desligado'
+                    [c.tipo_desligamento, c.motivo_desligamento].filter(Boolean).join(' - ') || c.status || 'Desligado'
                 ]
             });
         }
@@ -1370,6 +1370,7 @@ async function construirRelatorioFerias(colabs, filtros) {
 
     let totalDias = 0, emGozo = 0, aprovadas = 0, comAbono = 0;
 
+    const hojeIso = relIsoHoje();
     const linhas = filtradas.map(f => {
         const c = colabMap[String(f.colaborador_id)];
         const mat = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : '-';
@@ -1377,26 +1378,46 @@ async function construirRelatorioFerias(colabs, filtros) {
         if (!dias && f.data_inicio && f.data_fim) {
             dias = Math.max(1, Math.round((new Date(f.data_fim + 'T00:00:00') - new Date(f.data_inicio + 'T00:00:00')) / 86400000) + 1);
         }
-        totalDias += dias;
-        if (f.status === 'Em Gozo') emGozo++;
-        if (f.status === 'Aprovada') aprovadas++;
-        const abono = f.abono_pecuniario || f.vender_dias || f.dias_abono;
-        if (abono && abono !== 'Não' && abono !== false && abono !== 0) comAbono++;
 
-        const badgeCls = f.status === 'Em Gozo' ? 'rel-badge-green'
-            : (f.status === 'Aprovada' ? 'rel-badge-blue'
-            : (f.status === 'Concluída' ? 'rel-badge-slate' : 'rel-badge-amber'));
+        const dtIni = f.data_inicio ? String(f.data_inicio).split('T')[0] : '';
+        const dtFim = f.data_fim ? String(f.data_fim).split('T')[0] : '';
+        let statusEfetivo = f.status || 'Programada';
+        if (dtIni && dtFim) {
+            if (statusEfetivo === 'Aprovada' && dtIni <= hojeIso && dtFim >= hojeIso) {
+                statusEfetivo = 'Em Gozo';
+            } else if ((statusEfetivo === 'Aprovada' || statusEfetivo === 'Em Gozo') && dtFim < hojeIso) {
+                statusEfetivo = 'Concluída';
+            }
+        }
+
+        totalDias += dias;
+        if (statusEfetivo === 'Em Gozo') emGozo++;
+        if (statusEfetivo === 'Aprovada') aprovadas++;
+
+        const diasAbonoNum = parseInt(f.dias_abono || 0, 10);
+        const temAbono = Boolean(f.abono_pecuniario || f.vender_dias || diasAbonoNum > 0);
+        if (temAbono) comAbono++;
+        const textoAbono = temAbono ? (diasAbonoNum > 0 ? `${diasAbonoNum}d` : 'Sim') : 'Não';
+
+        const periodoAqTexto = f.periodo_aquisitivo
+            || ((f.periodo_aquisitivo_inicio && f.periodo_aquisitivo_fim)
+                ? `${relFormatarDataBR(f.periodo_aquisitivo_inicio)} a ${relFormatarDataBR(f.periodo_aquisitivo_fim)}`
+                : '-');
+
+        const badgeCls = statusEfetivo === 'Em Gozo' ? 'rel-badge-green'
+            : (statusEfetivo === 'Aprovada' ? 'rel-badge-blue'
+            : (statusEfetivo === 'Concluída' ? 'rel-badge-slate' : 'rel-badge-amber'));
 
         return [
             mat,
             c.nome || '-',
             relObterSetorColaborador(c),
-            f.periodo_aquisitivo || '-',
+            periodoAqTexto,
             relFormatarDataBR(f.data_inicio),
             relFormatarDataBR(f.data_fim),
             dias,
-            abono ? (abono === true ? 'Sim' : String(abono)) : 'Não',
-            { badge: f.status || 'Programada', cls: badgeCls }
+            textoAbono,
+            { badge: statusEfetivo, cls: badgeCls }
         ];
     });
 

@@ -4,9 +4,63 @@ window.rhFeriasColaboradores = [];
 window.rhFeriasVencimentos = [];
 window.rhFeriasAbaAtual = 'vencer';
 
+window.obterFilialFeriasRH = function() {
+    if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
+        const parsed = parseInt(window.currentUser.filial_id, 10);
+        return isNaN(parsed) ? null : parsed;
+    }
+    return null;
+};
+
+window.obterHojeIsoLocalFerias = function() {
+    const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+};
+
+window.sincronizarStatusAutomaticoFerias = async function() {
+    if (!Array.isArray(window.rhFeriasLista) || window.rhFeriasLista.length === 0) return;
+
+    const hojeIso = window.obterHojeIsoLocalFerias();
+    const atualizacoes = [];
+
+    window.rhFeriasLista.forEach(item => {
+        const inicio = item.data_inicio ? String(item.data_inicio).split('T')[0] : '';
+        const fim = item.data_fim ? String(item.data_fim).split('T')[0] : '';
+        if (!inicio || !fim) return;
+
+        let novoStatus = null;
+        if (item.status === 'Aprovada' && inicio <= hojeIso && fim >= hojeIso) {
+            novoStatus = 'Em Gozo';
+        } else if ((item.status === 'Aprovada' || item.status === 'Em Gozo') && fim < hojeIso) {
+            novoStatus = 'Concluída';
+        }
+
+        if (novoStatus && novoStatus !== item.status) {
+            item.status = novoStatus;
+            atualizacoes.push({ id: item.id, status: novoStatus });
+        }
+    });
+
+    if (atualizacoes.length > 0 && window.supabaseClient) {
+        const agora = new Date().toISOString();
+        await Promise.allSettled(
+            atualizacoes.map(att =>
+                window.supabaseClient
+                    .from('rh_ferias')
+                    .update({ status: att.status, updated_at: agora })
+                    .eq('id', att.id)
+            )
+        );
+    }
+};
+
 window.initRhFerias = async function() {
     await window.carregarColaboradoresParaFerias();
     await window.carregarRegistrosFerias();
+    await window.sincronizarStatusAutomaticoFerias();
     window.calcularVencimentosColaboradores();
     window.atualizarKpisFerias();
     window.renderizarTabelaVencimentos();
@@ -41,14 +95,18 @@ window.carregarColaboradoresParaFerias = async function() {
             .select('id, nome, funcao, data_admissao, status, filial_id')
             .order('nome', { ascending: true });
 
-        if (window.currentUser && window.currentUser.filial_id) {
-            query = query.eq('filial_id', window.currentUser.filial_id);
+        const filialId = window.obterFilialFeriasRH();
+        if (filialId !== null) {
+            query = query.eq('filial_id', filialId);
         }
 
         const { data, error } = await query;
         if (error) throw error;
 
-        window.rhFeriasColaboradores = (data || []).filter(c => !c.status || c.status.toLowerCase() === 'ativo');
+        window.rhFeriasColaboradores = (data || []).filter(c => {
+            const st = (c.status || '').toLowerCase();
+            return st !== 'inativo' && st !== 'desligado';
+        });
 
         const select = document.getElementById('feriasColaboradorId');
         if (select) {
@@ -71,8 +129,9 @@ window.carregarRegistrosFerias = async function() {
             .select('*')
             .order('data_inicio', { ascending: false });
 
-        if (window.currentUser && window.currentUser.filial_id) {
-            query = query.eq('filial_id', window.currentUser.filial_id);
+        const filialId = window.obterFilialFeriasRH();
+        if (filialId !== null) {
+            query = query.eq('filial_id', filialId);
         }
 
         const { data, error } = await query;
@@ -479,8 +538,9 @@ window.salvarFerias = async function() {
 
     if (typeof window.injetarFilial === 'function') {
         payload = window.injetarFilial(payload);
-    } else if (window.currentUser && window.currentUser.filial_id) {
-        payload.filial_id = window.currentUser.filial_id;
+    } else {
+        const filialId = window.obterFilialFeriasRH();
+        if (filialId !== null) payload.filial_id = filialId;
     }
 
     try {

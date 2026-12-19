@@ -1,6 +1,8 @@
 window.todosColaboradoresPainelRH = [];
 window.listaParaPainelRH = [];
 window.listaAbsenteismoPainel = [];
+window.listaFeriasPainelRH = [];
+window.idsColaboradoresEmFeriasPainel = new Set();
 window.setoresRH = [];
 window.listaAniversariantesCache = [];
 window.chartCid = null;
@@ -19,12 +21,18 @@ window.initRHPainel = async function() {
         const pColab = db.getColaboradores();
         const pAbs = db.getAbsenteismo();
         const pSetores = window.supabaseClient.from('setores').select('id, nome');
+        let qFerias = window.supabaseClient.from('rh_ferias').select('*');
+        if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
+            const filId = parseInt(window.currentUser.filial_id, 10);
+            if (!isNaN(filId)) qFerias = qFerias.eq('filial_id', filId);
+        }
         
-        const [dadosColab, dadosAbsenteismo, resSetores] = await Promise.all([pColab, pAbs, pSetores]);
+        const [dadosColab, dadosAbsenteismo, resSetores, resFerias] = await Promise.all([pColab, pAbs, pSetores, qFerias]);
         
         window.setoresRH = resSetores.data || [];
         window.listaAbsenteismoPainel = dadosAbsenteismo || [];
         window.todosColaboradoresPainelRH = dadosColab || [];
+        window.listaFeriasPainelRH = window.normalizarStatusFeriasPainelRH(resFerias?.data || []);
         
         // Filtra garantindo que ignora inativos
         window.listaParaPainelRH = dadosColab.filter(c => {
@@ -52,6 +60,24 @@ window.initRHPainel = async function() {
         const tbody = document.getElementById('tbPainelRH');
         if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="color: #ef4444; text-align: center;">Erro ao carregar os dados.</td></tr>`;
     }
+};
+
+window.normalizarStatusFeriasPainelRH = function(registros) {
+    const hoje = new Date();
+    const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    return (registros || []).map(item => {
+        const clone = { ...item };
+        const ini = clone.data_inicio ? String(clone.data_inicio).split('T')[0] : '';
+        const fim = clone.data_fim ? String(clone.data_fim).split('T')[0] : '';
+        if (ini && fim) {
+            if (clone.status === 'Aprovada' && ini <= hojeIso && fim >= hojeIso) {
+                clone.status = 'Em Gozo';
+            } else if ((clone.status === 'Aprovada' || clone.status === 'Em Gozo') && fim < hojeIso) {
+                clone.status = 'Concluída';
+            }
+        }
+        return clone;
+    });
 };
 
 window.renderizarPaineisSecundarios = function() {
@@ -140,61 +166,90 @@ window.imprimirAniversariantes = function() {
 window.renderizarPainelFerias = function() {
     const listaVencer = [];
     const listaVencidas = [];
-    
+    window.idsColaboradoresEmFeriasPainel = new Set();
+
     const hoje = new Date();
-    hoje.setHours(0,0,0,0);
+    hoje.setHours(0, 0, 0, 0);
+
+    const feriasLista = window.listaFeriasPainelRH || [];
 
     window.listaParaPainelRH.forEach(c => {
         const status = c.status ? c.status.toLowerCase() : '';
-        if (status === 'férias' || status === 'ferias') return;
-        if (!c.data_admissao) return;
-        
-        const [anoAdm, mesAdm, diaAdm] = c.data_admissao.split('-');
-        const dataAdmObj = new Date(anoAdm, mesAdm - 1, diaAdm);
-        
-        let mesesTotal = (hoje.getFullYear() - dataAdmObj.getFullYear()) * 12;
-        mesesTotal -= dataAdmObj.getMonth();
-        mesesTotal += hoje.getMonth();
-        
-        if (hoje.getDate() < dataAdmObj.getDate()) {
-            mesesTotal--;
-        }
-        
-        if (mesesTotal >= 11) {
-            const anosEmpresa = Math.floor(mesesTotal / 12);
-            const mesesRestantes = mesesTotal % 12;
-            
-            let tempoStr = anosEmpresa > 0 ? `${anosEmpresa} ano(s)` : '';
-            if (mesesRestantes > 0) {
-                tempoStr += tempoStr ? ` e ${mesesRestantes} mês(es)` : `${mesesRestantes} mês(es)`;
-            }
+        const feriasDoCol = feriasLista.filter(f =>
+            String(f.colaborador_id) === String(c.id) &&
+            (f.status === 'Concluída' || f.status === 'Em Gozo' || f.status === 'Aprovada')
+        );
 
-            if (mesesTotal >= 23) {
-                listaVencidas.push({ ...c, tempoStr, mesesTotal });
-            } 
-            else if (mesesRestantes >= 11 || mesesRestantes === 0 || mesesRestantes === 1) {
-                listaVencer.push({ ...c, tempoStr, mesesTotal });
+        const estaEmGozo = (status === 'férias' || status === 'ferias') ||
+            feriasDoCol.some(f => f.status === 'Em Gozo');
+
+        if (estaEmGozo) {
+            window.idsColaboradoresEmFeriasPainel.add(String(c.id));
+        }
+
+        if (!c.data_admissao) return;
+
+        let aqInicio;
+        if (feriasDoCol.length > 0) {
+            const ordenadas = [...feriasDoCol].sort((a, b) =>
+                (b.periodo_aquisitivo_fim || '').localeCompare(a.periodo_aquisitivo_fim || '')
+            );
+            if (ordenadas[0].periodo_aquisitivo_fim) {
+                const ultimoFim = new Date(String(ordenadas[0].periodo_aquisitivo_fim).split('T')[0] + 'T00:00:00');
+                aqInicio = new Date(ultimoFim);
+                aqInicio.setDate(aqInicio.getDate() + 1);
+            } else {
+                aqInicio = new Date(String(c.data_admissao).split('T')[0] + 'T00:00:00');
             }
+        } else {
+            aqInicio = new Date(String(c.data_admissao).split('T')[0] + 'T00:00:00');
+        }
+
+        const aqFim = new Date(aqInicio);
+        aqFim.setFullYear(aqFim.getFullYear() + 1);
+        aqFim.setDate(aqFim.getDate() - 1);
+
+        const limiteConcessao = new Date(aqFim);
+        limiteConcessao.setMonth(limiteConcessao.getMonth() + 11);
+
+        const diasRestantes = Math.ceil((limiteConcessao.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+        const limiteIso = `${limiteConcessao.getFullYear()}-${String(limiteConcessao.getMonth() + 1).padStart(2, '0')}-${String(limiteConcessao.getDate()).padStart(2, '0')}`;
+
+        if (diasRestantes < 0) {
+            listaVencidas.push({
+                ...c,
+                diasRestantes,
+                limiteIso,
+                prazoStr: `${Math.abs(diasRestantes)}d em atraso`
+            });
+        } else if (diasRestantes <= 60) {
+            listaVencer.push({
+                ...c,
+                diasRestantes,
+                limiteIso,
+                prazoStr: `Vence em ${diasRestantes}d`
+            });
         }
     });
 
-    listaVencidas.sort((a, b) => b.mesesTotal - a.mesesTotal);
-    listaVencer.sort((a, b) => b.mesesTotal - a.mesesTotal);
+    listaVencidas.sort((a, b) => a.diasRestantes - b.diasRestantes);
+    listaVencer.sort((a, b) => a.diasRestantes - b.diasRestantes);
 
     window.totalFeriasAlertas = listaVencer.length + listaVencidas.length;
 
     const bVencer = document.getElementById('badgeCountVencer');
     const bVencidas = document.getElementById('badgeCountVencidas');
-    if(bVencer) bVencer.innerText = listaVencer.length;
-    if(bVencidas) bVencidas.innerText = listaVencidas.length;
+    if (bVencer) bVencer.innerText = listaVencer.length;
+    if (bVencidas) bVencidas.innerText = listaVencidas.length;
 
     const formatarData = (dataIso) => {
-        const [a, m, d] = dataIso.split('-');
+        if (!dataIso) return '-';
+        const [a, m, d] = String(dataIso).split('T')[0].split('-');
         return `${d}/${m}/${a}`;
     };
 
     const divVencer = document.getElementById('listaFeriasVencer');
-    if(divVencer) {
+    if (divVencer) {
         if (listaVencer.length === 0) {
             divVencer.innerHTML = `<div style="text-align:center; color:#10b981; padding:20px; font-weight:bold;"><i class="fas fa-check-circle" style="font-size:2rem; display:block; margin-bottom:10px;"></i>Ninguém com férias a programar no momento.</div>`;
         } else {
@@ -207,8 +262,8 @@ window.renderizarPainelFerias = function() {
                             <span style="color: var(--text-secondary); font-size: 0.8rem;"><i class="fas fa-id-badge"></i> Mat: ${matricula} | ${c.funcao || 'Sem função'}</span>
                         </div>
                         <div style="text-align: right;">
-                            <span style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 3px;">Admissão: <strong style="color:#fff;">${formatarData(c.data_admissao)}</strong></span>
-                            <span style="display: inline-block; background: rgba(245, 158, 11, 0.1); padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: #f59e0b; font-weight: bold;"><i class="fas fa-clock"></i> ${c.tempoStr}</span>
+                            <span style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 3px;">Limite: <strong style="color:#fff;">${formatarData(c.limiteIso)}</strong></span>
+                            <span style="display: inline-block; background: rgba(245, 158, 11, 0.1); padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: #f59e0b; font-weight: bold;"><i class="fas fa-clock"></i> ${c.prazoStr}</span>
                         </div>
                     </div>
                 `;
@@ -217,7 +272,7 @@ window.renderizarPainelFerias = function() {
     }
 
     const divVencidas = document.getElementById('listaFeriasVencidas');
-    if(divVencidas) {
+    if (divVencidas) {
         if (listaVencidas.length === 0) {
             divVencidas.innerHTML = `<div style="text-align:center; color:#10b981; padding:20px; font-weight:bold;"><i class="fas fa-check-double" style="font-size:2rem; display:block; margin-bottom:10px;"></i>Nenhuma férias vencida! Excelente gestão.</div>`;
         } else {
@@ -230,8 +285,8 @@ window.renderizarPainelFerias = function() {
                             <span style="color: var(--text-secondary); font-size: 0.8rem;"><i class="fas fa-id-badge"></i> Mat: ${matricula} | ${c.funcao || 'Sem função'}</span>
                         </div>
                         <div style="text-align: right;">
-                            <span style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 3px;">Admissão: <strong style="color:#fff;">${formatarData(c.data_admissao)}</strong></span>
-                            <span style="display: inline-block; background: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: #fff; font-weight: bold;"><i class="fas fa-exclamation-circle"></i> ${c.tempoStr}</span>
+                            <span style="display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 3px;">Limite: <strong style="color:#fff;">${formatarData(c.limiteIso)}</strong></span>
+                            <span style="display: inline-block; background: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: #fff; font-weight: bold;"><i class="fas fa-exclamation-circle"></i> ${c.prazoStr}</span>
                         </div>
                     </div>
                 `;
@@ -292,7 +347,10 @@ window.atualizarKPIsPainelRH = function() {
     if(document.getElementById('kpiSindicato')) document.getElementById('kpiSindicato').innerText = sindicato;
     if(document.getElementById('kpiAsoVencido')) document.getElementById('kpiAsoVencido').innerText = asoAlertas;
     if(document.getElementById('kpiAtestados')) document.getElementById('kpiAtestados').innerText = atestados30Dias;
-    if(document.getElementById('kpiEmFerias')) document.getElementById('kpiEmFerias').innerText = emFerias;
+    const totalEmFeriasReal = (window.idsColaboradoresEmFeriasPainel && window.idsColaboradoresEmFeriasPainel.size > 0)
+        ? window.idsColaboradoresEmFeriasPainel.size
+        : emFerias;
+    if(document.getElementById('kpiEmFerias')) document.getElementById('kpiEmFerias').innerText = totalEmFeriasReal;
     if(document.getElementById('kpiFeriasVencer')) document.getElementById('kpiFeriasVencer').innerText = window.totalFeriasAlertas || 0;
 };
 
