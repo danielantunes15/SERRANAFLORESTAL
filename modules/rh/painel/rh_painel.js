@@ -1,3 +1,4 @@
+window.todosColaboradoresPainelRH = [];
 window.listaParaPainelRH = [];
 window.listaAbsenteismoPainel = [];
 window.setoresRH = [];
@@ -6,6 +7,8 @@ window.chartCid = null;
 window.chartEvolucaoAtestados = null;
 window.chartContratos = null;
 window.chartSetores = null;
+window.chartTurnover = null;
+window.chartMotivosDesligamento = null;
 
 window.initRHPainel = async function() {
     try {
@@ -21,6 +24,7 @@ window.initRHPainel = async function() {
         
         window.setoresRH = resSetores.data || [];
         window.listaAbsenteismoPainel = dadosAbsenteismo || [];
+        window.todosColaboradoresPainelRH = dadosColab || [];
         
         // Filtra garantindo que ignora inativos
         window.listaParaPainelRH = dadosColab.filter(c => {
@@ -30,6 +34,7 @@ window.initRHPainel = async function() {
         
         window.renderizarPaineisSecundarios(); 
         window.atualizarKPIsPainelRH();
+        window.renderizarTurnoverRH();
         window.renderizarGraficosRH();
         window.renderizarTabelaPainelRH(window.listaParaPainelRH);
 
@@ -39,6 +44,8 @@ window.initRHPainel = async function() {
             if (window.chartEvolucaoAtestados) window.chartEvolucaoAtestados.resize();
             if (window.chartContratos) window.chartContratos.resize();
             if (window.chartSetores) window.chartSetores.resize();
+            if (window.chartTurnover) window.chartTurnover.resize();
+            if (window.chartMotivosDesligamento) window.chartMotivosDesligamento.resize();
         });
     } catch(e) {
         console.error("Erro ao carregar Painel RH:", e);
@@ -553,4 +560,180 @@ window.filtrarTabelaPainelRH = function() {
         (c.funcao && c.funcao.toLowerCase().includes(termo))
     );
     window.renderizarTabelaPainelRH(filtrados);
+};
+
+// ==========================================
+// CÁLCULO E GRÁFICOS DE TURNOVER (RH)
+// ==========================================
+window.calcularTurnoverPeriodo = function(ano, mes) {
+    const lista = window.todosColaboradoresPainelRH || [];
+    const inicioMes = new Date(ano, mes - 1, 1);
+    const fimMes = new Date(ano, mes, 0); // último dia do mês
+
+    let admissoes = 0;
+    let desligamentos = 0;
+    let ativosInicio = 0;
+    let ativosFim = 0;
+
+    lista.forEach(c => {
+        const statusLower = (c.status || '').toLowerCase();
+        const ehInativo = statusLower === 'inativo' || statusLower === 'desligado';
+        const dtAdm = c.data_admissao ? new Date(c.data_admissao + 'T00:00:00') : null;
+        const dtDesl = c.data_desligamento ? new Date(c.data_desligamento + 'T00:00:00') : null;
+
+        if (dtAdm && dtAdm >= inicioMes && dtAdm <= fimMes) admissoes++;
+        if (dtDesl && dtDesl >= inicioMes && dtDesl <= fimMes) desligamentos++;
+
+        // Colaboradores ativos no início do mês
+        if (dtAdm) {
+            if (dtAdm <= inicioMes && (!dtDesl || dtDesl >= inicioMes)) ativosInicio++;
+            if (dtAdm <= fimMes && (!dtDesl || dtDesl > fimMes)) ativosFim++;
+        } else if (!ehInativo) {
+            // Fallback para cadastros antigos sem data_admissao preenchida
+            ativosInicio++;
+            ativosFim++;
+        }
+    });
+
+    const efetivoMedio = (ativosInicio + ativosFim) / 2;
+    const taxa = efetivoMedio > 0 ? (((admissoes + desligamentos) / 2) / efetivoMedio) * 100 : 0;
+
+    return {
+        admissoes,
+        desligamentos,
+        efetivoMedio: Number(efetivoMedio.toFixed(1)),
+        taxa: Number(taxa.toFixed(2))
+    };
+};
+
+window.renderizarTurnoverRH = function() {
+    const hoje = new Date();
+    const atual = window.calcularTurnoverPeriodo(hoje.getFullYear(), hoje.getMonth() + 1);
+
+    const elKpi = document.getElementById('kpiTurnoverMes');
+    if (elKpi) elKpi.innerText = `${atual.taxa.toFixed(1)}%`;
+
+    const elSub = document.getElementById('kpiTurnoverSub');
+    if (elSub) elSub.innerText = `Adm: ${atual.admissoes} | Desl: ${atual.desligamentos}`;
+
+    if (typeof echarts === 'undefined') return;
+
+    // 1. Gráfico de Evolução de Turnover (Últimos 6 Meses)
+    const domTurnover = document.getElementById('graficoTurnover');
+    if (domTurnover) {
+        const labels = [];
+        const adms = [];
+        const desls = [];
+        const taxas = [];
+
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+            const res = window.calcularTurnoverPeriodo(d.getFullYear(), d.getMonth() + 1);
+            labels.push(`${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`);
+            adms.push(res.admissoes);
+            desls.push(res.desligamentos);
+            taxas.push(res.taxa);
+        }
+
+        if (window.chartTurnover) window.chartTurnover.dispose();
+        window.chartTurnover = echarts.init(domTurnover);
+        window.chartTurnover.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            legend: { top: 'bottom', textStyle: { color: '#9ca3af' } },
+            grid: { left: '3%', right: '4%', bottom: '14%', top: '12%', containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: labels,
+                axisLabel: { color: '#9ca3af' },
+                axisLine: { lineStyle: { color: '#374151' } }
+            },
+            yAxis: [
+                {
+                    type: 'value',
+                    name: 'Pessoas',
+                    nameTextStyle: { color: '#9ca3af' },
+                    axisLabel: { color: '#9ca3af' },
+                    splitLine: { lineStyle: { color: '#374151', type: 'dashed' } }
+                },
+                {
+                    type: 'value',
+                    name: 'Taxa %',
+                    nameTextStyle: { color: '#06b6d4' },
+                    axisLabel: { color: '#06b6d4', formatter: '{value}%' },
+                    splitLine: { show: false }
+                }
+            ],
+            series: [
+                {
+                    name: 'Admissões',
+                    type: 'bar',
+                    data: adms,
+                    itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }
+                },
+                {
+                    name: 'Desligamentos',
+                    type: 'bar',
+                    data: desls,
+                    itemStyle: { color: '#ef4444', borderRadius: [4, 4, 0, 0] }
+                },
+                {
+                    name: 'Turnover (%)',
+                    type: 'line',
+                    yAxisIndex: 1,
+                    data: taxas,
+                    smooth: true,
+                    symbolSize: 7,
+                    itemStyle: { color: '#06b6d4' },
+                    lineStyle: { width: 3, color: '#06b6d4' },
+                    label: { show: true, position: 'top', formatter: '{c}%', color: '#fff', fontWeight: 'bold' }
+                }
+            ]
+        });
+    }
+
+    // 2. Gráfico de Motivos de Desligamento (Últimos 12 Meses)
+    const domMotivos = document.getElementById('graficoMotivosDesligamento');
+    if (domMotivos) {
+        const limite12m = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1);
+        const freqMotivos = {};
+        let totalDesl12m = 0;
+
+        (window.todosColaboradoresPainelRH || []).forEach(c => {
+            if (!c.data_desligamento) return;
+            const dtDesl = new Date(c.data_desligamento + 'T00:00:00');
+            if (dtDesl >= limite12m && dtDesl <= hoje) {
+                const chave = (c.motivo_desligamento || c.tipo_desligamento || 'Não Informado').trim();
+                freqMotivos[chave] = (freqMotivos[chave] || 0) + 1;
+                totalDesl12m++;
+            }
+        });
+
+        const dataMotivos = Object.keys(freqMotivos)
+            .map(k => ({ name: k, value: freqMotivos[k] }))
+            .sort((a, b) => b.value - a.value);
+
+        if (window.chartMotivosDesligamento) window.chartMotivosDesligamento.dispose();
+        window.chartMotivosDesligamento = echarts.init(domMotivos);
+        window.chartMotivosDesligamento.setOption({
+            title: {
+                text: totalDesl12m.toString(),
+                subtext: 'Saídas (12m)',
+                left: 'center',
+                top: 'center',
+                textStyle: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
+                subtextStyle: { color: '#9ca3af', fontSize: 12 }
+            },
+            tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+            legend: { top: 'bottom', textStyle: { color: '#9ca3af' } },
+            color: ['#ef4444', '#f59e0b', '#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#64748b'],
+            series: [{
+                type: 'pie',
+                radius: ['48%', '70%'],
+                avoidLabelOverlap: false,
+                itemStyle: { borderRadius: 8, borderColor: '#1f2937', borderWidth: 3 },
+                label: { show: false },
+                data: dataMotivos.length > 0 ? dataMotivos : [{ name: 'Sem desligamentos no período', value: 0 }]
+            }]
+        });
+    }
 };

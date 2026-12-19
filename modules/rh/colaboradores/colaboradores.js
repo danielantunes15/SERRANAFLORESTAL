@@ -1646,6 +1646,10 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colDataAdmissao').value = c.data_admissao || '';
         document.getElementById('colVencimentoExperiencia').value = c.vencimento_experiencia || '';
         document.getElementById('colDataDesligamento').value = c.data_desligamento || '';
+        const elTipoDesl = document.getElementById('colTipoDesligamento');
+        if (elTipoDesl) elTipoDesl.value = c.tipo_desligamento || '';
+        const elMotivoDesl = document.getElementById('colMotivoDesligamento');
+        if (elMotivoDesl) elMotivoDesl.value = c.motivo_desligamento || '';
         window.atualizarLabelsTempo(); 
         
         document.getElementById('colFuncao').value = c.funcao || '';
@@ -1742,7 +1746,7 @@ window.abrirFichaCompleta = async function(id = null) {
                         'colFuncao', 'colTelefone', 'colSalario', 'colCep', 'colEndereco', 'colEmailCorp', 'colEmailPessoal',
                         'colContatoEmergenciaNome', 'colContatoEmergenciaTel', 'colBanco', 'colAgencia', 'colConta', 'colChavePix',
                         'colCnhNumero', 'colCnhCategoria', 'colCnhVencimento', 'colExperiencia', 'colAsoVencimento', 'colToxicologico', 'colObservacoes',
-                        'colVencimentoExperiencia', 'colDataDesligamento'];
+                        'colVencimentoExperiencia', 'colDataDesligamento', 'colTipoDesligamento', 'colMotivoDesligamento'];
                         
         campos.forEach(el => document.getElementById(el).value = '');
         
@@ -1848,6 +1852,8 @@ window.salvarColaboradorFicha = async function() {
         data_admissao: getDateValue('colDataAdmissao'),
         vencimento_experiencia: getDateValue('colVencimentoExperiencia'),
         data_desligamento: getDateValue('colDataDesligamento'),
+        tipo_desligamento: document.getElementById('colTipoDesligamento') ? (document.getElementById('colTipoDesligamento').value || null) : null,
+        motivo_desligamento: document.getElementById('colMotivoDesligamento') ? (document.getElementById('colMotivoDesligamento').value || null) : null,
         funcao: getValue('colFuncao'),
         telefone: getValue('colTelefone'),
         salario_base: window.parseMoeda(getValue('colSalario')),
@@ -2001,6 +2007,10 @@ window.abrirModalInativarColaborador = function() {
     document.getElementById('inativarColabId').value = id;
     document.getElementById('inativarColabNome').innerText = nome;
     document.getElementById('inativarDataDesligamento').value = document.getElementById('colDataDesligamento').value || new Date().toISOString().split('T')[0];
+    const elInatTipo = document.getElementById('inativarTipoDesligamento');
+    if (elInatTipo) elInatTipo.value = document.getElementById('colTipoDesligamento')?.value || 'Involuntário';
+    const elInatMotivo = document.getElementById('inativarMotivoDesligamento');
+    if (elInatMotivo) elInatMotivo.value = document.getElementById('colMotivoDesligamento')?.value || 'Sem Justa Causa';
     document.getElementById('inativarMotivo').value = '';
 
     document.getElementById('modalInativarColaborador').classList.add('show');
@@ -2013,6 +2023,8 @@ window.fecharModalInativarColaborador = function() {
 window.confirmarInativacaoColaborador = async function() {
     const id = document.getElementById('inativarColabId').value;
     const dataDesligamento = document.getElementById('inativarDataDesligamento').value;
+    const tipoDesligamento = document.getElementById('inativarTipoDesligamento')?.value || 'Involuntário';
+    const motivoDesligamento = document.getElementById('inativarMotivoDesligamento')?.value || 'Outros';
     const motivo = document.getElementById('inativarMotivo').value.trim();
 
     if (!id) return;
@@ -2033,13 +2045,15 @@ window.confirmarInativacaoColaborador = async function() {
     try {
         const dtFmt = dataDesligamento.split('-').reverse().join('/');
         const responsavel = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) ? (window.currentUser.nome || window.currentUser.username) : 'Sistema';
-        const registroHist = `[INATIVAÇÃO ${new Date().toLocaleString('pt-BR')}] Data Desligamento: ${dtFmt} (Por: ${responsavel})${motivo ? ' | Motivo: ' + motivo : ''}`;
+        const registroHist = `[INATIVAÇÃO ${new Date().toLocaleString('pt-BR')}] Data Desligamento: ${dtFmt} | Tipo: ${tipoDesligamento} | Motivo: ${motivoDesligamento} (Por: ${responsavel})${motivo ? ' | Obs: ' + motivo : ''}`;
         const obsAtual = (colab && colab.observacoes) ? colab.observacoes : (document.getElementById('colObservacoes').value || '');
         const novaObs = obsAtual ? `${obsAtual}\n${registroHist}` : registroHist;
 
         await db.updateColaborador(id, {
             status: 'Inativo',
             data_desligamento: dataDesligamento,
+            tipo_desligamento: tipoDesligamento,
+            motivo_desligamento: motivoDesligamento,
             observacoes: novaObs
         });
 

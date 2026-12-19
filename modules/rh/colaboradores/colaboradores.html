@@ -766,6 +766,31 @@
                     <label>Data de Desligamento</label>
                     <input type="date" id="colDataDesligamento" placeholder="Preencher se inativo">
                 </div>
+
+                <div class="form-group-dark">
+                    <label>Tipo de Desligamento</label>
+                    <select id="colTipoDesligamento" class="dark-select">
+                        <option value="">Não informado</option>
+                        <option value="Involuntário">Involuntário (Iniciativa da Empresa)</option>
+                        <option value="Voluntário">Voluntário (Pedido de Demissão)</option>
+                        <option value="Término de Contrato">Término de Contrato / Experiência</option>
+                        <option value="Acordo">Acordo Trabalhista</option>
+                    </select>
+                </div>
+
+                <div class="form-group-dark">
+                    <label>Motivo do Desligamento</label>
+                    <select id="colMotivoDesligamento" class="dark-select">
+                        <option value="">Não informado</option>
+                        <option value="Sem Justa Causa">Demissão sem Justa Causa</option>
+                        <option value="Justa Causa">Demissão por Justa Causa</option>
+                        <option value="Pedido de Demissão">Pedido de Demissão</option>
+                        <option value="Término de Experiência">Término de Experiência</option>
+                        <option value="Acordo Trabalhista">Acordo Trabalhista</option>
+                        <option value="Abandono de Emprego">Abandono de Emprego</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                </div>
                 
                 <div class="form-group-dark"><label>Salário Base (R$)</label><input type="text" id="colSalario" placeholder="R$ 0,00" oninput="window.mascaraMoeda(this)"></div>
                 <div class="form-group-dark"><label>E-mail Corporativo</label><input type="email" id="colEmailCorp" placeholder="nome@empresa.com.br"></div>
@@ -1142,6 +1167,29 @@
             <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Data de Inativação / Desligamento *</label>
                 <input type="date" id="inativarDataDesligamento">
+            </div>
+
+            <div class="form-group-dark" style="margin-bottom: 14px;">
+                <label>Tipo de Desligamento *</label>
+                <select id="inativarTipoDesligamento" class="dark-select">
+                    <option value="Involuntário">Involuntário (Iniciativa da Empresa)</option>
+                    <option value="Voluntário">Voluntário (Pedido de Demissão)</option>
+                    <option value="Término de Contrato">Término de Contrato / Experiência</option>
+                    <option value="Acordo">Acordo Trabalhista</option>
+                </select>
+            </div>
+
+            <div class="form-group-dark" style="margin-bottom: 14px;">
+                <label>Motivo Principal *</label>
+                <select id="inativarMotivoDesligamento" class="dark-select">
+                    <option value="Sem Justa Causa">Demissão sem Justa Causa</option>
+                    <option value="Justa Causa">Demissão por Justa Causa</option>
+                    <option value="Pedido de Demissão">Pedido de Demissão</option>
+                    <option value="Término de Experiência">Término de Experiência</option>
+                    <option value="Acordo Trabalhista">Acordo Trabalhista</option>
+                    <option value="Abandono de Emprego">Abandono de Emprego</option>
+                    <option value="Outros">Outros</option>
+                </select>
             </div>
 
             <div class="form-group-dark">

@@ -41,6 +41,25 @@
         <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">Atestados (30 Dias)</h4>
         <div id="kpiAtestados" style="font-size: 2.2rem; font-weight: 900; color: #f59e0b;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
     </div>
+    <div class="config-card-dark" style="text-align: center; border-bottom: 3px solid #06b6d4;">
+        <h4 style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.75rem;">Turnover (Mês)</h4>
+        <div id="kpiTurnoverMes" style="font-size: 2.2rem; font-weight: 900; color: #06b6d4;"><i class="fas fa-spinner fa-spin" style="font-size: 1.5rem;"></i></div>
+        <div id="kpiTurnoverSub" style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Adm: 0 | Desl: 0</div>
+    </div>
+</div>
+
+<!-- GRÁFICOS DE TURNOVER E DESLIGAMENTOS -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 25px; animation: terminalFadeIn 0.42s ease-out;">
+    <div class="content-panel" style="padding: 20px; margin-bottom: 0;">
+        <h4 style="color: #fff; margin-top: 0; margin-bottom: 5px; font-size: 1rem;"><i class="fas fa-exchange-alt" style="color: #06b6d4;"></i> Evolução de Turnover (Últimos 6 Meses)</h4>
+        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Admissões x Desligamentos e Taxa Mensal (%)</p>
+        <div id="graficoTurnover" style="width: 100%; height: 300px;"></div>
+    </div>
+    <div class="content-panel" style="padding: 20px; margin-bottom: 0;">
+        <h4 style="color: #fff; margin-top: 0; margin-bottom: 5px; font-size: 1rem;"><i class="fas fa-user-slash" style="color: #ef4444;"></i> Motivos de Desligamento (Últimos 12 Meses)</h4>
+        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Distribuição das saídas registradas na base</p>
+        <div id="graficoMotivosDesligamento" style="width: 100%; height: 300px;"></div>
+    </div>
 </div>
 
 <!-- NOVOS GRÁFICOS: Contratos e Setores -->
