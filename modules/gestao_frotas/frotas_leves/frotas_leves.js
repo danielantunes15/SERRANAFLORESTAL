@@ -15,19 +15,22 @@ function getFlSupabase() {
     return null;
 }
 
+function getFlUser() {
+    if (typeof window.currentUser !== 'undefined' && window.currentUser) return window.currentUser;
+    if (typeof currentUser !== 'undefined' && currentUser) return currentUser;
+    return null;
+}
+
 function getFlFilialAtiva() {
-    if (typeof currentUser !== 'undefined' && currentUser) {
-        const isGlobal = currentUser.role === 'SuperAdmin' || currentUser.filial_id === null || currentUser.is_global_session === true;
-        if (isGlobal) return null;
-        return currentUser.filial_id || null;
-    }
+    const u = getFlUser();
+    if (!u) return null;
+    if (u.filial_id) return u.filial_id;
     return null;
 }
 
 function getFlUsuarioLogado() {
-    if (typeof currentUser !== 'undefined' && currentUser) {
-        return currentUser.nome || currentUser.username || 'Portaria';
-    }
+    const u = getFlUser();
+    if (u) return u.nome || u.username || 'Portaria';
     return 'Portaria';
 }
 
@@ -58,8 +61,6 @@ function flEscaparHtml(str) {
 
 async function carregarColaboradoresAtivosFl() {
     const datalist = document.getElementById('flListaColaboradoresAtivos');
-    if (!datalist) return;
-
     try {
         let colabs = [];
         if (typeof db !== 'undefined' && typeof db.getColaboradores === 'function') {
@@ -85,19 +86,20 @@ async function carregarColaboradoresAtivosFl() {
 
         window.__flColaboradores = ativos;
 
-        const nomesUnicos = new Set();
-        const opcoes = [];
-        ativos.forEach(c => {
-            const nome = String(c.nome).trim();
-            if (!nome || nomesUnicos.has(nome.toLowerCase())) return;
-            nomesUnicos.add(nome.toLowerCase());
-            const funcao = c.funcao ? ` (${flEscaparHtml(c.funcao)})` : '';
-            opcoes.push(`<option value="${flEscaparHtml(nome)}">${flEscaparHtml(nome)}${funcao}</option>`);
-        });
-
-        datalist.innerHTML = opcoes.join('');
+        if (datalist) {
+            const nomesUnicos = new Set();
+            const opcoes = [];
+            ativos.forEach(c => {
+                const nome = String(c.nome).trim();
+                if (!nome || nomesUnicos.has(nome.toLowerCase())) return;
+                nomesUnicos.add(nome.toLowerCase());
+                const funcao = c.funcao ? ` (${flEscaparHtml(c.funcao)})` : '';
+                opcoes.push(`<option value="${flEscaparHtml(nome)}">${flEscaparHtml(nome)}${funcao}</option>`);
+            });
+            datalist.innerHTML = opcoes.join('');
+        }
     } catch (e) {
-        console.warn('[Frotas Leves] Não foi possível carregar colaboradores do RH:', e);
+        console.warn('[Frotas Leves] Aviso ao carregar colaboradores:', e);
     }
 }
 
@@ -105,106 +107,110 @@ window.initFrotaLeves = async function() {
     const supa = getFlSupabase();
     const filialId = getFlFilialAtiva();
 
+    // Garante que a tela principal esteja visível ao abrir o menu
+    document.getElementById('flTelaChecklist')?.classList.add('hidden');
+    document.getElementById('flTelaDetalheChecklist')?.classList.add('hidden');
+    document.getElementById('flTelaPrincipal')?.classList.remove('hidden');
+
     // Carrega colaboradores ativos do RH em paralelo
     carregarColaboradoresAtivosFl();
 
+    let docsBase = [];
     try {
-        // 1. Puxa automaticamente todos os veículos ativos na categoria "Frota Leve" de Cadastros e Documentos
-        let docsBase = [];
         if (typeof db !== 'undefined' && typeof db.getFrotasDocumentos === 'function') {
             docsBase = (await db.getFrotasDocumentos()) || [];
-        } else if (supa) {
+        }
+    } catch (eDb) {
+        console.warn('[Frotas Leves] Falha em db.getFrotasDocumentos, tentando direto no Supabase:', eDb);
+    }
+
+    if ((!docsBase || docsBase.length === 0) && supa) {
+        try {
             let qDocs = supa.from('frotas_documentos').select('*');
             if (filialId) qDocs = qDocs.eq('filial_id', filialId);
             const { data, error } = await qDocs;
-            if (error) throw error;
-            docsBase = data || [];
+            if (!error && data) docsBase = data;
+        } catch (eSupa) {
+            console.warn('[Frotas Leves] Falha direta em frotas_documentos:', eSupa);
+        }
+    }
+
+    const levesDocs = (docsBase || []).filter(v => {
+        if (v.ativo === false) return false;
+        const cat = String(v.tipo_veiculo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+        return cat.includes('LEVE');
+    });
+
+    const mapaCfg = new Map();
+    if (supa) {
+        try {
+            let qCfg = supa.from('frotas_leves_config').select('*');
+            if (filialId) qCfg = qCfg.eq('filial_id', filialId);
+            const { data: configs, error: errCfg } = await qCfg;
+            if (!errCfg && configs) {
+                configs.forEach(c => mapaCfg.set(String(c.frota_documento_id), c));
+            }
+        } catch (eCfg) {
+            console.warn('[Frotas Leves] Aviso frotas_leves_config:', eCfg);
+        }
+    }
+
+    window.__flMovimentacoes = [];
+    if (supa) {
+        try {
+            let qMov = supa.from('frotas_leves_movimentacoes').select('*').order('data_saida', { ascending: false }).limit(500);
+            if (filialId) qMov = qMov.eq('filial_id', filialId);
+            const { data: movs, error: errMov } = await qMov;
+            if (!errMov && movs) {
+                window.__flMovimentacoes = movs;
+            }
+        } catch (eMov) {
+            console.warn('[Frotas Leves] Aviso frotas_leves_movimentacoes:', eMov);
+        }
+    }
+
+    const movAbertaPorDoc = new Map();
+    window.__flMovimentacoes
+        .filter(m => m.status === 'EM_ABERTO')
+        .forEach(m => movAbertaPorDoc.set(String(m.frota_documento_id), m));
+
+    window.__flVeiculos = levesDocs.map(doc => {
+        const docId = String(doc.id || doc.placa);
+        const cfg = mapaCfg.get(docId) || {};
+        const regime = cfg.regime_uso || 'COMPARTILHADO';
+        const movAberta = movAbertaPorDoc.get(docId) || null;
+
+        let statusFinal = cfg.status || 'DISPONIVEL';
+        if (movAberta) {
+            statusFinal = 'EM_USO';
+        } else if (statusFinal !== 'MANUTENCAO' && regime === 'FIXO') {
+            statusFinal = 'EM_USO_FIXO';
         }
 
-        const levesDocs = docsBase.filter(v => {
-            if (v.ativo === false) return false;
-            const cat = String(v.tipo_veiculo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-            return cat.includes('LEVE');
-        });
+        return {
+            doc_id: docId,
+            filial_id: doc.filial_id || null,
+            placa: (doc.placa || '').toUpperCase(),
+            modelo: doc.marca_modelo || 'Modelo não informado',
+            apelido: doc.apelido || '',
+            cor: doc.cor || '',
+            regime_uso: regime,
+            motorista_fixo: cfg.motorista_fixo || '',
+            setor_responsavel: cfg.setor_responsavel || '',
+            km_atual: Number(cfg.km_atual || 0),
+            status: statusFinal,
+            mov_aberta: movAberta,
+            observacoes: cfg.observacoes || ''
+        };
+    }).sort((a, b) => a.placa.localeCompare(b.placa));
 
-        // 2. Carrega configurações complementares (sem travar a listagem se a tabela ainda não existir)
-        const mapaCfg = new Map();
-        if (supa) {
-            try {
-                let qCfg = supa.from('frotas_leves_config').select('*');
-                if (filialId) qCfg = qCfg.eq('filial_id', filialId);
-                const { data: configs, error: errCfg } = await qCfg;
-                if (!errCfg && configs) {
-                    configs.forEach(c => mapaCfg.set(String(c.frota_documento_id), c));
-                } else if (errCfg) {
-                    console.warn('[Frotas Leves] Aviso frotas_leves_config:', errCfg.message);
-                }
-            } catch (eCfg) {
-                console.warn('[Frotas Leves] Falha ao ler frotas_leves_config:', eCfg);
-            }
-        }
+    atualizarKpisFrotaLeve();
+    renderizarPortariaFrotaLeve();
+    renderizarTabelaVeiculosLeves();
+    renderizarHistoricoFrotaLeve();
 
-        // 3. Carrega movimentações (Portaria / Diário de Bordo)
-        window.__flMovimentacoes = [];
-        if (supa) {
-            try {
-                let qMov = supa.from('frotas_leves_movimentacoes').select('*').order('data_saida', { ascending: false }).limit(500);
-                if (filialId) qMov = qMov.eq('filial_id', filialId);
-                const { data: movs, error: errMov } = await qMov;
-                if (!errMov && movs) {
-                    window.__flMovimentacoes = movs;
-                } else if (errMov) {
-                    console.warn('[Frotas Leves] Aviso frotas_leves_movimentacoes:', errMov.message);
-                }
-            } catch (eMov) {
-                console.warn('[Frotas Leves] Falha ao ler frotas_leves_movimentacoes:', eMov);
-            }
-        }
-
-        const movAbertaPorDoc = new Map();
-        window.__flMovimentacoes
-            .filter(m => m.status === 'EM_ABERTO')
-            .forEach(m => movAbertaPorDoc.set(String(m.frota_documento_id), m));
-
-        // 4. Mescla Cadastros e Documentos + Configurações de Frota Leve
-        // Carros com regime FIXO ficam automaticamente como EM_USO_FIXO (exceto se em MANUTENCAO ou com saída EM_ABERTO)
-        window.__flVeiculos = levesDocs.map(doc => {
-            const docId = String(doc.id || doc.placa);
-            const cfg = mapaCfg.get(docId) || {};
-            const regime = cfg.regime_uso || 'COMPARTILHADO';
-            const movAberta = movAbertaPorDoc.get(docId) || null;
-
-            let statusFinal = cfg.status || 'DISPONIVEL';
-            if (movAberta) {
-                statusFinal = 'EM_USO';
-            } else if (statusFinal !== 'MANUTENCAO' && regime === 'FIXO') {
-                statusFinal = 'EM_USO_FIXO';
-            }
-
-            return {
-                doc_id: docId,
-                filial_id: doc.filial_id || null,
-                placa: (doc.placa || '').toUpperCase(),
-                modelo: doc.marca_modelo || 'Modelo não informado',
-                apelido: doc.apelido || '',
-                cor: doc.cor || '',
-                regime_uso: regime,
-                motorista_fixo: cfg.motorista_fixo || '',
-                setor_responsavel: cfg.setor_responsavel || '',
-                km_atual: Number(cfg.km_atual || 0),
-                status: statusFinal,
-                mov_aberta: movAberta,
-                observacoes: cfg.observacoes || ''
-            };
-        }).sort((a, b) => a.placa.localeCompare(b.placa));
-
-        atualizarKpisFrotaLeve();
-        renderizarPortariaFrotaLeve();
-        renderizarTabelaVeiculosLeves();
-        renderizarHistoricoFrotaLeve();
-    } catch (e) {
-        console.error('[Frotas Leves] Erro ao carregar dados:', e);
-        flToast('Erro ao carregar Frotas Leves: ' + (e.message || e), 'error');
+    if (typeof window.carregarChecklistsRealizadosFL === 'function') {
+        window.carregarChecklistsRealizadosFL();
     }
 };
 
@@ -223,7 +229,7 @@ function atualizarKpisFrotaLeve() {
 }
 
 window.alternarAbaFrotaLeve = function(aba) {
-    ['portaria', 'veiculos', 'historico'].forEach(id => {
+    ['portaria', 'veiculos', 'historico', 'checklists'].forEach(id => {
         const div = document.getElementById('flAba' + id.charAt(0).toUpperCase() + id.slice(1));
         const btn = document.getElementById('flTabBtn' + id.charAt(0).toUpperCase() + id.slice(1));
         if (div) div.classList.toggle('hidden', id !== aba);
@@ -233,6 +239,10 @@ window.alternarAbaFrotaLeve = function(aba) {
                 : 'px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
         }
     });
+
+    if (aba === 'checklists' && typeof window.carregarChecklistsRealizadosFL === 'function') {
+        window.carregarChecklistsRealizadosFL();
+    }
 };
 
 window.renderizarPortariaFrotaLeve = function() {
@@ -241,7 +251,6 @@ window.renderizarPortariaFrotaLeve = function() {
 
     const busca = (document.getElementById('flBuscaPortaria')?.value || '').toLowerCase().trim();
 
-    // 1. Saídas registradas na portaria em aberto
     const emAberto = window.__flMovimentacoes.filter(m => {
         if (m.status !== 'EM_ABERTO') return false;
         if (!busca) return true;
@@ -254,7 +263,6 @@ window.renderizarPortariaFrotaLeve = function() {
         );
     });
 
-    // 2. Carros com Motorista Fixo em uso contínuo pelo titular (sem empréstimo/saída avulsa aberta)
     const fixosEmUso = window.__flVeiculos.filter(v => {
         if (v.status !== 'EM_USO_FIXO') return false;
         if (!busca) return true;
@@ -353,9 +361,14 @@ window.renderizarPortariaFrotaLeve = function() {
                     </div>
                 </div>
             </div>
-            <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="w-full py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
-                <i class="fas fa-exchange-alt"></i> Registrar Empréstimo / Saída
-            </button>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fas fa-exchange-alt"></i> Empréstimo
+                </button>
+                <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fas fa-clipboard-check"></i> Checklist
+                </button>
+            </div>
         </div>
     `);
 
@@ -419,11 +432,14 @@ window.renderizarTabelaVeiculosLeves = function() {
                 </td>
                 <td class="p-3.5 font-mono text-slate-200">${Number(v.km_atual || 0).toLocaleString('pt-BR')} km</td>
                 <td class="p-3.5">${badgeStatus}</td>
-                <td class="p-3.5 text-right space-x-1">
+                <td class="p-3.5 text-right space-x-1 whitespace-nowrap">
                     ${podeSair ? `
                         <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-xs font-semibold cursor-pointer" title="${v.status === 'EM_USO_FIXO' ? 'Registrar Empréstimo / Saída' : 'Registrar Saída'}">
                             <i class="fas fa-sign-out-alt"></i>
                         </button>` : ''}
+                    <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 text-xs font-semibold cursor-pointer" title="Preencher Checklist">
+                        <i class="fas fa-clipboard-check"></i>
+                    </button>
                     <button onclick="abrirModalConfigVeiculoLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs cursor-pointer" title="Configurar Motorista Fixo / KM">
                         <i class="fas fa-user-cog"></i> Configurar
                     </button>
@@ -585,7 +601,6 @@ window.salvarConfigVeiculoLeve = async function() {
 };
 
 window.abrirModalSaidaFrotaLeve = function(docIdPre = null) {
-    // Permite saída para veículos DISPONIVEL ou EM_USO_FIXO (para registrar empréstimo/viagem do carro fixo)
     const disponiveis = window.__flVeiculos.filter(v => v.status === 'DISPONIVEL' || v.status === 'EM_USO_FIXO');
     if (disponiveis.length === 0) {
         flToast('Não há veículos leves disponíveis para saída no momento.', 'error');

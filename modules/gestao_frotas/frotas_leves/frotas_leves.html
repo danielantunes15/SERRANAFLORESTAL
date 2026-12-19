@@ -1,7 +1,8 @@
-<div class="p-4 md:p-6 space-y-6 text-slate-100">
-    <!-- Lista de Colaboradores Ativos do RH (Autocomplete) -->
-    <datalist id="flListaColaboradoresAtivos"></datalist>
+<!-- Lista de Colaboradores Ativos do RH (Autocomplete) -->
+<datalist id="flListaColaboradoresAtivos"></datalist>
 
+<!-- TELA PRINCIPAL: FROTAS LEVES & PORTARIA -->
+<div id="flTelaPrincipal" class="p-4 md:p-6 space-y-6 text-slate-100">
     <!-- Cabeçalho -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-800/80 border border-slate-700/80 rounded-xl p-5">
         <div>
@@ -12,12 +13,15 @@
                 Controle de Frotas Leves &amp; Portaria
             </h2>
             <p class="text-sm text-slate-400 mt-1">
-                Veículos ativos da categoria <strong class="text-emerald-400">Frota Leve</strong> integrados ao controle de bordo, portaria e colaboradores ativos do RH.
+                Veículos ativos da categoria <strong class="text-emerald-400">Frota Leve</strong> integrados ao controle de bordo, portaria, checklist e colaboradores ativos do RH.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <button onclick="abrirModalSaidaFrotaLeve()" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
                 <i class="fas fa-sign-out-alt"></i> Registrar Saída (Portaria)
+            </button>
+            <button onclick="abrirModalChecklistFL()" class="px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
+                <i class="fas fa-clipboard-check"></i> Novo Checklist
             </button>
             <button onclick="initFrotaLeves()" class="px-3 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm transition cursor-pointer" title="Atualizar dados">
                 <i class="fas fa-sync-alt"></i>
@@ -49,7 +53,7 @@
                 <i class="fas fa-route text-sky-400"></i>
             </div>
             <div id="flKpiEmUso" class="text-2xl font-extrabold text-sky-400 mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1">Saídas em aberto</div>
+            <div class="text-xs text-slate-400 mt-1">Saídas em aberto + Fixos</div>
         </div>
         <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
             <div class="flex items-center justify-between">
@@ -72,13 +76,16 @@
         <button id="flTabBtnHistorico" onclick="alternarAbaFrotaLeve('historico')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
             <i class="fas fa-clipboard-list mr-2"></i>Diário de Bordo (Histórico)
         </button>
+        <button id="flTabBtnChecklists" onclick="alternarAbaFrotaLeve('checklists')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
+            <i class="fas fa-clipboard-check mr-2"></i>Checklists Realizados
+        </button>
     </div>
 
     <!-- ABA 1: PORTARIA & EM CIRCULAÇÃO -->
     <div id="flAbaPortaria" class="space-y-4">
         <div class="flex flex-col sm:flex-row gap-3 justify-between items-center">
             <input type="text" id="flBuscaPortaria" oninput="renderizarPortariaFrotaLeve()" placeholder="Buscar placa, condutor atual, motorista fixo ou destino..." class="w-full sm:w-96 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
-            <span class="text-xs text-slate-400">Exibindo veículos atualmente fora da base (aguardando retorno)</span>
+            <span class="text-xs text-slate-400">Exibindo veículos em circulação (saídas abertas e motoristas fixos)</span>
         </div>
 
         <div id="flListaEmCirculacao" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
@@ -148,7 +155,37 @@
             </table>
         </div>
     </div>
+
+    <!-- ABA 4: CHECKLISTS REALIZADOS -->
+    <div id="flAbaChecklists" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-3 items-center justify-between bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/70">
+            <div class="flex flex-wrap gap-2 items-center">
+                <input type="text" id="flBuscaChecklists" oninput="renderizarListaChecklistsFL()" placeholder="Buscar placa, motorista ou observação..." class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white w-64">
+                <select id="flFiltroChkStatus" onchange="renderizarListaChecklistsFL()" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white">
+                    <option value="">Todos</option>
+                    <option value="COM_AVARIA">Com Não Conformidade</option>
+                    <option value="TUDO_OK">100% Conforme</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="sincronizarChecklistsOfflineFL(false)" class="px-3.5 py-2 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 hover:bg-amber-600/30 text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-sync-alt"></i> Sincronizar Offline
+                </button>
+                <button onclick="abrirModalChecklistFL()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                    <i class="fas fa-plus"></i> Novo Checklist
+                </button>
+            </div>
+        </div>
+
+        <div id="flListaChecklistsRealizados" class="space-y-2.5"></div>
+    </div>
 </div>
+
+<!-- TELA INTERNA: FORMULÁRIO DE CHECKLIST -->
+<div id="flTelaChecklist" class="hidden p-4 md:p-6 text-slate-100"></div>
+
+<!-- TELA INTERNA: DETALHES DO CHECKLIST REALIZADO -->
+<div id="flTelaDetalheChecklist" class="hidden p-4 md:p-6 text-slate-100"></div>
 
 <!-- MODAL: CONFIGURAR MOTORISTA FIXO / REGIME / KM -->
 <div id="modalFlConfig" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
