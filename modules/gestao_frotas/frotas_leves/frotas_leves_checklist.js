@@ -112,6 +112,12 @@
         return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     }
 
+    function getAgoraDatetimeLocal() {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
     // ==================== FILA OFFLINE (INDEXEDDB) ====================
     function abrirIDB() {
         return new Promise((resolve, reject) => {
@@ -203,6 +209,7 @@
         const supa = getSupa();
         if (!supa) throw new Error('Sem conexão com o servidor.');
 
+        // 1. Upload das 3 fotos
         const urlsEv = [null, null, null];
         for (let i = 0; i < 3; i++) {
             if (reg.evidencias_blobs && reg.evidencias_blobs[i]) {
@@ -210,11 +217,13 @@
             }
         }
 
+        // 2. Upload da assinatura
         let assinaturaUrl = null;
         if (reg.assinatura_blob) {
             assinaturaUrl = await uploadArquivoStorage(reg.assinatura_blob, `assinaturas/${reg.payload.placa}`, 'assinatura.png');
         }
 
+        // 3. Salva o Checklist
         const finalPayload = {
             ...reg.payload,
             evidencia_01: urlsEv[0],
@@ -222,9 +231,21 @@
             evidencia_03: urlsEv[2],
             assinatura_url: assinaturaUrl
         };
+        const { error: errChk } = await supa.from('frotas_leves_checklists').insert([finalPayload]);
+        if (errChk) throw errChk;
 
-        const { error } = await supa.from('frotas_leves_checklists').insert([finalPayload]);
-        if (error) throw error;
+        // 4. Se marcado "Iniciar Utilização / Saída", registra automaticamente na Portaria / Diário de Bordo
+        if (reg.movimentacao_payload) {
+            const { error: errMov } = await supa.from('frotas_leves_movimentacoes').insert([reg.movimentacao_payload]);
+            if (errMov) throw errMov;
+        }
+
+        if (reg.config_payload) {
+            const { error: errCfg } = await supa
+                .from('frotas_leves_config')
+                .upsert([reg.config_payload], { onConflict: 'frota_documento_id' });
+            if (errCfg) throw errCfg;
+        }
     }
 
     window.sincronizarChecklistsOfflineFL = async function (silencioso = false) {
@@ -252,7 +273,7 @@
             atualizarBadgeOfflineUI(restantes.length);
             if (enviados > 0) {
                 toast(`${enviados} checklist(s) offline sincronizado(s)!`);
-                window.carregarChecklistsRealizadosFL();
+                if (typeof window.initFrotaLeves === 'function') window.initFrotaLeves();
             } else if (!silencioso) {
                 toast('Ainda não foi possível sincronizar. Verifique a conexão.', 'error');
             }
@@ -532,6 +553,7 @@
                 </div>
             </div>
 
+            <!-- 1. Veículo, Data/Hora e KM Inicial -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-800/80 p-4 md:p-5 rounded-xl border border-slate-700/80">
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Veículo *</label>
@@ -547,6 +569,39 @@
                 </div>
             </div>
 
+            <!-- 2. Opção de Saída / Horário de Início Automático -->
+            <div class="bg-emerald-950/30 border border-emerald-500/35 rounded-xl p-4 md:p-5 space-y-3.5">
+                <label class="flex items-center gap-3 cursor-pointer select-none">
+                    <input type="checkbox" id="flChkIniciarUso" checked onchange="toggleCamposSaidaChecklistFL()" class="w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+                    <div>
+                        <span class="text-sm font-bold text-emerald-300 block">Iniciar utilização do veículo agora (Registrar Saída)</span>
+                        <span class="text-xs text-slate-400">Coloca o carro automaticamente como "Em Circulação" com horário de início e libera o botão de registrar horário fim ao retornar.</span>
+                    </div>
+                </label>
+
+                <div id="flChkCamposSaida" class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Horário de Início *</label>
+                        <input type="datetime-local" id="flChkHoraInicio" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Destino / Atividade *</label>
+                        <input type="text" id="flChkDestino" placeholder="Ex: Fazenda X, Base, Rota..." class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Combustível na Saída</label>
+                        <select id="flChkCombustivel" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm">
+                            <option value="Cheio">Cheio (4/4)</option>
+                            <option value="3/4">3/4</option>
+                            <option value="Meio Tanque">Meio Tanque (2/4)</option>
+                            <option value="1/4">1/4</option>
+                            <option value="Reserva">Reserva</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contadores -->
             <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-800/60 px-4 py-3 rounded-xl border border-slate-700/70 text-xs font-bold">
                 <div class="flex flex-wrap gap-5">
                     <span class="text-emerald-400">CONFORME: <strong id="flChkCountOk">41</strong></span>
@@ -556,13 +611,16 @@
                 <span class="text-slate-400 font-normal">Toque para alterar o status de cada item</span>
             </div>
 
+            <!-- 3. Itens do Checklist -->
             <div id="flChkContainerGrupos" class="space-y-4"></div>
 
+            <!-- 4. Observações -->
             <div class="bg-slate-800/80 p-4 md:p-5 rounded-xl border border-slate-700/80 space-y-2">
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Observações</label>
                 <textarea id="flChkObs" rows="3" placeholder="Descreva avarias, barulhos ou pendências encontradas..." class="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"></textarea>
             </div>
 
+            <!-- 5. Evidências 01, 02, 03 -->
             <div class="bg-slate-800/80 p-4 md:p-5 rounded-xl border border-slate-700/80 space-y-3">
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">
                     <i class="fas fa-camera text-sky-400 mr-1"></i> Evidências (Fotos)
@@ -581,6 +639,7 @@
                 </div>
             </div>
 
+            <!-- 6. Motorista (RH) + 7. Localização (Antes da Assinatura) -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="bg-slate-800/80 p-4 md:p-5 rounded-xl border border-slate-700/80 space-y-2 relative">
                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Motorista (Lista do RH) *</label>
@@ -608,6 +667,7 @@
                 </div>
             </div>
 
+            <!-- 8. Assinatura -->
             <div class="bg-slate-800/80 p-4 md:p-5 rounded-xl border border-slate-700/80 space-y-2">
                 <div class="flex items-center justify-between">
                     <label class="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -620,18 +680,31 @@
                 <canvas id="flChkCanvasAssinatura" width="900" height="200" class="w-full h-44 bg-white rounded-xl touch-none cursor-crosshair"></canvas>
             </div>
 
+            <!-- Botões Finais -->
             <div class="flex flex-col sm:flex-row justify-end gap-3 pt-2 pb-8">
                 <button type="button" onclick="fecharModalChecklistFL()" class="px-6 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold text-slate-300 cursor-pointer">
                     Cancelar e Voltar
                 </button>
                 <button type="button" id="btnSalvarChecklistFL" onclick="salvarChecklistFL()" class="px-8 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-base font-extrabold text-white cursor-pointer">
-                    <i class="fas fa-save mr-1.5"></i> Salvar Checklist
+                    <i class="fas fa-save mr-1.5"></i> Salvar Checklist e Iniciar Uso
                 </button>
             </div>
         </div>`;
 
         inicializarCanvasAssinatura();
     }
+
+    window.toggleCamposSaidaChecklistFL = function () {
+        const marcado = document.getElementById('flChkIniciarUso')?.checked;
+        const box = document.getElementById('flChkCamposSaida');
+        const btn = document.getElementById('btnSalvarChecklistFL');
+        if (box) box.classList.toggle('hidden', !marcado);
+        if (btn) {
+            btn.innerHTML = marcado
+                ? '<i class="fas fa-save mr-1.5"></i> Salvar Checklist e Iniciar Uso'
+                : '<i class="fas fa-save mr-1.5"></i> Salvar Apenas Checklist';
+        }
+    };
 
     function inicializarCanvasAssinatura() {
         const canvas = document.getElementById('flChkCanvasAssinatura');
@@ -724,6 +797,20 @@
     window.selecionarMotoristaFL = function (nome) {
         document.getElementById('flChkMotorista').value = nome;
         document.getElementById('flChkDropdownMotoristas')?.classList.add('hidden');
+
+        // Se ainda não escolheu o veículo, seleciona automaticamente o carro fixo desse motorista (se existir)
+        const sel = document.getElementById('flChkVeiculo');
+        if (sel && !sel.value) {
+            const carroFixo = (window.__flVeiculos || []).find(v =>
+                v.regime_uso === 'FIXO' &&
+                (v.motorista_fixo || '').trim().toLowerCase() === nome.trim().toLowerCase()
+            );
+            if (carroFixo) {
+                sel.value = carroFixo.doc_id;
+                aoTrocarVeiculoChecklistFL();
+                toast(`Veículo fixo ${carroFixo.placa} selecionado automaticamente!`, 'info');
+            }
+        }
     };
 
     window.previewFotoChecklistFL = function (num) {
@@ -817,10 +904,11 @@
 
         const sel = document.getElementById('flChkVeiculo');
         sel.innerHTML = `<option value="">Selecione o veículo...</option>` + veiculos.map(v =>
-            `<option value="${v.doc_id}">${v.placa} — ${v.modelo}</option>`
+            `<option value="${v.doc_id}">${v.placa} — ${v.modelo} ${v.regime_uso === 'FIXO' ? `(Fixo: ${v.motorista_fixo})` : ''}</option>`
         ).join('');
 
         document.getElementById('flChkDataHora').value = new Date().toLocaleString('pt-BR');
+        document.getElementById('flChkHoraInicio').value = getAgoraDatetimeLocal();
         limparAssinaturaChecklistFL();
 
         const statusRede = document.getElementById('flChkStatusRede');
@@ -878,8 +966,16 @@
         const localizacao = document.getElementById('flChkLocalizacao').value.trim();
         const observacoes = document.getElementById('flChkObs').value.trim();
 
+        const iniciarUso = document.getElementById('flChkIniciarUso')?.checked;
+        const horaInicioVal = document.getElementById('flChkHoraInicio')?.value;
+        const destino = (document.getElementById('flChkDestino')?.value || '').trim();
+        const combustivel = document.getElementById('flChkCombustivel')?.value || 'Cheio';
+
         if (!veic || !motorista || isNaN(km)) {
             return toast('Preencha Veículo, KM Inicial e Motorista.', 'error');
+        }
+        if (iniciarUso && !destino) {
+            return toast('Informe o Destino / Atividade para iniciar a utilização do veículo.', 'error');
         }
         if (!assinaturaTemTraco) {
             return toast('A assinatura é obrigatória.', 'error');
@@ -900,8 +996,12 @@
             const assBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
 
             const vals = Object.values(estadoItens);
+            const filialId = veic.filial_id || (window.currentUser?.filial_id || null);
+            const usuarioAtual = window.currentUser?.nome || window.currentUser?.username || 'Sistema';
+            const dataSaidaIso = horaInicioVal ? new Date(horaInicioVal).toISOString() : new Date().toISOString();
+
             const payload = {
-                filial_id: veic.filial_id || (window.currentUser?.filial_id || null),
+                filial_id: filialId,
                 frota_documento_id: veic.doc_id,
                 placa: veic.placa,
                 veiculo_modelo: veic.modelo,
@@ -914,12 +1014,55 @@
                 total_na: vals.filter(v => v === 'N/A').length,
                 observacoes: observacoes || null,
                 motorista,
-                criado_por: window.currentUser?.nome || window.currentUser?.username || 'Sistema'
+                criado_por: usuarioAtual
             };
+
+            let movimentacaoPayload = null;
+            let configPayload = null;
+
+            if (iniciarUso) {
+                let tipoUtilizacao = 'COMPARTILHADO';
+                if (veic.regime_uso === 'FIXO') {
+                    const fixoNorm = (veic.motorista_fixo || '').trim().toLowerCase();
+                    tipoUtilizacao = (motorista.toLowerCase() === fixoNorm) ? 'TITULAR' : 'EMPRESTIMO_FIXO';
+                }
+
+                movimentacaoPayload = {
+                    filial_id: filialId,
+                    frota_documento_id: veic.doc_id,
+                    placa: veic.placa,
+                    modelo: veic.modelo,
+                    regime_veiculo: veic.regime_uso,
+                    motorista_fixo: veic.motorista_fixo || null,
+                    condutor_atual: motorista,
+                    tipo_utilizacao: tipoUtilizacao,
+                    destino,
+                    km_saida: km,
+                    combustivel_saida: combustivel,
+                    data_saida: dataSaidaIso,
+                    porteiro_saida: usuarioAtual,
+                    obs_saida: observacoes ? `[Checklist] ${observacoes}` : 'Saída iniciada via Checklist',
+                    status: 'EM_ABERTO'
+                };
+
+                configPayload = {
+                    frota_documento_id: veic.doc_id,
+                    filial_id: filialId,
+                    placa: veic.placa,
+                    regime_uso: veic.regime_uso,
+                    motorista_fixo: veic.motorista_fixo || null,
+                    setor_responsavel: veic.setor_responsavel || null,
+                    km_atual: km,
+                    status: 'EM_USO',
+                    atualizado_em: new Date().toISOString()
+                };
+            }
 
             const registroCompleto = {
                 local_id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                 payload,
+                movimentacao_payload: movimentacaoPayload,
+                config_payload: configPayload,
                 evidencias_blobs: evidenciasBlobs,
                 assinatura_blob: assBlob
             };
@@ -928,8 +1071,10 @@
                 try {
                     await enviarRegistroParaNuvem(registroCompleto);
                     fecharModalChecklistFL();
-                    toast(`Checklist de ${veic.placa} salvo!`);
-                    window.carregarChecklistsRealizadosFL();
+                    toast(iniciarUso
+                        ? `Checklist salvo e utilização de ${veic.placa} iniciada!`
+                        : `Checklist de ${veic.placa} salvo!`);
+                    if (typeof window.initFrotaLeves === 'function') await window.initFrotaLeves();
                     return;
                 } catch (errOnline) {
                     console.warn('[Checklist FL] Falha online, salvando offline:', errOnline);
@@ -940,14 +1085,14 @@
             const pendentes = await listarFilaOffline();
             atualizarBadgeOfflineUI(pendentes.length);
             fecharModalChecklistFL();
-            toast(`Sem internet: Checklist de ${veic.placa} salvo no aparelho! Será enviado automaticamente quando conectar.`, 'info');
+            toast(`Sem internet: Checklist e saída de ${veic.placa} salvos no aparelho! Serão enviados automaticamente quando conectar.`, 'info');
             window.carregarChecklistsRealizadosFL();
         } catch (e) {
             console.error('[Checklist FL] Erro:', e);
             toast('Erro ao salvar checklist: ' + e.message, 'error');
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-save mr-1.5"></i> Salvar Checklist';
+            toggleCamposSaidaChecklistFL();
         }
     };
 })();

@@ -34,6 +34,30 @@ function getFlUsuarioLogado() {
     return 'Portaria';
 }
 
+function getFlAgoraDatetimeLocal() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function flCalcularTempoEmUso(isoSaida) {
+    if (!isoSaida) return { texto: '-', horas: 0 };
+    const inicio = new Date(isoSaida);
+    if (isNaN(inicio.getTime())) return { texto: '-', horas: 0 };
+    const diffMs = Math.max(0, Date.now() - inicio.getTime());
+    const totalMin = Math.floor(diffMs / 60000);
+    const dias = Math.floor(totalMin / 1440);
+    const horas = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+
+    let texto = '';
+    if (dias > 0) texto = `${dias}d ${horas}h`;
+    else if (horas > 0) texto = `${horas}h ${mins}min`;
+    else texto = `${mins}min`;
+
+    return { texto, horas: totalMin / 60 };
+}
+
 function flToast(msg, tipo = 'success') {
     if (typeof window.mostrarToast === 'function') {
         window.mostrarToast(msg, tipo);
@@ -107,12 +131,10 @@ window.initFrotaLeves = async function() {
     const supa = getFlSupabase();
     const filialId = getFlFilialAtiva();
 
-    // Garante que a tela principal esteja visível ao abrir o menu
     document.getElementById('flTelaChecklist')?.classList.add('hidden');
     document.getElementById('flTelaDetalheChecklist')?.classList.add('hidden');
     document.getElementById('flTelaPrincipal')?.classList.remove('hidden');
 
-    // Carrega colaboradores ativos do RH em paralelo
     carregarColaboradoresAtivosFl();
 
     let docsBase = [];
@@ -212,6 +234,9 @@ window.initFrotaLeves = async function() {
     if (typeof window.carregarChecklistsRealizadosFL === 'function') {
         window.carregarChecklistsRealizadosFL();
     }
+    if (typeof window.carregarAlertasSistema === 'function') {
+        window.carregarAlertasSistema(false);
+    }
 };
 
 function atualizarKpisFrotaLeve() {
@@ -286,6 +311,11 @@ window.renderizarPortariaFrotaLeve = function() {
     }
 
     const cardsMov = emAberto.map(m => {
+        const tempo = flCalcularTempoEmUso(m.data_saida);
+        const corTempo = tempo.horas >= 12
+            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+            : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+
         let badgeTipo = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">Compartilhado</span>`;
         if (m.tipo_utilizacao === 'TITULAR') {
             badgeTipo = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Titular (Fixo)</span>`;
@@ -301,7 +331,12 @@ window.renderizarPortariaFrotaLeve = function() {
                             <div class="text-base font-extrabold text-white tracking-wide">${m.placa}</div>
                             <div class="text-xs text-slate-400">${m.modelo || '-'}</div>
                         </div>
-                        ${badgeTipo}
+                        <div class="flex flex-col items-end gap-1">
+                            ${badgeTipo}
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${corTempo}" title="Tempo em circulação">
+                                <i class="far fa-clock mr-1"></i>${tempo.texto}
+                            </span>
+                        </div>
                     </div>
                     <div class="pt-2 border-t border-slate-700/70 text-xs space-y-1.5">
                         <div class="flex justify-between">
@@ -613,6 +648,7 @@ window.abrirModalSaidaFrotaLeve = function(docIdPre = null) {
     `).join('');
 
     document.getElementById('flSaidaCondutor').value = '';
+    document.getElementById('flSaidaDataHora').value = getFlAgoraDatetimeLocal();
     document.getElementById('flSaidaKm').value = '';
     document.getElementById('flSaidaDestino').value = '';
     document.getElementById('flSaidaObs').value = '';
@@ -675,13 +711,20 @@ window.confirmarSaidaFrotaLeve = async function() {
     const docId = document.getElementById('flSaidaVeiculo').value;
     const veic = window.__flVeiculos.find(v => v.doc_id === String(docId));
     const condutor = document.getElementById('flSaidaCondutor').value.trim();
+    const dataHoraSaidaVal = document.getElementById('flSaidaDataHora').value;
     const kmSaida = parseFloat(document.getElementById('flSaidaKm').value);
     const combustivel = document.getElementById('flSaidaCombustivel').value;
     const destino = document.getElementById('flSaidaDestino').value.trim();
     const obs = document.getElementById('flSaidaObs').value.trim();
 
-    if (!veic || !condutor || isNaN(kmSaida) || !destino) {
-        flToast('Preencha Veículo, Condutor, KM de Saída e Destino.', 'error');
+    if (!veic || !condutor || isNaN(kmSaida) || !destino || !dataHoraSaidaVal) {
+        flToast('Preencha Veículo, Condutor, Horário de Início, KM de Saída e Destino.', 'error');
+        return;
+    }
+
+    const dtSaida = new Date(dataHoraSaidaVal);
+    if (isNaN(dtSaida.getTime())) {
+        flToast('Horário de Início inválido.', 'error');
         return;
     }
 
@@ -704,6 +747,7 @@ window.confirmarSaidaFrotaLeve = async function() {
             destino,
             km_saida: kmSaida,
             combustivel_saida: combustivel,
+            data_saida: dtSaida.toISOString(),
             porteiro_saida: getFlUsuarioLogado(),
             obs_saida: obs,
             status: 'EM_ABERTO'
@@ -741,9 +785,11 @@ window.abrirModalRetornoFrotaLeve = function(movId) {
     document.getElementById('flRetornoPlaca').value = mov.placa;
     document.getElementById('flRetornoFilialId').value = mov.filial_id || '';
     document.getElementById('flRetornoKmSaidaVal').value = mov.km_saida;
+    document.getElementById('flRetornoDataSaidaVal').value = mov.data_saida || '';
     document.getElementById('flRetornoResumoVeiculo').textContent = `${mov.placa} — ${mov.modelo || ''}`;
     document.getElementById('flRetornoResumoCondutor').textContent = `Condutor: ${mov.condutor_atual} • Destino: ${mov.destino}`;
     document.getElementById('flRetornoResumoKmSaida').textContent = `KM Saída: ${Number(mov.km_saida || 0).toLocaleString('pt-BR')} km (${flFormatarDataHora(mov.data_saida)})`;
+    document.getElementById('flRetornoDataHora').value = getFlAgoraDatetimeLocal();
     document.getElementById('flRetornoKm').value = mov.km_saida || '';
     document.getElementById('flRetornoObs').value = '';
 
@@ -759,9 +805,30 @@ window.confirmarRetornoFrotaLeve = async function() {
     const placa = document.getElementById('flRetornoPlaca').value;
     const filialIdRaw = document.getElementById('flRetornoFilialId').value;
     const kmSaida = parseFloat(document.getElementById('flRetornoKmSaidaVal').value || 0);
+    const dataSaidaVal = document.getElementById('flRetornoDataSaidaVal').value;
+    const dataHoraRetornoVal = document.getElementById('flRetornoDataHora').value;
     const kmRetorno = parseFloat(document.getElementById('flRetornoKm').value);
     const combRetorno = document.getElementById('flRetornoCombustivel').value;
     const obsRetorno = document.getElementById('flRetornoObs').value.trim();
+
+    if (!dataHoraRetornoVal) {
+        flToast('Informe o Horário Fim (Retorno).', 'error');
+        return;
+    }
+
+    const dtRetorno = new Date(dataHoraRetornoVal);
+    if (isNaN(dtRetorno.getTime())) {
+        flToast('Horário Fim inválido.', 'error');
+        return;
+    }
+
+    if (dataSaidaVal) {
+        const dtSaida = new Date(dataSaidaVal);
+        if (!isNaN(dtSaida.getTime()) && dtRetorno < dtSaida) {
+            flToast('O Horário Fim não pode ser anterior ao horário de saída.', 'error');
+            return;
+        }
+    }
 
     if (isNaN(kmRetorno) || kmRetorno < kmSaida) {
         flToast('O KM de retorno deve ser maior ou igual ao KM de saída.', 'error');
@@ -777,7 +844,7 @@ window.confirmarRetornoFrotaLeve = async function() {
             km_retorno: kmRetorno,
             km_rodado: kmRodado,
             combustivel_retorno: combRetorno,
-            data_retorno: new Date().toISOString(),
+            data_retorno: dtRetorno.toISOString(),
             porteiro_retorno: getFlUsuarioLogado(),
             obs_retorno: obsRetorno,
             status: 'CONCLUIDO'
