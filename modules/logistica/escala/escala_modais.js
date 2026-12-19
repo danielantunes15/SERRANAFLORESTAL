@@ -414,10 +414,6 @@ window.abrirModalFaltaLogistica = async function() {
 };
 
 window.abrirModalAtestadoLogistica = async function() {
-    if (!window.currentUser || String(window.currentUser.filial_id) !== '1') {
-        window.notificarEscala('warning', 'Acesso Restrito', 'O lançamento de atestado pelo CCOL está disponível apenas para a Filial 1.');
-        return;
-    }
     if (!window.listaParaSelectColaboradores || window.listaParaSelectColaboradores.length === 0) {
         if (typeof window.carregarListaBaseColaboradores === 'function') {
             const btn = document.getElementById('btnLancarAtestadoLogistica');

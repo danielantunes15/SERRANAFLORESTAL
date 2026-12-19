@@ -105,16 +105,22 @@ window.reconstruirCacheEscalaCCOL = function() {
         const id = String(aus.colaborador_id);
         if (!absPorColab[id]) absPorColab[id] = [];
 
-        let endIso = aus.data_inicio;
-        if (aus.tipo_registro === 'ATESTADO' && aus.data_inicio) {
-            if (aus.data_retorno) {
-                const dt = new Date(aus.data_retorno + 'T00:00:00');
-                dt.setDate(dt.getDate() - 1);
-                endIso = dt.toISOString().split('T')[0];
+        const iniIsoLimpo = aus.data_inicio ? String(aus.data_inicio).trim().split('T')[0] : '';
+        let endIso = iniIsoLimpo;
+        if (aus.tipo_registro === 'ATESTADO' && iniIsoLimpo) {
+            const retIsoLimpo = aus.data_retorno ? String(aus.data_retorno).trim().split('T')[0] : '';
+            if (retIsoLimpo) {
+                const dt = new Date(retIsoLimpo + 'T00:00:00');
+                if (!isNaN(dt.getTime())) {
+                    dt.setDate(dt.getDate() - 1);
+                    endIso = dt.toISOString().split('T')[0];
+                }
             } else if (aus.dias_afastamento) {
-                const dt = new Date(aus.data_inicio + 'T00:00:00');
-                dt.setDate(dt.getDate() + Number(aus.dias_afastamento) - 1);
-                endIso = dt.toISOString().split('T')[0];
+                const dt = new Date(iniIsoLimpo + 'T00:00:00');
+                if (!isNaN(dt.getTime())) {
+                    dt.setDate(dt.getDate() + Number(aus.dias_afastamento) - 1);
+                    endIso = dt.toISOString().split('T')[0];
+                }
             }
             const exigeRH = aus.requer_autorizacao_rh === true || Number(aus.dias_afastamento || 0) > 7;
             if (exigeRH && aus.status_retorno_rh !== 'Autorizado') {

@@ -69,7 +69,7 @@ window.renderizarEscala = async function(skipFetch = false) {
 
     const btnAtestado = document.getElementById('btnLancarAtestadoLogistica');
     if (btnAtestado) {
-        btnAtestado.style.display = isFilial1 ? 'flex' : 'none';
+        btnAtestado.style.display = 'flex';
     }
 
     let filtroOpEl = document.getElementById('filtroOperacaoEscala');
@@ -443,9 +443,7 @@ window.renderizarEscala = async function(skipFetch = false) {
                         ? `<div style="font-size:0.65rem; color:#6ee7b7; font-weight:bold; margin-bottom:2px;">${esc.turnoDinamico}</div>` : '';
 
                     let badgesCelula = '';
-                    let tooltipCelula = isFilial1
-                        ? 'Botão direito para ações rápidas (Falta, Atestado, Extra)'
-                        : 'Botão direito para ações rápidas (Falta, Extra)';
+                    let tooltipCelula = 'Botão direito para ações rápidas (Falta, Atestado, Extra)';
                     if (ausencia === 'PENDENTE RH') tooltipCelula = 'BLOQUEADO: Atestado superior a 7 dias. Aguardando liberação de retorno no menu RH > Absenteísmo.';
                     else if (ausencia === 'FÉRIAS') tooltipCelula = 'BLOQUEADO: Férias programadas/aprovadas no módulo RH > Controle de Férias.';
 
@@ -659,9 +657,8 @@ window.abrirMenuContextoEscala = function(e, motoristaId, dateKey, isManual) {
     document.getElementById('ctxNomeMotorista').innerText = m.nome;
     document.getElementById('ctxDataSelecionada').innerText = `Data: ${dateKey.split('-').reverse().join('/')}`;
 
-    const isFilial1 = (window.currentUser && String(window.currentUser.filial_id) === '1');
     const btnCtxAtestado = menu.querySelector('button[onclick*="ATESTADO"]');
-    if (btnCtxAtestado) btnCtxAtestado.style.display = isFilial1 ? 'flex' : 'none';
+    if (btnCtxAtestado) btnCtxAtestado.style.display = 'flex';
 
     const btnAuto = document.getElementById('ctxBtnVoltarAuto');
     if (btnAuto) btnAuto.style.display = isManual ? 'flex' : 'none';

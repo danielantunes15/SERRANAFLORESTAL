@@ -368,42 +368,311 @@ function gerarBadgeConflitoLinha(itemId) {
 // =====================================================
 // CID E INICIALIZAÇÃO
 // =====================================================
-window.buscarDescricaoCidAbs = function() {
+window.__timerBuscaCidAbs = null;
+window.__ultimoMotivoAutoCidAbs = '';
+
+function escaparHtmlCidAbs(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Carrega em lote (1 única consulta) a descrição de todos os CIDs usados nos lançamentos
+window.hidratarCidsUtilizadosAbs = async function(lista) {
+    if (!window.supabaseClient || !Array.isArray(lista) || lista.length === 0) return;
+
+    const codigosFaltantes = new Set();
+    lista.forEach(item => {
+        if (!item || !item.cid) return;
+        const cod = String(item.cid).toUpperCase().trim();
+        if (!cod) return;
+        if (!window.dicionarioCid[cod]) codigosFaltantes.add(cod);
+        const prefixo = cod.substring(0, 3);
+        if (prefixo.length === 3 && !window.dicionarioCid[prefixo]) codigosFaltantes.add(prefixo);
+    });
+
+    if (codigosFaltantes.size === 0) return;
+
+    try {
+        const arr = Array.from(codigosFaltantes);
+        const { data, error } = await window.supabaseClient
+            .from('rh_cids')
+            .select('codigo, descricao')
+            .in('codigo', arr);
+
+        if (!error && Array.isArray(data)) {
+            data.forEach(row => {
+                if (row.codigo && row.descricao) {
+                    window.dicionarioCid[String(row.codigo).toUpperCase().trim()] = row.descricao;
+                }
+            });
+        }
+    } catch (e) {
+        console.warn('[Absenteísmo] Aviso ao hidratar CIDs da tabela rh_cids:', e);
+    }
+};
+
+window.fecharDropdownCidAbs = function() {
+    const dd = document.getElementById('absCidDropdown');
+    if (dd) dd.style.display = 'none';
+};
+
+window.selecionarSugestaoCidAbs = function(codigo, descricao) {
+    const inputCid = document.getElementById('absCid');
+    const labelDesc = document.getElementById('absCidDescricao');
+    const inputMotivo = document.getElementById('absMotivo');
+
+    const codNorm = String(codigo || '').toUpperCase().trim();
+    if (codNorm && descricao) {
+        window.dicionarioCid[codNorm] = descricao;
+    }
+
+    if (inputCid) inputCid.value = codNorm;
+    if (labelDesc) {
+        labelDesc.innerHTML = `<i class="fas fa-check-circle"></i> ${escaparHtmlCidAbs(descricao)}`;
+    }
+    if (inputMotivo) {
+        const atual = inputMotivo.value.trim();
+        if (atual === '' || atual === window.__ultimoMotivoAutoCidAbs) {
+            inputMotivo.value = descricao;
+            window.__ultimoMotivoAutoCidAbs = descricao;
+        }
+    }
+    window.fecharDropdownCidAbs();
+};
+
+window.aoDigitarCidAbs = function() {
+    const inputCid = document.getElementById('absCid');
+    const dd = document.getElementById('absCidDropdown');
+    if (!inputCid) return;
+
+    const termo = inputCid.value.trim();
+    clearTimeout(window.__timerBuscaCidAbs);
+
+    if (termo.length < 2) {
+        if (dd) dd.style.display = 'none';
+        const labelDesc = document.getElementById('absCidDescricao');
+        if (labelDesc) labelDesc.innerText = '';
+        return;
+    }
+
+    window.__timerBuscaCidAbs = setTimeout(async () => {
+        await window.buscarSugestoesCidAbs(termo);
+        await window.buscarDescricaoCidAbs();
+    }, 220);
+};
+
+window.buscarSugestoesCidAbs = async function(termoRaw) {
+    const dd = document.getElementById('absCidDropdown');
+    if (!dd) return;
+
+    const termo = String(termoRaw || '').trim();
+    if (termo.length < 2) {
+        dd.style.display = 'none';
+        return;
+    }
+
+    let resultados = [];
+
+    if (window.supabaseClient) {
+        try {
+            const termoSeguro = termo.replace(/[%_,()]/g, ' ').trim();
+            if (termoSeguro.length >= 2) {
+                const { data, error } = await window.supabaseClient
+                    .from('rh_cids')
+                    .select('codigo, descricao')
+                    .or(`codigo.ilike.%${termoSeguro}%,descricao.ilike.%${termoSeguro}%`)
+                    .order('codigo', { ascending: true })
+                    .limit(15);
+
+                if (!error && Array.isArray(data)) {
+                    resultados = data;
+                    data.forEach(r => {
+                        window.dicionarioCid[String(r.codigo).toUpperCase().trim()] = r.descricao;
+                    });
+                }
+            }
+        } catch (e) {
+            console.warn('[Absenteísmo] Erro ao consultar rh_cids:', e);
+        }
+    }
+
+    // Fallback local caso rh_cids ainda não tenha sido populada ou sem retorno
+    if (resultados.length === 0) {
+        const tLower = termo.toLowerCase();
+        resultados = Object.entries(window.dicionarioCid)
+            .filter(([cod, desc]) => cod.toLowerCase().includes(tLower) || String(desc).toLowerCase().includes(tLower))
+            .slice(0, 15)
+            .map(([codigo, descricao]) => ({ codigo, descricao }));
+    }
+
+    if (resultados.length === 0) {
+        const codSugerido = termo.toUpperCase().replace(/[^A-Z0-9.]/g, '').substring(0, 10);
+        dd.innerHTML = `
+            <div class="abs-cid-empty">
+                <span>Nenhum CID encontrado para "<strong>${escaparHtmlCidAbs(termo)}</strong>".</span>
+                <button type="button" class="btn-primary-blue" style="padding: 4px 9px; font-size: 0.74rem;" onclick="window.abrirModalCadastrarCidAbs('${escaparHtmlCidAbs(codSugerido)}')">
+                    <i class="fas fa-plus"></i> Cadastrar
+                </button>
+            </div>
+        `;
+        dd.style.display = 'block';
+        return;
+    }
+
+    dd.innerHTML = resultados.map(r => {
+        const codEsc = escaparHtmlCidAbs(r.codigo);
+        const descEsc = escaparHtmlCidAbs(r.descricao);
+        return `
+            <div class="abs-cid-opt" onmousedown="window.selecionarSugestaoCidAbs('${codEsc}', '${descEsc}')">
+                <span class="abs-cid-opt-code">${codEsc}</span>
+                <span>${descEsc}</span>
+            </div>
+        `;
+    }).join('');
+    dd.style.display = 'block';
+};
+
+window.buscarDescricaoCidAbs = async function() {
     const inputCid = document.getElementById('absCid');
     const labelDesc = document.getElementById('absCidDescricao');
     const inputMotivo = document.getElementById('absMotivo');
 
     if (!inputCid || !labelDesc || !inputMotivo) return;
 
-    let val = inputCid.value.toUpperCase().trim();
+    const val = inputCid.value.toUpperCase().trim();
     if (val.length < 3) {
         labelDesc.innerText = '';
         return;
     }
 
     let descricao = window.dicionarioCid[val] || window.dicionarioCid[val.substring(0, 3)];
-    if (!descricao) {
-        const letra = val.charAt(0);
-        const categorias = {
-            'A': 'Doenças Infecciosas', 'B': 'Doenças Infecciosas/Virais',
-            'C': 'Oncologia', 'D': 'Doenças do Sangue', 'E': 'Doenças Endócrinas',
-            'F': 'Transtornos Mentais', 'G': 'Doenças do Sistema Nervoso', 'H': 'Doenças do Olho/Ouvido',
-            'I': 'Doenças do Aparelho Circulatório', 'J': 'Doenças do Aparelho Respiratório',
-            'K': 'Doenças do Aparelho Digestivo', 'M': 'Doenças do Sistema Osteomuscular',
-            'N': 'Doenças Geniturinárias', 'R': 'Sintomas e Achados Anormais', 'S': 'Traumatismos'
-        };
-        if (categorias[letra]) descricao = categorias[letra] + ' (Especifique o motivo)';
+
+    if (!descricao && window.supabaseClient && /^[A-Z]\d{2}(\.\d)?$/.test(val)) {
+        try {
+            const candidatos = val.length > 3 ? [val, val.substring(0, 3)] : [val];
+            const { data, error } = await window.supabaseClient
+                .from('rh_cids')
+                .select('codigo, descricao')
+                .in('codigo', candidatos);
+
+            if (!error && Array.isArray(data) && data.length > 0) {
+                const exato = data.find(r => r.codigo.toUpperCase() === val) || data[0];
+                descricao = exato.descricao;
+                window.dicionarioCid[exato.codigo.toUpperCase()] = exato.descricao;
+            }
+        } catch (e) {
+            console.warn('[Absenteísmo] Falha na busca exata de CID:', e);
+        }
     }
 
     if (descricao) {
-        labelDesc.innerHTML = `<i class="fas fa-check-circle"></i> ${descricao}`;
-        if (inputMotivo.value.trim() === '' && !descricao.includes('Especifique')) {
+        labelDesc.innerHTML = `<i class="fas fa-check-circle"></i> ${escaparHtmlCidAbs(descricao)}`;
+        const atual = inputMotivo.value.trim();
+        if ((atual === '' || atual === window.__ultimoMotivoAutoCidAbs) && !descricao.includes('Especifique')) {
             inputMotivo.value = descricao;
+            window.__ultimoMotivoAutoCidAbs = descricao;
         }
+    } else if (/^[A-Z]\d{2}/.test(val)) {
+        labelDesc.innerHTML = `<span style="color:#f59e0b;"><i class="fas fa-info-circle"></i> CID não encontrado na base. <a href="javascript:void(0)" onclick="window.abrirModalCadastrarCidAbs('${escaparHtmlCidAbs(val)}')" style="color:#60a5fa; text-decoration:underline;">Cadastrar agora</a></span>`;
     } else {
-        labelDesc.innerHTML = `<span style="color:#f59e0b;"><i class="fas fa-info-circle"></i> CID não mapeado.</span>`;
+        labelDesc.innerText = '';
     }
 };
+
+window.abrirModalCadastrarCidAbs = function(codigoInicial = '') {
+    window.fecharDropdownCidAbs();
+    const inpCod = document.getElementById('novoCidCodigo');
+    const inpDesc = document.getElementById('novoCidDescricao');
+    const inpCat = document.getElementById('novoCidCategoria');
+    const atualCid = (document.getElementById('absCid')?.value || '').trim().toUpperCase();
+
+    if (inpCod) inpCod.value = codigoInicial || (/^[A-Z]\d{2}/.test(atualCid) ? atualCid : '');
+    if (inpDesc) inpDesc.value = '';
+    if (inpCat) inpCat.value = '';
+
+    const modal = document.getElementById('modalCadastrarCidAbs');
+    if (modal) {
+        modal.classList.add('show');
+        modal.style.display = 'flex';
+    }
+    if (inpCod) setTimeout(() => inpCod.focus(), 60);
+};
+
+window.fecharModalCadastrarCidAbs = function() {
+    const modal = document.getElementById('modalCadastrarCidAbs');
+    if (modal) {
+        modal.classList.remove('show');
+        modal.style.display = 'none';
+    }
+};
+
+window.salvarNovoCidAbs = async function() {
+    const codigo = (document.getElementById('novoCidCodigo')?.value || '').toUpperCase().trim();
+    const descricao = (document.getElementById('novoCidDescricao')?.value || '').trim();
+    const categoria = (document.getElementById('novoCidCategoria')?.value || '').trim();
+
+    if (!codigo || !descricao) {
+        alert('Informe o Código e a Descrição do CID.');
+        return;
+    }
+
+    const btn = document.getElementById('btnSalvarNovoCidAbs');
+    const htmlOrig = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+    }
+
+    try {
+        if (!window.supabaseClient) throw new Error('Conexão com Supabase indisponível.');
+
+        const { error } = await window.supabaseClient
+            .from('rh_cids')
+            .upsert({
+                codigo: codigo,
+                descricao: descricao,
+                categoria: categoria || null
+            }, { onConflict: 'codigo' });
+
+        if (error) throw error;
+
+        window.dicionarioCid[codigo] = descricao;
+        window.selecionarSugestaoCidAbs(codigo, descricao);
+        window.fecharModalCadastrarCidAbs();
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'success',
+                title: 'CID Cadastrado!',
+                text: `${codigo} - ${descricao} salvo na base oficial.`,
+                timer: 1800,
+                showConfirmButton: false,
+                background: '#1e293b',
+                color: '#fff'
+            });
+        } else {
+            alert(`CID ${codigo} cadastrado com sucesso!`);
+        }
+    } catch (e) {
+        console.error('[Absenteísmo] Erro ao salvar CID:', e);
+        alert('Erro ao salvar CID. Verifique se a tabela rh_cids foi criada no Supabase.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = htmlOrig;
+        }
+    }
+};
+
+document.addEventListener('click', function(e) {
+    if (!e.target.closest('.abs-cid-autocomplete-wrap')) {
+        window.fecharDropdownCidAbs();
+    }
+});
 
 window.initRHAbsenteismo = async function() {
     await window.carregarListaBaseColaboradores();
@@ -457,6 +726,7 @@ window.carregarAbsenteismo = async function() {
         if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;"><i class="fas fa-spinner fa-spin"></i> Carregando registros...</td></tr>`;
 
         window.listaAbsenteismo = await db.getAbsenteismo();
+        await window.hidratarCidsUtilizadosAbs(window.listaAbsenteismo);
         window.mapaConflitosAbsenteismo = window.analisarDuplicidadesAbsenteismo(window.listaAbsenteismo);
         window.mapaPeriodosConsecutivosAbs = window.analisarPeriodosConsecutivosAbs(window.listaAbsenteismo);
         window.listaRelatorioFiltrada = window.listaAbsenteismo;
@@ -1733,6 +2003,8 @@ window.abrirModalAbsenteismo = function(tipo) {
     setValueSafe('absAnexo', '');
     setValueSafe('absObservacoes', '');
     setTextSafe('absCidDescricao', '');
+    window.__ultimoMotivoAutoCidAbs = '';
+    window.fecharDropdownCidAbs();
     setDisplaySafe('alertaConflitoModalAbs', 'none');
     setDisplaySafe('alertaAtestadoINSS', 'none');
     setDisplaySafe('alertaAtestadoLongoRH', 'none');
