@@ -16,7 +16,20 @@
                 <option value="TODAS">Todas as Filiais (Corporativo)</option>
             </select>
 
-            <input type="month" id="rrFiltroMes" class="rr-input-month" onchange="window.carregarDadosReuniaoResultados()" title="Mês de Referência">
+            <div class="pa-view-switch" title="Atalhos de Período">
+                <button type="button" id="rrPeriodoBtn-MES" class="pa-view-btn active" onclick="window.rrAplicarFiltroRapido('MES')">Mês</button>
+                <button type="button" id="rrPeriodoBtn-D-1" class="pa-view-btn" onclick="window.rrAplicarFiltroRapido('D-1')">D-1</button>
+                <button type="button" id="rrPeriodoBtn-D-7" class="pa-view-btn" onclick="window.rrAplicarFiltroRapido('D-7')">D-7</button>
+                <button type="button" id="rrPeriodoBtn-CUSTOM" class="pa-view-btn" onclick="window.rrAplicarFiltroRapido('CUSTOM')">Datas</button>
+            </div>
+
+            <input type="month" id="rrFiltroMes" class="rr-input-month" onchange="window.rrAplicarFiltroRapido('MES')" title="Mês de Referência">
+
+            <div id="rrBoxDatasCustom" style="display: none; align-items: center; gap: 6px;">
+                <input type="date" id="rrFiltroDataInicio" class="rr-input-month" style="width: 138px;" onchange="window.carregarDadosReuniaoResultados()" title="Data Inicial">
+                <span style="color: #64748b; font-size: 0.78rem; font-weight: 700;">a</span>
+                <input type="date" id="rrFiltroDataFim" class="rr-input-month" style="width: 138px;" onchange="window.carregarDadosReuniaoResultados()" title="Data Final">
+            </div>
 
             <button class="rr-btn" onclick="window.carregarDadosReuniaoResultados()" title="Atualizar indicadores">
                 <i class="fas fa-sync-alt"></i> Atualizar

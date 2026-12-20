@@ -295,14 +295,14 @@
     margin-top: 2px;
 }
 
-/* Grid de KPIs Executivos (4 colunas no desktop = 2 linhas simétricas sem quebra) */
+/* Grid de KPIs Executivos (1 linha compacta no desktop sem quebra de texto) */
 .rr-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1100px) {
     .rr-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -317,12 +317,12 @@
 .rr-kpi-card {
     background: #1e293b;
     border: 1px solid rgba(148, 163, 184, 0.12);
-    border-radius: 12px;
-    padding: 16px 18px;
+    border-radius: 11px;
+    padding: 13px 14px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
     transition: border-color 0.2s ease, transform 0.2s ease;
 }
@@ -340,10 +340,10 @@
 }
 
 .rr-kpi-title {
-    font-size: 0.74rem;
+    font-size: 0.68rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     color: #94a3b8;
     white-space: nowrap;
     overflow: hidden;
@@ -364,21 +364,21 @@
 .rr-kpi-dot.purple { background: #a855f7; box-shadow: 0 0 8px rgba(168, 85, 247, 0.6); }
 
 .rr-kpi-val {
-    font-size: clamp(1.35rem, 1.65vw, 1.85rem);
+    font-size: clamp(1.02rem, 1.15vw, 1.38rem);
     font-weight: 800;
     color: #ffffff;
-    line-height: 1.1;
-    letter-spacing: -0.4px;
+    line-height: 1.15;
+    letter-spacing: -0.3px;
     white-space: nowrap;
 }
 
 .rr-kpi-sub {
-    font-size: 0.78rem;
+    font-size: 0.7rem;
     color: #94a3b8;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
 }
 
 .rr-kpi-sub > span:first-child {
@@ -388,11 +388,12 @@
 }
 
 .rr-pill {
-    font-size: 0.7rem;
+    font-size: 0.65rem;
     font-weight: 700;
-    padding: 2px 8px;
+    padding: 2px 6px;
     border-radius: 999px;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .rr-pill.ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }

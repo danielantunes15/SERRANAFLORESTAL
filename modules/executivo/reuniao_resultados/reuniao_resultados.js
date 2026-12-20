@@ -1,8 +1,9 @@
 // ==================== modules/executivo/reuniao_resultados/reuniao_resultados.js ====================
-// Orquestrador Central da Reunião de Resultados (Filtros, Abas, Tela Cheia e Helpers)
+// Orquestrador Central da Reunião de Resultados (Filtros, Períodos D-1/D-7/Datas, Abas, Tela Cheia e Helpers)
 
 window.rrState = {
     abaAtiva: 'rh_ssma',
+    modoPeriodo: 'MES', // 'MES' | 'D-1' | 'D-7' | 'CUSTOM'
     filiais: [],
     charts: {},
     abasCarregadas: {}
@@ -25,13 +26,21 @@ window.rrObterFilialLogada = function() {
     return 'TODAS';
 };
 
+window.rrFmtISO = function(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
+
 window.initGerencialReuniaoResultados = async function() {
     try {
+        const hoje = new Date();
         const inputMes = document.getElementById('rrFiltroMes');
-        if (inputMes && !inputMes.value) {
-            const hoje = new Date();
+        if (inputMes) {
             inputMes.value = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
         }
+
+        // Sempre abre no Mês Vigente
+        window.rrState.modoPeriodo = 'MES';
+        window.rrAtualizarUIPeriodo('MES');
 
         window.rrState.abasCarregadas = {};
         await window.carregarFiliaisRR(true);
@@ -42,6 +51,33 @@ window.initGerencialReuniaoResultados = async function() {
     } catch (e) {
         console.error('[Reunião de Resultados] Erro ao inicializar:', e);
     }
+};
+
+window.rrAtualizarUIPeriodo = function(modo) {
+    ['MES', 'D-1', 'D-7', 'CUSTOM'].forEach(m => {
+        document.getElementById(`rrPeriodoBtn-${m}`)?.classList.toggle('active', m === modo);
+    });
+    const elMes = document.getElementById('rrFiltroMes');
+    const elCustom = document.getElementById('rrBoxDatasCustom');
+    if (elMes) elMes.style.display = modo === 'MES' ? 'inline-block' : 'none';
+    if (elCustom) elCustom.style.display = modo === 'CUSTOM' ? 'inline-flex' : 'none';
+};
+
+window.rrAplicarFiltroRapido = async function(modo) {
+    window.rrState.modoPeriodo = modo;
+    window.rrAtualizarUIPeriodo(modo);
+
+    const hoje = new Date();
+    const elIni = document.getElementById('rrFiltroDataInicio');
+    const elFim = document.getElementById('rrFiltroDataFim');
+
+    if (modo === 'CUSTOM' && elIni && elFim && (!elIni.value || !elFim.value)) {
+        const dIni = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        elIni.value = window.rrFmtISO(dIni);
+        elFim.value = window.rrFmtISO(hoje);
+    }
+
+    await window.carregarDadosReuniaoResultados();
 };
 
 // ==================== NAVEGAÇÃO ENTRE PILARES ====================
@@ -138,26 +174,54 @@ window.rrObterFiltros = function() {
         filialId = sel.value;
     }
 
-    const valMes = document.getElementById('rrFiltroMes')?.value;
-    let ano, mes;
-    if (valMes && valMes.includes('-')) {
-        [ano, mes] = valMes.split('-').map(Number);
-    } else {
-        const hoje = new Date();
-        ano = hoje.getFullYear();
-        mes = hoje.getMonth() + 1;
-    }
+    const modo = window.rrState.modoPeriodo || 'MES';
+    const hoje = new Date();
+    let dataInicio, dataFim, ano, mes;
 
-    const mesStr = String(mes).padStart(2, '0');
-    const ultimoDia = new Date(ano, mes, 0).getDate();
+    if (modo === 'D-1') {
+        const ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
+        dataInicio = window.rrFmtISO(ontem);
+        dataFim = dataInicio;
+        ano = ontem.getFullYear();
+        mes = ontem.getMonth() + 1;
+    } else if (modo === 'D-7') {
+        const fim = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
+        const ini = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 7);
+        dataInicio = window.rrFmtISO(ini);
+        dataFim = window.rrFmtISO(fim);
+        ano = fim.getFullYear();
+        mes = fim.getMonth() + 1;
+    } else if (modo === 'CUSTOM') {
+        const vIni = document.getElementById('rrFiltroDataInicio')?.value;
+        const vFim = document.getElementById('rrFiltroDataFim')?.value;
+        dataInicio = vIni || window.rrFmtISO(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+        dataFim = vFim || window.rrFmtISO(hoje);
+        if (dataFim < dataInicio) dataFim = dataInicio;
+        const [a, m] = dataFim.split('-').map(Number);
+        ano = a;
+        mes = m;
+    } else {
+        const valMes = document.getElementById('rrFiltroMes')?.value;
+        if (valMes && valMes.includes('-')) {
+            [ano, mes] = valMes.split('-').map(Number);
+        } else {
+            ano = hoje.getFullYear();
+            mes = hoje.getMonth() + 1;
+        }
+        const mesStr = String(mes).padStart(2, '0');
+        const ultimoDia = new Date(ano, mes, 0).getDate();
+        dataInicio = `${ano}-${mesStr}-01`;
+        dataFim = `${ano}-${mesStr}-${String(ultimoDia).padStart(2, '0')}`;
+    }
 
     return {
         filialId,
+        modoPeriodo: modo,
         ano,
         mes,
-        chaveMes: `${ano}-${mesStr}`,
-        dataInicio: `${ano}-${mesStr}-01`,
-        dataFim: `${ano}-${mesStr}-${String(ultimoDia).padStart(2, '0')}`
+        chaveMes: `${ano}-${String(mes).padStart(2, '0')}`,
+        dataInicio,
+        dataFim
     };
 };
 
