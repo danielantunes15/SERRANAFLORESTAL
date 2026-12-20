@@ -1,0 +1,257 @@
+<div id="rrRootContainer" class="rr-container">
+    <!-- CABEÇALHO EXECUTIVO -->
+    <div class="rr-header">
+        <div class="rr-title-block">
+            <div class="rr-logo-badge">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div>
+                <h2>Reunião de Resultados</h2>
+                <p>Painel Consolidado para Diretoria &amp; Sócios — Visão Executiva</p>
+            </div>
+        </div>
+
+        <div class="rr-controls">
+            <select id="rrFiltroFilial" class="rr-select" style="display: none;" onchange="window.carregarDadosReuniaoResultados()">
+                <option value="TODAS">Todas as Filiais (Corporativo)</option>
+            </select>
+
+            <input type="month" id="rrFiltroMes" class="rr-input-month" onchange="window.carregarDadosReuniaoResultados()" title="Mês de Referência">
+
+            <button class="rr-btn" onclick="window.carregarDadosReuniaoResultados()" title="Atualizar indicadores">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+
+            <button class="rr-btn rr-btn-accent" onclick="window.alternarModoApresentacaoRR()" title="Tela Cheia para Apresentação">
+                <i class="fas fa-expand"></i> Apresentar
+            </button>
+        </div>
+    </div>
+
+    <!-- BARRA DE PILARES (ABAS) -->
+    <div class="rr-tabs-bar">
+        <div class="rr-tabs-list">
+            <button id="rrTabBtn-rh_ssma" class="rr-tab-btn active" onclick="window.alternarAbaRR('rh_ssma')">
+                <i class="fas fa-shield-alt"></i> RH &amp; SSMA
+                <span class="rr-tab-status">Ativo</span>
+            </button>
+            <button id="rrTabBtn-operacional" class="rr-tab-btn" onclick="window.alternarAbaRR('operacional')">
+                <i class="fas fa-truck-moving"></i> Operacional
+                <span class="rr-tab-status">Em breve</span>
+            </button>
+            <button id="rrTabBtn-manutencao" class="rr-tab-btn" onclick="window.alternarAbaRR('manutencao')">
+                <i class="fas fa-tools"></i> Manutenção
+                <span class="rr-tab-status">Em breve</span>
+            </button>
+            <button id="rrTabBtn-plano_acao" class="rr-tab-btn" onclick="window.alternarAbaRR('plano_acao')">
+                <i class="fas fa-bullseye"></i> Plano de Ação
+                <span class="rr-tab-status">Em breve</span>
+            </button>
+        </div>
+        <span id="rrUltimaAtualizacao" class="rr-updated-tag">Atualizando...</span>
+    </div>
+
+    <!-- ==================== PILAR 1: RH & SSMA ==================== -->
+    <section id="rrPane-rh_ssma" class="rr-pane active">
+        <!-- Faixa de Segurança Corporativa -->
+        <div class="rr-safety-strip">
+            <div class="rr-safety-main">
+                <div class="rr-safety-icon"><i class="fas fa-hard-hat"></i></div>
+                <div>
+                    <div class="rr-safety-label">Segurança do Trabalho — Zero Acidentes com Afastamento</div>
+                    <div class="rr-safety-value">
+                        <strong id="rrDiasSemAcidente">0</strong>
+                        <span>dias consecutivos</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rr-safety-metrics">
+                <div class="rr-safety-mini">
+                    <span>Recorde Histórico</span>
+                    <strong id="rrRecordeAcidente">0 dias</strong>
+                </div>
+                <div class="rr-safety-mini">
+                    <span>Conformidade Equipe</span>
+                    <strong id="rrConformidadeSSMA" style="color: #34d399;">0%</strong>
+                </div>
+                <div class="rr-safety-mini">
+                    <span>Meta Corporativa</span>
+                    <strong id="rrMetaConformidade">95%</strong>
+                </div>
+                <div class="rr-safety-mini">
+                    <span>Desvios em Aberto</span>
+                    <strong id="rrDesviosAbertos">0</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6 KPIs Executivos (Linguagem da Diretoria) -->
+        <div class="rr-kpi-grid">
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Efetivo Ativo</span>
+                    <span class="rr-kpi-dot blue"></span>
+                </div>
+                <div id="rrKpiEfetivo" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiEfetivoSub">Em férias: 0</span>
+                    <span class="rr-pill info">Headcount</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Turnover (Mês Ref.)</span>
+                    <span class="rr-kpi-dot purple"></span>
+                </div>
+                <div id="rrKpiTurnover" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiTurnoverSub">Adm: 0 • Desl: 0</span>
+                    <span id="rrKpiTurnoverBadge" class="rr-pill ok">Estável</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Atestados (Mês Ref.)</span>
+                    <span class="rr-kpi-dot amber"></span>
+                </div>
+                <div id="rrKpiAtestados" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiAtestadosSub">0% do efetivo</span>
+                    <span class="rr-pill warn">Absenteísmo</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Passivo de Férias</span>
+                    <span class="rr-kpi-dot red"></span>
+                </div>
+                <div id="rrKpiFeriasRisco" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiFeriasSub">0 vencidas • 0 a vencer (60d)</span>
+                    <span id="rrKpiFeriasBadge" class="rr-pill ok">Controlado</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">ASOs &amp; NRs Vencidos</span>
+                    <span class="rr-kpi-dot red"></span>
+                </div>
+                <div id="rrKpiDocsVencidos" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiDocsSub">0 vencendo no alerta</span>
+                    <span id="rrKpiDocsBadge" class="rr-pill ok">Regular</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Equipe Apta (SSMA)</span>
+                    <span class="rr-kpi-dot green"></span>
+                </div>
+                <div id="rrKpiEquipeApta" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiEquipeAptaSub">0 de 0 liberados</span>
+                    <span id="rrKpiEquipeAptaBadge" class="rr-pill ok">Na Meta</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4 Gráficos Executivos -->
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exchange-alt" style="color: #38bdf8;"></i> Evolução do Turnover (6 Meses)</h3>
+                        <p>Admissões × Desligamentos e taxa mensal consolidada (%)</p>
+                    </div>
+                </div>
+                <div id="rrChartTurnover" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-user-minus" style="color: #f87171;"></i> Motivos de Desligamento (12 Meses)</h3>
+                        <p>Principais causas de saída na operação</p>
+                    </div>
+                </div>
+                <div id="rrChartMotivos" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-notes-medical" style="color: #fbbf24;"></i> Evolução de Atestados (6 Meses)</h3>
+                        <p>Volume mensal de atestados registrados no RH</p>
+                    </div>
+                </div>
+                <div id="rrChartAtestados" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-shield-alt" style="color: #34d399;"></i> Conformidade SSMA por Categoria</h3>
+                        <p>Situação documental (Em Dia × Vencendo × Vencido)</p>
+                    </div>
+                </div>
+                <div id="rrChartSSMACategorias" class="rr-chart-box"></div>
+            </div>
+        </div>
+
+        <!-- Síntese Executiva para Diretoria -->
+        <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-briefcase" style="color: #38bdf8;"></i> Pontos de Atenção — Pessoas &amp; RH</h3>
+                        <p>Resumo automático de exposição trabalhista e retenção</p>
+                    </div>
+                </div>
+                <div id="rrInsightsRH" class="rr-insight-list"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exclamation-triangle" style="color: #fbbf24;"></i> Pontos de Atenção — Segurança &amp; SSMA</h3>
+                        <p>Bloqueios operacionais e pendências prioritárias</p>
+                    </div>
+                </div>
+                <div id="rrInsightsSSMA" class="rr-insight-list"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== PILAR 2: OPERACIONAL ==================== -->
+    <section id="rrPane-operacional" class="rr-pane">
+        <div class="rr-placeholder-box">
+            <i class="fas fa-truck-moving"></i>
+            <h3>Pilar Operacional — Pronto para Integração</h3>
+            <p>Envie os arquivos de Produção, Faturamento, Perdas ou SLA para conectarmos os indicadores de volume transportado, viagens, meta vs. realizado e eficiência da frota nesta aba.</p>
+        </div>
+    </section>
+
+    <!-- ==================== PILAR 3: MANUTENÇÃO ==================== -->
+    <section id="rrPane-manutencao" class="rr-pane">
+        <div class="rr-placeholder-box">
+            <i class="fas fa-tools"></i>
+            <h3>Pilar Manutenção — Pronto para Integração</h3>
+            <p>Envie os arquivos de Gestão de O.S., Disponibilidade Mecânica (DM) ou Custos de Manutenção para consolidarmos MTBF, MTTR, backlog de O.S. e disponibilidade da frota aqui.</p>
+        </div>
+    </section>
+
+    <!-- ==================== PILAR 4: PLANO DE AÇÃO ==================== -->
+    <section id="rrPane-plano_acao" class="rr-pane">
+        <div class="rr-placeholder-box">
+            <i class="fas fa-bullseye"></i>
+            <h3>Plano de Ação da Diretoria — Pronto para Integração</h3>
+            <p>Nesta aba consolidaremos as ações 5W2H definidas na reunião (responsável, prazo, filial, status e impacto), com acompanhamento de entregas entre uma reunião e outra.</p>
+        </div>
+    </section>
+</div>

@@ -1,0 +1,444 @@
+// ==================== modules/executivo/reuniao_resultados/rr_rh_ssma.js ====================
+// Pilar 1: Indicadores Executivos de Pessoas (RH) & Segurança (SSMA)
+
+window.carregarPilarRHSSMA = async function(filtros) {
+    const { filialId, ano, mes, chaveMes } = filtros;
+    const f = (q) => window.rrAplicarFiltroFilial(q, filialId);
+
+    const [
+        resColabs,
+        resAbs,
+        resFerias,
+        resPlacar,
+        resTipos,
+        resDocs,
+        resDesvios
+    ] = await Promise.all([
+        f(window.supabaseClient.from('rh_colaboradores').select('*')),
+        f(window.supabaseClient.from('rh_absenteismo').select('*')),
+        f(window.supabaseClient.from('rh_ferias').select('*')),
+        f(window.supabaseClient.from('ssma_config_painel').select('*')),
+        window.supabaseClient.from('ssma_tipos_documentos').select('*').eq('ativo', true),
+        f(window.supabaseClient.from('ssma_colaborador_documentos').select('*')),
+        f(window.supabaseClient.from('ssma_desvios_incidentes').select('id, status, gravidade, filial_id'))
+    ]);
+
+    const colabsTodos = resColabs.data || [];
+    const colabsAtivos = colabsTodos.filter(c => {
+        const st = String(c.status || '').toLowerCase();
+        return st !== 'inativo' && st !== 'desligado';
+    });
+
+    const dados = {
+        colabsTodos,
+        colabsAtivos,
+        absenteismo: resAbs.data || [],
+        ferias: resFerias.data || [],
+        ssmaConfig: resPlacar.data || [],
+        ssmaTipos: resTipos.data || [],
+        ssmaDocs: resDocs.data || [],
+        ssmaDesvios: resDesvios.data || []
+    };
+
+    window.renderizarPilarRHSSMA(dados, ano, mes, chaveMes);
+};
+
+window.calcularTurnoverRR = function(colabsTodos, ano, mes) {
+    const inicioMes = new Date(ano, mes - 1, 1);
+    const fimMes = new Date(ano, mes, 0);
+
+    let admissoes = 0;
+    let desligamentos = 0;
+    let ativosInicio = 0;
+    let ativosFim = 0;
+
+    (colabsTodos || []).forEach(c => {
+        const st = String(c.status || '').toLowerCase();
+        const ehInativo = st === 'inativo' || st === 'desligado';
+        const dtAdm = c.data_admissao ? new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00') : null;
+        const dtDesl = c.data_desligamento ? new Date(String(c.data_desligamento).slice(0, 10) + 'T00:00:00') : null;
+
+        if (dtAdm && dtAdm >= inicioMes && dtAdm <= fimMes) admissoes++;
+        if (dtDesl && dtDesl >= inicioMes && dtDesl <= fimMes) desligamentos++;
+
+        if (dtAdm) {
+            if (dtAdm <= inicioMes && (!dtDesl || dtDesl >= inicioMes)) ativosInicio++;
+            if (dtAdm <= fimMes && (!dtDesl || dtDesl > fimMes)) ativosFim++;
+        } else if (!ehInativo) {
+            ativosInicio++;
+            ativosFim++;
+        }
+    });
+
+    const efetivoMedio = (ativosInicio + ativosFim) / 2;
+    const taxa = efetivoMedio > 0 ? (((admissoes + desligamentos) / 2) / efetivoMedio) * 100 : 0;
+
+    return { admissoes, desligamentos, taxa: Number(taxa.toFixed(2)) };
+};
+
+window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const hojeIso = hoje.toISOString().slice(0, 10);
+
+    // 1. Efetivo e Passivo de Férias
+    const totalAtivos = d.colabsAtivos.length;
+    let emFerias = 0;
+    let feriasVencidas = 0;
+    let feriasVencer60 = 0;
+
+    d.colabsAtivos.forEach(c => {
+        const st = String(c.status || '').toLowerCase();
+        const feriasColab = d.ferias.filter(f =>
+            String(f.colaborador_id) === String(c.id) &&
+            ['Concluída', 'Em Gozo', 'Aprovada'].includes(f.status)
+        );
+
+        const estaEmGozo = (st === 'férias' || st === 'ferias') || feriasColab.some(f => {
+            const ini = String(f.data_inicio || '').slice(0, 10);
+            const fim = String(f.data_fim || '').slice(0, 10);
+            return f.status === 'Em Gozo' || (f.status === 'Aprovada' && ini <= hojeIso && fim >= hojeIso);
+        });
+        if (estaEmGozo) emFerias++;
+
+        if (!c.data_admissao) return;
+        let aqInicio;
+        if (feriasColab.length > 0) {
+            const ord = [...feriasColab].sort((a, b) => String(b.periodo_aquisitivo_fim || '').localeCompare(String(a.periodo_aquisitivo_fim || '')));
+            if (ord[0].periodo_aquisitivo_fim) {
+                aqInicio = new Date(String(ord[0].periodo_aquisitivo_fim).slice(0, 10) + 'T00:00:00');
+                aqInicio.setDate(aqInicio.getDate() + 1);
+            } else {
+                aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
+            }
+        } else {
+            aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
+        }
+
+        const aqFim = new Date(aqInicio);
+        aqFim.setFullYear(aqFim.getFullYear() + 1);
+        aqFim.setDate(aqFim.getDate() - 1);
+
+        const limite = new Date(aqFim);
+        limite.setMonth(limite.getMonth() + 11);
+        const diasRest = Math.ceil((limite.getTime() - hoje.getTime()) / 86400000);
+
+        if (diasRest < 0) feriasVencidas++;
+        else if (diasRest <= 60) feriasVencer60++;
+    });
+
+    // 2. Turnover e Atestados do Mês
+    const turnoverAtual = window.calcularTurnoverRR(d.colabsTodos, ano, mes);
+    const atestadosMes = d.absenteismo.filter(a =>
+        a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(chaveMes)
+    );
+    const pctAbs = totalAtivos > 0 ? ((atestadosMes.length / totalAtivos) * 100) : 0;
+
+    // 3. SSMA: Placar, Conformidade e Categorias
+    let diasSemAcidente = 0;
+    let recorde = 0;
+    let metaConformidade = 95;
+
+    if (d.ssmaConfig.length > 0) {
+        const placares = d.ssmaConfig.map(cfg => {
+            let dias = 0;
+            if (cfg.data_ultimo_acidente) {
+                const dt = new Date(String(cfg.data_ultimo_acidente).slice(0, 10) + 'T00:00:00');
+                dias = Math.max(0, Math.floor((hoje - dt) / 86400000));
+            }
+            return {
+                dias,
+                recorde: Math.max(parseInt(cfg.recorde_dias_sem_acidente || 0, 10), dias),
+                meta: parseFloat(cfg.meta_conformidade_pct || 95)
+            };
+        });
+        diasSemAcidente = Math.min(...placares.map(p => p.dias));
+        recorde = Math.max(...placares.map(p => p.recorde));
+        metaConformidade = placares[0].meta;
+    }
+
+    const mapColab = {};
+    d.colabsAtivos.forEach(c => { mapColab[String(c.id)] = c; });
+    const mapTipo = {};
+    d.ssmaTipos.forEach(t => { mapTipo[String(t.id)] = t; });
+
+    let docsVencidos = 0;
+    let docsVencendo = 0;
+    const inaptosSet = new Set();
+    const catMap = {
+        SAUDE: { label: 'Saúde (ASO)', ok: 0, warn: 0, danger: 0 },
+        TREINAMENTO: { label: 'Treinamentos (NRs)', ok: 0, warn: 0, danger: 0 },
+        HABILITACAO: { label: 'Habilitação', ok: 0, warn: 0, danger: 0 },
+        INTEGRACAO: { label: 'Integração', ok: 0, warn: 0, danger: 0 }
+    };
+
+    d.ssmaDocs.forEach(doc => {
+        if (doc.status_manual === 'DISPENSADO' || doc.status_manual === 'EM_RENOVACAO') return;
+        if (!mapColab[String(doc.colaborador_id)]) return;
+        const tipo = mapTipo[String(doc.tipo_documento_id)] || { categoria: 'TREINAMENTO', dias_alerta: 30, obrigatorio_bloqueio: true };
+        if (!doc.data_vencimento) return;
+
+        const dtVenc = new Date(String(doc.data_vencimento).slice(0, 10) + 'T00:00:00');
+        const diff = Math.ceil((dtVenc - hoje) / 86400000);
+        const alerta = parseInt(tipo.dias_alerta || 30, 10);
+        const catKey = catMap[tipo.categoria] ? tipo.categoria : 'TREINAMENTO';
+
+        if (diff < 0) {
+            docsVencidos++;
+            catMap[catKey].danger++;
+            if (tipo.obrigatorio_bloqueio !== false) inaptosSet.add(String(doc.colaborador_id));
+        } else if (diff <= alerta) {
+            docsVencendo++;
+            catMap[catKey].warn++;
+        } else {
+            catMap[catKey].ok++;
+        }
+    });
+
+    const aptos = Math.max(0, totalAtivos - inaptosSet.size);
+    const conformidadePct = totalAtivos > 0 ? ((aptos / totalAtivos) * 100) : 100;
+    const desviosAbertos = d.ssmaDesvios.filter(x => x.status !== 'CONCLUIDO').length;
+
+    // 4. Atualiza KPIs
+    window.rrSetText('rrDiasSemAcidente', diasSemAcidente);
+    window.rrSetText('rrRecordeAcidente', `${recorde} dias`);
+    window.rrSetText('rrConformidadeSSMA', `${conformidadePct.toFixed(1)}%`);
+    window.rrSetText('rrMetaConformidade', `${metaConformidade.toFixed(0)}%`);
+    window.rrSetText('rrDesviosAbertos', desviosAbertos);
+
+    window.rrSetText('rrKpiEfetivo', totalAtivos);
+    window.rrSetText('rrKpiEfetivoSub', `Em férias agora: ${emFerias}`);
+
+    window.rrSetText('rrKpiTurnover', `${turnoverAtual.taxa.toFixed(1)}%`);
+    window.rrSetText('rrKpiTurnoverSub', `Adm: ${turnoverAtual.admissoes} • Desl: ${turnoverAtual.desligamentos}`);
+    const bTurn = document.getElementById('rrKpiTurnoverBadge');
+    if (bTurn) {
+        if (turnoverAtual.taxa > 5) { bTurn.className = 'rr-pill danger'; bTurn.textContent = 'Acima do Ideal'; }
+        else if (turnoverAtual.taxa > 3) { bTurn.className = 'rr-pill warn'; bTurn.textContent = 'Atenção'; }
+        else { bTurn.className = 'rr-pill ok'; bTurn.textContent = 'Saudável'; }
+    }
+
+    window.rrSetText('rrKpiAtestados', atestadosMes.length);
+    window.rrSetText('rrKpiAtestadosSub', `${pctAbs.toFixed(1)}% do efetivo ativo`);
+
+    window.rrSetText('rrKpiFeriasRisco', feriasVencidas);
+    window.rrSetText('rrKpiFeriasSub', `${feriasVencidas} vencidas • ${feriasVencer60} a vencer (60d)`);
+    const bFer = document.getElementById('rrKpiFeriasBadge');
+    if (bFer) {
+        if (feriasVencidas > 0) { bFer.className = 'rr-pill danger'; bFer.textContent = 'Risco Trabalhista'; }
+        else if (feriasVencer60 > 0) { bFer.className = 'rr-pill warn'; bFer.textContent = 'Programar'; }
+        else { bFer.className = 'rr-pill ok'; bFer.textContent = 'Controlado'; }
+    }
+
+    window.rrSetText('rrKpiDocsVencidos', docsVencidos);
+    window.rrSetText('rrKpiDocsSub', `${docsVencendo} vencendo no alerta`);
+    const bDoc = document.getElementById('rrKpiDocsBadge');
+    if (bDoc) {
+        if (docsVencidos > 0) { bDoc.className = 'rr-pill danger'; bDoc.textContent = 'Crítico'; }
+        else if (docsVencendo > 0) { bDoc.className = 'rr-pill warn'; bDoc.textContent = 'Preventivo'; }
+        else { bDoc.className = 'rr-pill ok'; bDoc.textContent = '100% Em Dia'; }
+    }
+
+    window.rrSetText('rrKpiEquipeApta', `${conformidadePct.toFixed(1)}%`);
+    window.rrSetText('rrKpiEquipeAptaSub', `${aptos} de ${totalAtivos} colaboradores aptos`);
+    const bApt = document.getElementById('rrKpiEquipeAptaBadge');
+    if (bApt) {
+        if (conformidadePct >= metaConformidade) { bApt.className = 'rr-pill ok'; bApt.textContent = 'Na Meta'; }
+        else if (conformidadePct >= metaConformidade - 5) { bApt.className = 'rr-pill warn'; bApt.textContent = 'Abaixo da Meta'; }
+        else { bApt.className = 'rr-pill danger'; bApt.textContent = 'Alerta'; }
+    }
+
+    // 5. Gráficos e Insights
+    window.renderizarGraficosRHSSMA(d, ano, mes, catMap);
+    window.renderizarInsightsRHSSMA({
+        turnoverAtual,
+        feriasVencidas,
+        feriasVencer60,
+        atestadosMesCount: atestadosMes.length,
+        inaptosCount: inaptosSet.size,
+        docsVencidos,
+        docsVencendo,
+        desviosAbertos
+    });
+};
+
+window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
+    const labels6m = [];
+    const chaves6m = [];
+    const adms6m = [];
+    const desls6m = [];
+    const taxas6m = [];
+
+    for (let i = 5; i >= 0; i--) {
+        const dt = new Date(anoRef, mesRef - 1 - i, 1);
+        const a = dt.getFullYear();
+        const m = dt.getMonth() + 1;
+        labels6m.push(`${String(m).padStart(2, '0')}/${String(a).slice(2)}`);
+        chaves6m.push(`${a}-${String(m).padStart(2, '0')}`);
+
+        const res = window.calcularTurnoverRR(d.colabsTodos, a, m);
+        adms6m.push(res.admissoes);
+        desls6m.push(res.desligamentos);
+        taxas6m.push(res.taxa);
+    }
+
+    window.rrInitChart('turnover', 'rrChartTurnover', {
+        tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' } },
+        legend: { bottom: 0, textStyle: { color: '#94a3b8', fontSize: 11 } },
+        grid: { left: '3%', right: '4%', top: '12%', bottom: '16%', containLabel: true },
+        xAxis: { type: 'category', data: labels6m, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: '#334155' } } },
+        yAxis: [
+            { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+            { type: 'value', axisLabel: { color: '#38bdf8', formatter: '{value}%' }, splitLine: { show: false } }
+        ],
+        series: [
+            { name: 'Admissões', type: 'bar', barMaxWidth: 22, data: adms6m, itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] } },
+            { name: 'Desligamentos', type: 'bar', barMaxWidth: 22, data: desls6m, itemStyle: { color: '#ef4444', borderRadius: [4, 4, 0, 0] } },
+            {
+                name: 'Turnover (%)',
+                type: 'line',
+                yAxisIndex: 1,
+                smooth: true,
+                data: taxas6m,
+                symbolSize: 7,
+                itemStyle: { color: '#38bdf8' },
+                lineStyle: { width: 3, color: '#38bdf8' },
+                label: { show: true, position: 'top', formatter: '{c}%', color: '#e2e8f0', fontSize: 11, fontWeight: 700 }
+            }
+        ]
+    });
+
+    // Motivos de Desligamento (12 meses)
+    const inicio12m = new Date(anoRef, mesRef - 12, 1);
+    const fimRef = new Date(anoRef, mesRef, 0);
+    const freqMotivos = {};
+    let totalDesl12m = 0;
+
+    d.colabsTodos.forEach(c => {
+        if (!c.data_desligamento) return;
+        const dt = new Date(String(c.data_desligamento).slice(0, 10) + 'T00:00:00');
+        if (dt >= inicio12m && dt <= fimRef) {
+            const motivo = (c.motivo_desligamento || c.tipo_desligamento || 'Não Informado').trim();
+            freqMotivos[motivo] = (freqMotivos[motivo] || 0) + 1;
+            totalDesl12m++;
+        }
+    });
+
+    const dataMotivos = Object.entries(freqMotivos)
+        .map(([name, value]) => ({ name, value }))
+        .sort((a, b) => b.value - a.value);
+
+    window.rrInitChart('motivos', 'rrChartMotivos', {
+        title: {
+            text: String(totalDesl12m),
+            subtext: 'Saídas (12m)',
+            left: 'center',
+            top: '38%',
+            textStyle: { color: '#ffffff', fontSize: 26, fontWeight: 800 },
+            subtextStyle: { color: '#94a3b8', fontSize: 11 }
+        },
+        tooltip: { trigger: 'item', backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' }, formatter: '{b}: {c} ({d}%)' },
+        legend: { bottom: 0, textStyle: { color: '#94a3b8', fontSize: 11 } },
+        color: ['#ef4444', '#f59e0b', '#38bdf8', '#818cf8', '#10b981', '#64748b'],
+        series: [{
+            type: 'pie',
+            radius: ['50%', '72%'],
+            center: ['50%', '44%'],
+            itemStyle: { borderRadius: 6, borderColor: '#1e293b', borderWidth: 3 },
+            label: { show: false },
+            data: dataMotivos.length > 0 ? dataMotivos : [{ name: 'Sem desligamentos', value: 0 }]
+        }]
+    });
+
+    // Atestados (6 meses)
+    const atest6m = chaves6m.map(key =>
+        d.absenteismo.filter(a => a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(key)).length
+    );
+
+    window.rrInitChart('atestados', 'rrChartAtestados', {
+        tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' } },
+        grid: { left: '3%', right: '4%', top: '14%', bottom: '10%', containLabel: true },
+        xAxis: { type: 'category', data: labels6m, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: '#334155' } } },
+        yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+        series: [{
+            name: 'Atestados',
+            type: 'bar',
+            barMaxWidth: 32,
+            data: atest6m,
+            itemStyle: { color: '#f59e0b', borderRadius: [6, 6, 0, 0] },
+            label: { show: true, position: 'top', color: '#f8fafc', fontWeight: 700 }
+        }]
+    });
+
+    // Conformidade SSMA por Categoria
+    const cats = Object.values(catMap);
+    window.rrInitChart('ssmaCat', 'rrChartSSMACategorias', {
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' } },
+        legend: { bottom: 0, textStyle: { color: '#94a3b8', fontSize: 11 } },
+        grid: { left: '3%', right: '4%', top: '10%', bottom: '16%', containLabel: true },
+        xAxis: { type: 'category', data: cats.map(c => c.label), axisLabel: { color: '#cbd5e1', fontSize: 11 }, axisLine: { lineStyle: { color: '#334155' } } },
+        yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+        series: [
+            { name: 'Em Dia', type: 'bar', stack: 'total', barMaxWidth: 34, itemStyle: { color: '#10b981' }, data: cats.map(c => c.ok) },
+            { name: 'Vencendo', type: 'bar', stack: 'total', barMaxWidth: 34, itemStyle: { color: '#f59e0b' }, data: cats.map(c => c.warn) },
+            { name: 'Vencido', type: 'bar', stack: 'total', barMaxWidth: 34, itemStyle: { color: '#ef4444' }, data: cats.map(c => c.danger) }
+        ]
+    });
+};
+
+window.renderizarInsightsRHSSMA = function(m) {
+    const elRH = document.getElementById('rrInsightsRH');
+    const elSSMA = document.getElementById('rrInsightsSSMA');
+
+    if (elRH) {
+        elRH.innerHTML = `
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Passivo de Férias</strong>
+                    <span>${m.feriasVencidas > 0 ? `${m.feriasVencidas} colaborador(es) com período concessivo estourado.` : 'Nenhuma férias vencida no momento.'}</span>
+                </div>
+                <span class="rr-pill ${m.feriasVencidas > 0 ? 'danger' : 'ok'}">${m.feriasVencidas} vencida(s)</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Programação Preventiva (60 dias)</strong>
+                    <span>Colaboradores próximos do limite para concessão de férias.</span>
+                </div>
+                <span class="rr-pill ${m.feriasVencer60 > 0 ? 'warn' : 'ok'}">${m.feriasVencer60} a programar</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Rotatividade &amp; Absenteísmo no Mês</strong>
+                    <span>Turnover em ${m.turnoverAtual.taxa.toFixed(1)}% com ${m.atestadosMesCount} atestado(s) registrado(s).</span>
+                </div>
+                <span class="rr-pill ${m.turnoverAtual.taxa > 5 ? 'danger' : 'info'}">${m.turnoverAtual.taxa.toFixed(1)}%</span>
+            </div>
+        `;
+    }
+
+    if (elSSMA) {
+        elSSMA.innerHTML = `
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Colaboradores com Bloqueio Documental</strong>
+                    <span>Pendências obrigatórias (ASO/NRs) que impedem liberação em campo.</span>
+                </div>
+                <span class="rr-pill ${m.inaptosCount > 0 ? 'danger' : 'ok'}">${m.inaptosCount} inapto(s)</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Vencimentos de ASOs e NRs</strong>
+                    <span>${m.docsVencidos} vencido(s) e ${m.docsVencendo} entrando na janela de renovação.</span>
+                </div>
+                <span class="rr-pill ${m.docsVencidos > 0 ? 'danger' : (m.docsVencendo > 0 ? 'warn' : 'ok')}">${m.docsVencidos} crítico(s)</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Desvios de Segurança em Aberto</strong>
+                    <span>Ocorrências registradas aguardando fechamento de plano de ação.</span>
+                </div>
+                <span class="rr-pill ${m.desviosAbertos > 0 ? 'warn' : 'ok'}">${m.desviosAbertos} aberto(s)</span>
+            </div>
+        `;
+    }
+};
