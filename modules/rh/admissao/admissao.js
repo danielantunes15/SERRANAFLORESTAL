@@ -174,6 +174,10 @@ window.initRHAdmissao = async function() {
 
     await carregarBaseSetoresCargosAdmRH();
     await window.carregarListaAdmissoesRH();
+
+    if (typeof window.carregarVagasRH === 'function') {
+        await window.carregarVagasRH();
+    }
 };
 
 async function carregarBaseSetoresCargosAdmRH() {
@@ -411,6 +415,10 @@ window.abrirFichaAdmissaoRH = function(id = null) {
     const firstTabBtn = document.querySelector('#viewFichaAdmissao .adm-tab-btn');
     window.mudarAbaAdmissaoRH('admTabDados', firstTabBtn);
 
+    if (typeof window.popularSelectVagasNoPreCadastro === 'function') {
+        window.popularSelectVagasNoPreCadastro();
+    }
+
     window.__rhAdmissaoState.docsSalvos = [];
     window.__rhAdmissaoState.docsPendentes = {};
     document.getElementById('admAlertaDup').style.display = 'none';
@@ -426,6 +434,7 @@ window.abrirFichaAdmissaoRH = function(id = null) {
         if (!item) return;
 
         setVal('admId', item.id);
+        setVal('admVagaId', item.vaga_id || '');
         setVal('admNome', item.nome);
         setVal('admCpf', item.cpf);
         setVal('admRg', item.rg);
@@ -476,6 +485,7 @@ window.abrirFichaAdmissaoRH = function(id = null) {
         document.getElementById('btnSalvarAdmissao').style.display = bloqueado ? 'none' : 'inline-flex';
     } else {
         setVal('admId', '');
+        setVal('admVagaId', '');
         ['admNome', 'admCpf', 'admRg', 'admNascimento', 'admTelefone', 'admEmail', 'admCep', 'admEndereco', 'admSalario', 'admDataPrevista', 'admDataIntegracao', 'admObservacoes', 'admAsoVencimento', 'admToxVencimento', 'admCamisa', 'admCalca', 'admCalcado'].forEach(k => setVal(k, ''));
         setVal('admSetorId', '');
         window.admFiltrarCargosPorSetor('');
@@ -609,6 +619,7 @@ window.salvarAdmissaoRH = async function() {
     const telefone = (document.getElementById('admTelefone').value || '').trim();
     const setorId = document.getElementById('admSetorId').value;
     const funcao = document.getElementById('admFuncao').value;
+    const vagaIdVal = document.getElementById('admVagaId')?.value || '';
 
     if (!nome || !cpf || !telefone || !setorId || !funcao) {
         admNotificar('warning', 'Campos obrigatórios', 'Preencha Nome, CPF, Telefone, Setor e Função.');
@@ -664,8 +675,17 @@ window.salvarAdmissaoRH = async function() {
             integracaoStatus = 'Agendada';
         }
 
+        // Busca centro_custo_id da vaga vinculada (se houver)
+        let centroCustoId = null;
+        if (vagaIdVal && window.__rhVagasState && Array.isArray(window.__rhVagasState.vagas)) {
+            const vagaObj = window.__rhVagasState.vagas.find(v => String(v.id) === String(vagaIdVal));
+            if (vagaObj && vagaObj.centro_custo_id) centroCustoId = vagaObj.centro_custo_id;
+        }
+
         const payload = {
             filial_id: admGetFilialAtual(),
+            vaga_id: vagaIdVal ? parseInt(vagaIdVal, 10) : null,
+            centro_custo_id: centroCustoId,
             nome,
             cpf,
             rg: document.getElementById('admRg').value.trim() || null,
@@ -717,7 +737,7 @@ window.salvarAdmissaoRH = async function() {
     }
 };
 
-// ==================== EFETIVAR ADMISSÃO (1 CLIQUE -> COLABORADORES + SSMA) ====================
+// ==================== EFETIVAR ADMISSÃO (1 CLIQUE -> COLABORADORES + SSMA + VAGA) ====================
 window.efetivarAdmissaoColaboradorRH = async function() {
     const client = admGetSupabase();
     const id = document.getElementById('admId').value;
@@ -824,6 +844,12 @@ window.efetivarAdmissaoColaboradorRH = async function() {
             updated_at: new Date().toISOString()
         }).eq('id', id);
 
+        // Contabiliza preenchimento automático na Vaga vinculada
+        const vagaVinculada = item.vaga_id || document.getElementById('admVagaId')?.value;
+        if (vagaVinculada && typeof window.contabilizarEfetivacaoNaVagaRH === 'function') {
+            await window.contabilizarEfetivacaoNaVagaRH(vagaVinculada);
+        }
+
         if (typeof window.registrarLogAuditoria === 'function') {
             window.registrarLogAuditoria('RH', 'Admissão', `Candidato ${item.nome} efetivado (Matrícula ${String(proxMat).padStart(4, '0')}) e enviado para Integração SSMA`, 'Info');
         }
@@ -834,6 +860,7 @@ window.efetivarAdmissaoColaboradorRH = async function() {
             `Matrícula gerada: ${String(proxMat).padStart(4, '0')}. Integração SSMA agendada para ${admFormatarDataBR(dataIntegracaoEscolhida)}.`
         );
         await window.carregarListaAdmissoesRH();
+        if (typeof window.carregarVagasRH === 'function') await window.carregarVagasRH();
         window.voltarParaListaAdmissaoRH();
     } catch (e) {
         console.error('[RH Admissão] Erro ao efetivar:', e);

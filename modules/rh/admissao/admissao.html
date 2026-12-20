@@ -1,116 +1,231 @@
 <div id="modulo-admissao-rh">
-    <!-- ==================== VIEW 1: LISTAGEM ==================== -->
+    <!-- ==================== VIEW 1: LISTAGEM (CANDIDATOS + VAGAS) ==================== -->
     <div id="viewListagemAdmissao">
-        <!-- KPIs por Etapa -->
-        <div class="adm-kpi-bar">
-            <div class="adm-kpi-card" id="admKpiCard_TODOS" onclick="window.filtrarEtapaAdmissaoRH('')">
-                <div>
-                    <span class="adm-kpi-label">Em Processo</span>
-                    <span class="adm-kpi-value" id="admKpiTotal">0</span>
+        <!-- Seletor Principal: Pré-Cadastros vs Vagas em Aberto -->
+        <div class="adm-main-switcher">
+            <button type="button" id="admSwitchCandidatos" class="adm-switch-btn active" onclick="window.alternarAbaPrincipalAdmissao('candidatos')">
+                <i class="fas fa-user-plus"></i> Pré-Cadastros &amp; Admissões
+            </button>
+            <button type="button" id="admSwitchVagas" class="adm-switch-btn" onclick="window.alternarAbaPrincipalAdmissao('vagas')">
+                <i class="fas fa-briefcase"></i> Vagas em Aberto
+                <span id="badgeQtdVagasAbertas" class="adm-badge adm-badge-blue" style="padding: 1px 7px; font-size: 0.7rem;">0</span>
+            </button>
+        </div>
+
+        <!-- ==================== PANE A: PRÉ-CADASTROS ==================== -->
+        <div id="admPaneCandidatos">
+            <!-- KPIs por Etapa -->
+            <div class="adm-kpi-bar">
+                <div class="adm-kpi-card" id="admKpiCard_TODOS" onclick="window.filtrarEtapaAdmissaoRH('')">
+                    <div>
+                        <span class="adm-kpi-label">Em Processo</span>
+                        <span class="adm-kpi-value" id="admKpiTotal">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
+                        <i class="fas fa-user-plus"></i>
+                    </div>
                 </div>
-                <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
-                    <i class="fas fa-user-plus"></i>
+
+                <div class="adm-kpi-card" id="admKpiCard_DOCUMENTACAO" onclick="window.filtrarEtapaAdmissaoRH('DOCUMENTACAO')">
+                    <div>
+                        <span class="adm-kpi-label">Documentação</span>
+                        <span class="adm-kpi-value" id="admKpiDoc" style="color: #60a5fa;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
+                        <i class="fas fa-folder-open"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card" id="admKpiCard_EXAMES" onclick="window.filtrarEtapaAdmissaoRH('EXAMES')">
+                    <div>
+                        <span class="adm-kpi-label">Exames / ASO</span>
+                        <span class="adm-kpi-value" id="admKpiExames" style="color: #fbbf24;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">
+                        <i class="fas fa-stethoscope"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card" id="admKpiCard_PRONTO" onclick="window.filtrarEtapaAdmissaoRH('PRONTO')">
+                    <div>
+                        <span class="adm-kpi-label">Prontos p/ Efetivar</span>
+                        <span class="adm-kpi-value" id="admKpiProntos" style="color: #4ade80;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(16,185,129,0.16); color: #4ade80;">
+                        <i class="fas fa-check-double"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card" id="admKpiCard_EFETIVADO" onclick="window.filtrarEtapaAdmissaoRH('EFETIVADO')">
+                    <div>
+                        <span class="adm-kpi-label">Efetivados</span>
+                        <span class="adm-kpi-value" id="admKpiEfetivados" style="color: #c084fc;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(168,85,247,0.18); color: #c084fc;">
+                        <i class="fas fa-id-badge"></i>
+                    </div>
                 </div>
             </div>
 
-            <div class="adm-kpi-card" id="admKpiCard_DOCUMENTACAO" onclick="window.filtrarEtapaAdmissaoRH('DOCUMENTACAO')">
-                <div>
-                    <span class="adm-kpi-label">Documentação</span>
-                    <span class="adm-kpi-value" id="admKpiDoc" style="color: #60a5fa;">0</span>
+            <!-- Barra de Ações e Filtros -->
+            <div class="adm-toolbar">
+                <div class="adm-toolbar-top">
+                    <h2 style="margin: 0; color: #fff; font-size: 1.35rem; display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-user-plus" style="color: #3b82f6;"></i>
+                        Processos de Admissão &amp; Pré-Cadastro
+                    </h2>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn-secondary-dark" onclick="window.carregarListaAdmissoesRH()">
+                            <i class="fas fa-sync-alt"></i> Atualizar
+                        </button>
+                        <button class="btn-primary-blue" onclick="window.abrirFichaAdmissaoRH()">
+                            <i class="fas fa-plus"></i> Novo Pré-Cadastro
+                        </button>
+                    </div>
                 </div>
-                <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
-                    <i class="fas fa-folder-open"></i>
+
+                <div class="adm-toolbar-filters">
+                    <input type="text" id="admFiltroBusca" class="search-input-dark" style="flex: 1; min-width: 240px;" placeholder="Buscar por Nome, CPF ou Função..." oninput="window.filtrarListaAdmissoesRH()">
+
+                    <select id="admFiltroEtapa" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
+                        <option value="">Todas as Etapas</option>
+                        <option value="PRE_CADASTRO">Pré-Cadastro</option>
+                        <option value="DOCUMENTACAO">Documentação</option>
+                        <option value="EXAMES">Exames / ASO</option>
+                        <option value="PRONTO">Pronto p/ Efetivar</option>
+                        <option value="EFETIVADO">Efetivado</option>
+                        <option value="CANCELADO">Cancelado / Desistiu</option>
+                    </select>
+
+                    <select id="admFiltroSetor" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
+                        <option value="">Todos os Setores</option>
+                    </select>
                 </div>
             </div>
 
-            <div class="adm-kpi-card" id="admKpiCard_EXAMES" onclick="window.filtrarEtapaAdmissaoRH('EXAMES')">
-                <div>
-                    <span class="adm-kpi-label">Exames / ASO</span>
-                    <span class="adm-kpi-value" id="admKpiExames" style="color: #fbbf24;">0</span>
-                </div>
-                <div class="adm-kpi-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">
-                    <i class="fas fa-stethoscope"></i>
-                </div>
-            </div>
-
-            <div class="adm-kpi-card" id="admKpiCard_PRONTO" onclick="window.filtrarEtapaAdmissaoRH('PRONTO')">
-                <div>
-                    <span class="adm-kpi-label">Prontos p/ Efetivar</span>
-                    <span class="adm-kpi-value" id="admKpiProntos" style="color: #4ade80;">0</span>
-                </div>
-                <div class="adm-kpi-icon" style="background: rgba(16,185,129,0.16); color: #4ade80;">
-                    <i class="fas fa-check-double"></i>
-                </div>
-            </div>
-
-            <div class="adm-kpi-card" id="admKpiCard_EFETIVADO" onclick="window.filtrarEtapaAdmissaoRH('EFETIVADO')">
-                <div>
-                    <span class="adm-kpi-label">Efetivados</span>
-                    <span class="adm-kpi-value" id="admKpiEfetivados" style="color: #c084fc;">0</span>
-                </div>
-                <div class="adm-kpi-icon" style="background: rgba(168,85,247,0.18); color: #c084fc;">
-                    <i class="fas fa-id-badge"></i>
+            <!-- Tabela de Candidatos -->
+            <div class="content-panel" style="padding: 0;">
+                <div class="table-modern-wrapper">
+                    <table class="data-table-modern" style="margin: 0;">
+                        <thead>
+                            <tr>
+                                <th>Candidato</th>
+                                <th>Função &amp; Setor</th>
+                                <th>Início / Integração SSMA</th>
+                                <th>Etapa</th>
+                                <th>Exames / Integração</th>
+                                <th>Checklist Docs</th>
+                                <th style="text-align: right;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbListaAdmissoesRH">
+                            <tr>
+                                <td colspan="7" style="text-align:center; padding: 25px; color: #94a3b8;">Carregando processos de admissão...</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
 
-        <!-- Barra de Ações e Filtros -->
-        <div class="adm-toolbar">
-            <div class="adm-toolbar-top">
-                <h2 style="margin: 0; color: #fff; font-size: 1.35rem; display: flex; align-items: center; gap: 10px;">
-                    <i class="fas fa-user-plus" style="color: #3b82f6;"></i>
-                    Processos de Admissão &amp; Pré-Cadastro
-                </h2>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                    <button class="btn-secondary-dark" onclick="window.carregarListaAdmissoesRH()">
-                        <i class="fas fa-sync-alt"></i> Atualizar
-                    </button>
-                    <button class="btn-primary-blue" onclick="window.abrirFichaAdmissaoRH()">
-                        <i class="fas fa-plus"></i> Novo Pré-Cadastro
-                    </button>
+        <!-- ==================== PANE B: VAGAS EM ABERTO ==================== -->
+        <div id="admPaneVagas" style="display: none;">
+            <!-- KPIs de Vagas -->
+            <div class="adm-kpi-bar">
+                <div class="adm-kpi-card">
+                    <div>
+                        <span class="adm-kpi-label">Vagas Abertas</span>
+                        <span class="adm-kpi-value" id="vagaKpiAbertas" style="color: #60a5fa;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(59,130,246,0.16); color: #60a5fa;">
+                        <i class="fas fa-briefcase"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card">
+                    <div>
+                        <span class="adm-kpi-label">Posições Disponíveis</span>
+                        <span class="adm-kpi-value" id="vagaKpiPosicoes" style="color: #4ade80;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(16,185,129,0.16); color: #4ade80;">
+                        <i class="fas fa-users"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card">
+                    <div>
+                        <span class="adm-kpi-label">Impacto Mensal Previsto</span>
+                        <span class="adm-kpi-value" id="vagaKpiImpacto" style="color: #fbbf24; font-size: 1.25rem;">R$ 0,00</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">
+                        <i class="fas fa-money-bill-wave"></i>
+                    </div>
+                </div>
+
+                <div class="adm-kpi-card">
+                    <div>
+                        <span class="adm-kpi-label">Vagas Urgentes</span>
+                        <span class="adm-kpi-value" id="vagaKpiUrgentes" style="color: #f87171;">0</span>
+                    </div>
+                    <div class="adm-kpi-icon" style="background: rgba(239,68,68,0.16); color: #f87171;">
+                        <i class="fas fa-fire"></i>
+                    </div>
                 </div>
             </div>
 
-            <div class="adm-toolbar-filters">
-                <input type="text" id="admFiltroBusca" class="search-input-dark" style="flex: 1; min-width: 240px;" placeholder="Buscar por Nome, CPF ou Função..." oninput="window.filtrarListaAdmissoesRH()">
+            <!-- Barra de Ações e Filtros de Vagas -->
+            <div class="adm-toolbar">
+                <div class="adm-toolbar-top">
+                    <h2 style="margin: 0; color: #fff; font-size: 1.35rem; display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-briefcase" style="color: #10b981;"></i>
+                        Gestão de Vagas em Aberto
+                    </h2>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn-secondary-dark" onclick="window.carregarVagasRH()">
+                            <i class="fas fa-sync-alt"></i> Atualizar
+                        </button>
+                        <button class="btn-primary-green" onclick="window.abrirModalVagaRH()">
+                            <i class="fas fa-plus"></i> Nova Vaga
+                        </button>
+                    </div>
+                </div>
 
-                <select id="admFiltroEtapa" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
-                    <option value="">Todas as Etapas</option>
-                    <option value="PRE_CADASTRO">Pré-Cadastro</option>
-                    <option value="DOCUMENTACAO">Documentação</option>
-                    <option value="EXAMES">Exames / ASO</option>
-                    <option value="PRONTO">Pronto p/ Efetivar</option>
-                    <option value="EFETIVADO">Efetivado</option>
-                    <option value="CANCELADO">Cancelado / Desistiu</option>
-                </select>
+                <div class="adm-toolbar-filters">
+                    <input type="text" id="vagaFiltroBusca" class="search-input-dark" style="flex: 1; min-width: 240px;" placeholder="Buscar por título, cargo ou gestor..." oninput="window.renderizarTabelaVagasRH()">
 
-                <select id="admFiltroSetor" class="search-input-dark" style="width: 190px;" onchange="window.filtrarListaAdmissoesRH()">
-                    <option value="">Todos os Setores</option>
-                </select>
+                    <select id="vagaFiltroStatus" class="search-input-dark" style="width: 190px;" onchange="window.renderizarTabelaVagasRH()">
+                        <option value="">Todos os Status</option>
+                        <option value="ABERTA">Aberta</option>
+                        <option value="EM_SELECAO">Em Seleção</option>
+                        <option value="PAUSADA">Pausada</option>
+                        <option value="PREENCHIDA">Preenchida</option>
+                        <option value="CANCELADA">Cancelada</option>
+                    </select>
+                </div>
             </div>
-        </div>
 
-        <!-- Tabela -->
-        <div class="content-panel" style="padding: 0;">
-            <div class="table-modern-wrapper">
-                <table class="data-table-modern" style="margin: 0;">
-                    <thead>
-                        <tr>
-                            <th>Candidato</th>
-                            <th>Função &amp; Setor</th>
-                            <th>Início / Integração SSMA</th>
-                            <th>Etapa</th>
-                            <th>Exames / Integração</th>
-                            <th>Checklist Docs</th>
-                            <th style="text-align: right;">Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbListaAdmissoesRH">
-                        <tr>
-                            <td colspan="7" style="text-align:center; padding: 25px; color: #94a3b8;">Carregando processos de admissão...</td>
-                        </tr>
-                    </tbody>
-                </table>
+            <!-- Tabela de Vagas -->
+            <div class="content-panel" style="padding: 0;">
+                <div class="table-modern-wrapper">
+                    <table class="data-table-modern" style="margin: 0;">
+                        <thead>
+                            <tr>
+                                <th>Vaga / Cargo</th>
+                                <th>Centro de Custo &amp; Setor</th>
+                                <th style="text-align: right;">Remuneração / Impacto</th>
+                                <th>Preenchimento</th>
+                                <th>Prazo Limite</th>
+                                <th>Status</th>
+                                <th style="text-align: right;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbListaVagasRH">
+                            <tr>
+                                <td colspan="7" style="text-align:center; padding: 25px; color: #94a3b8;">Carregando vagas...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -200,6 +315,12 @@
 
             <div class="adm-section-title"><i class="fas fa-briefcase" style="color: #10b981;"></i> Dados da Vaga &amp; Etapa do Processo</div>
             <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                <div class="form-group-dark" style="grid-column: 1 / -1;">
+                    <label style="color: #34d399;"><i class="fas fa-link"></i> Vincular a uma Vaga em Aberto (Opcional — preenche Setor, Cargo e Salário automaticamente)</label>
+                    <select id="admVagaId" class="dark-select" onchange="window.aoSelecionarVagaNoPreCadastro(this.value)">
+                        <option value="">-- Sem vínculo de vaga (avulso) --</option>
+                    </select>
+                </div>
                 <div class="form-group-dark">
                     <label>Setor *</label>
                     <select id="admSetorId" class="dark-select" onchange="window.admFiltrarCargosPorSetor(this.value)">
@@ -343,5 +464,131 @@
     </div>
 </div>
 
+<!-- ==================== MODAL: ABRIR / EDITAR VAGA ==================== -->
+<div id="modalVagaRH" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(148,163,184,0.2); border-radius: 14px; width: 100%; max-width: 680px; padding: 24px; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px rgba(0,0,0,0.6);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 14px; margin-bottom: 18px;">
+            <h3 id="vagaModalTitulo" style="margin: 0; color: #f8fafc; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-briefcase" style="color: #34d399;"></i> Abrir Nova Vaga
+            </h3>
+            <button type="button" onclick="window.fecharModalVagaRH()" style="background: none; border: none; color: #94a3b8; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <form onsubmit="window.salvarVagaRH(event)" style="display: flex; flex-direction: column; gap: 14px;">
+            <input type="hidden" id="vagaId">
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Cargo (de Cargos e Salários) *</label>
+                    <select id="vagaCargoId" class="adm-modal-input" onchange="window.aoSelecionarCargoNaVagaRH(this.value)" required></select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Título da Vaga *</label>
+                    <input type="text" id="vagaTitulo" class="adm-modal-input" placeholder="Ex: Motorista Carreteiro Tritrem - Turno Noite" required>
+                </div>
+            </div>
+
+            <!-- Preview Automático de Custos (Cargos e Salários) -->
+            <div class="adm-vaga-preview-box">
+                <div>
+                    <span>Salário Base</span>
+                    <strong id="vagaPrevSalarioBase">R$ 0,00</strong>
+                </div>
+                <div>
+                    <span>Remuneração Unit. (+ Adic.)</span>
+                    <strong id="vagaPrevRemunUnit">R$ 0,00</strong>
+                </div>
+                <div>
+                    <span>Impacto Mensal Total</span>
+                    <strong id="vagaPrevCustoMensal" style="color: #fbbf24;">R$ 0,00</strong>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px;">
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Centro de Custo (Gestão de Custos)</label>
+                    <select id="vagaCentroCustoId" class="adm-modal-input"></select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Setor</label>
+                    <select id="vagaSetorId" class="adm-modal-input"></select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Gestor Solicitante</label>
+                    <select id="vagaResponsavelId" class="adm-modal-input"></select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px;">
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Qtd. Posições *</label>
+                    <input type="number" id="vagaQtd" min="1" value="1" class="adm-modal-input" oninput="window.atualizarPreviewCustoVagaRH()" required>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Motivo</label>
+                    <select id="vagaMotivo" class="adm-modal-input">
+                        <option value="Aumento de Quadro">Aumento de Quadro</option>
+                        <option value="Substituição">Substituição</option>
+                        <option value="Cobertura / Temporária">Cobertura / Temporária</option>
+                        <option value="Novo Contrato / Operação">Novo Contrato / Operação</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Contrato</label>
+                    <select id="vagaTipoContrato" class="adm-modal-input">
+                        <option value="Temporário">Temporário (Exp.)</option>
+                        <option value="CLT">CLT</option>
+                        <option value="Estagiário">Estagiário</option>
+                        <option value="PJ">Terceirizado / PJ</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Prioridade</label>
+                    <select id="vagaPrioridade" class="adm-modal-input">
+                        <option value="NORMAL">Normal</option>
+                        <option value="ALTA">Alta</option>
+                        <option value="URGENTE">Urgente</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Status da Vaga</label>
+                    <select id="vagaStatus" class="adm-modal-input">
+                        <option value="ABERTA">Aberta</option>
+                        <option value="EM_SELECAO">Em Seleção</option>
+                        <option value="PAUSADA">Pausada</option>
+                        <option value="PREENCHIDA">Preenchida</option>
+                        <option value="CANCELADA">Cancelada</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Prazo Limite de Contratação</label>
+                    <input type="date" id="vagaDataLimite" class="adm-modal-input">
+                </div>
+            </div>
+
+            <div>
+                <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Requisitos / NRs / CNH</label>
+                <textarea id="vagaRequisitos" rows="2" class="adm-modal-input" placeholder="Preenchido automaticamente pelo cargo selecionado..."></textarea>
+            </div>
+
+            <div>
+                <label style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Observações Internas</label>
+                <textarea id="vagaObs" rows="2" class="adm-modal-input" placeholder="Justificativa, turno, frente de trabalho..."></textarea>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 14px; margin-top: 4px;">
+                <button type="button" class="btn-secondary-dark" onclick="window.fecharModalVagaRH()" style="padding: 9px 16px;">Cancelar</button>
+                <button type="submit" class="btn-primary-green" style="padding: 9px 20px; font-weight: 700;">
+                    <i class="fas fa-save"></i> Salvar Vaga
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <link rel="stylesheet" href="modules/rh/admissao/admissao.css">
 <script src="modules/rh/admissao/admissao.js"></script>
+<script src="modules/rh/admissao/admissao_vagas.js"></script>
