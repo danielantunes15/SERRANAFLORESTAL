@@ -83,6 +83,7 @@
     font-weight: 500;
     outline: none;
     height: 38px;
+    color-scheme: dark;
 }
 
 .rr-select:focus,
@@ -294,22 +295,35 @@
     margin-top: 2px;
 }
 
-/* Grid de KPIs Executivos */
+/* Grid de KPIs Executivos (4 colunas no desktop = 2 linhas simétricas sem quebra) */
 .rr-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
+}
+
+@media (max-width: 1200px) {
+    .rr-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .rr-kpi-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .rr-kpi-card {
     background: #1e293b;
     border: 1px solid rgba(148, 163, 184, 0.12);
     border-radius: 12px;
-    padding: 18px;
+    padding: 16px 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
     transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
@@ -331,6 +345,9 @@
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .rr-kpi-dot {
@@ -347,11 +364,12 @@
 .rr-kpi-dot.purple { background: #a855f7; box-shadow: 0 0 8px rgba(168, 85, 247, 0.6); }
 
 .rr-kpi-val {
-    font-size: 2rem;
+    font-size: clamp(1.35rem, 1.65vw, 1.85rem);
     font-weight: 800;
     color: #ffffff;
-    line-height: 1.05;
-    letter-spacing: -0.5px;
+    line-height: 1.1;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
 }
 
 .rr-kpi-sub {
@@ -360,7 +378,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
+}
+
+.rr-kpi-sub > span:first-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .rr-pill {
@@ -496,7 +520,8 @@
     color: #94a3b8;
     line-height: 1.5;
 }
-/* ==================== PILAR 4: PLANO DE AÇÃO EXECUTIVO ==================== */
+
+/* ==================== PILAR 5: PLANO DE AÇÃO EXECUTIVO ==================== */
 .pa-toolbar {
     display: flex;
     justify-content: space-between;
@@ -661,7 +686,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-   
+
 .pa-progress-track {
     width: 100%;
     height: 6px;

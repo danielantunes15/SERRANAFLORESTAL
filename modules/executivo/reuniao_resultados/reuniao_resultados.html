@@ -262,39 +262,82 @@
 
     <!-- ==================== PILAR 2: OPERACIONAL (SEM VALORES R$) ==================== -->
     <section id="rrPane-operacional" class="rr-pane">
+        <!-- 8 KPIs Operacionais com Evolução vs Mês Anterior -->
         <div class="rr-kpi-grid">
             <div class="rr-kpi-card">
-                <div class="rr-kpi-top"><span class="rr-kpi-title">Viagens Realizadas</span><span class="rr-kpi-dot blue"></span></div>
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Viagens (Transporte)</span><span class="rr-kpi-dot blue"></span></div>
                 <div id="rrOpViagens" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpViagensSub">Carregamento: 0</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpViagensSub">Carreg: 0 • 0 placas</span>
+                    <span id="rrOpViagensVar" class="rr-pill info">—</span>
+                </div>
             </div>
+
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Volume Transportado</span><span class="rr-kpi-dot green"></span></div>
-                <div id="rrOpVolume" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpVolumeSub">Carregado: 0 m³</span></div>
+                <div id="rrOpVolTransp" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpVolTranspSub">Média: 0 m³/dia</span>
+                    <span id="rrOpVolTranspVar" class="rr-pill info">—</span>
+                </div>
             </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Volume Carregado</span><span class="rr-kpi-dot green"></span></div>
+                <div id="rrOpVolCarreg" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpVolCarregSub">0 cargas (gruas)</span>
+                    <span id="rrOpVolCarregVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Caixa Média / PBTC</span><span class="rr-kpi-dot purple"></span></div>
                 <div id="rrOpCaixa" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpCaixaSub">PBTC: 0 t • RPV: 0</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpCaixaSub">PBTC: 0 t • RPV: 0</span>
+                    <span id="rrOpCaixaVar" class="rr-pill info">—</span>
+                </div>
             </div>
+
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">DMT Média</span><span class="rr-kpi-dot blue"></span></div>
                 <div id="rrOpDmt" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpDmtSub">Asf: 0 km • Ter: 0 km</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpDmtSub">Asf: 0 km • Ter: 0 km</span>
+                    <span id="rrOpDmtVar" class="rr-pill info">—</span>
+                </div>
             </div>
+
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Ciclo Médio Total</span><span class="rr-kpi-dot amber"></span></div>
                 <div id="rrOpCiclo" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpCicloSub">Cpo: -- • Fab: --</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpCicloSub">Cpo: -- • Fab: --</span>
+                    <span id="rrOpCicloVar" class="rr-pill info">—</span>
+                </div>
             </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Produtividade Frota</span><span class="rr-kpi-dot purple"></span></div>
+                <div id="rrOpProdutividade" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpProdutividadeSub">0 placas ativas</span>
+                    <span id="rrOpProdutividadeVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Tempo Parado (Perdas)</span><span class="rr-kpi-dot red"></span></div>
                 <div id="rrOpPerdasTempo" class="rr-kpi-val" style="color: #f87171;">—</div>
-                <div class="rr-kpi-sub"><span id="rrOpPerdasSub">0 ocorr. • 0 m³</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrOpPerdasSub">0 ocorr. • 0 m³</span>
+                    <span id="rrOpPerdasVar" class="rr-pill info">—</span>
+                </div>
             </div>
         </div>
 
+        <!-- Gráficos Operacionais -->
         <div class="rr-charts-grid">
             <div class="rr-card">
                 <div class="rr-card-head">
@@ -316,14 +359,42 @@
             </div>
         </div>
 
-        <div class="rr-card">
-            <div class="rr-card-head">
-                <div>
-                    <h3><i class="fas fa-exclamation-circle" style="color: #f87171;"></i> Principais Ofensores Operacionais (Tempo Parado &amp; Volume)</h3>
-                    <p>Visão operacional sem exposição de valores financeiros</p>
+        <!-- Comparativo Mês Atual vs Mês Anterior + Ofensores -->
+        <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exchange-alt" style="color: #34d399;"></i> Evolução Mensal (Atual × Anterior)</h3>
+                        <p id="rrOpCompSubtitulo">Comparativo consolidado de performance operacional</p>
+                    </div>
+                    <span id="rrOpCompPeriodoBadge" class="rr-pill info">—</span>
+                </div>
+                <div class="pa-table-wrap" style="border: none; background: transparent;">
+                    <table class="pa-table">
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th style="text-align: right;">Mês Anterior</th>
+                                <th style="text-align: right;">Mês Atual</th>
+                                <th style="text-align: right;">Evolução</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rrOpCompTbody">
+                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
-            <div id="rrOpListaPerdas" class="rr-insight-list"></div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exclamation-circle" style="color: #f87171;"></i> Principais Ofensores Operacionais</h3>
+                        <p>Tempo parado e volume comprometido (sem exposição de R$)</p>
+                    </div>
+                </div>
+                <div id="rrOpListaPerdas" class="rr-insight-list"></div>
+            </div>
         </div>
     </section>
 
