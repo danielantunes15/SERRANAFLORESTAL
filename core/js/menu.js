@@ -88,10 +88,10 @@ window.MAPA_MENUS = [
     { id: 'sla', label: 'SLA', setor: 'Gerencial', icon: 'fas fa-chart-line' },
     { id: 'qdp_dif', label: 'QDP - DIF', setor: 'Gerencial', icon: 'fas fa-chart-bar' },
     { id: 'gerencial_perdas', label: 'Perdas', setor: 'Gerencial', icon: 'fas fa-hand-holding-usd' },
-    { id: 'gerencial_reuniao_resultados', label: 'Reunião de Resultados', setor: 'Gerencial', icon: 'fas fa-chalkboard-user' },
 
     // --- MÓDULO: EXECUTIVO (EXCLUSIVO ADMIN / SUPERADMIN) ---
     { id: 'visao_executiva', label: 'Visão Executiva (Global)', setor: 'Executivo', icon: 'fas fa-globe-americas' },
+    { id: 'gerencial_reuniao_resultados', label: 'Reunião de Resultados', setor: 'Executivo', icon: 'fas fa-chalkboard-user' },
 
     // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
     { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
@@ -180,10 +180,10 @@ const ROTAS = {
     'sla': 'modules/gerencial/sla/sla.html',
     'qdp_dif': 'modules/gerencial/qdp_dif/qdp_dif.html',
     'gerencial_perdas': 'modules/gerencial/perdas/perdas.html',
-    'gerencial_reuniao_resultados': 'modules/gerencial/reuniao_resultados/reuniao_resultados.html',
 
     // --- ROTAS: EXECUTIVO ---
     'visao_executiva': 'modules/executivo/visao_executiva/visao_executiva.html',
+    'gerencial_reuniao_resultados': 'modules/executivo/reuniao_resultados/reuniao_resultados.html',
 
     'jornadas': 'modules/monitoramento/jornadas/jornadas.html',
     'historico_producao': 'modules/monitoramento/historico/historico.html',
@@ -210,7 +210,7 @@ const ROTAS = {
     'frota_leves': 'modules/gestao_frotas/frotas_leves/frotas_leves.html'
 };
 
-const VERSAO_SISTEMA = "1.0.45";
+const VERSAO_SISTEMA = "1.0.46";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
