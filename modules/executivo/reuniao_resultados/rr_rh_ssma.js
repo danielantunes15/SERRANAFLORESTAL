@@ -1,5 +1,5 @@
 // ==================== modules/executivo/reuniao_resultados/rr_rh_ssma.js ====================
-// Pilar 1: Indicadores Executivos de Pessoas (RH) & Segurança (SSMA)
+// Pilar 1: Indicadores Executivos de Pessoas (RH), Vagas em Aberto & Segurança (SSMA)
 
 window.carregarPilarRHSSMA = async function(filtros) {
     const { filialId, ano, mes, chaveMes } = filtros;
@@ -12,7 +12,9 @@ window.carregarPilarRHSSMA = async function(filtros) {
         resPlacar,
         resTipos,
         resDocs,
-        resDesvios
+        resDesvios,
+        resVagas,
+        resCC
     ] = await Promise.all([
         f(window.supabaseClient.from('rh_colaboradores').select('*')),
         f(window.supabaseClient.from('rh_absenteismo').select('*')),
@@ -20,7 +22,9 @@ window.carregarPilarRHSSMA = async function(filtros) {
         f(window.supabaseClient.from('ssma_config_painel').select('*')),
         window.supabaseClient.from('ssma_tipos_documentos').select('*').eq('ativo', true),
         f(window.supabaseClient.from('ssma_colaborador_documentos').select('*')),
-        f(window.supabaseClient.from('ssma_desvios_incidentes').select('id, status, gravidade, filial_id'))
+        f(window.supabaseClient.from('ssma_desvios_incidentes').select('id, status, gravidade, filial_id')),
+        f(window.supabaseClient.from('rh_vagas').select('*')),
+        window.supabaseClient.from('centro_custo').select('id, codigo, nome')
     ]);
 
     const colabsTodos = resColabs.data || [];
@@ -37,7 +41,9 @@ window.carregarPilarRHSSMA = async function(filtros) {
         ssmaConfig: resPlacar.data || [],
         ssmaTipos: resTipos.data || [],
         ssmaDocs: resDocs.data || [],
-        ssmaDesvios: resDesvios.data || []
+        ssmaDesvios: resDesvios.data || [],
+        vagas: resVagas.data || [],
+        centrosCusto: resCC.data || []
     };
 
     window.renderizarPilarRHSSMA(dados, ano, mes, chaveMes);
@@ -199,7 +205,19 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     const conformidadePct = totalAtivos > 0 ? ((aptos / totalAtivos) * 100) : 100;
     const desviosAbertos = d.ssmaDesvios.filter(x => x.status !== 'CONCLUIDO').length;
 
-    // 4. Atualiza KPIs
+    // 4. Vagas em Aberto (RH)
+    const vagasAbertas = (d.vagas || []).filter(v =>
+        ['ABERTA', 'EM_SELECAO'].includes(v.status) && ((v.qtd_vagas || 1) - (v.qtd_preenchidas || 0)) > 0
+    );
+    const totalPosicoesAbertas = vagasAbertas.reduce((acc, v) => acc + Math.max(0, (v.qtd_vagas || 1) - (v.qtd_preenchidas || 0)), 0);
+    const impactoMensalVagas = vagasAbertas.reduce((acc, v) => {
+        const rest = Math.max(0, (v.qtd_vagas || 1) - (v.qtd_preenchidas || 0));
+        return acc + ((parseFloat(v.remuneracao_total_unitaria) || parseFloat(v.salario_base) || 0) * rest);
+    }, 0);
+    const vagasUrgentes = vagasAbertas.filter(v => v.prioridade === 'URGENTE').length;
+    const fmtMoeda = (val) => (parseFloat(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    // 5. Atualiza KPIs
     window.rrSetText('rrDiasSemAcidente', diasSemAcidente);
     window.rrSetText('rrRecordeAcidente', `${recorde} dias`);
     window.rrSetText('rrConformidadeSSMA', `${conformidadePct.toFixed(1)}%`);
@@ -248,7 +266,18 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         else { bApt.className = 'rr-pill danger'; bApt.textContent = 'Alerta'; }
     }
 
-    // 5. Gráficos e Insights
+    window.rrSetText('rrKpiVagasAbertas', totalPosicoesAbertas);
+    window.rrSetText('rrKpiVagasSub', `${vagasAbertas.length} req. • ${fmtMoeda(impactoMensalVagas)}/mês`);
+    const bVag = document.getElementById('rrKpiVagasBadge');
+    if (bVag) {
+        if (vagasUrgentes > 0) { bVag.className = 'rr-pill danger'; bVag.textContent = `${vagasUrgentes} urgente(s)`; }
+        else if (totalPosicoesAbertas > 0) { bVag.className = 'rr-pill info'; bVag.textContent = 'Em seleção'; }
+        else { bVag.className = 'rr-pill ok'; bVag.textContent = 'Quadro Completo'; }
+    }
+
+    window.rrSetText('rrTotalImpactoVagas', `Impacto: ${fmtMoeda(impactoMensalVagas)}/mês`);
+
+    // 6. Gráficos, Insights e Lista Executiva de Vagas
     window.renderizarGraficosRHSSMA(d, ano, mes, catMap);
     window.renderizarInsightsRHSSMA({
         turnoverAtual,
@@ -260,6 +289,58 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         docsVencendo,
         desviosAbertos
     });
+    window.renderizarVagasExecutivasRR(vagasAbertas, d.centrosCusto || [], fmtMoeda);
+};
+
+window.renderizarVagasExecutivasRR = function(vagasAbertas, centrosCusto, fmtMoeda) {
+    const container = document.getElementById('rrListaVagasExecutivas');
+    if (!container) return;
+
+    if (!vagasAbertas || vagasAbertas.length === 0) {
+        container.innerHTML = `
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Quadro Completo</strong>
+                    <span>Nenhuma vaga em aberto registrada para o filtro atual.</span>
+                </div>
+                <span class="rr-pill ok">0 vagas</span>
+            </div>
+        `;
+        return;
+    }
+
+    const ccMap = {};
+    centrosCusto.forEach(cc => { ccMap[String(cc.id)] = `[${cc.codigo}] ${cc.nome}`; });
+
+    const pesoPrio = { URGENTE: 1, ALTA: 2, NORMAL: 3 };
+    const ordenadas = [...vagasAbertas].sort((a, b) => {
+        const diffPrio = (pesoPrio[a.prioridade] || 3) - (pesoPrio[b.prioridade] || 3);
+        if (diffPrio !== 0) return diffPrio;
+        return String(a.data_limite || '9999-12-31').localeCompare(String(b.data_limite || '9999-12-31'));
+    });
+
+    container.innerHTML = ordenadas.map(v => {
+        const rest = Math.max(0, (v.qtd_vagas || 1) - (v.qtd_preenchidas || 0));
+        const unit = parseFloat(v.remuneracao_total_unitaria) || parseFloat(v.salario_base) || 0;
+        const impacto = unit * rest;
+        const ccTxt = v.centro_custo_id && ccMap[String(v.centro_custo_id)] ? ccMap[String(v.centro_custo_id)] : 'Centro de Custo não vinculado';
+        const prazoTxt = v.data_limite ? `Prazo: ${String(v.data_limite).slice(0, 10).split('-').reverse().join('/')}` : 'Sem prazo limite';
+        const prioCls = v.prioridade === 'URGENTE' ? 'danger' : (v.prioridade === 'ALTA' ? 'warn' : 'info');
+
+        return `
+            <div class="rr-insight-item">
+                <div>
+                    <strong>${v.titulo} <span style="color:#94a3b8; font-weight:500;">(${v.cargo_nome})</span></strong>
+                    <span>${ccTxt} • ${v.motivo_abertura || 'Aumento de Quadro'} • ${prazoTxt}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+                    <span class="rr-pill ${prioCls}">${v.prioridade || 'NORMAL'}</span>
+                    <span class="rr-pill info">${rest} pos.</span>
+                    <span class="rr-pill ok">${fmtMoeda(impacto)}/mês</span>
+                </div>
+            </div>
+        `;
+    }).join('');
 };
 
 window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
