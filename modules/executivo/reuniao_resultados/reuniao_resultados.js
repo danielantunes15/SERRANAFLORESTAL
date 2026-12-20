@@ -8,6 +8,23 @@ window.rrState = {
     abasCarregadas: {}
 };
 
+window.rrIsAdminOuSuper = function() {
+    if (!window.currentUser) return false;
+    return (
+        window.currentUser.role === 'SuperAdmin' ||
+        window.currentUser.role === 'Admin' ||
+        window.currentUser.filial_id === null ||
+        window.currentUser.is_global_session === true
+    );
+};
+
+window.rrObterFilialLogada = function() {
+    if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
+        return String(window.currentUser.filial_id);
+    }
+    return 'TODAS';
+};
+
 window.initGerencialReuniaoResultados = async function() {
     try {
         const inputMes = document.getElementById('rrFiltroMes');
@@ -17,7 +34,7 @@ window.initGerencialReuniaoResultados = async function() {
         }
 
         window.rrState.abasCarregadas = {};
-        await window.carregarFiliaisRR();
+        await window.carregarFiliaisRR(true);
         await window.carregarDadosReuniaoResultados();
 
         window.removeEventListener('resize', window.resizeChartsRR);
@@ -43,7 +60,6 @@ window.alternarAbaRR = async function(aba) {
 };
 
 window.carregarDadosReuniaoResultados = async function() {
-    // Limpa o cache das abas porque o usuário mudou Filial/Mês ou clicou em Atualizar
     window.rrState.abasCarregadas = {};
     await window.carregarAbaEspecificaRR(window.rrState.abaAtiva || 'rh_ssma');
 };
@@ -74,48 +90,51 @@ window.carregarAbaEspecificaRR = async function(aba) {
 };
 
 // ==================== FILTROS GLOBAIS ====================
-window.carregarFiliaisRR = async function() {
+window.carregarFiliaisRR = async function(usarFilialLogada = false) {
     const sel = document.getElementById('rrFiltroFilial');
-    if (!sel) return;
-
-    const isGlobal = window.currentUser && (
-        window.currentUser.role === 'SuperAdmin' ||
-        window.currentUser.role === 'Admin' ||
-        window.currentUser.filial_id === null ||
-        window.currentUser.is_global_session === true
-    );
-
-    if (!isGlobal) {
-        sel.style.display = 'none';
-        return;
-    }
+    const isAdminOuSuper = window.rrIsAdminOuSuper();
+    const filialLogada = window.rrObterFilialLogada();
 
     try {
         const filiais = (typeof db !== 'undefined' && typeof db.getTodasFiliaisAdmin === 'function')
             ? await db.getTodasFiliaisAdmin()
             : [];
         window.rrState.filiais = filiais || [];
-
-        const valorAnterior = sel.value || 'TODAS';
-        let html = '<option value="TODAS">Todas as Filiais (Corporativo)</option>';
-        window.rrState.filiais.forEach(f => {
-            html += `<option value="${f.id}">${f.nome}</option>`;
-        });
-        sel.innerHTML = html;
-        sel.value = valorAnterior;
-        sel.style.display = 'inline-block';
     } catch (e) {
         console.warn('[RR] Erro ao listar filiais:', e);
+        window.rrState.filiais = [];
     }
+
+    if (!sel) return;
+
+    if (!isAdminOuSuper) {
+        sel.style.display = 'none';
+        sel.innerHTML = `<option value="${filialLogada}" selected>Filial Atual</option>`;
+        sel.value = filialLogada;
+        return;
+    }
+
+    const valorAnterior = sel.value;
+    let html = '<option value="TODAS">Todas as Filiais (Corporativo)</option>';
+    window.rrState.filiais.forEach(f => {
+        html += `<option value="${f.id}">${f.nome}</option>`;
+    });
+    sel.innerHTML = html;
+
+    // Na abertura do menu, prioriza a filial logada para evitar carregar dados de todas as filiais sem necessidade
+    let valorFinal = usarFilialLogada ? filialLogada : (valorAnterior || filialLogada);
+    const existeOpcao = Array.from(sel.options).some(opt => String(opt.value) === String(valorFinal));
+    sel.value = existeOpcao ? valorFinal : 'TODAS';
+    sel.style.display = 'inline-block';
 };
 
 window.rrObterFiltros = function() {
     const sel = document.getElementById('rrFiltroFilial');
-    let filialId = 'TODAS';
-    if (sel && sel.style.display !== 'none' && sel.value) {
+    const isAdminOuSuper = window.rrIsAdminOuSuper();
+    let filialId = window.rrObterFilialLogada();
+
+    if (isAdminOuSuper && sel && sel.style.display !== 'none' && sel.value) {
         filialId = sel.value;
-    } else if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
-        filialId = String(window.currentUser.filial_id);
     }
 
     const valMes = document.getElementById('rrFiltroMes')?.value;

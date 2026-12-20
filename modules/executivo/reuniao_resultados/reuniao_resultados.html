@@ -45,7 +45,7 @@
             </button>
             <button id="rrTabBtn-plano_acao" class="rr-tab-btn" onclick="window.alternarAbaRR('plano_acao')">
                 <i class="fas fa-bullseye"></i> Plano de Ação
-                <span class="rr-tab-status">Em breve</span>
+                <span class="rr-tab-status">Ativo</span>
             </button>
         </div>
         <span id="rrUltimaAtualizacao" class="rr-updated-tag">Atualizando...</span>
@@ -248,10 +248,241 @@
 
     <!-- ==================== PILAR 4: PLANO DE AÇÃO ==================== -->
     <section id="rrPane-plano_acao" class="rr-pane">
-        <div class="rr-placeholder-box">
-            <i class="fas fa-bullseye"></i>
-            <h3>Plano de Ação da Diretoria — Pronto para Integração</h3>
-            <p>Nesta aba consolidaremos as ações 5W2H definidas na reunião (responsável, prazo, filial, status e impacto), com acompanhamento de entregas entre uma reunião e outra.</p>
+        <!-- KPIs do Plano de Ação -->
+        <div class="rr-kpi-grid">
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Ações Abertas</span>
+                    <span class="rr-kpi-dot blue"></span>
+                </div>
+                <div id="paKpiAbertas" class="rr-kpi-val">0</div>
+                <div class="rr-kpi-sub">
+                    <span id="paKpiAbertasSub">0 a iniciar • 0 em andamento</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Em Atraso</span>
+                    <span class="rr-kpi-dot red"></span>
+                </div>
+                <div id="paKpiAtrasadas" class="rr-kpi-val" style="color: #f87171;">0</div>
+                <div class="rr-kpi-sub">
+                    <span>Prazo vencido</span>
+                    <span id="paKpiAtrasadasBadge" class="rr-pill ok">Em Dia</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Concluídas</span>
+                    <span class="rr-kpi-dot green"></span>
+                </div>
+                <div id="paKpiConcluidas" class="rr-kpi-val" style="color: #34d399;">0</div>
+                <div class="rr-kpi-sub">
+                    <span id="paKpiTaxaEntrega">0% de conclusão</span>
+                    <span class="rr-pill ok">Entregas</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Críticas / Alta Prioridade</span>
+                    <span class="rr-kpi-dot amber"></span>
+                </div>
+                <div id="paKpiCriticas" class="rr-kpi-val" style="color: #fbbf24;">0</div>
+                <div class="rr-kpi-sub">
+                    <span>Foco imediato da diretoria</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de Ferramentas -->
+        <div class="pa-toolbar">
+            <div class="pa-toolbar-group">
+                <div class="pa-view-switch">
+                    <button id="paViewBtn-kanban" class="pa-view-btn active" onclick="window.mudarVisualizacaoPA('kanban')">
+                        <i class="fas fa-columns"></i> Kanban
+                    </button>
+                    <button id="paViewBtn-lista" class="pa-view-btn" onclick="window.mudarVisualizacaoPA('lista')">
+                        <i class="fas fa-list"></i> Lista
+                    </button>
+                    <button id="paViewBtn-arquivadas" class="pa-view-btn" onclick="window.mudarVisualizacaoPA('arquivadas')">
+                        <i class="fas fa-archive"></i> Histórico
+                    </button>
+                </div>
+
+                <input type="text" id="paBusca" class="pa-search" placeholder="Buscar ação, responsável..." oninput="window.renderizarPlanosAcao()">
+
+                <select id="paFiltroSetor" class="rr-select" style="height: 36px;" onchange="window.renderizarPlanosAcao()">
+                    <option value="TODOS">Todos os Setores</option>
+                    <option value="Operacional">Operacional</option>
+                    <option value="Manutenção">Manutenção</option>
+                    <option value="RH">RH</option>
+                    <option value="SSMA">SSMA</option>
+                    <option value="Almoxarifado">Almoxarifado</option>
+                    <option value="Controladoria">Controladoria</option>
+                    <option value="Diretoria">Diretoria</option>
+                </select>
+
+                <select id="paFiltroPrioridade" class="rr-select" style="height: 36px;" onchange="window.renderizarPlanosAcao()">
+                    <option value="TODAS">Todas Prioridades</option>
+                    <option value="CRITICA">Crítica</option>
+                    <option value="ALTA">Alta</option>
+                    <option value="MEDIA">Média</option>
+                    <option value="BAIXA">Baixa</option>
+                </select>
+            </div>
+
+            <div class="pa-toolbar-group">
+                <button class="rr-btn" onclick="window.imprimirPlanosAcaoRR()" title="Imprimir / Salvar PDF da Ata">
+                    <i class="fas fa-print"></i> Ata / PDF
+                </button>
+                <button class="rr-btn rr-btn-accent" onclick="window.abrirModalPlanoAcao()">
+                    <i class="fas fa-plus"></i> Novo Plano de Ação
+                </button>
+            </div>
+        </div>
+
+        <!-- Visualização 1: Kanban -->
+        <div id="paView-kanban" class="pa-kanban-board">
+            <div class="pa-kanban-col" data-status="TODO" ondragover="window.paDragOver(event)" ondragleave="window.paDragLeave(event)" ondrop="window.paDrop(event)">
+                <div class="pa-col-head todo">
+                    <span><i class="fas fa-circle" style="font-size: 0.6rem; margin-right: 6px;"></i> A Iniciar</span>
+                    <span id="paCountTodo" class="pa-col-count">0</span>
+                </div>
+                <div id="paColTodo" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+
+            <div class="pa-kanban-col" data-status="DOING" ondragover="window.paDragOver(event)" ondragleave="window.paDragLeave(event)" ondrop="window.paDrop(event)">
+                <div class="pa-col-head doing">
+                    <span><i class="fas fa-spinner" style="font-size: 0.7rem; margin-right: 6px;"></i> Em Andamento</span>
+                    <span id="paCountDoing" class="pa-col-count">0</span>
+                </div>
+                <div id="paColDoing" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+
+            <div class="pa-kanban-col" data-status="DONE" ondragover="window.paDragOver(event)" ondragleave="window.paDragLeave(event)" ondrop="window.paDrop(event)">
+                <div class="pa-col-head done">
+                    <span><i class="fas fa-check-circle" style="font-size: 0.75rem; margin-right: 6px;"></i> Concluído</span>
+                    <span id="paCountDone" class="pa-col-count">0</span>
+                </div>
+                <div id="paColDone" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+        </div>
+
+        <!-- Visualização 2: Lista / Histórico -->
+        <div id="paView-tabela" class="pa-table-wrap" style="display: none;">
+            <table class="pa-table">
+                <thead>
+                    <tr>
+                        <th>Prioridade</th>
+                        <th>Ação / Meta</th>
+                        <th>Filial &amp; Setor</th>
+                        <th>Responsável</th>
+                        <th>Prazo</th>
+                        <th>Progresso</th>
+                        <th>Status</th>
+                        <th style="text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="paTabelaBody"></tbody>
+            </table>
         </div>
     </section>
+</div>
+
+<!-- ==================== MODAL: CRIAR / EDITAR PLANO DE AÇÃO ==================== -->
+<div id="modalPlanoAcaoRR" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(148,163,184,0.2); border-radius: 14px; width: 100%; max-width: 640px; padding: 24px; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px rgba(0,0,0,0.6);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 14px; margin-bottom: 18px;">
+            <h3 id="paModalTitulo" style="margin: 0; color: #f8fafc; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-bullseye" style="color: #34d399;"></i> Novo Plano de Ação
+            </h3>
+            <button onclick="window.fecharModalPlanoAcao()" style="background: none; border: none; color: #94a3b8; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <form onsubmit="window.salvarPlanoAcao(event)" style="display: flex; flex-direction: column; gap: 15px;">
+            <input type="hidden" id="paId">
+            <input type="hidden" id="paTelefone">
+
+            <div>
+                <label class="pa-label">Título da Ação / Meta *</label>
+                <input type="text" id="paTitulo" class="pa-input" placeholder="Ex: Reduzir tempo de fila na fábrica em 15%" required>
+            </div>
+
+            <div>
+                <label class="pa-label">Detalhamento / Como será feito (5W2H)</label>
+                <textarea id="paDescricao" rows="3" class="pa-textarea" style="resize: vertical;" placeholder="Contexto, entregável esperado e observações..."></textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                <div>
+                    <label class="pa-label">Filial *</label>
+                    <select id="paFilial" class="pa-select" onchange="window.aoMudarFilialModalPA(this.value)"></select>
+                </div>
+                <div>
+                    <label class="pa-label">Prioridade *</label>
+                    <select id="paPrioridade" class="pa-select">
+                        <option value="CRITICA">Crítica</option>
+                        <option value="ALTA">Alta</option>
+                        <option value="MEDIA" selected>Média</option>
+                        <option value="BAIXA">Baixa</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                <div>
+                    <label class="pa-label">Responsável (Colaborador Ativo) *</label>
+                    <select id="paResponsavel" class="pa-select" onchange="window.aoSelecionarResponsavelPA(this.value)" required>
+                        <option value="">Carregando colaboradores...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="pa-label">Setor do Responsável *</label>
+                    <input type="text" id="paSetor" class="pa-input" list="paDatalistSetores" placeholder="Preenchido automaticamente pelo RH" required>
+                    <datalist id="paDatalistSetores">
+                        <option value="Operacional"></option>
+                        <option value="Manutenção"></option>
+                        <option value="RH"></option>
+                        <option value="SSMA"></option>
+                        <option value="Almoxarifado"></option>
+                        <option value="Controladoria"></option>
+                        <option value="Diretoria"></option>
+                    </datalist>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end;">
+                <div>
+                    <label class="pa-label">Prazo de Entrega *</label>
+                    <input type="date" id="paPrazo" class="pa-input" required>
+                </div>
+                <div>
+                    <label class="pa-label">Status</label>
+                    <select id="paStatus" class="pa-select" onchange="if(this.value==='DONE') { document.getElementById('paProgresso').value=100; document.getElementById('paProgressoVal').textContent='100%'; }">
+                        <option value="TODO">A Iniciar</option>
+                        <option value="DOING">Em Andamento</option>
+                        <option value="DONE">Concluído</option>
+                        <option value="ARCHIVED">Arquivado</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="pa-label" style="display: flex; justify-content: space-between;">
+                        <span>Progresso</span>
+                        <strong id="paProgressoVal" style="color: #38bdf8;">0%</strong>
+                    </label>
+                    <input type="range" id="paProgresso" min="0" max="100" step="5" value="0" style="width: 100%; height: 38px; accent-color: #10b981; cursor: pointer;" oninput="document.getElementById('paProgressoVal').textContent = this.value + '%'">
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 16px; margin-top: 6px;">
+                <button type="button" class="rr-btn" onclick="window.fecharModalPlanoAcao()">Cancelar</button>
+                <button type="submit" class="rr-btn rr-btn-accent" style="padding: 0 20px;">
+                    <i class="fas fa-save"></i> Salvar Plano de Ação
+                </button>
+            </div>
+        </form>
+    </div>
 </div>
