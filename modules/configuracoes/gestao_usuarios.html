@@ -1,219 +1,420 @@
-<div class="content-panel" style="padding: 25px; background: #1e293b; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); min-height: 80vh;">
-    <h2 style="color: #f8fafc; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 15px; margin-top: 0; display: flex; align-items: center; gap: 10px;">
-        <i class="fas fa-users" style="color: var(--ccol-blue-bright);"></i> Gestão de Usuários
-    </h2>
-    
-    <!-- ÁREA DE CADASTRO -->
-    <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 20px; margin-top: 20px; margin-bottom: 25px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
-            <h3 style="margin: 0; color: var(--ccol-blue-bright); font-size: 1.1rem;">
-                <i class="fas fa-user-plus"></i> Cadastrar Novo Usuário
-            </h3>
-            <span style="font-size: 0.78rem; color: #38bdf8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); padding: 4px 10px; border-radius: 20px;">
-                <i class="fas fa-link"></i> Integrado ao Cadastro de Colaboradores (RH)
-            </span>
+<div class="cfg-hub-wrapper">
+    <!-- CABEÇALHO DO HUB -->
+    <div class="cfg-hub-header">
+        <div class="cfg-hub-title-group">
+            <h2>
+                <i class="fas fa-users-cog" style="color: #38bdf8;"></i>
+                Usuários &amp; Acessos
+            </h2>
+            <p>Gerencie colaboradores com login, filiais adicionais, matriz de permissões e segurança em um único painel.</p>
         </div>
 
-        <!-- LINHA 1: FILIAL + SELEÇÃO DO COLABORADOR DO RH -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 15px; align-items: end; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px dashed rgba(255,255,255,0.08);">
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary);">1. Filial de Lotação (Principal)</label>
-                <select id="novoUserFilial" class="dark-select" onchange="window.aoMudarFilialNovoUsuario(this.value)">
-                    <option value="" disabled selected>Carregando filiais...</option>
+        <div class="cfg-hub-actions">
+            <span id="avisoSincronizacaoRH" style="font-size: 0.78rem; color: #34d399; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.28); padding: 6px 12px; border-radius: 999px; display: none; align-items: center; gap: 6px;">
+                <i class="fas fa-check-circle"></i> Sincronizado com o RH
+            </span>
+            <button class="btn-secondary-dark" onclick="window.recarregarHubUsuarios()" title="Sincronizar com RH e recarregar dados" style="padding: 8px 13px; font-size: 0.84rem;">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+            <button class="btn-secondary-dark" onclick="window.exportarUsuariosCSV()" title="Exportar lista filtrada para Excel/CSV" style="padding: 8px 13px; font-size: 0.84rem;">
+                <i class="fas fa-file-csv"></i> Exportar CSV
+            </button>
+            <button class="btn-primary-green" onclick="window.abrirModalNovoUsuario()" style="padding: 8px 15px; font-size: 0.85rem; font-weight: 700;">
+                <i class="fas fa-user-plus"></i> Novo Usuário
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIS RÁPIDOS -->
+    <div class="cfg-kpi-grid">
+        <div class="cfg-kpi-card">
+            <div class="cfg-kpi-icon blue"><i class="fas fa-users"></i></div>
+            <div class="cfg-kpi-info">
+                <span>Total de Usuários</span>
+                <strong id="kpiTotalUsuarios">0</strong>
+            </div>
+        </div>
+        <div class="cfg-kpi-card">
+            <div class="cfg-kpi-icon green"><i class="fas fa-user-check"></i></div>
+            <div class="cfg-kpi-info">
+                <span>Ativos</span>
+                <strong id="kpiAtivosUsuarios">0</strong>
+            </div>
+        </div>
+        <div class="cfg-kpi-card">
+            <div class="cfg-kpi-icon amber"><i class="fas fa-key"></i></div>
+            <div class="cfg-kpi-info">
+                <span>1º Acesso Pendente</span>
+                <strong id="kpiPrimeiroAcesso">0</strong>
+            </div>
+        </div>
+        <div class="cfg-kpi-card">
+            <div class="cfg-kpi-icon red"><i class="fas fa-user-slash"></i></div>
+            <div class="cfg-kpi-info">
+                <span>Inativos</span>
+                <strong id="kpiInativosUsuarios">0</strong>
+            </div>
+        </div>
+        <div class="cfg-kpi-card">
+            <div class="cfg-kpi-icon purple"><i class="fas fa-user-shield"></i></div>
+            <div class="cfg-kpi-info">
+                <span>Com Exceção de Menu</span>
+                <strong id="kpiExcecoesUsuarios">0</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- BARRA DE ABAS -->
+    <div class="cfg-tabs-bar">
+        <div class="cfg-tabs-list">
+            <button id="tabBtn-usuarios" class="cfg-tab-btn active" onclick="window.alternarAbaConfig('usuarios')">
+                <i class="fas fa-users"></i> Usuários
+                <span id="badgeTabUsuarios" class="cfg-tab-badge">0</span>
+            </button>
+            <button id="tabBtn-acessos" class="cfg-tab-btn" onclick="window.alternarAbaConfig('acessos')">
+                <i class="fas fa-user-shield"></i> Matriz de Acessos (Menus)
+            </button>
+            <button id="tabBtn-diagnostico" class="cfg-tab-btn" onclick="window.alternarAbaConfig('diagnostico')">
+                <i class="fas fa-shield-alt"></i> Diagnóstico &amp; Segurança
+                <span id="badgeTabDiagnostico" class="cfg-tab-badge">0</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 1: USUÁRIOS ==================== -->
+    <div id="tabPane-usuarios" class="cfg-tab-pane active">
+        <!-- PÍLULAS RÁPIDAS DE FILIAL (PARA ADMIN / SUPERADMIN) -->
+        <div id="barraPillsFiliais" class="cfg-branch-pills" style="display: none;"></div>
+
+        <!-- BARRA DE FILTROS -->
+        <div class="cfg-toolbar">
+            <div class="cfg-toolbar-left" style="flex: 1;">
+                <div class="cfg-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaUsuario" placeholder="Buscar por nome, username ou cargo..." oninput="window.aoAlterarFiltroUsuarios()">
+                </div>
+
+                <select id="filtroUsuariosCargo" class="dark-select" style="min-width: 175px; height: 38px;" onchange="window.aoAlterarFiltroUsuarios()">
+                    <option value="TODOS">Todos os Cargos</option>
+                </select>
+
+                <select id="filtroUsuariosStatus" class="dark-select" style="min-width: 165px; height: 38px;" onchange="window.aoAlterarFiltroUsuarios()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Apenas Ativos</option>
+                    <option value="PrimeiroAcesso">1º Acesso Pendente</option>
+                    <option value="Inativo">Apenas Inativos</option>
                 </select>
             </div>
 
-            <div class="form-group-dark" style="margin-bottom: 0; grid-column: span 2;">
-                <label style="font-size: 0.85rem; color: #38bdf8; font-weight: 600;">
-                    <i class="fas fa-id-badge"></i> 2. Selecionar Colaborador Ativo do RH (Opcional p/ preenchimento automático)
-                </label>
-                <div style="display: flex; gap: 8px;">
-                    <select id="selectColaboradorRH" class="dark-select" style="flex: 1;" onchange="window.selecionarColaboradorRHParaUsuario(this.value)">
-                        <option value="">-- Selecione um colaborador ativo do RH --</option>
+            <div class="cfg-toolbar-right">
+                <button id="btnToggleAcordeaoFiliais" class="btn-secondary-dark" onclick="window.alternarTodosAcordeoesFiliais()" style="height: 36px; padding: 0 12px; font-size: 0.8rem; display: none;">
+                    <i class="fas fa-compress-alt"></i> Recolher Filiais
+                </button>
+                <select id="selectItensPorPaginaUsuarios" class="dark-select" style="height: 36px; min-width: 120px; font-size: 0.8rem;" onchange="window.mudarItensPorPaginaUsuarios(this.value)">
+                    <option value="15">15 / página</option>
+                    <option value="25" selected>25 / página</option>
+                    <option value="50">50 / página</option>
+                    <option value="100">100 / página</option>
+                    <option value="99999">Mostrar Todos</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- TABELA -->
+        <div class="table-modern-wrapper">
+            <table class="data-table-modern" id="tableUsuariosList">
+                <thead>
+                    <tr>
+                        <th style="text-align: left; padding-left: 18px;">Colaborador</th>
+                        <th>Cargo / Função</th>
+                        <th>Filial Base &amp; Acessos</th>
+                        <th>Status</th>
+                        <th style="text-align: right; padding-right: 18px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tabelaUsuarios">
+                    <tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">Carregando usuários...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- PAGINAÇÃO -->
+        <div id="barraPaginacaoUsuarios" class="cfg-pagination-bar">
+            <span id="contadorFiltradosUsuarios">Carregando...</span>
+            <div id="controlesPaginacaoUsuarios" class="cfg-pagination-controls"></div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 2: MATRIZ DE ACESSOS ==================== -->
+    <div id="tabPane-acessos" class="cfg-tab-pane">
+        <div class="cfg-toolbar" style="align-items: flex-end;">
+            <div class="cfg-toolbar-left" style="flex: 1; gap: 14px;">
+                <div id="container-filial-permissao" style="display: none; min-width: 220px;">
+                    <label style="font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Filial</label>
+                    <select id="selectFilialContextoPermissao" class="dark-select" onchange="window.mudarFilialContexto()" style="width: 100%; height: 38px;">
+                        <option value="" disabled selected>Carregando filiais...</option>
                     </select>
-                    <button type="button" class="btn-secondary-dark" onclick="window.limparSelecaoColaboradorRH()" title="Limpar seleção para digitar manualmente" style="padding: 0 12px; height: 42px;">
-                        <i class="fas fa-eraser"></i>
-                    </button>
+                </div>
+
+                <div>
+                    <label style="font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Modo de Edição</label>
+                    <div class="segmented-control">
+                        <label class="segment-label">
+                            <input type="radio" name="tipoPermissao" value="perfil" checked onchange="window.mudarTipoPermissao('perfil')" style="display: none;">
+                            <i class="fas fa-briefcase"></i> Por Cargo
+                        </label>
+                        <label class="segment-label">
+                            <input type="radio" name="tipoPermissao" value="usuario" onchange="window.mudarTipoPermissao('usuario')" style="display: none;">
+                            <i class="fas fa-user"></i> Por Usuário
+                        </label>
+                    </div>
+                </div>
+
+                <div style="flex: 1; min-width: 240px; max-width: 340px;">
+                    <label id="labelAlvoPermissao" style="font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Cargo Selecionado</label>
+                    <select id="selectPerfilPermissao" class="dark-select" onchange="window.carregarCheckboxesPermissoes(); window.resetarFeedbackSalvar();" disabled style="width: 100%; height: 38px;">
+                        <option value="" disabled selected>-- Aguardando Filial --</option>
+                    </select>
+                    <select id="selectUsuarioPermissao" class="dark-select" style="display: none; width: 100%; height: 38px;" onchange="window.carregarCheckboxesPermissoes(); window.resetarFeedbackSalvar();" disabled>
+                        <option value="" disabled selected>-- Aguardando Filial --</option>
+                    </select>
+                </div>
+
+                <div style="flex: 1; min-width: 220px;">
+                    <label style="font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 5px; font-weight: 600;">Filtrar Telas</label>
+                    <div class="cfg-search-box" style="min-width: 100%;">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="buscaPermissoes" placeholder="Buscar módulo ou tela..." oninput="window.filtrarPermissoes(this.value)">
+                    </div>
                 </div>
             </div>
-        </div>
-        
-        <!-- LINHA 2: DADOS DO ACESSO -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 15px; align-items: end;">
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary);">Nome Completo</label>
-                <input type="text" id="novoNomeCompleto" class="dark-select" placeholder="Ex: TAINAN PEREIRA DOS SANTOS" autocomplete="off" oninput="window.sugerirUsernameAoDigitar(this.value)">
-            </div>
 
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary);">Nome de Acesso (Username)</label>
-                <input type="text" id="novoUsername" class="dark-select" placeholder="Ex: TAINAN.SANTOS" autocomplete="off">
-            </div>
-            
-            <div class="form-group-dark" style="margin-bottom: 0;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary);">Cargo / Função Corporativa</label>
-                <select id="novoUserCargo" class="dark-select">
-                    <option value="" disabled selected>-- Selecione a Filial Primeiro --</option>
-                </select>
-            </div>
-            
-            <div style="margin-bottom: 0;">
-                <button class="btn-primary-green" onclick="window.adicionarUsuario()" style="height: 42px; width: 100%; font-weight: bold; font-size: 0.9rem;">
-                    <i class="fas fa-save"></i> Criar Usuário
+            <div class="cfg-toolbar-right">
+                <button class="btn-secondary-dark" onclick="window.abrirClonarPermissoes()" title="Copiar matriz de outro cargo ou usuário" style="height: 38px; padding: 0 12px; font-size: 0.82rem;">
+                    <i class="fas fa-clone"></i> Clonar de...
+                </button>
+                <button class="btn-secondary-dark" onclick="window.marcarDesmarcarTodosSetores(true)" title="Marcar todas as telas permitidas" style="height: 38px; padding: 0 12px; font-size: 0.82rem;">
+                    <i class="fas fa-check-double"></i> Marcar Tudo
+                </button>
+                <button class="btn-secondary-dark" onclick="window.marcarDesmarcarTodosSetores(false)" title="Desmarcar todas as telas" style="height: 38px; padding: 0 12px; font-size: 0.82rem;">
+                    <i class="fas fa-times"></i> Limpar
                 </button>
             </div>
         </div>
 
-        <!-- SELEÇÃO DE MÚLTIPLAS FILIAIS (EXCLUSIVO SUPERADMIN) -->
-        <div id="containerNovoFiliaisExtras" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.06); display: none;">
-            <label style="font-size: 0.82rem; color: #38bdf8; font-weight: 600; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                <i class="fas fa-user-shield"></i> Filiais Adicionais p/ Visualização e Navegação (Exclusivo SuperAdmin):
-            </label>
-            <div id="listaCheckboxesNovoFiliaisExtras" style="display: flex; flex-wrap: wrap; gap: 10px;">
-            </div>
-        </div>
-        
-        <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-info-circle" style="color: var(--text-secondary);"></i>
-                <span style="font-size: 0.8rem; color: var(--text-secondary);">
-                    A senha padrão para novos acessos é <strong>12345</strong>. O colaborador deverá alterá-la no primeiro login.
+        <div id="container-permissoes-menus" class="cfg-permissoes-grid"></div>
+
+        <div id="sticky-footer-salvar" class="cfg-sticky-footer">
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                <span id="resumoMenusMarcados" style="font-size: 0.84rem; color: #cbd5e1; font-weight: 600;">
+                    <i class="fas fa-layer-group" style="color: #38bdf8;"></i> 0 telas liberadas
+                </span>
+                <span id="salvar-feedback" style="color: #fbbf24; font-size: 0.86rem; font-weight: 700; opacity: 0; transition: opacity 0.25s; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="fas fa-exclamation-circle"></i> Alterações pendentes
                 </span>
             </div>
-            <span id="avisoSincronizacaoRH" style="font-size: 0.78rem; color: #10b981; display: none;">
-                <i class="fas fa-sync-alt"></i> Sincronizado com o RH
-            </span>
-        </div>
-    </div>
 
-    <!-- CABEÇALHO DA LISTAGEM COM BUSCA E FILTRO -->
-    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 15px; margin-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 15px;">
-        <h3 style="margin: 0; color: #f8fafc; font-size: 1.1rem; display: flex; align-items: center; gap: 8px;">
-            <i class="fas fa-list"></i> Usuários Cadastrados
-        </h3>
-        
-        <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
-            <!-- Barra de Busca -->
-            <div class="form-group-dark" style="margin-bottom: 0; min-width: 250px;">
-                <div style="position: relative;">
-                    <i class="fas fa-search" style="position: absolute; left: 12px; top: 12px; color: var(--text-secondary);"></i>
-                    <input type="text" id="buscaUsuario" class="dark-select" placeholder="Buscar por nome, usuário ou cargo..." onkeyup="window.filtrarUsuariosTabela(this.value)" style="padding-left: 35px; width: 100%; height: 38px;">
-                </div>
-            </div>
-
-            <div id="filtroFilialContainer" style="display: none; align-items: center; gap: 10px;">
-                <select id="filtroUsuariosFilial" class="dark-select" style="min-width: 200px; height: 38px;" onchange="window.renderizarUsuarios()">
-                    <option value="TODAS">Todas as Filiais</option>
-                    <option value="CENTRAL">Matriz Corporativa</option>
-                </select>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button id="btnRestaurarHeranca" class="btn-secondary-dark" onclick="window.restaurarHeranca()" style="display: none; padding: 9px 16px; font-size: 0.85rem;">
+                    <i class="fas fa-undo"></i> Restaurar Padrão do Cargo
+                </button>
+                <button id="btnSalvarPermissoes" class="btn-primary-blue" onclick="window.salvarPermissoes()" style="padding: 9px 22px; font-size: 0.9rem; font-weight: 700;">
+                    <i class="fas fa-save"></i> Salvar Matriz de Permissões
+                </button>
             </div>
         </div>
     </div>
-    
-    <!-- TABELA DE USUÁRIOS -->
-    <div class="table-modern-wrapper">
-        <table class="data-table-modern" id="tableUsuariosList">
-            <thead>
-                <tr>
-                    <th style="text-align: left; padding-left: 20px;">Colaborador</th>
-                    <th>Cargo / Função</th>
-                    <th>Filial Base & Acessos</th>
-                    <th>Status</th>
-                    <th style="text-align: right; padding-right: 20px;">Ações</th>
-                </tr>
-            </thead>
-            <tbody id="tabelaUsuarios">
-            </tbody>
-        </table>
+
+    <!-- ==================== ABA 3: DIAGNÓSTICO & SEGURANÇA ==================== -->
+    <div id="tabPane-diagnostico" class="cfg-tab-pane">
+        <div class="cfg-diag-grid">
+            <div class="cfg-diag-card">
+                <h4>
+                    <span><i class="fas fa-user-shield" style="color: #fbbf24; margin-right: 8px;"></i>Exceções Individuais</span>
+                    <span id="diagCountExcecoes" class="cfg-tab-badge">0</span>
+                </h4>
+                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários com regras próprias (não herdam alterações feitas no cargo).</p>
+                <div id="diagListaExcecoes" class="cfg-diag-list"></div>
+            </div>
+
+            <div class="cfg-diag-card">
+                <h4>
+                    <span><i class="fas fa-key" style="color: #38bdf8; margin-right: 8px;"></i>1º Acesso Pendente</span>
+                    <span id="diagCountPrimeiroAcesso" class="cfg-tab-badge">0</span>
+                </h4>
+                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários ativos que ainda estão com a senha provisória (12345).</p>
+                <div id="diagListaPrimeiroAcesso" class="cfg-diag-list"></div>
+            </div>
+
+            <div class="cfg-diag-card">
+                <h4>
+                    <span><i class="fas fa-network-wired" style="color: #34d399; margin-right: 8px;"></i>Acesso Multi-Filial</span>
+                    <span id="diagCountMultiFilial" class="cfg-tab-badge">0</span>
+                </h4>
+                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários com visualização liberada em mais de uma filial.</p>
+                <div id="diagListaMultiFilial" class="cfg-diag-list"></div>
+            </div>
+        </div>
     </div>
 </div>
 
-<!-- MODAL DE EDIÇÃO -->
-<div id="modalEdicaoUsuario" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); align-items: center; justify-content: center; z-index: 9999;">
-    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(255,255,255,0.05); padding: 25px; border-radius: 12px; width: 100%; max-width: 560px; box-shadow: 0 15px 30px rgba(0,0,0,0.5); max-height: 92vh; overflow-y: auto;">
-        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 15px; margin-bottom: 20px;">
-            <h3 style="color: #f8fafc; margin: 0; font-size: 1.2rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-user-edit" style="color: var(--ccol-blue-bright);"></i> Alterar Cadastro
+<!-- ==================== MODAL: NOVO USUÁRIO ==================== -->
+<div id="modalNovoUsuario" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center; z-index: 9998;">
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.16); padding: 24px; border-radius: 12px; width: 100%; max-width: 680px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); max-height: 92vh; overflow-y: auto;">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 14px; margin-bottom: 18px;">
+            <h3 style="color: #f8fafc; margin: 0; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-user-plus" style="color: #34d399;"></i> Cadastrar Novo Usuário
             </h3>
-            <button onclick="window.fecharModalEdicaoUsuario()" style="background: none; border: none; color: #cbd5e1; font-size: 1.4rem; cursor: pointer; transition: color 0.2s;">&times;</button>
+            <button onclick="window.fecharModalNovoUsuario()" style="background: none; border: none; color: #cbd5e1; font-size: 1.4rem; cursor: pointer;">&times;</button>
         </div>
-        
-        <div class="modal-body" style="padding: 0;">
+
+        <div class="modal-body" style="padding: 0; display: flex; flex-direction: column; gap: 14px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">1. Filial de Lotação (Principal)</label>
+                    <select id="novoUserFilial" class="dark-select" style="width: 100%;" onchange="window.aoMudarFilialNovoUsuario(this.value)">
+                        <option value="" disabled selected>Carregando filiais...</option>
+                    </select>
+                </div>
+
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #38bdf8; font-weight: 600; display: block; margin-bottom: 5px;">
+                        <i class="fas fa-id-badge"></i> 2. Puxar Colaborador do RH (Opcional)
+                    </label>
+                    <div style="display: flex; gap: 6px;">
+                        <select id="selectColaboradorRH" class="dark-select" style="flex: 1;" onchange="window.selecionarColaboradorRHParaUsuario(this.value)">
+                            <option value="">-- Selecione a Filial primeiro --</option>
+                        </select>
+                        <button type="button" class="btn-secondary-dark" onclick="window.limparSelecaoColaboradorRH()" title="Limpar seleção" style="padding: 0 11px;">
+                            <i class="fas fa-eraser"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome Completo</label>
+                    <input type="text" id="novoNomeCompleto" class="dark-select" style="width: 100%;" placeholder="Ex: TAINAN PEREIRA DOS SANTOS" autocomplete="off" oninput="window.sugerirUsernameAoDigitar(this.value)">
+                </div>
+
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Username (Login)</label>
+                    <input type="text" id="novoUsername" class="dark-select" style="width: 100%;" placeholder="Ex: TAINAN.SANTOS" autocomplete="off">
+                </div>
+            </div>
+
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Cargo / Função Corporativa</label>
+                <select id="novoUserCargo" class="dark-select" style="width: 100%;">
+                    <option value="" disabled selected>-- Selecione a Filial Primeiro --</option>
+                </select>
+            </div>
+
+            <div id="containerNovoFiliaisExtras" style="display: none; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 12px;">
+                <label style="font-size: 0.82rem; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+                    <i class="fas fa-user-shield"></i> Filiais Adicionais (Exclusivo SuperAdmin)
+                </label>
+                <div id="listaCheckboxesNovoFiliaisExtras" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+            </div>
+
+            <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.22); border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; color: #cbd5e1; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-info-circle" style="color: #60a5fa;"></i>
+                <span>A senha inicial padrão é <strong>12345</strong>. O usuário deverá trocá-la no primeiro login.</span>
+            </div>
+        </div>
+
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px; margin-top: 18px;">
+            <button class="btn-secondary-dark" onclick="window.fecharModalNovoUsuario()" style="padding: 9px 16px;">Cancelar</button>
+            <button class="btn-primary-green" onclick="window.adicionarUsuario()" style="padding: 9px 20px; font-weight: 700;">
+                <i class="fas fa-save"></i> Criar Usuário
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: EDIÇÃO DE USUÁRIO ==================== -->
+<div id="modalEdicaoUsuario" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center; z-index: 9999;">
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.16); padding: 24px; border-radius: 12px; width: 100%; max-width: 560px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); max-height: 92vh; overflow-y: auto;">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 14px; margin-bottom: 18px;">
+            <h3 style="color: #f8fafc; margin: 0; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-user-edit" style="color: #60a5fa;"></i> Alterar Cadastro
+            </h3>
+            <button onclick="window.fecharModalEdicaoUsuario()" style="background: none; border: none; color: #cbd5e1; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 0; display: flex; flex-direction: column; gap: 14px;">
             <input type="hidden" id="editUserId">
-            
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Nome Completo</label>
+
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome Completo</label>
                 <input type="text" id="editNomeCompleto" class="dark-select" style="width: 100%;">
             </div>
 
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Nome de Acesso (Username)</label>
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome de Acesso (Username)</label>
                 <input type="text" id="editUsername" class="dark-select" style="width: 100%;">
             </div>
-            
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Filial Principal de Atuação</label>
-                <select id="editUserFilial" class="dark-select" style="width: 100%;" onchange="window.carregarCargosParaFilialEdicao(this.value); window.atualizarCheckboxesFiliaisExtrasEdicao();">
-                </select>
-            </div>
-            
-            <div class="form-group-dark" style="margin-bottom: 18px;">
-                <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Cargo Atual / Nova Função</label>
-                <select id="editUserCargo" class="dark-select" style="width: 100%;">
-                </select>
+
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Filial Principal de Atuação</label>
+                <select id="editUserFilial" class="dark-select" style="width: 100%;" onchange="window.carregarCargosParaFilialEdicao(this.value); window.atualizarCheckboxesFiliaisExtrasEdicao();"></select>
             </div>
 
-            <!-- SELEÇÃO DE FILIAIS EXTRAS NO MODAL DE EDIÇÃO (EXCLUSIVO SUPERADMIN) -->
-            <div id="containerEditFiliaisExtras" class="form-group-dark" style="display: none; margin-bottom: 20px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 14px;">
-                <label style="font-size: 0.85rem; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Cargo Atual / Nova Função</label>
+                <select id="editUserCargo" class="dark-select" style="width: 100%;"></select>
+            </div>
+
+            <div id="containerEditFiliaisExtras" class="form-group-dark" style="display: none; margin: 0; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 14px;">
+                <label style="font-size: 0.84rem; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
                     <i class="fas fa-user-shield"></i> Filiais Adicionais Liberadas (Exclusivo SuperAdmin)
                 </label>
-                <p style="font-size: 0.75rem; color: #94a3b8; margin-top: 0; margin-bottom: 12px; line-height: 1.4;">
-                    Marque abaixo outras filiais que este usuário também poderá visualizar e alternar no topo do sistema:
+                <p style="font-size: 0.75rem; color: #94a3b8; margin: 0 0 10px 0;">
+                    Marque outras filiais que este usuário poderá alternar no topo do sistema:
                 </p>
-                <div id="listaCheckboxesEditFiliaisExtras" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px;">
-                </div>
+                <div id="listaCheckboxesEditFiliaisExtras" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px;"></div>
             </div>
         </div>
-        
-        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;">
-            <button class="btn-secondary-dark" onclick="window.fecharModalEdicaoUsuario()" style="padding: 10px 18px;">Cancelar</button>
-            <button class="btn-primary-green" onclick="window.salvarEdicaoUsuario()" style="padding: 10px 20px;">
+
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px; margin-top: 18px;">
+            <button class="btn-secondary-dark" onclick="window.fecharModalEdicaoUsuario()" style="padding: 9px 16px;">Cancelar</button>
+            <button class="btn-primary-green" onclick="window.salvarEdicaoUsuario()" style="padding: 9px 20px; font-weight: 700;">
                 <i class="fas fa-check"></i> Salvar Alterações
             </button>
         </div>
     </div>
 </div>
 
-<!-- MODAL DE MENSAGEM PRONTA PARA WHATSAPP -->
+<!-- ==================== MODAL: MENSAGEM WHATSAPP ==================== -->
 <div id="modalMensagemWhatsApp" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center; z-index: 10000;">
-    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(37, 211, 102, 0.35); padding: 25px; border-radius: 12px; width: 100%; max-width: 540px; box-shadow: 0 15px 35px rgba(0,0,0,0.6);">
-        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 15px; margin-bottom: 18px;">
-            <h3 style="color: #f8fafc; margin: 0; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px;">
-                <i class="fab fa-whatsapp" style="color: #25d366; font-size: 1.4rem;"></i> Enviar Dados de Acesso (WhatsApp)
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(37, 211, 102, 0.35); padding: 24px; border-radius: 12px; width: 100%; max-width: 540px; box-shadow: 0 20px 40px rgba(0,0,0,0.6);">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 14px; margin-bottom: 16px;">
+            <h3 style="color: #f8fafc; margin: 0; font-size: 1.12rem; font-weight: 700; display: flex; align-items: center; gap: 10px;">
+                <i class="fab fa-whatsapp" style="color: #25d366; font-size: 1.35rem;"></i> Enviar Dados de Acesso (WhatsApp)
             </h3>
             <button onclick="window.fecharModalWhatsAppUsuario()" style="background: none; border: none; color: #cbd5e1; font-size: 1.4rem; cursor: pointer;">&times;</button>
         </div>
 
         <div class="modal-body" style="padding: 0;">
-            <div class="form-group-dark" style="margin-bottom: 14px;">
-                <label style="font-size: 0.82rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Telefone / WhatsApp do Colaborador (Opcional para envio direto)</label>
-                <input type="text" id="wppTelefoneDestino" placeholder="Ex: (73) 99999-9999" style="width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 10px 12px; font-size: 0.9rem; outline: none;">
+            <div class="form-group-dark" style="margin-bottom: 12px;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Telefone / WhatsApp do Colaborador (Opcional)</label>
+                <input type="text" id="wppTelefoneDestino" placeholder="Ex: (73) 99999-9999" style="width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 9px 12px; font-size: 0.9rem; outline: none;">
             </div>
 
             <div class="form-group-dark" style="margin-bottom: 10px;">
-                <label style="font-size: 0.82rem; color: var(--text-secondary); display: block; margin-bottom: 6px;">Mensagem Pronta (você pode editar se desejar)</label>
-                <textarea id="wppTextoMensagem" rows="10" style="width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; resize: vertical; line-height: 1.5; font-family: inherit; font-size: 0.9rem; padding: 12px; outline: none;"></textarea>
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Mensagem Pronta</label>
+                <textarea id="wppTextoMensagem" rows="10" style="width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; resize: vertical; line-height: 1.5; font-family: inherit; font-size: 0.88rem; padding: 12px; outline: none;"></textarea>
             </div>
         </div>
 
-        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 18px; margin-top: 15px; flex-wrap: wrap;">
-            <button class="btn-secondary-dark" onclick="window.fecharModalWhatsAppUsuario()" style="padding: 10px 16px;">Fechar</button>
+        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px; margin-top: 14px; flex-wrap: wrap;">
+            <button class="btn-secondary-dark" onclick="window.fecharModalWhatsAppUsuario()" style="padding: 9px 16px;">Fechar</button>
             <div style="display: flex; gap: 10px;">
-                <button class="btn-primary-blue" id="btnCopiarTextoWpp" onclick="window.copiarMensagemWhatsApp()" style="padding: 10px 18px;">
+                <button class="btn-primary-blue" id="btnCopiarTextoWpp" onclick="window.copiarMensagemWhatsApp()" style="padding: 9px 16px;">
                     <i class="fas fa-copy"></i> Copiar Texto
                 </button>
-                <button class="btn-primary-green" onclick="window.abrirNoWhatsAppWeb()" style="padding: 10px 18px; background: #25d366; border-color: #25d366; color: #0f172a; font-weight: 700;">
+                <button class="btn-primary-green" onclick="window.abrirNoWhatsAppWeb()" style="padding: 9px 16px; background: #25d366; border-color: #25d366; color: #0f172a; font-weight: 700;">
                     <i class="fab fa-whatsapp"></i> Abrir no WhatsApp
                 </button>
             </div>

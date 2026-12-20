@@ -1,10 +1,76 @@
-// ==================== MÓDULO: GESTÃO DE USUÁRIOS (INTEGRADO AO RH + WHATSAPP + MULTI-FILIAL SUPERADMIN) ====================
+// ==================== HUB UNIFICADO: GESTÃO DE USUÁRIOS & DIAGNÓSTICO ====================
 
+let todosUsuariosCache = [];
 let listaUsuarios = [];
+let listaUsuariosFiltrados = [];
 let cacheFiliaisSistema = [];
 let cachePermissoesFiliais = {};
 let cacheColaboradoresRH = [];
+let cacheMapaCargos = {};
 let filiaisExtrasSelecionadasEdicao = [];
+
+// Estado de visualização (Pílulas, Acordeão e Paginação)
+let filialPillAtiva = 'TODAS';
+let paginaAtualUsuarios = 1;
+let itensPorPaginaUsuarios = 25;
+let filiaisRecolhidas = new Set();
+
+// ==================== HELPERS DE UI (SWEETALERT2 / TOAST) ====================
+window.notificarConfig = function(mensagem, tipo = 'success') {
+    if (typeof window.mostrarToast === 'function') {
+        window.mostrarToast(mensagem, tipo);
+        return;
+    }
+    if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: tipo === 'error' ? 'error' : (tipo === 'warning' ? 'warning' : (tipo === 'info' ? 'info' : 'success')),
+            title: mensagem,
+            showConfirmButton: false,
+            timer: 3200,
+            background: '#1e293b',
+            color: '#f8fafc'
+        });
+        return;
+    }
+    alert(mensagem);
+};
+
+window.confirmarConfig = async function(titulo, texto, textoConfirmar = 'Confirmar', corConfirmar = '#2563eb') {
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: titulo,
+            text: texto,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: textoConfirmar,
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: corConfirmar,
+            cancelButtonColor: '#475569',
+            background: '#1e293b',
+            color: '#f8fafc'
+        });
+        return !!res.isConfirmed;
+    }
+    return confirm(`${titulo}\n\n${texto}`);
+};
+
+window.escHtmlConfig = function(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+window.obterIniciaisConfig = function(nome, username) {
+    const base = String(nome || username || 'U').trim();
+    const partes = base.split(/\s+/).filter(Boolean);
+    if (partes.length >= 2) return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+    return base.slice(0, 2).toUpperCase();
+};
 
 // ==================== UTILITÁRIOS DE NORMALIZAÇÃO E USERNAME ====================
 window.normalizarNomeComparacao = function(texto) {
@@ -32,13 +98,11 @@ window.obterSaudacaoHorario = function() {
     return 'Boa noite';
 };
 
-// Reconhece o Administrador Global
 window.isUsuarioGlobal = function() {
     if (!window.currentUser) return false;
     return (window.currentUser.role === 'SuperAdmin' || window.currentUser.filial_id === null || window.currentUser.is_global_session === true);
 };
 
-// Trava estrita: Verifica se o usuário logado é EXCLUSIVAMENTE SuperAdmin
 window.isEstritamenteSuperAdmin = function() {
     if (!window.currentUser) return false;
     return (
@@ -46,6 +110,96 @@ window.isEstritamenteSuperAdmin = function() {
         window.currentUser.filial_base_id === null ||
         (window.currentUser.filial_id === null && window.currentUser.is_global_session === true)
     );
+};
+
+window.obterNomeCargoUsuario = function(u) {
+    if (!u) return 'Sem Cargo';
+    return (u.cargo_id && cacheMapaCargos[u.cargo_id])
+        ? cacheMapaCargos[u.cargo_id]
+        : (u.cargos ? u.cargos.nome : (u.role || 'Sem Cargo'));
+};
+
+// ==================== INICIALIZAÇÃO DO HUB E ABAS ====================
+window.initHubUsuariosAcessos = async function(abaInicial = 'usuarios') {
+    window.filialContextoPermissao = undefined;
+    filialPillAtiva = 'TODAS';
+    paginaAtualUsuarios = 1;
+    filiaisRecolhidas.clear();
+
+    await window.renderizarUsuarios();
+    window.alternarAbaConfig(abaInicial);
+};
+
+window.alternarAbaConfig = function(aba) {
+    ['usuarios', 'acessos', 'diagnostico'].forEach(nome => {
+        const btn = document.getElementById(`tabBtn-${nome}`);
+        const pane = document.getElementById(`tabPane-${nome}`);
+        if (btn) btn.classList.toggle('active', nome === aba);
+        if (pane) pane.classList.toggle('active', nome === aba);
+    });
+
+    if (aba === 'acessos' && typeof window.carregarCheckboxesPermissoes === 'function') {
+        window.carregarCheckboxesPermissoes();
+    } else if (aba === 'diagnostico') {
+        window.renderizarDiagnosticoSeguranca();
+    }
+};
+
+window.recarregarHubUsuarios = async function() {
+    await window.renderizarUsuarios();
+    window.renderizarDiagnosticoSeguranca();
+    if (document.getElementById('tabPane-acessos')?.classList.contains('active')) {
+        if (typeof window.carregarCheckboxesPermissoes === 'function') {
+            window.carregarCheckboxesPermissoes();
+        }
+    }
+    window.notificarConfig('Dados sincronizados com sucesso.', 'info');
+};
+
+window.abrirAcessosDoUsuario = async function(userId, filialId) {
+    window.alternarAbaConfig('acessos');
+
+    const filialAlvo = (filialId === null || filialId === 'null' || filialId === undefined || filialId === '') ? 'CENTRAL' : String(filialId);
+    const selectFilial = document.getElementById('selectFilialContextoPermissao');
+
+    if (typeof window.carregarCheckboxesPermissoes === 'function') {
+        await window.carregarCheckboxesPermissoes();
+    }
+
+    if (selectFilial && selectFilial.offsetParent !== null) {
+        selectFilial.value = filialAlvo;
+        if (typeof window.mudarFilialContexto === 'function') {
+            await window.mudarFilialContexto();
+        }
+    }
+
+    const radioUser = document.querySelector('input[name="tipoPermissao"][value="usuario"]');
+    if (radioUser) {
+        radioUser.checked = true;
+        if (typeof window.mudarTipoPermissao === 'function') {
+            await window.mudarTipoPermissao('usuario');
+        }
+    }
+
+    const selectUser = document.getElementById('selectUsuarioPermissao');
+    if (selectUser) {
+        selectUser.value = `user_${userId}`;
+        if (typeof window.carregarCheckboxesPermissoes === 'function') {
+            await window.carregarCheckboxesPermissoes();
+        }
+    }
+};
+
+// ==================== MODAL NOVO USUÁRIO ====================
+window.abrirModalNovoUsuario = async function() {
+    await window.carregarFiliaisFormulario();
+    const modal = document.getElementById('modalNovoUsuario');
+    if (modal) modal.style.display = 'flex';
+};
+
+window.fecharModalNovoUsuario = function() {
+    const modal = document.getElementById('modalNovoUsuario');
+    if (modal) modal.style.display = 'none';
 };
 
 // ==================== INTEGRAÇÃO COM COLABORADORES DO RH ====================
@@ -72,7 +226,6 @@ window.encontrarColaboradorRHDoUsuario = function(userObj) {
     const nomeNorm = window.normalizarNomeComparacao(userObj.nome_completo);
     if (!nomeNorm) return null;
 
-    // Prioriza o colaborador da mesma filial; se não achar, busca pelo nome normalizado geral
     let colab = cacheColaboradoresRH.find(c =>
         window.normalizarNomeComparacao(c.nome) === nomeNorm &&
         (userObj.filial_id === null || String(c.filial_id) === String(userObj.filial_id))
@@ -89,7 +242,6 @@ window.sincronizarInativosComRH = async function(todosUsuarios) {
     let totalInativadosAgora = 0;
 
     for (const u of todosUsuarios) {
-        // Nunca inativa SuperAdmin ou o próprio usuário logado
         const isTargetSuperAdmin = (u.role === 'SuperAdmin' || (u.cargos && u.cargos.nivel_acesso === 'SuperAdmin'));
         if (isTargetSuperAdmin || (window.currentUser && u.id === window.currentUser.id)) continue;
 
@@ -120,10 +272,14 @@ window.sincronizarInativosComRH = async function(todosUsuarios) {
     if (avisoSync) {
         avisoSync.style.display = 'inline-flex';
         if (totalInativadosAgora > 0) {
-            avisoSync.style.color = '#f59e0b';
-            avisoSync.innerHTML = `<i class="fas fa-sync-alt"></i> ${totalInativadosAgora} acesso(s) inativado(s) automaticamente pelo RH`;
+            avisoSync.style.color = '#fbbf24';
+            avisoSync.style.background = 'rgba(245, 158, 11, 0.14)';
+            avisoSync.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+            avisoSync.innerHTML = `<i class="fas fa-sync-alt"></i> ${totalInativadosAgora} inativado(s) pelo RH`;
         } else {
-            avisoSync.style.color = '#10b981';
+            avisoSync.style.color = '#34d399';
+            avisoSync.style.background = 'rgba(16, 185, 129, 0.12)';
+            avisoSync.style.borderColor = 'rgba(16, 185, 129, 0.28)';
             avisoSync.innerHTML = `<i class="fas fa-check-circle"></i> Sincronizado com o RH`;
         }
     }
@@ -140,16 +296,13 @@ window.popularSelectColaboradoresRH = function(filialId) {
         return;
     }
 
-    // Filtra apenas colaboradores Ativos da filial selecionada (ou todos ativos se CENTRAL)
     let ativos = (cacheColaboradoresRH || []).filter(c => c.status === 'Ativo' || !c.status);
-
     if (filialId !== 'CENTRAL') {
         ativos = ativos.filter(c => String(c.filial_id) === String(filialId));
     }
 
-    // Remove da lista quem já tem usuário cadastrado (comparando nome normalizado)
     const nomesJaComUsuario = new Set(
-        (listaUsuarios || []).map(u => window.normalizarNomeComparacao(u.nome_completo))
+        (todosUsuariosCache || []).map(u => window.normalizarNomeComparacao(u.nome_completo))
     );
 
     const disponiveis = ativos.filter(c => !nomesJaComUsuario.has(window.normalizarNomeComparacao(c.nome)));
@@ -159,10 +312,10 @@ window.popularSelectColaboradoresRH = function(filialId) {
         return;
     }
 
-    let options = `<option value="">-- Clique para escolher um colaborador ativo (${disponiveis.length} disponíveis) --</option>`;
+    let options = `<option value="">-- Escolher colaborador ativo (${disponiveis.length} disponíveis) --</option>`;
     disponiveis.forEach(c => {
         const cargoTxt = c.funcao ? ` — ${c.funcao}` : '';
-        options += `<option value="${c.id}">${c.nome}${cargoTxt}</option>`;
+        options += `<option value="${c.id}">${window.escHtmlConfig(c.nome + cargoTxt)}</option>`;
     });
 
     selColab.innerHTML = options;
@@ -186,37 +339,27 @@ window.selecionarColaboradorRHParaUsuario = function(colabId) {
     if (inputNome) inputNome.value = (colab.nome || '').toUpperCase();
     if (inputUser) inputUser.value = window.gerarUsernamePrimeiroUltimo(colab.nome);
 
-    // Preenche automaticamente o Cargo / Função Corporativa se existir na lista da filial
     if (selectCargo && colab.funcao) {
         const funcaoNorm = window.normalizarNomeComparacao(colab.funcao);
-        const opcoes = Array.from(selectCargo.options);
-        const match = opcoes.find(opt => {
+        const match = Array.from(selectCargo.options).find(opt => {
             if (!opt.value) return false;
             const nomeCargoOpt = opt.getAttribute('data-nome') || opt.textContent.split('(')[0];
             return window.normalizarNomeComparacao(nomeCargoOpt) === funcaoNorm;
         });
-
-        if (match) {
-            selectCargo.value = match.value;
-        }
+        if (match) selectCargo.value = match.value;
     }
 };
 
 window.limparSelecaoColaboradorRH = function() {
-    const sel = document.getElementById('selectColaboradorRH');
-    const inputNome = document.getElementById('novoNomeCompleto');
-    const inputUser = document.getElementById('novoUsername');
-    const selectCargo = document.getElementById('novoUserCargo');
-    if (sel) sel.value = '';
-    if (inputNome) inputNome.value = '';
-    if (inputUser) inputUser.value = '';
-    if (selectCargo) selectCargo.value = '';
+    ['selectColaboradorRH', 'novoNomeCompleto', 'novoUsername', 'novoUserCargo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
 };
 
 window.sugerirUsernameAoDigitar = function(valor) {
     const inputUser = document.getElementById('novoUsername');
-    if (!inputUser) return;
-    inputUser.value = window.gerarUsernamePrimeiroUltimo(valor);
+    if (inputUser) inputUser.value = window.gerarUsernamePrimeiroUltimo(valor);
 };
 
 // ==================== WHATSAPP: MENSAGEM PRONTA ====================
@@ -255,7 +398,7 @@ Me avise se tiver algum problema para acessar!`;
 };
 
 window.abrirWhatsAppPorIdUsuario = function(userId) {
-    const u = listaUsuarios.find(item => item.id === userId);
+    const u = todosUsuariosCache.find(item => item.id === userId);
     if (!u) return;
     const colabRH = window.encontrarColaboradorRHDoUsuario(u);
     const telefone = colabRH && colabRH.telefone ? colabRH.telefone : '';
@@ -282,7 +425,7 @@ window.copiarMensagemWhatsApp = async function() {
     } catch (e) {
         elTxt.select();
         document.execCommand('copy');
-        alert('✅ Mensagem copiada para a área de transferência!');
+        window.notificarConfig('Mensagem copiada para a área de transferência!', 'success');
     }
 };
 
@@ -357,18 +500,18 @@ window.obterFiliaisExtrasDoUsuario = function(userObj) {
 window.verificarPermissaoAcao = function(targetUser) {
     if (!window.currentUser) return false;
     if (window.isUsuarioGlobal()) return true;
-    
+
     const isTargetSuperAdmin = (targetUser.role === 'SuperAdmin' || (targetUser.cargos && targetUser.cargos.nivel_acesso === 'SuperAdmin'));
     if (isTargetSuperAdmin) {
-        alert('⚠️ Acesso Negado: Apenas um SuperAdmin pode modificar outro SuperAdmin.');
+        window.notificarConfig('Apenas um SuperAdmin pode modificar outro SuperAdmin.', 'error');
         return false;
     }
-    
+
     if (targetUser.filial_id != window.currentUser.filial_id) {
-        alert('⚠️ Acesso Negado: Você não tem permissão para alterar usuários de outras filiais ou da Matriz Global.');
+        window.notificarConfig('Você não tem permissão para alterar usuários de outras filiais.', 'error');
         return false;
     }
-    
+
     return true;
 };
 
@@ -376,15 +519,17 @@ window.carregarFiliaisFormulario = async function() {
     const selectFilial = document.getElementById('novoUserFilial');
     if (!selectFilial) return;
 
-    let filiaisBanco = [];
-    try {
-        if (typeof db !== 'undefined' && typeof db.getTodasFiliaisAdmin === 'function') {
-            filiaisBanco = await db.getTodasFiliaisAdmin();
+    let filiaisBanco = cacheFiliaisSistema;
+    if (!filiaisBanco || filiaisBanco.length === 0) {
+        try {
+            if (typeof db !== 'undefined' && typeof db.getTodasFiliaisAdmin === 'function') {
+                filiaisBanco = await db.getTodasFiliaisAdmin();
+                cacheFiliaisSistema = filiaisBanco || [];
+            }
+        } catch (e) {
+            console.error("Erro ao listar filiais:", e);
         }
-    } catch (e) {
-        console.error("Erro ao listar filiais:", e);
     }
-    cacheFiliaisSistema = filiaisBanco || [];
 
     const containerNovoExtras = document.getElementById('containerNovoFiliaisExtras');
 
@@ -393,7 +538,7 @@ window.carregarFiliaisFormulario = async function() {
         let options = '<option value="" disabled selected>-- Selecione a Filial --</option>';
         options += '<option value="CENTRAL">ADMINISTRAÇÃO (Corporativo / Global)</option>';
         if (filiaisBanco && filiaisBanco.length > 0) {
-            filiaisBanco.forEach(f => { options += `<option value="${f.id}">${f.nome}</option>`; });
+            filiaisBanco.forEach(f => { options += `<option value="${f.id}">${window.escHtmlConfig(f.nome)}</option>`; });
         }
         selectFilial.innerHTML = options;
         selectFilial.disabled = false;
@@ -415,20 +560,15 @@ window.carregarFiliaisFormulario = async function() {
         if (containerNovoExtras) containerNovoExtras.style.display = 'none';
 
         const fValue = window.currentUser.filial_id === null ? 'CENTRAL' : window.currentUser.filial_id;
-        
         let nomeFilial = 'Minha Filial Base';
-        if (filiaisBanco && filiaisBanco.length > 0) {
-            const filialEncontrada = filiaisBanco.find(f => f.id == fValue);
-            if (filialEncontrada) nomeFilial = filialEncontrada.nome;
-        } else if (window.currentUser.filiais && window.currentUser.filiais.nome) {
-            nomeFilial = window.currentUser.filiais.nome;
-        } else {
-            nomeFilial = `Filial ${fValue}`;
-        }
+        const filialEncontrada = (filiaisBanco || []).find(f => f.id == fValue);
+        if (filialEncontrada) nomeFilial = filialEncontrada.nome;
+        else if (window.currentUser.filiais && window.currentUser.filiais.nome) nomeFilial = window.currentUser.filiais.nome;
+        else nomeFilial = `Filial ${fValue}`;
 
-        selectFilial.innerHTML = `<option value="${fValue}" selected>${nomeFilial}</option>`;
+        selectFilial.innerHTML = `<option value="${fValue}" selected>${window.escHtmlConfig(nomeFilial)}</option>`;
         selectFilial.disabled = true;
-        window.carregarCargosParaFilial(fValue);
+        await window.carregarCargosParaFilial(fValue);
         window.popularSelectColaboradoresRH(fValue);
     }
 };
@@ -443,7 +583,7 @@ window.atualizarCheckboxesFiliaisExtrasNovo = function() {
     const filialPrincipal = selectPrincipal ? selectPrincipal.value : '';
 
     if (filialPrincipal === 'CENTRAL') {
-        containerLista.innerHTML = `<span style="font-size: 0.78rem; color: #fde047;"><i class="fas fa-crown"></i> Usuários lotados na Administração Corporativa já possuem acesso a todas as filiais automaticamente.</span>`;
+        containerLista.innerHTML = `<span style="font-size: 0.78rem; color: #fde047;"><i class="fas fa-crown"></i> Usuários da Administração Corporativa já possuem acesso a todas as filiais automaticamente.</span>`;
         return;
     }
 
@@ -456,7 +596,7 @@ window.atualizarCheckboxesFiliaisExtrasNovo = function() {
         html += `
             <label style="display: inline-flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.1); padding: 7px 12px; border-radius: 6px; font-size: 0.8rem; color: #f8fafc; ${opacityStyle}">
                 <input type="checkbox" class="chk-novo-filial-extra" value="${f.id}" ${disabledAttr} style="accent-color: #38bdf8; width: 16px; height: 16px;">
-                <span>${f.nome} ${isMesmaPrincipal ? '(Principal)' : ''}</span>
+                <span>${window.escHtmlConfig(f.nome)} ${isMesmaPrincipal ? '(Principal)' : ''}</span>
             </label>
         `;
     });
@@ -501,7 +641,7 @@ window.atualizarCheckboxesFiliaisExtrasEdicao = function(filiaisMarcadas = null)
         html += `
             <label style="display: flex; align-items: center; gap: 8px; border: 1px solid; ${borderStyle} padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; color: #f8fafc; transition: all 0.2s; ${opacityStyle}">
                 <input type="checkbox" class="chk-edit-filial-extra" value="${f.id}" ${checkedAttr} ${disabledAttr} onchange="window.sincronizarSelecaoEdicaoFiliaisExtras()" style="accent-color: #38bdf8; width: 16px; height: 16px;">
-                <span style="font-weight: 500;">${f.nome} ${isMesmaPrincipal ? '<small style="color:#94a3b8;">(Base)</small>' : ''}</span>
+                <span style="font-weight: 500;">${window.escHtmlConfig(f.nome)} ${isMesmaPrincipal ? '<small style="color:#94a3b8;">(Base)</small>' : ''}</span>
             </label>
         `;
     });
@@ -525,322 +665,669 @@ window.carregarCargosParaFilial = async function(filialId) {
         let query = supabaseClient.from('cargos')
             .select('id, nome, nivel_hierarquico, nivel_acesso, centro_custo_id')
             .eq('status', 'Ativo');
-        
+
         if (filialId === 'CENTRAL') {
             query = query.is('filial_id', null);
         } else {
-            query = query.eq('filial_id', parseInt(filialId));
+            query = query.eq('filial_id', parseInt(filialId, 10));
         }
 
         const { data, error } = await query;
         if (error) throw error;
-        
+
         let options = '<option value="" disabled selected>-- Selecione o Cargo --</option>';
         if (data && data.length > 0) {
             data.forEach(c => {
                 const ccAttr = c.centro_custo_id ? c.centro_custo_id : '';
-                const nomeEscapado = String(c.nome || '').replace(/"/g, '&quot;');
-                options += `<option value="${c.id}" data-nome="${nomeEscapado}" data-role="${c.nivel_acesso}" data-cc="${ccAttr}">${c.nome} (${c.nivel_hierarquico})</option>`;
+                const nomeEscapado = window.escHtmlConfig(c.nome || '');
+                options += `<option value="${c.id}" data-nome="${nomeEscapado}" data-role="${c.nivel_acesso}" data-cc="${ccAttr}">${nomeEscapado} (${window.escHtmlConfig(c.nivel_hierarquico)})</option>`;
             });
         } else {
             options = '<option value="" disabled selected>Nenhum Cargo Cadastrado</option>';
         }
         selectCargo.innerHTML = options;
-    } catch(e) {
+    } catch (e) {
         console.error("Erro ao puxar cargos da filial:", e);
         selectCargo.innerHTML = '<option value="" disabled selected>Erro ao carregar Organograma</option>';
     }
 };
 
-window.filtrarUsuariosTabela = function(termo) {
-    termo = termo.toLowerCase().trim();
-    const tbody = document.getElementById('tabelaUsuarios');
-    if (!tbody) return;
-
-    const rows = tbody.querySelectorAll('tr.user-row');
-
-    rows.forEach(row => {
-        const textContent = row.innerText.toLowerCase();
-        if (textContent.includes(termo)) {
-            row.style.display = '';
-        } else {
-            row.style.display = 'none';
-        }
-    });
-
-    const groupHeaders = tbody.querySelectorAll('tr.group-header');
-    groupHeaders.forEach(header => {
-        let nextSibling = header.nextElementSibling;
-        let showHeader = false;
-
-        while (nextSibling && !nextSibling.classList.contains('group-header')) {
-            if (nextSibling.classList.contains('user-row') && nextSibling.style.display !== 'none') {
-                showHeader = true;
-                break;
-            }
-            nextSibling = nextSibling.nextElementSibling;
-        }
-        header.style.display = showHeader ? '' : 'none';
-    });
+// ==================== CARREGAMENTO, PÍLULAS, ACORDEÃO E PAGINAÇÃO ====================
+window.usuarioTemExcecaoMenu = function(userId) {
+    const regras = cachePermissoesFiliais[`user_${userId}`];
+    return Array.isArray(regras) && regras.length > 0 && !regras.includes('__RESET__');
 };
 
 window.renderizarUsuarios = async function() {
     const tbody = document.getElementById('tabelaUsuarios');
     if (!tbody) return;
 
-    await window.carregarColaboradoresRHParaUsuarios();
-
     try {
+        await window.carregarColaboradoresRHParaUsuarios();
+
         if (typeof db !== 'undefined' && typeof db.getPermissoesDB === 'function') {
             cachePermissoesFiliais = await db.getPermissoesDB();
         }
 
-        let mapaCargos = {};
+        cacheMapaCargos = {};
         try {
             const { data: cargosData, error: errCargos } = await supabaseClient.from('cargos').select('id, nome');
             if (!errCargos && cargosData) {
-                cargosData.forEach(c => mapaCargos[c.id] = c.nome);
+                cargosData.forEach(c => { cacheMapaCargos[c.id] = c.nome; });
             }
         } catch (e) {
-            console.error("Erro ao buscar cargos para o mapeamento:", e);
+            console.error("Erro ao buscar cargos:", e);
         }
 
         const todosUsuarios = await db.getUsuarios('TODAS');
-
-        // Sincronização automática: inativa usuários cujo colaborador foi desligado/inativado no RH
         await window.sincronizarInativosComRH(todosUsuarios);
+        todosUsuariosCache = todosUsuarios || [];
 
-        let filiaisBanco = cacheFiliaisSistema;
-        if (!filiaisBanco || filiaisBanco.length === 0) {
-            try {
-                if (typeof db !== 'undefined' && typeof db.getTodasFiliaisAdmin === 'function') {
-                    filiaisBanco = await db.getTodasFiliaisAdmin();
-                    cacheFiliaisSistema = filiaisBanco || [];
-                }
-            } catch (e) { console.error("Erro ao carregar filiais banco", e); }
-        }
-
-        const mapaNomesFiliais = {};
-        (filiaisBanco || []).forEach(f => { mapaNomesFiliais[Number(f.id)] = f.nome; });
-
-        const filtroContainer = document.getElementById('filtroFilialContainer');
-        const filtroSelect = document.getElementById('filtroUsuariosFilial');
-        
-        if (window.isUsuarioGlobal() && filtroContainer && filtroSelect) {
-            filtroContainer.style.display = 'flex';
-            if (filtroSelect.options.length <= 2 && filiaisBanco.length > 0) {
-                filiaisBanco.forEach(f => {
-                    filtroSelect.innerHTML += `<option value="${f.id}">${f.nome}</option>`;
-                });
+        if (!cacheFiliaisSistema || cacheFiliaisSistema.length === 0) {
+            if (typeof db !== 'undefined' && typeof db.getTodasFiliaisAdmin === 'function') {
+                cacheFiliaisSistema = await db.getTodasFiliaisAdmin() || [];
             }
         }
-        
+
         if (!window.isUsuarioGlobal()) {
             const filialAtiva = window.currentUser.filial_id;
-            
-            if (filialAtiva !== null && filialAtiva !== 'CENTRAL') {
-                listaUsuarios = todosUsuarios.filter(u => u.filial_id == filialAtiva);
-            } else {
-                listaUsuarios = todosUsuarios.filter(u => u.filial_id === null);
-            }
-
-            listaUsuarios = listaUsuarios.filter(u => {
+            listaUsuarios = todosUsuariosCache.filter(u => {
+                const mesmoEscopo = (filialAtiva !== null && filialAtiva !== 'CENTRAL')
+                    ? (u.filial_id == filialAtiva)
+                    : (u.filial_id === null);
                 const isTargetSuperAdmin = (u.role === 'SuperAdmin' || (u.cargos && u.cargos.nivel_acesso === 'SuperAdmin'));
-                return !isTargetSuperAdmin;
+                return mesmoEscopo && !isTargetSuperAdmin;
             });
-
         } else {
-            listaUsuarios = todosUsuarios; 
-            
-            if (filtroSelect && filtroSelect.value !== 'TODAS') {
-                const fVal = filtroSelect.value === 'CENTRAL' ? null : parseInt(filtroSelect.value);
-                listaUsuarios = listaUsuarios.filter(u => {
-                    const extras = window.obterFiliaisExtrasDoUsuario(u);
-                    return u.filial_id === fVal || (fVal !== null && extras.includes(Number(fVal)));
-                });
-            }
+            listaUsuarios = [...todosUsuariosCache];
         }
 
-        // Atualiza o formulário de filiais e o dropdown de colaboradores do RH (já filtrando quem tem usuário)
-        await window.carregarFiliaisFormulario();
-        if (typeof window.carregarPerfisPermissao === 'function') await window.carregarPerfisPermissao();
-
-        if (listaUsuarios.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 30px; color: var(--text-secondary);">Nenhum usuário encontrado para o filtro atual.</td></tr>'; return;
-        }
-
-        listaUsuarios.sort((a, b) => {
-            const nomeA = (a.nome_completo || a.username || '').toLowerCase();
-            const nomeB = (b.nome_completo || b.username || '').toLowerCase();
-            return nomeA.localeCompare(nomeB);
-        });
-
-        const filiaisMap = new Map();
-        filiaisMap.set('CENTRAL', { nome: 'Matriz Corporativa', items: [] });
-        
-        if (filiaisBanco && filiaisBanco.length > 0) {
-            filiaisBanco.forEach(f => {
-                filiaisMap.set(Number(f.id), { nome: f.nome, items: [] });
-            });
-        }
-
-        listaUsuarios.forEach(u => {
-            const fKey = u.filial_id === null ? 'CENTRAL' : Number(u.filial_id);
-            if (!filiaisMap.has(fKey)) {
-                const fallbackNome = (u.filiais && u.filiais.nome) ? u.filiais.nome : `Filial ID: ${fKey}`;
-                filiaisMap.set(fKey, { nome: fallbackNome, items: [] });
-            }
-            filiaisMap.get(fKey).items.push(u);
-        });
-
-        let htmlFinal = '';
-
-        filiaisMap.forEach((group, fKey) => {
-            if (group.items.length === 0) return;
-            
-            htmlFinal += `
-                <tr class="group-header" style="background: rgba(15, 23, 42, 0.9); border-bottom: 2px solid #3b82f6;">
-                    <td colspan="5" style="padding: 12px 20px; text-align: left; font-weight: 700; color: #38bdf8; font-size: 1rem; letter-spacing: 0.5px; border-top: 15px solid transparent; background-clip: padding-box;">
-                        <i class="fas fa-building" style="margin-right: 8px;"></i> ${group.nome}
-                    </td>
-                </tr>
-            `;
-
-            group.items.forEach(u => {
-                const isCurrent = u.id === window.currentUser.id;
-                const amISuperAdmin = window.isUsuarioGlobal();
-                
-                const lockedByBranch = !amISuperAdmin && (u.filial_id != window.currentUser.filial_id);
-                const isLocked = isCurrent || lockedByBranch;
-
-                const colabRH = window.encontrarColaboradorRHDoUsuario(u);
-                const colabInativoNoRH = colabRH && (colabRH.status === 'Inativo' || colabRH.status === 'Desligado');
-                const isAtivo = u.status !== 'Inativo';
-                
-                let statusBadge = '';
-                if (!isAtivo) {
-                    let motivoInativoHtml = '';
-                    if (colabInativoNoRH) {
-                        const dtDesl = colabRH.data_desligamento ? ` em ${colabRH.data_desligamento.split('-').reverse().join('/')}` : '';
-                        motivoInativoHtml = `<div style="font-size: 0.68rem; color: #f87171; margin-top: 4px; font-weight: 600;"><i class="fas fa-user-slash"></i> ${colabRH.status} no RH${dtDesl}</div>`;
-                    } else {
-                        motivoInativoHtml = `<div style="font-size: 0.68rem; color: #94a3b8; margin-top: 4px;">Inativado manualmente</div>`;
-                    }
-                    statusBadge = `<span style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 5px 8px; border-radius: 6px; font-size: 0.75rem; border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 600;">Inativo</span>${motivoInativoHtml}`;
-                } else if (u.primeiro_acesso) {
-                    statusBadge = `<span style="background: rgba(245, 158, 11, 0.1); color: #f59e0b; padding: 5px 8px; border-radius: 6px; font-size: 0.75rem; border: 1px solid rgba(245, 158, 11, 0.3); font-weight: 500;">1º Acesso</span>`;
-                } else {
-                    statusBadge = `<span style="background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 5px 8px; border-radius: 6px; font-size: 0.75rem; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 500;">Ativo</span>`;
-                }
-                
-                const filialBaseHtml = u.filial_id === null
-                    ? '<span style="color:#fde047; font-weight:600;"><i class="fas fa-globe"></i> Corporativo (Todas)</span>'
-                    : `<span style="color:#f8fafc; font-weight:600;">${group.nome}</span>`;
-
-                const idsExtras = window.obterFiliaisExtrasDoUsuario(u).filter(idEx => Number(idEx) !== Number(u.filial_id));
-                let badgesExtrasHtml = '';
-                if (u.filial_id !== null && idsExtras.length > 0) {
-                    const nomesExtras = idsExtras.map(idEx => mapaNomesFiliais[Number(idEx)] || `Filial ${idEx}`);
-                    badgesExtrasHtml = `
-                        <div style="margin-top: 5px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;">
-                            ${nomesExtras.map(n => `<span style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 7px; border-radius: 12px; font-size: 0.68rem; font-weight: 600;"><i class="fas fa-plus" style="font-size:0.6rem;"></i> ${n}</span>`).join('')}
-                        </div>
-                    `;
-                }
-                
-                const nomeDoCargo = (u.cargo_id && mapaCargos[u.cargo_id]) 
-                    ? mapaCargos[u.cargo_id] 
-                    : (u.cargos ? u.cargos.nome : (u.role || 'Sem Cargo'));
-                
-                let botoesAcao = '';
-                if (isLocked) {
-                    botoesAcao = `
-                        <button disabled style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); color: rgba(255,255,255,0.2); width: 32px; height: 32px; border-radius: 6px; cursor: not-allowed; font-size: 0.85rem;" title="Acesso bloqueado"><i class="fas fa-lock"></i></button>
-                    `;
-                } else {
-                    const btnStatus = isAtivo 
-                        ? `<button onclick="window.alternarStatusUsuario(${u.id}, 'Inativo')" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s;" title="Inativar Usuário" onmouseover="this.style.background='rgba(239, 68, 68, 0.2)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.1)'"><i class="fas fa-ban"></i></button>`
-                        : `<button onclick="window.alternarStatusUsuario(${u.id}, 'Ativo')" style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); color: #10b981; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s;" title="Reativar Usuário" onmouseover="this.style.background='rgba(16, 185, 129, 0.2)'" onmouseout="this.style.background='rgba(16, 185, 129, 0.1)'"><i class="fas fa-check"></i></button>`;
-
-                    botoesAcao = `
-                        <div style="display: flex; gap: 6px; justify-content: flex-end; padding-right: 20px;">
-                            <button onclick="window.abrirWhatsAppPorIdUsuario(${u.id})" style="background: rgba(37, 211, 102, 0.12); border: 1px solid rgba(37, 211, 102, 0.35); color: #25d366; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; transition: all 0.2s;" title="Gerar mensagem de acesso p/ WhatsApp" onmouseover="this.style.background='rgba(37, 211, 102, 0.25)'" onmouseout="this.style.background='rgba(37, 211, 102, 0.12)'"><i class="fab fa-whatsapp"></i></button>
-
-                            <button onclick="window.abrirModalEdicaoUsuario(${u.id})" style="background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); color: #3b82f6; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s;" title="Editar informações do colaborador" onmouseover="this.style.background='rgba(59, 130, 246, 0.2)'" onmouseout="this.style.background='rgba(59, 130, 246, 0.1)'"><i class="fas fa-edit"></i></button>
-                            
-                            <button onclick="window.resetarSenhaUsuario(${u.id})" style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); color: #f59e0b; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s;" title="Resetar senha para 12345" onmouseover="this.style.background='rgba(245, 158, 11, 0.2)'" onmouseout="this.style.background='rgba(245, 158, 11, 0.1)'"><i class="fas fa-key"></i></button>
-                            
-                            ${btnStatus}
-                            
-                            <button onclick="window.excluirUsuario(${u.id})" style="background: rgba(239, 68, 68, 0.05); border: 1px solid transparent; color: #ef4444; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s; margin-left: 5px;" title="Excluir Permanentemente" onmouseover="this.style.background='rgba(239, 68, 68, 0.2)'; this.style.borderColor='rgba(239, 68, 68, 0.3)';" onmouseout="this.style.background='rgba(239, 68, 68, 0.05)'; this.style.borderColor='transparent';"><i class="fas fa-trash-alt"></i></button>
-                        </div>
-                    `;
-                }
-
-                htmlFinal += `
-                <tr class="user-row" style="border-bottom: 1px solid rgba(255,255,255,0.03); transition: background 0.2s;">
-                    <td style="padding: 12px 20px; text-align: left;">
-                        <div style="font-weight: 600; color: #f8fafc; font-size: 0.95rem; margin-bottom: 4px;">
-                            ${u.nome_completo || '<span style="color:#94a3b8;font-style:italic;">Sem Nome Cadastrado</span>'} 
-                            ${isCurrent ? '<span style="color:var(--ccol-blue-bright); font-size:0.75rem; margin-left:5px;">(Você)</span>' : ''}
-                        </div>
-                        <div style="font-size: 0.75rem; color: var(--ccol-blue-bright); display: flex; align-items: center; justify-content: flex-start; gap: 5px;">
-                            <i class="fas fa-user-circle"></i> ${u.username}
-                        </div>
-                    </td>
-                    <td style="text-align: center;"><span style="font-size: 0.8rem; background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 20px; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.1);">${nomeDoCargo}</span></td>
-                    <td style="font-size: 0.8rem; color: #94a3b8; text-align: center;">
-                        ${filialBaseHtml}
-                        ${badgesExtrasHtml}
-                    </td>
-                    <td style="text-align: center;">${statusBadge}</td>
-                    <td style="text-align: right;">${botoesAcao}</td>
-                </tr>`;
-            });
-        });
-
-        tbody.innerHTML = htmlFinal;
-
-        const inputBusca = document.getElementById('buscaUsuario');
-        if (inputBusca) inputBusca.value = '';
-
+        window.popularFiltroCargosUsuarios();
+        window.renderizarPillsFiliais();
+        window.atualizarKPIsUsuarios();
+        window.aplicarFiltrosUsuarios();
+        window.renderizarDiagnosticoSeguranca();
     } catch (e) {
         console.error(e);
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #ef4444;">Erro ao carregar dados dos usuários.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 24px; color: #ef4444;">Erro ao carregar dados dos usuários.</td></tr>';
     }
 };
 
+window.popularFiltroCargosUsuarios = function() {
+    const sel = document.getElementById('filtroUsuariosCargo');
+    if (!sel) return;
+    const valorAtual = sel.value || 'TODOS';
+
+    const cargosUnicos = [...new Set(listaUsuarios.map(u => window.obterNomeCargoUsuario(u)).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b));
+
+    let html = '<option value="TODOS">Todos os Cargos</option>';
+    cargosUnicos.forEach(cargo => {
+        html += `<option value="${window.escHtmlConfig(cargo)}">${window.escHtmlConfig(cargo)}</option>`;
+    });
+    sel.innerHTML = html;
+    if (cargosUnicos.includes(valorAtual)) sel.value = valorAtual;
+};
+
+window.renderizarPillsFiliais = function() {
+    const container = document.getElementById('barraPillsFiliais');
+    if (!container) return;
+
+    if (!window.isUsuarioGlobal()) {
+        container.style.display = 'none';
+        return;
+    }
+
+    const counts = { TODAS: listaUsuarios.length, CENTRAL: 0 };
+    cacheFiliaisSistema.forEach(f => { counts[String(f.id)] = 0; });
+
+    listaUsuarios.forEach(u => {
+        if (u.filial_id === null) {
+            counts.CENTRAL++;
+        } else {
+            const k = String(u.filial_id);
+            counts[k] = (counts[k] || 0) + 1;
+        }
+        const extras = window.obterFiliaisExtrasDoUsuario(u);
+        extras.forEach(idEx => {
+            const kEx = String(idEx);
+            if (kEx !== String(u.filial_id) && counts[kEx] !== undefined) {
+                counts[kEx]++;
+            }
+        });
+    });
+
+    let html = `
+        <button class="cfg-branch-pill ${filialPillAtiva === 'TODAS' ? 'active' : ''}" onclick="window.selecionarPillFilial('TODAS')">
+            <i class="fas fa-layer-group"></i> Todas as Filiais
+            <span class="pill-count">${counts.TODAS}</span>
+        </button>
+        <button class="cfg-branch-pill ${filialPillAtiva === 'CENTRAL' ? 'active' : ''}" onclick="window.selecionarPillFilial('CENTRAL')">
+            <i class="fas fa-globe"></i> Matriz Corporativa
+            <span class="pill-count">${counts.CENTRAL}</span>
+        </button>
+    `;
+
+    cacheFiliaisSistema.forEach(f => {
+        const key = String(f.id);
+        html += `
+            <button class="cfg-branch-pill ${filialPillAtiva === key ? 'active' : ''}" onclick="window.selecionarPillFilial('${key}')">
+                <i class="fas fa-building"></i> ${window.escHtmlConfig(f.nome)}
+                <span class="pill-count">${counts[key] || 0}</span>
+            </button>
+        `;
+    });
+
+    container.innerHTML = html;
+    container.style.display = 'flex';
+};
+
+window.selecionarPillFilial = function(filialKey) {
+    filialPillAtiva = filialKey;
+    paginaAtualUsuarios = 1;
+    filiaisRecolhidas.clear();
+    window.renderizarPillsFiliais();
+    window.aplicarFiltrosUsuarios();
+};
+
+window.aoAlterarFiltroUsuarios = function() {
+    paginaAtualUsuarios = 1;
+    window.aplicarFiltrosUsuarios();
+};
+
+window.mudarItensPorPaginaUsuarios = function(valor) {
+    itensPorPaginaUsuarios = parseInt(valor, 10) || 25;
+    paginaAtualUsuarios = 1;
+    window.aplicarFiltrosUsuarios();
+};
+
+window.irParaPaginaUsuarios = function(pagina) {
+    paginaAtualUsuarios = pagina;
+    window.aplicarFiltrosUsuarios();
+    const tabela = document.getElementById('tableUsuariosList');
+    if (tabela) tabela.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+window.toggleGrupoFilial = function(fKeyStr) {
+    if (filiaisRecolhidas.has(fKeyStr)) {
+        filiaisRecolhidas.delete(fKeyStr);
+    } else {
+        filiaisRecolhidas.add(fKeyStr);
+    }
+    window.aplicarFiltrosUsuarios();
+};
+
+window.alternarTodosAcordeoesFiliais = function() {
+    const gruposNaPagina = [...document.querySelectorAll('#tabelaUsuarios tr.cfg-group-row')]
+        .map(tr => tr.getAttribute('data-fkey'))
+        .filter(Boolean);
+
+    const todosRecolhidos = gruposNaPagina.length > 0 && gruposNaPagina.every(k => filiaisRecolhidas.has(k));
+
+    if (todosRecolhidos) {
+        gruposNaPagina.forEach(k => filiaisRecolhidas.delete(k));
+    } else {
+        gruposNaPagina.forEach(k => filiaisRecolhidas.add(k));
+    }
+    window.aplicarFiltrosUsuarios();
+};
+
+window.atualizarKPIsUsuarios = function() {
+    const total = listaUsuarios.length;
+    const ativos = listaUsuarios.filter(u => u.status !== 'Inativo').length;
+    const inativos = listaUsuarios.filter(u => u.status === 'Inativo').length;
+    const primeiroAcesso = listaUsuarios.filter(u => u.status !== 'Inativo' && u.primeiro_acesso).length;
+    const excecoes = listaUsuarios.filter(u => window.usuarioTemExcecaoMenu(u.id)).length;
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    setTxt('kpiTotalUsuarios', total);
+    setTxt('kpiAtivosUsuarios', ativos);
+    setTxt('kpiPrimeiroAcesso', primeiroAcesso);
+    setTxt('kpiInativosUsuarios', inativos);
+    setTxt('kpiExcecoesUsuarios', excecoes);
+    setTxt('badgeTabUsuarios', total);
+    setTxt('badgeTabDiagnostico', primeiroAcesso + excecoes);
+};
+
+window.aplicarFiltrosUsuarios = function() {
+    const tbody = document.getElementById('tabelaUsuarios');
+    if (!tbody) return;
+
+    const termo = (document.getElementById('buscaUsuario')?.value || '').toLowerCase().trim();
+    const statusFiltro = document.getElementById('filtroUsuariosStatus')?.value || 'TODOS';
+    const cargoFiltro = document.getElementById('filtroUsuariosCargo')?.value || 'TODOS';
+
+    let filtrados = [...listaUsuarios];
+
+    if (window.isUsuarioGlobal() && filialPillAtiva !== 'TODAS') {
+        const fVal = filialPillAtiva === 'CENTRAL' ? null : parseInt(filialPillAtiva, 10);
+        filtrados = filtrados.filter(u => {
+            const extras = window.obterFiliaisExtrasDoUsuario(u);
+            return u.filial_id === fVal || (fVal !== null && extras.includes(Number(fVal)));
+        });
+    }
+
+    if (cargoFiltro !== 'TODOS') {
+        filtrados = filtrados.filter(u => window.obterNomeCargoUsuario(u) === cargoFiltro);
+    }
+
+    if (statusFiltro === 'Ativo') {
+        filtrados = filtrados.filter(u => u.status !== 'Inativo');
+    } else if (statusFiltro === 'Inativo') {
+        filtrados = filtrados.filter(u => u.status === 'Inativo');
+    } else if (statusFiltro === 'PrimeiroAcesso') {
+        filtrados = filtrados.filter(u => u.status !== 'Inativo' && u.primeiro_acesso);
+    }
+
+    if (termo) {
+        filtrados = filtrados.filter(u => {
+            const cargo = window.obterNomeCargoUsuario(u);
+            const texto = `${u.nome_completo || ''} ${u.username || ''} ${cargo}`.toLowerCase();
+            return texto.includes(termo);
+        });
+    }
+
+    // Ordenação agrupada por filial (Matriz primeiro, depois nome da filial, depois nome do usuário)
+    const mapaNomesFiliais = {};
+    cacheFiliaisSistema.forEach(f => { mapaNomesFiliais[Number(f.id)] = f.nome; });
+
+    const obterOrdemFilial = (u) => {
+        if (u.filial_id === null) return '000_MATRIZ';
+        return `001_${mapaNomesFiliais[Number(u.filial_id)] || 'Z_' + u.filial_id}`;
+    };
+
+    filtrados.sort((a, b) => {
+        const cmpFilial = obterOrdemFilial(a).localeCompare(obterOrdemFilial(b));
+        if (cmpFilial !== 0) return cmpFilial;
+        return (a.nome_completo || a.username || '').localeCompare(b.nome_completo || b.username || '');
+    });
+
+    listaUsuariosFiltrados = filtrados;
+
+    const totalFiltrados = filtrados.length;
+    const totalPaginas = Math.max(1, Math.ceil(totalFiltrados / itensPorPaginaUsuarios));
+    if (paginaAtualUsuarios > totalPaginas) paginaAtualUsuarios = totalPaginas;
+
+    const inicio = (paginaAtualUsuarios - 1) * itensPorPaginaUsuarios;
+    const fim = Math.min(inicio + itensPorPaginaUsuarios, totalFiltrados);
+    const paginaSlice = filtrados.slice(inicio, fim);
+
+    const contadorEl = document.getElementById('contadorFiltradosUsuarios');
+    if (contadorEl) {
+        if (totalFiltrados === 0) {
+            contadorEl.textContent = 'Nenhum usuário encontrado.';
+        } else {
+            contadorEl.textContent = `Mostrando ${inicio + 1}–${fim} de ${totalFiltrados} usuário(s) (Total geral: ${listaUsuarios.length})`;
+        }
+    }
+
+    window.renderizarControlesPaginacaoUsuarios(totalPaginas);
+
+    if (paginaSlice.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 30px; color: #94a3b8;">Nenhum usuário encontrado para os filtros aplicados.</td></tr>';
+        const btnToggle = document.getElementById('btnToggleAcordeaoFiliais');
+        if (btnToggle) btnToggle.style.display = 'none';
+        return;
+    }
+
+    // Agrupa apenas os itens da página atual
+    const filiaisMap = new Map();
+    paginaSlice.forEach(u => {
+        const fKey = u.filial_id === null ? 'CENTRAL' : String(u.filial_id);
+        if (!filiaisMap.has(fKey)) {
+            const nomeGrupo = u.filial_id === null
+                ? 'Matriz Corporativa'
+                : (mapaNomesFiliais[Number(u.filial_id)] || (u.filiais && u.filiais.nome) || `Filial ${u.filial_id}`);
+            filiaisMap.set(fKey, { nome: nomeGrupo, items: [] });
+        }
+        filiaisMap.get(fKey).items.push(u);
+    });
+
+    const btnToggle = document.getElementById('btnToggleAcordeaoFiliais');
+    if (btnToggle) {
+        if (filiaisMap.size > 1) {
+            btnToggle.style.display = 'inline-flex';
+            const todosRecolhidos = [...filiaisMap.keys()].every(k => filiaisRecolhidas.has(k));
+            btnToggle.innerHTML = todosRecolhidos
+                ? '<i class="fas fa-expand-alt"></i> Expandir Filiais'
+                : '<i class="fas fa-compress-alt"></i> Recolher Filiais';
+        } else {
+            btnToggle.style.display = 'none';
+        }
+    }
+
+    let htmlFinal = '';
+    filiaisMap.forEach((group, fKeyStr) => {
+        const estaRecolhido = !termo && filiaisRecolhidas.has(fKeyStr);
+        const qtdAtivos = group.items.filter(u => u.status !== 'Inativo').length;
+        const qtdPrim = group.items.filter(u => u.status !== 'Inativo' && u.primeiro_acesso).length;
+        const qtdInat = group.items.filter(u => u.status === 'Inativo').length;
+
+        htmlFinal += `
+            <tr class="cfg-group-row ${estaRecolhido ? 'collapsed' : ''}" data-fkey="${fKeyStr}" onclick="window.toggleGrupoFilial('${fKeyStr}')">
+                <td colspan="5" class="cfg-group-cell">
+                    <div class="cfg-group-flex">
+                        <span class="cfg-group-title">
+                            <i class="fas fa-chevron-down cfg-group-chevron"></i>
+                            <i class="${fKeyStr === 'CENTRAL' ? 'fas fa-globe' : 'fas fa-building'}"></i>
+                            ${window.escHtmlConfig(group.nome)}
+                        </span>
+                        <div class="cfg-group-stats">
+                            <span class="cfg-stat-chip">${group.items.length} na página</span>
+                            <span class="cfg-stat-chip ok">${qtdAtivos} ativos</span>
+                            ${qtdPrim > 0 ? `<span class="cfg-stat-chip warn">${qtdPrim} 1º acesso</span>` : ''}
+                            ${qtdInat > 0 ? `<span class="cfg-stat-chip off">${qtdInat} inativos</span>` : ''}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
+
+        if (estaRecolhido) return;
+
+        group.items.forEach(u => {
+            const isCurrent = u.id === window.currentUser.id;
+            const amISuperAdmin = window.isUsuarioGlobal();
+            const lockedByBranch = !amISuperAdmin && (u.filial_id != window.currentUser.filial_id);
+            const isLocked = isCurrent || lockedByBranch;
+
+            const colabRH = window.encontrarColaboradorRHDoUsuario(u);
+            const colabInativoNoRH = colabRH && (colabRH.status === 'Inativo' || colabRH.status === 'Desligado');
+            const isAtivo = u.status !== 'Inativo';
+            const temExcecao = window.usuarioTemExcecaoMenu(u.id);
+
+            let statusBadge = '';
+            if (!isAtivo) {
+                const dtDesl = colabInativoNoRH && colabRH.data_desligamento ? ` em ${colabRH.data_desligamento.split('-').reverse().join('/')}` : '';
+                const motivo = colabInativoNoRH
+                    ? `<div style="font-size: 0.67rem; color: #f87171; margin-top: 3px; font-weight: 600;"><i class="fas fa-user-slash"></i> ${window.escHtmlConfig(colabRH.status)} no RH${dtDesl}</div>`
+                    : `<div style="font-size: 0.67rem; color: #94a3b8; margin-top: 3px;">Inativado manualmente</div>`;
+                statusBadge = `<span style="background: rgba(239, 68, 68, 0.14); color: #f87171; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 700;">Inativo</span>${motivo}`;
+            } else if (u.primeiro_acesso) {
+                statusBadge = `<span style="background: rgba(245, 158, 11, 0.14); color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(245, 158, 11, 0.35); font-weight: 600;">1º Acesso</span>`;
+            } else {
+                statusBadge = `<span style="background: rgba(16, 185, 129, 0.14); color: #34d399; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 600;">Ativo</span>`;
+            }
+
+            const filialBaseHtml = u.filial_id === null
+                ? '<span style="color:#fde047; font-weight:600;"><i class="fas fa-globe"></i> Corporativo</span>'
+                : `<span style="color:#f8fafc; font-weight:600;">${window.escHtmlConfig(group.nome)}</span>`;
+
+            const idsExtras = window.obterFiliaisExtrasDoUsuario(u).filter(idEx => Number(idEx) !== Number(u.filial_id));
+            let badgesExtrasHtml = '';
+            if (u.filial_id !== null && idsExtras.length > 0) {
+                const nomesExtras = idsExtras.map(idEx => mapaNomesFiliais[Number(idEx)] || `Filial ${idEx}`);
+                badgesExtrasHtml = `
+                    <div style="margin-top: 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;">
+                        ${nomesExtras.map(n => `<span style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); padding: 1px 6px; border-radius: 12px; font-size: 0.67rem; font-weight: 600;">+ ${window.escHtmlConfig(n)}</span>`).join('')}
+                    </div>
+                `;
+            }
+
+            const nomeDoCargo = window.obterNomeCargoUsuario(u);
+            const badgeExcecaoHtml = temExcecao
+                ? `<div style="margin-top: 3px;"><span class="badge-excecao" title="Regras de menu personalizadas"><i class="fas fa-user-shield"></i> Exceção</span></div>`
+                : '';
+
+            let botoesAcao = '';
+            if (isLocked) {
+                botoesAcao = `
+                    <div style="display:flex; justify-content:flex-end; padding-right:18px;">
+                        <button disabled class="cfg-action-btn" style="background:rgba(255,255,255,0.03); color:rgba(255,255,255,0.25); cursor:not-allowed;" title="Acesso bloqueado"><i class="fas fa-lock"></i></button>
+                    </div>`;
+            } else {
+                const btnStatus = isAtivo
+                    ? `<button onclick="window.alternarStatusUsuario(${u.id}, 'Inativo')" class="cfg-action-btn danger" title="Inativar Usuário"><i class="fas fa-ban"></i></button>`
+                    : `<button onclick="window.alternarStatusUsuario(${u.id}, 'Ativo')" class="cfg-action-btn success" title="Reativar Usuário"><i class="fas fa-check"></i></button>`;
+
+                const filialParam = u.filial_id === null ? 'null' : u.filial_id;
+                botoesAcao = `
+                    <div style="display: flex; gap: 5px; justify-content: flex-end; padding-right: 18px;">
+                        <button onclick="window.abrirAcessosDoUsuario(${u.id}, ${filialParam})" class="cfg-action-btn shield" title="Permissões de menu"><i class="fas fa-user-shield"></i></button>
+                        <button onclick="window.abrirWhatsAppPorIdUsuario(${u.id})" class="cfg-action-btn wpp" title="Enviar acesso no WhatsApp"><i class="fab fa-whatsapp"></i></button>
+                        <button onclick="window.abrirModalEdicaoUsuario(${u.id})" class="cfg-action-btn edit" title="Editar cadastro"><i class="fas fa-edit"></i></button>
+                        <button onclick="window.resetarSenhaUsuario(${u.id})" class="cfg-action-btn key" title="Resetar senha para 12345"><i class="fas fa-key"></i></button>
+                        ${btnStatus}
+                        <button onclick="window.excluirUsuario(${u.id})" class="cfg-action-btn danger" title="Excluir Permanentemente"><i class="fas fa-trash-alt"></i></button>
+                    </div>
+                `;
+            }
+
+            htmlFinal += `
+            <tr class="user-row" style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+                <td style="padding: 9px 18px; text-align: left;">
+                    <div class="cfg-user-cell">
+                        <div class="cfg-avatar ${isAtivo ? '' : 'inativo'}">${window.obterIniciaisConfig(u.nome_completo, u.username)}</div>
+                        <div>
+                            <div style="font-weight: 600; color: #f8fafc; font-size: 0.88rem;">
+                                ${u.nome_completo ? window.escHtmlConfig(u.nome_completo) : '<span style="color:#94a3b8;font-style:italic;">Sem Nome Cadastrado</span>'}
+                                ${isCurrent ? '<span style="color:#38bdf8; font-size:0.72rem; margin-left:4px;">(Você)</span>' : ''}
+                            </div>
+                            <div style="font-size: 0.74rem; color: #38bdf8;">
+                                <i class="fas fa-at" style="font-size:0.68rem;"></i> ${window.escHtmlConfig(u.username)}
+                            </div>
+                        </div>
+                    </div>
+                </td>
+                <td style="text-align: center; padding: 9px 10px;">
+                    <span style="font-size: 0.76rem; background: rgba(255,255,255,0.05); padding: 3px 9px; border-radius: 20px; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.1);">${window.escHtmlConfig(nomeDoCargo)}</span>
+                    ${badgeExcecaoHtml}
+                </td>
+                <td style="font-size: 0.78rem; color: #94a3b8; text-align: center; padding: 9px 10px;">
+                    ${filialBaseHtml}
+                    ${badgesExtrasHtml}
+                </td>
+                <td style="text-align: center; padding: 9px 10px;">${statusBadge}</td>
+                <td style="text-align: right; padding: 9px 0;">${botoesAcao}</td>
+            </tr>`;
+        });
+    });
+
+    tbody.innerHTML = htmlFinal;
+};
+
+window.renderizarControlesPaginacaoUsuarios = function(totalPaginas) {
+    const container = document.getElementById('controlesPaginacaoUsuarios');
+    if (!container) return;
+
+    if (totalPaginas <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+
+    let html = `
+        <button class="cfg-page-btn" ${paginaAtualUsuarios <= 1 ? 'disabled' : ''} onclick="window.irParaPaginaUsuarios(${paginaAtualUsuarios - 1})" title="Página anterior">
+            <i class="fas fa-chevron-left"></i>
+        </button>
+    `;
+
+    const maxVisiveis = 5;
+    let start = Math.max(1, paginaAtualUsuarios - 2);
+    let end = Math.min(totalPaginas, start + maxVisiveis - 1);
+    if (end - start < maxVisiveis - 1) start = Math.max(1, end - maxVisiveis + 1);
+
+    if (start > 1) {
+        html += `<button class="cfg-page-btn" onclick="window.irParaPaginaUsuarios(1)">1</button>`;
+        if (start > 2) html += `<span style="padding:0 4px;">...</span>`;
+    }
+
+    for (let p = start; p <= end; p++) {
+        html += `<button class="cfg-page-btn ${p === paginaAtualUsuarios ? 'active' : ''}" onclick="window.irParaPaginaUsuarios(${p})">${p}</button>`;
+    }
+
+    if (end < totalPaginas) {
+        if (end < totalPaginas - 1) html += `<span style="padding:0 4px;">...</span>`;
+        html += `<button class="cfg-page-btn" onclick="window.irParaPaginaUsuarios(${totalPaginas})">${totalPaginas}</button>`;
+    }
+
+    html += `
+        <button class="cfg-page-btn" ${paginaAtualUsuarios >= totalPaginas ? 'disabled' : ''} onclick="window.irParaPaginaUsuarios(${paginaAtualUsuarios + 1})" title="Próxima página">
+            <i class="fas fa-chevron-right"></i>
+        </button>
+    `;
+
+    container.innerHTML = html;
+};
+
+window.filtrarUsuariosTabela = function() {
+    window.aoAlterarFiltroUsuarios();
+};
+
+// ==================== ABA 3: DIAGNÓSTICO & SEGURANÇA ====================
+window.renderizarDiagnosticoSeguranca = function() {
+    const elExc = document.getElementById('diagListaExcecoes');
+    const elPrim = document.getElementById('diagListaPrimeiroAcesso');
+    const elMulti = document.getElementById('diagListaMultiFilial');
+    if (!elExc || !elPrim || !elMulti) return;
+
+    const comExcecao = listaUsuarios.filter(u => window.usuarioTemExcecaoMenu(u.id));
+    const emPrimeiroAcesso = listaUsuarios.filter(u => u.status !== 'Inativo' && u.primeiro_acesso);
+    const multiFilial = listaUsuarios.filter(u => u.filial_id !== null && window.obterFiliaisExtrasDoUsuario(u).length > 0);
+
+    document.getElementById('diagCountExcecoes').textContent = comExcecao.length;
+    document.getElementById('diagCountPrimeiroAcesso').textContent = emPrimeiroAcesso.length;
+    document.getElementById('diagCountMultiFilial').textContent = multiFilial.length;
+
+    elExc.innerHTML = comExcecao.length === 0
+        ? '<div style="color:#64748b; font-size:0.82rem; padding:10px;">Nenhum usuário com exceção individual.</div>'
+        : comExcecao.map(u => {
+            const qtd = (cachePermissoesFiliais[`user_${u.id}`] || []).length;
+            const fParam = u.filial_id === null ? 'null' : u.filial_id;
+            return `
+                <div class="cfg-diag-item">
+                    <div>
+                        <strong style="color:#f8fafc; display:block;">${window.escHtmlConfig(u.nome_completo || u.username)}</strong>
+                        <span style="font-size:0.74rem; color:#94a3b8;">${window.escHtmlConfig(u.username)} • ${qtd} tela(s) customizadas</span>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                        <button class="cfg-action-btn shield" onclick="window.abrirAcessosDoUsuario(${u.id}, ${fParam})" title="Ver permissões"><i class="fas fa-user-shield"></i></button>
+                        <button class="cfg-action-btn key" onclick="window.resetarExcecaoRapida(${u.id}, '${window.escHtmlConfig(u.username)}')" title="Voltar ao padrão do cargo"><i class="fas fa-undo"></i></button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+    elPrim.innerHTML = emPrimeiroAcesso.length === 0
+        ? '<div style="color:#64748b; font-size:0.82rem; padding:10px;">Todos os usuários ativos já trocaram a senha inicial.</div>'
+        : emPrimeiroAcesso.map(u => `
+            <div class="cfg-diag-item">
+                <div>
+                    <strong style="color:#f8fafc; display:block;">${window.escHtmlConfig(u.nome_completo || u.username)}</strong>
+                    <span style="font-size:0.74rem; color:#fbbf24;">Login: ${window.escHtmlConfig(u.username)}</span>
+                </div>
+                <button class="cfg-action-btn wpp" onclick="window.abrirWhatsAppPorIdUsuario(${u.id})" title="Reenviar dados no WhatsApp"><i class="fab fa-whatsapp"></i></button>
+            </div>
+        `).join('');
+
+    const mapaFiliais = {};
+    cacheFiliaisSistema.forEach(f => { mapaFiliais[Number(f.id)] = f.nome; });
+
+    elMulti.innerHTML = multiFilial.length === 0
+        ? '<div style="color:#64748b; font-size:0.82rem; padding:10px;">Nenhum usuário com filiais adicionais configuradas.</div>'
+        : multiFilial.map(u => {
+            const extras = window.obterFiliaisExtrasDoUsuario(u).map(id => mapaFiliais[Number(id)] || `Filial ${id}`).join(', ');
+            return `
+                <div class="cfg-diag-item">
+                    <div>
+                        <strong style="color:#f8fafc; display:block;">${window.escHtmlConfig(u.nome_completo || u.username)}</strong>
+                        <span style="font-size:0.74rem; color:#38bdf8;">Extras: ${window.escHtmlConfig(extras)}</span>
+                    </div>
+                    <button class="cfg-action-btn edit" onclick="window.abrirModalEdicaoUsuario(${u.id})" title="Editar filiais"><i class="fas fa-edit"></i></button>
+                </div>
+            `;
+        }).join('');
+};
+
+window.resetarExcecaoRapida = async function(userId, username) {
+    const ok = await window.confirmarConfig(
+        'Restaurar Herança',
+        `Fazer o usuário ${username} voltar a herdar automaticamente as permissões do cargo dele?`,
+        'Restaurar',
+        '#f59e0b'
+    );
+    if (!ok) return;
+
+    try {
+        const chave = `user_${userId}`;
+        await db.updatePermissoesDB(chave, ['__RESET__']);
+        cachePermissoesFiliais[chave] = ['__RESET__'];
+        if (window.permissoesGlobais) window.permissoesGlobais[chave] = ['__RESET__'];
+
+        window.notificarConfig(`Herança restaurada para ${username}.`, 'success');
+        window.atualizarKPIsUsuarios();
+        window.aplicarFiltrosUsuarios();
+        window.renderizarDiagnosticoSeguranca();
+    } catch (e) {
+        console.error(e);
+        window.notificarConfig('Erro ao restaurar herança.', 'error');
+    }
+};
+
+// ==================== EXPORTAÇÃO CSV ====================
+window.exportarUsuariosCSV = function() {
+    const baseExport = listaUsuariosFiltrados.length > 0 ? listaUsuariosFiltrados : listaUsuarios;
+    if (!baseExport || baseExport.length === 0) {
+        window.notificarConfig('Não há usuários para exportar.', 'warning');
+        return;
+    }
+
+    const mapaFiliais = {};
+    cacheFiliaisSistema.forEach(f => { mapaFiliais[Number(f.id)] = f.nome; });
+
+    const linhas = [['Nome Completo', 'Username', 'Cargo', 'Filial Base', 'Filiais Extras', 'Status', 'Excecao Menu']];
+    baseExport.forEach(u => {
+        const cargo = window.obterNomeCargoUsuario(u);
+        const filialBase = u.filial_id === null ? 'Corporativo' : (mapaFiliais[Number(u.filial_id)] || `Filial ${u.filial_id}`);
+        const extras = window.obterFiliaisExtrasDoUsuario(u).map(id => mapaFiliais[Number(id)] || `Filial ${id}`).join(' | ');
+        const status = u.status === 'Inativo' ? 'Inativo' : (u.primeiro_acesso ? '1o Acesso' : 'Ativo');
+        const exc = window.usuarioTemExcecaoMenu(u.id) ? 'Sim' : 'Nao';
+
+        linhas.push([u.nome_completo || '', u.username || '', cargo, filialBase, extras, status, exc]);
+    });
+
+    const csv = '\uFEFF' + linhas.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `usuarios_sgc_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
+// ==================== CRUD DE USUÁRIOS ====================
 window.adicionarUsuario = async function() {
     const nomeCompleto = document.getElementById('novoNomeCompleto').value.trim().toUpperCase();
     const nome = document.getElementById('novoUsername').value.trim().toUpperCase();
 
-    if (!nomeCompleto) { alert('⚠️ Preencha ou selecione o nome completo do colaborador.'); return; }
-    if (!nome) { alert('⚠️ Preencha o nome de usuário (username).'); return; }
+    if (!nomeCompleto) { window.notificarConfig('Preencha ou selecione o nome completo.', 'warning'); return; }
+    if (!nome) { window.notificarConfig('Preencha o username (login).', 'warning'); return; }
 
     const selectFilial = document.getElementById('novoUserFilial');
     const selectCargo = document.getElementById('novoUserCargo');
 
     if (!selectFilial || selectFilial.value === '') {
-        alert('⚠️ Por favor, selecione a Filial a qual o usuário pertence.'); return;
+        window.notificarConfig('Selecione a Filial do usuário.', 'warning'); return;
     }
-    
     if (!selectCargo || selectCargo.value === '') {
-        alert('⚠️ Selecione a posição do usuário no Organograma (Cargo).'); return;
+        window.notificarConfig('Selecione o Cargo do usuário.', 'warning'); return;
     }
 
-    const filialSelecionada = selectFilial.value === 'CENTRAL' ? null : parseInt(selectFilial.value);
-    
+    const filialSelecionada = selectFilial.value === 'CENTRAL' ? null : parseInt(selectFilial.value, 10);
     const cargoOption = selectCargo.options[selectCargo.selectedIndex];
-    const systemRole = cargoOption.getAttribute('data-role'); 
+    const systemRole = cargoOption.getAttribute('data-role');
     const centroCustoId = cargoOption.getAttribute('data-cc');
-    const cargoId = parseInt(selectCargo.value);
+    const cargoId = parseInt(selectCargo.value, 10);
 
     if ((systemRole === 'Gerente' || systemRole === 'SuperAdmin') && !window.isUsuarioGlobal()) {
-        alert('⚠️ Acesso Negado: Somente o Administrador Global pode criar acessos neste nível hierárquico.');
+        window.notificarConfig('Somente o Administrador Global pode criar acessos neste nível hierárquico.', 'error');
         return;
     }
 
-    if (listaUsuarios.some(u => u.username === nome)) { alert('⚠️ Este usuário (username) já existe! Altere o nome de acesso.'); return; }
+    if (todosUsuariosCache.some(u => String(u.username || '').toUpperCase() === nome)) {
+        window.notificarConfig('Este username já existe no sistema! Escolha outro nome de acesso.', 'warning');
+        return;
+    }
 
     let filiaisExtrasIds = [];
     if (window.isEstritamenteSuperAdmin()) {
@@ -850,7 +1337,6 @@ window.adicionarUsuario = async function() {
             .filter(id => !isNaN(id) && id !== filialSelecionada);
     }
 
-    // Resgata telefone do colaborador selecionado no RH (se houver)
     const selColabId = document.getElementById('selectColaboradorRH')?.value;
     let telefoneColab = '';
     if (selColabId) {
@@ -859,15 +1345,15 @@ window.adicionarUsuario = async function() {
     }
 
     try {
-        const novoUsuarioObj = { 
+        const novoUsuarioObj = {
             nome_completo: nomeCompleto,
-            username: nome, 
-            senha_hash: "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5", 
-            role: systemRole, 
+            username: nome,
+            senha_hash: "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+            role: systemRole,
             primeiro_acesso: true,
             filial_id: filialSelecionada,
-            cargo_id: cargoId,          
-            centro_custo_id: centroCustoId ? parseInt(centroCustoId) : null,
+            cargo_id: cargoId,
+            centro_custo_id: centroCustoId ? parseInt(centroCustoId, 10) : null,
             status: 'Ativo'
         };
 
@@ -879,34 +1365,39 @@ window.adicionarUsuario = async function() {
                 await window.salvarFiliaisExtrasNoBanco(usuarioCriado.id, nome, filiaisExtrasIds);
             }
         }
-        
+
         if (typeof window.registrarLogAuditoria === 'function') {
             window.registrarLogAuditoria('Gestão de Usuários', 'Criação de Usuário', `Novo usuário cadastrado: ${nomeCompleto} (${nome}) (Permissão Base: ${systemRole} | Filiais Extras: ${filiaisExtrasIds.join(',') || 'Nenhuma'})`);
         }
 
-        document.getElementById('novoNomeCompleto').value = '';
-        document.getElementById('novoUsername').value = '';
-        if (document.getElementById('selectColaboradorRH')) document.getElementById('selectColaboradorRH').value = '';
-        selectCargo.value = '';
-        document.querySelectorAll('.chk-novo-filial-extra').forEach(c => c.checked = false);
-        
-        await window.renderizarUsuarios();
+        window.limparSelecaoColaboradorRH();
+        document.querySelectorAll('.chk-novo-filial-extra').forEach(c => { c.checked = false; });
+        window.fecharModalNovoUsuario();
 
-        // Abre automaticamente o modal com o texto pronto para enviar no WhatsApp
+        await window.renderizarUsuarios();
+        window.notificarConfig(`Usuário ${nome} criado com sucesso!`, 'success');
         window.abrirModalWhatsAppUsuario(nome, nomeCompleto, telefoneColab, false);
-    } catch(e) { 
+    } catch (e) {
         console.error(e);
-        alert('❌ Erro ao registrar o usuário na estrutura corporativa. Verifique o console.'); 
+        window.notificarConfig('Erro ao registrar o usuário no banco de dados.', 'error');
     }
 };
 
 window.resetarSenhaUsuario = async function(id) {
-    const u = listaUsuarios.find(user => user.id === id);
+    const u = todosUsuariosCache.find(user => user.id === id);
     if (!u || !window.verificarPermissaoAcao(u)) return;
 
-    if(confirm(`Deseja resetar a senha de ${u.username} para "12345"? Ele precisará criar uma nova senha ao logar.`)) {
+    const ok = await window.confirmarConfig(
+        'Resetar Senha',
+        `Deseja resetar a senha de ${u.username} para "12345"? Ele precisará criar uma nova senha no próximo login.`,
+        'Resetar Senha',
+        '#f59e0b'
+    );
+    if (!ok) return;
+
+    try {
         await db.updateUsuarioSenhaEReset(id, "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5");
-        
+
         if (typeof window.registrarLogAuditoria === 'function') {
             window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Segurança', `Senha do usuário ${u.username} foi resetada para a senha padrão.`);
         }
@@ -915,28 +1406,42 @@ window.resetarSenhaUsuario = async function(id) {
         const telefone = colabRH && colabRH.telefone ? colabRH.telefone : '';
 
         await window.renderizarUsuarios();
+        window.notificarConfig(`Senha de ${u.username} resetada para 12345.`, 'success');
         window.abrirModalWhatsAppUsuario(u.username, u.nome_completo || '', telefone, true);
+    } catch (e) {
+        console.error(e);
+        window.notificarConfig('Erro ao resetar a senha do usuário.', 'error');
     }
 };
 
 window.excluirUsuario = async function(id) {
-    const u = listaUsuarios.find(user => user.id === id);
+    const u = todosUsuariosCache.find(user => user.id === id);
     if (!u || !window.verificarPermissaoAcao(u)) return;
 
-    if(confirm(`🚨 ATENÇÃO: Deseja EXCLUIR permanentemente o acesso deste usuário e o desvincular do organograma?`)) {
+    const ok = await window.confirmarConfig(
+        'Excluir Usuário Permanentemente',
+        `Tem certeza que deseja excluir o acesso de ${u.username}? Esta ação não pode ser desfeita.`,
+        'Sim, Excluir',
+        '#ef4444'
+    );
+    if (!ok) return;
+
+    try {
         await db.deleteUsuario(id);
-        
         if (typeof window.registrarLogAuditoria === 'function') {
             window.registrarLogAuditoria('Gestão de Usuários', 'Exclusão de Usuário', `O usuário ${u.username} foi excluído permanentemente do sistema.`);
         }
 
-        alert('Usuário desvinculado e excluído com sucesso.'); 
-        window.renderizarUsuarios();
+        window.notificarConfig('Usuário excluído com sucesso.', 'success');
+        await window.renderizarUsuarios();
+    } catch (e) {
+        console.error(e);
+        window.notificarConfig('Erro ao excluir o usuário.', 'error');
     }
 };
 
 window.abrirModalEdicaoUsuario = async function(id) {
-    const u = listaUsuarios.find(user => user.id === id);
+    const u = todosUsuariosCache.find(user => user.id === id);
     if (!u || !window.verificarPermissaoAcao(u)) return;
 
     document.getElementById('editUserId').value = u.id;
@@ -952,9 +1457,7 @@ window.abrirModalEdicaoUsuario = async function(id) {
             cacheFiliaisSistema = filiais || [];
             let options = '<option value="" disabled>-- Selecione a Filial --</option>';
             options += '<option value="CENTRAL">ADMINISTRAÇÃO (Corporativo / Global)</option>';
-            if (filiais && filiais.length > 0) {
-                filiais.forEach(f => { options += `<option value="${f.id}">${f.nome}</option>`; });
-            }
+            cacheFiliaisSistema.forEach(f => { options += `<option value="${f.id}">${window.escHtmlConfig(f.nome)}</option>`; });
             selectFilial.innerHTML = options;
             selectFilial.disabled = false;
         } catch (e) {
@@ -962,17 +1465,8 @@ window.abrirModalEdicaoUsuario = async function(id) {
         }
     } else {
         const fValue = window.currentUser.filial_id === null ? 'CENTRAL' : window.currentUser.filial_id;
-        
-        let nomeFilial = 'Minha Filial Base';
-        if (u.filiais && u.filiais.nome) {
-            nomeFilial = u.filiais.nome;
-        } else if (window.currentUser.filiais && window.currentUser.filiais.nome) {
-            nomeFilial = window.currentUser.filiais.nome;
-        } else {
-            nomeFilial = `Filial ${fValue}`;
-        }
-
-        selectFilial.innerHTML = `<option value="${fValue}">${nomeFilial}</option>`;
+        let nomeFilial = (u.filiais && u.filiais.nome) || (window.currentUser.filiais && window.currentUser.filiais.nome) || `Filial ${fValue}`;
+        selectFilial.innerHTML = `<option value="${fValue}">${window.escHtmlConfig(nomeFilial)}</option>`;
         selectFilial.disabled = true;
     }
 
@@ -1005,21 +1499,21 @@ window.carregarCargosParaFilialEdicao = async function(filialId, cargoIdSelecion
         let query = supabaseClient.from('cargos')
             .select('id, nome, nivel_hierarquico, nivel_acesso, centro_custo_id')
             .eq('status', 'Ativo');
-        
+
         if (filialId === 'CENTRAL') {
             query = query.is('filial_id', null);
         } else {
-            query = query.eq('filial_id', parseInt(filialId));
+            query = query.eq('filial_id', parseInt(filialId, 10));
         }
 
         const { data, error } = await query;
         if (error) throw error;
-        
+
         let options = '<option value="" disabled selected>-- Selecione o Cargo --</option>';
         if (data && data.length > 0) {
             data.forEach(c => {
                 const ccAttr = c.centro_custo_id ? c.centro_custo_id : '';
-                options += `<option value="${c.id}" data-role="${c.nivel_acesso}" data-cc="${ccAttr}">${c.nome} (${c.nivel_hierarquico})</option>`;
+                options += `<option value="${c.id}" data-role="${c.nivel_acesso}" data-cc="${ccAttr}">${window.escHtmlConfig(c.nome)} (${window.escHtmlConfig(c.nivel_hierarquico)})</option>`;
             });
         } else {
             options = '<option value="" disabled selected>Nenhum Cargo Configurado</option>';
@@ -1029,8 +1523,8 @@ window.carregarCargosParaFilialEdicao = async function(filialId, cargoIdSelecion
         if (cargoIdSelecionado) {
             selectCargo.value = cargoIdSelecionado;
         }
-    } catch(e) {
-        console.error("Erro ao puxar cargos da filial no modal de edição:", e);
+    } catch (e) {
+        console.error("Erro ao puxar cargos no modal de edição:", e);
         selectCargo.innerHTML = '<option value="" disabled selected>Erro ao carregar Organograma</option>';
     }
 };
@@ -1042,20 +1536,25 @@ window.salvarEdicaoUsuario = async function() {
     const selectFilial = document.getElementById('editUserFilial');
     const selectCargo = document.getElementById('editUserCargo');
 
-    if (!nomeCompleto) { alert('⚠️ Preencha o nome completo.'); return; }
-    if (!nome) { alert('⚠️ Preencha o nome do usuário (username).'); return; }
-    if (!selectFilial || selectFilial.value === '') { alert('⚠️ Selecione a Filial de Atuação.'); return; }
-    if (!selectCargo || selectCargo.value === '') { alert('⚠️ Selecione a nova Função/Cargo.'); return; }
+    if (!nomeCompleto) { window.notificarConfig('Preencha o nome completo.', 'warning'); return; }
+    if (!nome) { window.notificarConfig('Preencha o username.', 'warning'); return; }
+    if (!selectFilial || selectFilial.value === '') { window.notificarConfig('Selecione a Filial.', 'warning'); return; }
+    if (!selectCargo || selectCargo.value === '') { window.notificarConfig('Selecione o Cargo.', 'warning'); return; }
+
+    if (todosUsuariosCache.some(u => u.id !== id && String(u.username || '').toUpperCase() === nome)) {
+        window.notificarConfig('Já existe outro usuário com este username.', 'warning');
+        return;
+    }
 
     const filialSelecionada = selectFilial.value === 'CENTRAL' ? null : parseInt(selectFilial.value, 10);
     const cargoOption = selectCargo.options[selectCargo.selectedIndex];
-    const systemRole = cargoOption.getAttribute('data-role'); 
+    const systemRole = cargoOption.getAttribute('data-role');
     const centroCustoId = cargoOption.getAttribute('data-cc');
     const cargoId = parseInt(selectCargo.value, 10);
     const cargoNome = cargoOption.text;
 
     if ((systemRole === 'Gerente' || systemRole === 'SuperAdmin') && !window.isUsuarioGlobal()) {
-        alert('⚠️ Acesso Negado: Apenas Administradores Globais podem promover ou conceder acessos para cargos deste nível.');
+        window.notificarConfig('Apenas Administradores Globais podem conceder cargos deste nível.', 'error');
         return;
     }
 
@@ -1086,43 +1585,46 @@ window.salvarEdicaoUsuario = async function() {
             window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Usuário', `Dados atualizados para: ${nomeCompleto} (${nome}) (Cargo: ${cargoNome}${logFiliaisExtras})`);
         }
 
-        alert('✅ Cadastro e filiais adicionais do colaborador salvos com sucesso!');
+        window.notificarConfig('Cadastro atualizado com sucesso!', 'success');
         window.fecharModalEdicaoUsuario();
         await window.renderizarUsuarios();
-        
     } catch (e) {
-        console.error("Erro ao salvar edição do usuário no Supabase:", e);
-        alert('❌ Ocorreu um erro ao tentar salvar as modificações no banco de dados.');
+        console.error("Erro ao salvar edição do usuário:", e);
+        window.notificarConfig('Erro ao salvar as modificações no banco de dados.', 'error');
     }
 };
 
 window.alternarStatusUsuario = async function(id, novoStatus) {
-    const u = listaUsuarios.find(user => user.id === id);
+    const u = todosUsuariosCache.find(user => user.id === id);
     if (!u || !window.verificarPermissaoAcao(u)) return;
 
-    // Trava de segurança: impede reativar usuário que está Inativo/Desligado no RH
     if (novoStatus === 'Ativo') {
         const colabRH = window.encontrarColaboradorRHDoUsuario(u);
         if (colabRH && (colabRH.status === 'Inativo' || colabRH.status === 'Desligado')) {
-            alert(`⚠️ Bloqueado pelo RH!\n\nO colaborador "${colabRH.nome}" consta como ${colabRH.status} no módulo de RH.\nPara reativar o acesso ao sistema, primeiro reative o cadastro dele no RH.`);
+            window.notificarConfig(`Bloqueado pelo RH: "${colabRH.nome}" consta como ${colabRH.status}. Reative primeiro no RH.`, 'error');
             return;
         }
     }
 
-    const acaoTexto = novoStatus === 'Inativo' ? 'INATIVAR' : 'ATIVAR';
-    if(confirm(`Deseja realmente ${acaoTexto} o acesso do usuário ${u.username}?`)) {
-        try {
-            await db.updateUsuarioStatus(id, novoStatus);
-            
-            if (typeof window.registrarLogAuditoria === 'function') {
-                window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Segurança', `O status do usuário ${u.username} foi alterado para ${novoStatus}.`);
-            }
+    const acaoTexto = novoStatus === 'Inativo' ? 'INATIVAR' : 'REATIVAR';
+    const ok = await window.confirmarConfig(
+        `${acaoTexto} Usuário`,
+        `Deseja realmente ${acaoTexto.toLowerCase()} o acesso de ${u.username}?`,
+        acaoTexto,
+        novoStatus === 'Inativo' ? '#ef4444' : '#10b981'
+    );
+    if (!ok) return;
 
-            alert(`✅ Status do usuário alterado para ${novoStatus} com sucesso.`); 
-            window.renderizarUsuarios();
-        } catch(e) {
-            console.error("Erro ao alterar status do usuário:", e);
-            alert("❌ Ocorreu um erro ao tentar alterar o status no banco de dados.");
+    try {
+        await db.updateUsuarioStatus(id, novoStatus);
+        if (typeof window.registrarLogAuditoria === 'function') {
+            window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Segurança', `Status do usuário ${u.username} alterado para ${novoStatus}.`);
         }
+
+        window.notificarConfig(`Status alterado para ${novoStatus}.`, 'success');
+        await window.renderizarUsuarios();
+    } catch (e) {
+        console.error("Erro ao alterar status:", e);
+        window.notificarConfig('Erro ao alterar status no banco de dados.', 'error');
     }
 };

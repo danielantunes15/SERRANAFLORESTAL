@@ -98,9 +98,8 @@ window.MAPA_MENUS = [
     { id: 'gestao_filiais', label: 'Gestão de Filiais', setor: 'Tecnologia', icon: 'fas fa-network-wired' },
     { id: 'auditoria_logs', label: 'Auditoria de Sistema', setor: 'Tecnologia', icon: 'fas fa-shield-alt' },
 
-    // --- MÓDULOS DE CONFIGURAÇÕES INDEPENDENTES ---
-    { id: 'gestao_usuarios', label: 'Gestão de Usuários', setor: 'Configurações', icon: 'fas fa-users' },
-    { id: 'gestao_acessos', label: 'Menus e Acessos', setor: 'Configurações', icon: 'fas fa-user-shield' }
+    // --- MÓDULO UNIFICADO DE CONFIGURAÇÕES ---
+    { id: 'gestao_usuarios', label: 'Usuários & Acessos', setor: 'Configurações', icon: 'fas fa-users-cog' }
 ];
 
 const MAX_SETORES_VISIVEIS = 12;
@@ -192,8 +191,9 @@ const ROTAS = {
     'configuracoes_gerencial': 'modules/monitoramento/configuracoes/configuracoes_gerencial.html',
     'cadastro_up': 'modules/monitoramento/cadastro_up/cadastro_up.html',
 
+    // --- ROTAS: CONFIGURAÇÕES (HUB UNIFICADO) ---
     'gestao_usuarios': 'modules/configuracoes/gestao_usuarios.html',
-    'gestao_acessos': 'modules/configuracoes/gestao_acessos.html',
+    'gestao_acessos': 'modules/configuracoes/gestao_usuarios.html',
 
     'almoxarifado': 'modules/almoxarifado/gestao_estoque/almoxarifado.html',
     'almoxarifado_entregas': 'modules/almoxarifado/entregas_requisicoes/almoxarifado_entregas.html',
@@ -566,6 +566,9 @@ window.renderizarMenu = async function() {
     const usuarioPodeVerMenu = (menu) => {
         if (menu.setor === 'Tecnologia') return isSuperAdmin;
         if (menu.setor === 'Executivo') return isAdmin;
+        if (menu.id === 'gestao_usuarios') {
+            return meusMenus.includes('gestao_usuarios') || meusMenus.includes('gestao_acessos') || isAdmin;
+        }
         return meusMenus.includes(menu.id) || isAdmin;
     };
 
@@ -1228,8 +1231,8 @@ window.navegarPara = async function(pagina, elementoClicado) {
         if (pagina === 'configuracoes_gerencial' && typeof window.inicializarConfiguracoesGerencial === 'function') window.inicializarConfiguracoesGerencial();
         if (pagina === 'cadastro_up' && typeof window.initCadastroUP === 'function') window.initCadastroUP();
 
-        if (pagina === 'gestao_usuarios' && typeof window.renderizarUsuarios === 'function') window.renderizarUsuarios();
-        if (pagina === 'gestao_acessos' && typeof window.carregarCheckboxesPermissoes === 'function') window.carregarCheckboxesPermissoes();
+        if (pagina === 'gestao_usuarios' && typeof window.initHubUsuariosAcessos === 'function') window.initHubUsuariosAcessos('usuarios');
+        if (pagina === 'gestao_acessos' && typeof window.initHubUsuariosAcessos === 'function') window.initHubUsuariosAcessos('acessos');
 
         if (pagina === 'frota_cadastros') {
             if (typeof window.initFrotaCadastros === 'function') {

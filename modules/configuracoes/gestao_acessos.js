@@ -1,65 +1,96 @@
-// ==================== MÓDULO: GESTÃO DE ACESSOS E MENUS (AVANÇADO) ====================
+// ==================== MÓDULO: MATRIZ DE ACESSOS E MENUS (AVANÇADO) ====================
 
-// Reconhece o Administrador Global independente do nome do cargo
 window.isUsuarioGlobalAcessos = function() {
     if (!window.currentUser) return false;
     return (window.currentUser.role === 'SuperAdmin' || window.currentUser.filial_id === null || window.currentUser.is_global_session === true);
 };
 
+window.isSuperAdminAcessos = function() {
+    return !!(window.currentUser && window.currentUser.role === 'SuperAdmin');
+};
+
+window.isAdminOuSuperAcessos = function() {
+    if (!window.currentUser) return false;
+    return (
+        window.currentUser.role === 'SuperAdmin' ||
+        window.currentUser.role === 'Admin' ||
+        window.currentUser.filial_id === null ||
+        window.currentUser.is_global_session === true
+    );
+};
+
+// Verifica se o operador logado pode ver/atribuir um determinado setor na matriz
+window.podeGerenciarSetorAcesso = function(setor) {
+    if (setor === 'Tecnologia') return window.isSuperAdminAcessos();
+    if (setor === 'Executivo') return window.isAdminOuSuperAcessos();
+    if (setor === 'Gerencial') return window.isUsuarioGlobalAcessos();
+    return true;
+};
+
 // -------------------------------------------------------------
-// FUNÇÕES DE FEEDBACK E INTERATIVIDADE VISUAL (Auto-save visual)
+// FEEDBACK VISUAL DE ALTERAÇÕES
 // -------------------------------------------------------------
 window.mudancasNaoSalvas = false;
 
 window.registrarMudancaAcesso = function() {
     window.mudancasNaoSalvas = true;
-    document.getElementById('salvar-feedback').style.opacity = '1';
-    
+    const fb = document.getElementById('salvar-feedback');
+    if (fb) fb.style.opacity = '1';
+
     const btnSalvar = document.getElementById('btnSalvarPermissoes');
-    btnSalvar.style.backgroundColor = '#10b981'; // Verde indicando ação necessária
-    btnSalvar.style.borderColor = '#10b981';
-    btnSalvar.style.boxShadow = '0 0 15px rgba(16, 185, 129, 0.4)';
-    btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Modificações';
+    if (btnSalvar) {
+        btnSalvar.style.backgroundColor = '#10b981';
+        btnSalvar.style.borderColor = '#10b981';
+        btnSalvar.style.boxShadow = '0 0 15px rgba(16, 185, 129, 0.4)';
+        btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Modificações';
+    }
 };
 
 window.resetarFeedbackSalvar = function() {
     window.mudancasNaoSalvas = false;
     const fb = document.getElementById('salvar-feedback');
-    if(fb) fb.style.opacity = '0';
-    
+    if (fb) fb.style.opacity = '0';
+
     const btnSalvar = document.getElementById('btnSalvarPermissoes');
-    if(btnSalvar) {
-        btnSalvar.style.backgroundColor = ''; // Volta ao padrão do CSS (btn-primary-blue)
+    if (btnSalvar) {
+        btnSalvar.style.backgroundColor = '';
         btnSalvar.style.borderColor = '';
         btnSalvar.style.boxShadow = 'none';
         btnSalvar.innerHTML = '<i class="fas fa-save"></i> Salvar Matriz de Permissões';
     }
 };
 
+// -------------------------------------------------------------
+// CONTEXTO DE FILIAL, CARGOS E USUÁRIOS
+// -------------------------------------------------------------
 window.mudarFilialContexto = async function() {
     const selectFilialContexto = document.getElementById('selectFilialContextoPermissao');
     if (!selectFilialContexto || !selectFilialContexto.value) return;
     window.filialContextoPermissao = selectFilialContexto.value;
-    
-    document.getElementById('selectPerfilPermissao').disabled = false;
-    document.getElementById('selectUsuarioPermissao').disabled = false;
-    document.getElementById('container-permissoes-menus').innerHTML = '';
-    
+
+    const selPerfil = document.getElementById('selectPerfilPermissao');
+    const selUser = document.getElementById('selectUsuarioPermissao');
+    if (selPerfil) selPerfil.disabled = false;
+    if (selUser) selUser.disabled = false;
+
+    const cont = document.getElementById('container-permissoes-menus');
+    if (cont) cont.innerHTML = '';
+
     await window.carregarPerfisPermissao();
     await window.carregarSelectUsuariosPermissoes();
-    
+
     window.resetarFeedbackSalvar();
-    window.carregarCheckboxesPermissoes();
+    await window.carregarCheckboxesPermissoes();
 };
 
 window.carregarPerfisPermissao = async function() {
     const selectPerfil = document.getElementById('selectPerfilPermissao');
     if (!selectPerfil) return;
 
-    let filialId = window.filialContextoPermissao;
+    const filialId = window.filialContextoPermissao;
     if (filialId === undefined) {
-         selectPerfil.innerHTML = '<option value="" disabled selected>-- Aguardando Filial --</option>';
-         return;
+        selectPerfil.innerHTML = '<option value="" disabled selected>-- Aguardando Filial --</option>';
+        return;
     }
 
     try {
@@ -69,7 +100,7 @@ window.carregarPerfisPermissao = async function() {
             .order('nome');
 
         if (filialId !== null && filialId !== 'CENTRAL') {
-            query = query.eq('filial_id', parseInt(filialId));
+            query = query.eq('filial_id', parseInt(filialId, 10));
         } else {
             query = query.is('filial_id', null);
         }
@@ -97,58 +128,46 @@ window.carregarPerfisPermissao = async function() {
         }
 
         selectPerfil.innerHTML = options;
-        
     } catch (error) {
         console.error("Erro ao puxar cargos da matriz:", error);
         selectPerfil.innerHTML = '<option value="" disabled selected>Erro ao carregar Organograma</option>';
     }
 };
 
-// -------------------------------------------------------------
-// ALTERAÇÃO DO SEGMENTED CONTROL E TIPOS DE PERMISSÃO
-// -------------------------------------------------------------
-window.mudarTipoPermissao = function(tipo) {
+window.mudarTipoPermissao = async function(tipo) {
     const selectCargo = document.getElementById('selectPerfilPermissao');
     const selectUser = document.getElementById('selectUsuarioPermissao');
-    
-    // UI Feedback no Segmented Control
-    document.querySelectorAll('.segment-label').forEach(lbl => {
-        const r = lbl.querySelector('input');
-        if(r.checked) {
-            lbl.style.color = '#fff';
-        } else {
-            lbl.style.color = '#94a3b8';
-        }
-    });
+    const lblAlvo = document.getElementById('labelAlvoPermissao');
 
     if (tipo === 'perfil') {
-        if(selectCargo) selectCargo.style.display = 'block';
-        if(selectUser) selectUser.style.display = 'none';
+        if (selectCargo) selectCargo.style.display = 'block';
+        if (selectUser) selectUser.style.display = 'none';
+        if (lblAlvo) lblAlvo.textContent = 'Cargo Selecionado';
     } else {
-        if(selectCargo) selectCargo.style.display = 'none';
-        if(selectUser) selectUser.style.display = 'block';
-        if(typeof window.carregarSelectUsuariosPermissoes === 'function') window.carregarSelectUsuariosPermissoes();
+        if (selectCargo) selectCargo.style.display = 'none';
+        if (selectUser) selectUser.style.display = 'block';
+        if (lblAlvo) lblAlvo.textContent = 'Usuário Selecionado';
+        await window.carregarSelectUsuariosPermissoes();
     }
-    
+
     window.resetarFeedbackSalvar();
-    
-    if(typeof window.carregarCheckboxesPermissoes === 'function') window.carregarCheckboxesPermissoes();
+    await window.carregarCheckboxesPermissoes();
 };
 
 window.carregarSelectUsuariosPermissoes = async function() {
     const selectUser = document.getElementById('selectUsuarioPermissao');
     if (!selectUser) return;
-    
-    let filialId = window.filialContextoPermissao;
+
+    const filialId = window.filialContextoPermissao;
     if (filialId === undefined) {
-         selectUser.innerHTML = '<option value="" disabled selected>-- Aguardando Filial --</option>';
-         return;
+        selectUser.innerHTML = '<option value="" disabled selected>-- Aguardando Filial --</option>';
+        return;
     }
 
     try {
         const todosUsuarios = await db.getUsuarios('TODAS');
         let usuariosFiltrados = [];
-        
+
         if (filialId !== null && filialId !== 'CENTRAL') {
             usuariosFiltrados = todosUsuarios.filter(u => u.filial_id == filialId);
         } else {
@@ -162,9 +181,10 @@ window.carregarSelectUsuariosPermissoes = async function() {
             });
         }
 
+        usuariosFiltrados.sort((a, b) => (a.username || '').localeCompare(b.username || ''));
+
         let options = '<option value="" disabled selected>-- Selecione o Usuário --</option>';
-        
-        if (usuariosFiltrados && usuariosFiltrados.length > 0) {
+        if (usuariosFiltrados.length > 0) {
             usuariosFiltrados.forEach(u => {
                 const userName = u.username || 'Desconhecido';
                 const roleNome = u.cargos ? u.cargos.nome : (u.role || 'Usuario');
@@ -175,7 +195,11 @@ window.carregarSelectUsuariosPermissoes = async function() {
             options = '<option value="" disabled selected>Nenhum usuário encontrado</option>';
         }
 
+        const valorAnterior = selectUser.value;
         selectUser.innerHTML = options;
+        if (valorAnterior && Array.from(selectUser.options).some(o => o.value === valorAnterior)) {
+            selectUser.value = valorAnterior;
+        }
     } catch (e) {
         console.error("Erro ao carregar usuários:", e);
         selectUser.innerHTML = '<option value="" disabled selected>Erro ao carregar</option>';
@@ -183,7 +207,7 @@ window.carregarSelectUsuariosPermissoes = async function() {
 };
 
 // -------------------------------------------------------------
-// RENDERIZAÇÃO DA MATRIZ, INDICADORES E CHECKBOX MASTER
+// RENDERIZAÇÃO DA MATRIZ DE PERMISSÕES
 // -------------------------------------------------------------
 window.carregarCheckboxesPermissoes = async function() {
     const selectFilialContexto = document.getElementById('selectFilialContextoPermissao');
@@ -191,12 +215,12 @@ window.carregarCheckboxesPermissoes = async function() {
     const selectPerfil = document.getElementById('selectPerfilPermissao');
     const selectUsuario = document.getElementById('selectUsuarioPermissao');
     const inputBusca = document.getElementById('buscaPermissoes');
-    if(inputBusca) inputBusca.value = ''; // Reseta a busca ao mudar context
+    if (inputBusca) inputBusca.value = '';
 
     const isSuperOuMatriz4 = (window.currentUser && (window.isUsuarioGlobalAcessos() || window.currentUser.filial_id == 4));
 
     if (containerFilial && selectFilialContexto && !selectFilialContexto.dataset.inicializado) {
-        selectFilialContexto.dataset.inicializado = "true"; 
+        selectFilialContexto.dataset.inicializado = "true";
 
         if (isSuperOuMatriz4) {
             containerFilial.style.display = 'block';
@@ -209,18 +233,21 @@ window.carregarCheckboxesPermissoes = async function() {
                 }
                 selectFilialContexto.innerHTML = options;
             } catch (e) { console.error("Erro ao carregar filiais:", e); }
-            
-            document.getElementById('container-permissoes-menus').innerHTML = `
-                <div style="grid-column: 1 / -1; background: rgba(59, 130, 246, 0.1); color: var(--ccol-blue-bright); padding: 15px 20px; border-radius: 8px; border: 1px solid rgba(59, 130, 246, 0.3);">
-                    <i class="fas fa-info-circle"></i> <strong>Selecione uma filial no topo da tela para configurar os acessos.</strong>
-                </div>`;
-            return; 
+
+            const cont = document.getElementById('container-permissoes-menus');
+            if (cont) {
+                cont.innerHTML = `
+                    <div style="grid-column: 1 / -1; background: rgba(59, 130, 246, 0.1); color: #60a5fa; padding: 16px 20px; border-radius: 10px; border: 1px solid rgba(59, 130, 246, 0.3);">
+                        <i class="fas fa-info-circle"></i> <strong>Selecione uma filial acima para configurar os acessos.</strong>
+                    </div>`;
+            }
+            return;
         } else {
             containerFilial.style.display = 'none';
             window.filialContextoPermissao = window.currentUser.filial_id === null ? 'CENTRAL' : window.currentUser.filial_id;
-            if(selectPerfil) selectPerfil.disabled = false;
-            if(selectUsuario) selectUsuario.disabled = false;
-            
+            if (selectPerfil) selectPerfil.disabled = false;
+            if (selectUsuario) selectUsuario.disabled = false;
+
             await window.carregarPerfisPermissao();
             await window.carregarSelectUsuariosPermissoes();
         }
@@ -233,32 +260,12 @@ window.carregarCheckboxesPermissoes = async function() {
     const container = document.getElementById('container-permissoes-menus');
     if (!container || !window.MAPA_MENUS) return;
 
-    if (!document.getElementById('css-permissoes-cards')) {
-        const style = document.createElement('style');
-        style.id = 'css-permissoes-cards';
-        style.innerHTML = `
-            .permissao-card { background: #1e293b; border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 20px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
-            .permissao-header { display:flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; color: #f8fafc; font-size: 1rem; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 12px; }
-            .permissao-icon-box { width: 32px; height: 32px; border-radius: 8px; background: rgba(59, 130, 246, 0.1); display: flex; align-items: center; justify-content: center; color: #3b82f6; margin-right: 10px; }
-            .permissao-item { color: #cbd5e1; font-size: 0.85rem; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.03); transition: all 0.2s; cursor: pointer; }
-            .permissao-item:hover:not(.disabled-item) { background: rgba(255,255,255,0.06); border-color: rgba(59, 130, 246, 0.3); }
-            .permissao-item.disabled-item { opacity: 0.4; cursor: not-allowed; }
-            .permissao-item input[type="checkbox"] { width: 18px; height: 18px; accent-color: #3b82f6; cursor: inherit; }
-            .permissao-item-icon { background: rgba(15, 23, 42, 0.5); width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.8rem; }
-        `;
-        document.head.appendChild(style);
-    }
-
     const tipo = document.querySelector('input[name="tipoPermissao"]:checked')?.value || 'perfil';
-    let alvo = '';
-    
-    if (tipo === 'perfil') alvo = selectPerfil?.value;
-    else alvo = selectUsuario?.value;
+    const alvo = tipo === 'perfil' ? selectPerfil?.value : selectUsuario?.value;
 
-    // Lógica para o Botão "Restaurar Herança"
     const btnRestaurar = document.getElementById('btnRestaurarHeranca');
-    if(btnRestaurar) {
-        btnRestaurar.style.display = (tipo === 'usuario' && alvo) ? 'flex' : 'none';
+    if (btnRestaurar) {
+        btnRestaurar.style.display = (tipo === 'usuario' && alvo) ? 'inline-flex' : 'none';
     }
 
     let permissoesAtuais = {};
@@ -267,20 +274,19 @@ window.carregarCheckboxesPermissoes = async function() {
     } else if (typeof window.getPermissoes === 'function') {
         permissoesAtuais = window.getPermissoes();
     }
-    
+
     let meusAcessos = [];
     let baseRoleAcessos = [];
-    let isUserMode = (tipo === 'usuario');
+    const isUserMode = (tipo === 'usuario');
 
     if (alvo) {
         if (!isUserMode) {
             const idRepresentante = alvo.split(',')[0];
             meusAcessos = permissoesAtuais[idRepresentante] || [];
         } else {
-            // Se for usuário, puxa as permissões do cargo dele (Herança)
             const userOption = selectUsuario.options[selectUsuario.selectedIndex];
-            const cargoIdUser = userOption.getAttribute('data-cargoid');
-            const matchRole = userOption.text.match(/\((.*?)\)/);
+            const cargoIdUser = userOption ? userOption.getAttribute('data-cargoid') : null;
+            const matchRole = userOption ? userOption.text.match(/\((.*?)\)/) : null;
             const roleNome = matchRole ? matchRole[1] : null;
 
             if (cargoIdUser && permissoesAtuais[cargoIdUser]) {
@@ -288,27 +294,23 @@ window.carregarCheckboxesPermissoes = async function() {
             } else {
                 baseRoleAcessos = permissoesAtuais[roleNome] || [];
             }
-            
-            // Se as permissões do usuário estiverem vazias ou com reset, ele herda tudo visualmente
+
             if (!permissoesAtuais[alvo] || permissoesAtuais[alvo].includes('__RESET__')) {
-                meusAcessos = [...baseRoleAcessos]; 
+                meusAcessos = [...baseRoleAcessos];
             } else {
-                meusAcessos = permissoesAtuais[alvo]; // Regras específicas
+                meusAcessos = permissoesAtuais[alvo];
             }
         }
     }
 
-    const isSuperAdmin = window.isUsuarioGlobalAcessos();
-    const setoresRestritosSuperAdmin = ['Gerencial', 'Tecnologia'];
-
     let html = '';
     if (!alvo) {
         html += `
-        <div style="grid-column: 1 / -1; background: rgba(59, 130, 246, 0.1); color: var(--ccol-blue-bright); padding: 15px 20px; border-radius: 8px; border: 1px solid rgba(59, 130, 246, 0.3); margin-bottom: 10px; display: flex; align-items: center; gap: 15px;">
-            <i class="fas fa-info-circle" style="font-size: 1.5rem;"></i>
+        <div style="grid-column: 1 / -1; background: rgba(59, 130, 246, 0.1); color: #60a5fa; padding: 15px 20px; border-radius: 10px; border: 1px solid rgba(59, 130, 246, 0.3); display: flex; align-items: center; gap: 14px;">
+            <i class="fas fa-info-circle" style="font-size: 1.4rem;"></i>
             <div>
-                <strong style="display: block; font-size: 1.05rem; margin-bottom: 3px;">Selecione um Cargo ou Usuário Acima</strong>
-                <span style="font-size: 0.9rem; color: #cbd5e1;">Para liberar ou bloquear acessos, você precisa primeiro selecionar quem receberá as permissões.</span>
+                <strong style="display: block; font-size: 0.98rem;">Selecione um Cargo ou Usuário Acima</strong>
+                <span style="font-size: 0.84rem; color: #cbd5e1;">Escolha o alvo para liberar, bloquear ou clonar permissões de módulos.</span>
             </div>
         </div>`;
     }
@@ -316,56 +318,61 @@ window.carregarCheckboxesPermissoes = async function() {
     const setores = [...new Set(window.MAPA_MENUS.map(m => m.setor))];
 
     setores.forEach((setor, index) => {
-        if (setor === 'Global') return; 
+        if (setor === 'Global') return;
 
-        const isSetorRestrito = setoresRestritosSuperAdmin.includes(setor);
+        // Oculta totalmente Tecnologia (para não-SuperAdmin) e Executivo (para outras filiais / não-Admin)
+        if (setor === 'Tecnologia' && !window.isSuperAdminAcessos()) return;
+        if (setor === 'Executivo' && !window.isAdminOuSuperAcessos()) return;
 
-        // Bloqueia também o checkbox master no header para setores restritos (Gerencial e Tecnologia)
-        const masterDisabled = (!alvo || (isSetorRestrito && !isSuperAdmin)) ? 'disabled' : '';
-        
+        const podeEditarSetor = window.podeGerenciarSetorAcesso(setor);
+        const masterDisabled = (!alvo || !podeEditarSetor) ? 'disabled' : '';
+        const menusDoSetor = window.MAPA_MENUS.filter(m => m.setor === setor);
+
+        let badgeSetor = '';
+        if (setor === 'Tecnologia') badgeSetor = `<span class="badge-restrito">SuperAdmin</span>`;
+        else if (setor === 'Executivo') badgeSetor = `<span class="badge-restrito">Admin</span>`;
+
         html += `
-        <div class="permissao-card" id="card-setor-${index}">
+        <div class="permissao-card" id="card-setor-${index}" data-setor="${setor}">
             <div class="permissao-header">
-                <div style="display: flex; align-items: center;">
+                <div class="permissao-header-left">
                     <div class="permissao-icon-box"><i class="${window.getIconSetor(setor)}"></i></div>
-                    ${setor}
+                    <span>${setor}</span>
+                    ${badgeSetor}
                 </div>
-                <input type="checkbox" class="chk-master" title="Marcar/Desmarcar tudo deste setor" ${masterDisabled} onclick="window.toggleTodosCard(${index}, this)">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="permissao-counter" id="counter-setor-${index}">0/${menusDoSetor.length}</span>
+                    <input type="checkbox" class="chk-master" title="Marcar/Desmarcar todo o setor" ${masterDisabled} onclick="window.toggleTodosCard(${index}, this)">
+                </div>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 8px; flex: 1;">`;
-        
-        window.MAPA_MENUS.filter(m => m.setor === setor).forEach(menu => {
+            <div style="display: flex; flex-direction: column; gap: 7px; flex: 1;">`;
+
+        menusDoSetor.forEach(menu => {
             const isChecked = meusAcessos.includes(menu.id);
             const checkedAttr = isChecked ? 'checked' : '';
-            
-            const disabledLogic = (!alvo || (setoresRestritosSuperAdmin.includes(menu.setor) && !isSuperAdmin));
+            const disabledLogic = (!alvo || !podeEditarSetor);
             const disabled = disabledLogic ? 'disabled' : '';
             const disabledClass = disabled ? 'disabled-item' : '';
-            
+
             let extraInfo = '';
             let badgeHtml = '';
 
-            // Lógica de Indicação de Herança (Visual)
             if (isUserMode && alvo) {
                 const isOnBaseRole = baseRoleAcessos.includes(menu.id);
                 const temRegraEspecifica = permissoesAtuais[alvo] && !permissoesAtuais[alvo].includes('__RESET__');
-                
+
                 if (temRegraEspecifica) {
                     if (isChecked && !isOnBaseRole) {
-                        badgeHtml = `<span class="badge-excecao" title="Permissão concedida como exceção a este usuário"><i class="fas fa-plus"></i> Exceção</span>`;
-                    } else if (!isChecked && isOnBaseRole) {
-                        // Foi removido (Não colocamos badge pq ele está desmarcado, fica óbvio)
+                        badgeHtml = `<span class="badge-excecao" title="Exceção concedida a este usuário"><i class="fas fa-plus"></i> Exceção</span>`;
                     }
-                } else {
-                    if (isChecked) {
-                        badgeHtml = `<span class="badge-herdado" title="Permissão herdada automaticamente do cargo"><i class="fas fa-link"></i> Herdado</span>`;
-                    }
+                } else if (isChecked) {
+                    badgeHtml = `<span class="badge-herdado" title="Herdado automaticamente do cargo"><i class="fas fa-link"></i> Herdado</span>`;
                 }
             }
 
             if (!alvo) {
-                extraInfo = ' title="Selecione um Cargo/Usuário primeiro"';
-            } else if (setoresRestritosSuperAdmin.includes(menu.setor) && !isSuperAdmin) {
+                extraInfo = ' title="Selecione um Cargo ou Usuário primeiro"';
+            } else if (!podeEditarSetor) {
                 extraInfo = ' title="Apenas o Administrador Global pode alterar este acesso"';
             }
 
@@ -384,201 +391,318 @@ window.carregarCheckboxesPermissoes = async function() {
     });
 
     container.innerHTML = html;
-    
-    // Chama para acender/apagar os cards baseados no load inicial
     window.atualizarHighlightCards();
 };
 
 // -------------------------------------------------------------
-// FILTRO DE BUSCA (REAL-TIME)
+// BUSCA, SELEÇÃO EM MASSA E CLONAGEM DE PERMISSÕES
 // -------------------------------------------------------------
 window.filtrarPermissoes = function(termo) {
-    termo = termo.toLowerCase().trim();
-    const cards = document.querySelectorAll('.permissao-card');
-    
-    cards.forEach(card => {
+    const q = (termo || '').toLowerCase().trim();
+    document.querySelectorAll('.permissao-card').forEach(card => {
         let hasVisibleItem = false;
-        
-        // Verifica também se o nome do setor bate com a busca
-        const tituloSetor = card.querySelector('.permissao-header').innerText.toLowerCase();
-        
+        const tituloSetor = (card.getAttribute('data-setor') || '').toLowerCase();
+
         card.querySelectorAll('.permissao-item').forEach(item => {
             const text = item.innerText.toLowerCase();
-            if (text.includes(termo) || tituloSetor.includes(termo)) {
+            if (!q || text.includes(q) || tituloSetor.includes(q)) {
                 item.style.display = 'flex';
                 hasVisibleItem = true;
             } else {
                 item.style.display = 'none';
             }
         });
-        
+
         card.style.display = hasVisibleItem ? 'flex' : 'none';
     });
 };
 
-// -------------------------------------------------------------
-// SELEÇÃO EM MASSA E DESTAQUE DOS CARDS
-// -------------------------------------------------------------
 window.toggleTodosCard = function(setorIndex, btnMaster) {
     const card = document.getElementById(`card-setor-${setorIndex}`);
-    if(!card) return;
-    
+    if (!card) return;
+
     const checks = card.querySelectorAll('.chk-permissao:not([disabled])');
     const isChecked = btnMaster.checked;
-    
+
     checks.forEach(chk => {
-        if(chk.style.display !== 'none' && chk.parentElement.style.display !== 'none') {
+        if (chk.parentElement && chk.parentElement.style.display !== 'none') {
             chk.checked = isChecked;
         }
     });
-    
+
     window.registrarMudancaAcesso();
     window.atualizarHighlightCards();
 };
 
-window.atualizarHighlightCards = function() {
-    document.querySelectorAll('.permissao-card').forEach(card => {
-        const checks = Array.from(card.querySelectorAll('.chk-permissao'));
-        const hasChecked = checks.some(c => c.checked);
-        
-        if(hasChecked) {
-            card.classList.add('card-active');
-        } else {
-            card.classList.remove('card-active');
+window.marcarDesmarcarTodosSetores = function(marcar) {
+    const checks = document.querySelectorAll('#container-permissoes-menus .chk-permissao:not([disabled])');
+    if (checks.length === 0) {
+        if (typeof window.notificarConfig === 'function') {
+            window.notificarConfig('Selecione um Cargo ou Usuário primeiro.', 'warning');
         }
-        
-        // Sincroniza visualmente o Checkbox Master
-        const masterCheck = card.querySelector('.chk-master');
-        if(masterCheck) {
-            const allEnabled = checks.filter(c => !c.disabled);
-            if(allEnabled.length > 0) {
-                masterCheck.checked = allEnabled.every(c => c.checked);
-            } else {
-                masterCheck.checked = false;
-            }
+        return;
+    }
+
+    checks.forEach(chk => {
+        if (chk.closest('.permissao-card')?.style.display !== 'none' && chk.parentElement?.style.display !== 'none') {
+            chk.checked = !!marcar;
         }
     });
+
+    window.registrarMudancaAcesso();
+    window.atualizarHighlightCards();
+};
+
+window.abrirClonarPermissoes = async function() {
+    const tipo = document.querySelector('input[name="tipoPermissao"]:checked')?.value || 'perfil';
+    const alvoAtual = tipo === 'perfil'
+        ? document.getElementById('selectPerfilPermissao')?.value
+        : document.getElementById('selectUsuarioPermissao')?.value;
+
+    if (!alvoAtual) {
+        if (typeof window.notificarConfig === 'function') {
+            window.notificarConfig('Selecione primeiro o Cargo ou Usuário que receberá as permissões.', 'warning');
+        }
+        return;
+    }
+
+    const selectOrigemEl = tipo === 'perfil'
+        ? document.getElementById('selectPerfilPermissao')
+        : document.getElementById('selectUsuarioPermissao');
+
+    const opcoes = {};
+    Array.from(selectOrigemEl.options).forEach(opt => {
+        if (opt.value && opt.value !== alvoAtual) {
+            opcoes[opt.value] = opt.text;
+        }
+    });
+
+    if (Object.keys(opcoes).length === 0) {
+        if (typeof window.notificarConfig === 'function') {
+            window.notificarConfig('Não há outro cargo ou usuário disponível nesta filial para clonar.', 'info');
+        }
+        return;
+    }
+
+    if (typeof Swal === 'undefined') return;
+
+    const { value: chaveOrigem } = await Swal.fire({
+        title: 'Clonar Permissões',
+        text: 'Escolha de quem deseja copiar a matriz de telas:',
+        input: 'select',
+        inputOptions: opcoes,
+        inputPlaceholder: 'Selecione a origem...',
+        showCancelButton: true,
+        confirmButtonText: 'Aplicar Cópia',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#2563eb',
+        background: '#1e293b',
+        color: '#f8fafc'
+    });
+
+    if (!chaveOrigem) return;
+
+    const permissoesDB = await db.getPermissoesDB();
+    const idBusca = chaveOrigem.includes(',') ? chaveOrigem.split(',')[0] : chaveOrigem;
+    let listaOrigem = permissoesDB[idBusca] || [];
+
+    // Se for usuário sem exceção própria, clona a herança do cargo dele
+    if (chaveOrigem.startsWith('user_') && (!listaOrigem.length || listaOrigem.includes('__RESET__'))) {
+        const optOrigem = Array.from(selectOrigemEl.options).find(o => o.value === chaveOrigem);
+        const cargoId = optOrigem?.getAttribute('data-cargoid');
+        if (cargoId && permissoesDB[cargoId]) listaOrigem = permissoesDB[cargoId];
+    }
+
+    document.querySelectorAll('#container-permissoes-menus .chk-permissao:not([disabled])').forEach(chk => {
+        chk.checked = listaOrigem.includes(chk.value);
+    });
+
+    window.registrarMudancaAcesso();
+    window.atualizarHighlightCards();
+
+    if (typeof window.notificarConfig === 'function') {
+        window.notificarConfig('Permissões copiadas! Revise e clique em Salvar Modificações.', 'info');
+    }
+};
+
+window.atualizarHighlightCards = function() {
+    let totalMarcadosGlobal = 0;
+
+    document.querySelectorAll('.permissao-card').forEach(card => {
+        const checks = Array.from(card.querySelectorAll('.chk-permissao'));
+        const marcados = checks.filter(c => c.checked).length;
+        totalMarcadosGlobal += marcados;
+
+        card.classList.toggle('card-active', marcados > 0);
+
+        const idx = card.id.replace('card-setor-', '');
+        const counterEl = document.getElementById(`counter-setor-${idx}`);
+        if (counterEl) {
+            counterEl.textContent = `${marcados}/${checks.length}`;
+            counterEl.classList.toggle('has-items', marcados > 0);
+        }
+
+        const masterCheck = card.querySelector('.chk-master');
+        if (masterCheck) {
+            const allEnabled = checks.filter(c => !c.disabled);
+            masterCheck.checked = allEnabled.length > 0 && allEnabled.every(c => c.checked);
+        }
+    });
+
+    const resumoEl = document.getElementById('resumoMenusMarcados');
+    if (resumoEl) {
+        resumoEl.innerHTML = `<i class="fas fa-layer-group" style="color: #38bdf8;"></i> ${totalMarcadosGlobal} tela(s) liberada(s)`;
+    }
 };
 
 // -------------------------------------------------------------
-// SALVAMENTO E RESTAURAÇÃO NO BANCO DE DADOS
+// SALVAMENTO E RESTAURAÇÃO COM PRESERVAÇÃO DE SETORES RESTRITOS
 // -------------------------------------------------------------
 window.restaurarHeranca = async function() {
     const alvo = document.getElementById('selectUsuarioPermissao')?.value;
-    if(!alvo) return;
-    
-    if(confirm("Deseja apagar as permissões customizadas e fazer este usuário voltar a herdar os acessos originais do cargo?")) {
-        try {
-            await db.updatePermissoesDB(alvo, ['__RESET__']);
-            if (window.permissoesGlobais) window.permissoesGlobais[alvo] = ['__RESET__'];
-            
-            alert("✅ Herança restaurada com sucesso. O usuário voltou a seguir o padrão do cargo.");
-            window.resetarFeedbackSalvar();
-            window.carregarCheckboxesPermissoes();
-        } catch(e) {
-            console.error("Erro ao resetar herança:", e);
-            alert("❌ Ocorreu um erro.");
+    if (!alvo) return;
+
+    const ok = typeof window.confirmarConfig === 'function'
+        ? await window.confirmarConfig('Restaurar Herança', 'Deseja apagar as exceções individuais e fazer este usuário herdar os acessos padrão do cargo?', 'Restaurar', '#f59e0b')
+        : confirm('Deseja restaurar o padrão do cargo para este usuário?');
+
+    if (!ok) return;
+
+    try {
+        await db.updatePermissoesDB(alvo, ['__RESET__']);
+        if (window.permissoesGlobais) window.permissoesGlobais[alvo] = ['__RESET__'];
+
+        if (typeof window.notificarConfig === 'function') {
+            window.notificarConfig('Herança restaurada com sucesso!', 'success');
         }
+        window.resetarFeedbackSalvar();
+        await window.carregarCheckboxesPermissoes();
+        if (typeof window.renderizarUsuarios === 'function') window.renderizarUsuarios();
+    } catch (e) {
+        console.error("Erro ao resetar herança:", e);
+        if (typeof window.notificarConfig === 'function') window.notificarConfig('Erro ao restaurar herança.', 'error');
     }
 };
 
 window.salvarPermissoes = async function() {
     try {
         const tipo = document.querySelector('input[name="tipoPermissao"]:checked')?.value || 'perfil';
-        let alvo = '';
-        
-        if (tipo === 'perfil') {
-            alvo = document.getElementById('selectPerfilPermissao')?.value;
-            if (!alvo) { alert('⚠️ Selecione um cargo na lista primeiro.'); return; }
-        } else {
-            alvo = document.getElementById('selectUsuarioPermissao')?.value;
-            if (!alvo) { alert('⚠️ Selecione um usuário na lista primeiro.'); return; }
+        const alvo = tipo === 'perfil'
+            ? document.getElementById('selectPerfilPermissao')?.value
+            : document.getElementById('selectUsuarioPermissao')?.value;
+
+        if (!alvo) {
+            if (typeof window.notificarConfig === 'function') {
+                window.notificarConfig(`Selecione um ${tipo === 'perfil' ? 'cargo' : 'usuário'} na lista primeiro.`, 'warning');
+            }
+            return;
         }
 
-        const checkboxes = document.querySelectorAll('.chk-permissao');
-        const novasPermissoes = [];
-        
-        checkboxes.forEach(chk => {
-            if (chk.checked) novasPermissoes.push(chk.value);
+        // Coleta apenas os checkboxes visíveis/editáveis marcados
+        const novasPermissoesSet = new Set();
+        document.querySelectorAll('.chk-permissao').forEach(chk => {
+            if (chk.checked) novasPermissoesSet.add(chk.value);
         });
 
+        // Preserva permissões de setores restritos que não são gerenciáveis pelo operador atual
+        const permissoesDBAtual = await db.getPermissoesDB();
+        const chaveBase = tipo === 'perfil' ? alvo.split(',')[0] : alvo;
+        const existentes = Array.isArray(permissoesDBAtual[chaveBase]) ? permissoesDBAtual[chaveBase] : [];
+
+        const idsRestritosAoOperador = new Set(
+            (window.MAPA_MENUS || [])
+                .filter(m => !window.podeGerenciarSetorAcesso(m.setor))
+                .map(m => m.id)
+        );
+
+        existentes.forEach(idMenu => {
+            if (idsRestritosAoOperador.has(idMenu)) {
+                novasPermissoesSet.add(idMenu);
+            }
+        });
+
+        const novasPermissoes = Array.from(novasPermissoesSet);
+
         if (tipo === 'usuario' && novasPermissoes.length === 0) {
-            if(confirm("Você deixou todas as caixas vazias.\nDeseja remover as regras específicas deste usuário para que ele volte a herdar o padrão do Cargo dele?")) {
+            const resetar = typeof window.confirmarConfig === 'function'
+                ? await window.confirmarConfig('Nenhuma tela marcada', 'Deseja remover as exceções deste usuário para que ele volte a herdar o padrão do cargo?', 'Sim, Herdar do Cargo', '#2563eb')
+                : confirm('Nenhuma tela marcada. Deseja fazer este usuário voltar a herdar o padrão do cargo?');
+
+            if (resetar) {
                 novasPermissoes.push('__RESET__');
             } else {
                 return;
             }
         }
 
-        if (typeof db.updatePermissoesDB === 'function') {
-            if (tipo === 'perfil') {
-                const selectPerfil = document.getElementById('selectPerfilPermissao');
-                const cargoOption = selectPerfil.options[selectPerfil.selectedIndex];
-                const roleString = cargoOption.getAttribute('data-role');
-                
-                const idsParaAtualizar = alvo.split(',').map(id => id.trim()).filter(Boolean);
-                for (const id of idsParaAtualizar) {
-                    await db.updatePermissoesDB(id, novasPermissoes);
-                    if (window.permissoesGlobais) window.permissoesGlobais[id] = novasPermissoes;
-                }
-                
-                // Fallback Corretivo: Para usuários antigos criados antes dos IDs
-                if (roleString) {
-                    await db.updatePermissoesDB(roleString, novasPermissoes);
-                    if (window.permissoesGlobais) window.permissoesGlobais[roleString] = novasPermissoes;
-                }
-
-                // Verifica se existem usuários deste cargo com exceções individuais (user_ID) bloqueando a herança
-                try {
-                    const [todosUsuarios, permissoesDB] = await Promise.all([
-                        db.getUsuarios('TODAS'),
-                        db.getPermissoesDB()
-                    ]);
-
-                    const usuariosDoCargoComExcecao = (todosUsuarios || []).filter(u => {
-                        const pertenceAoCargo = u.cargo_id && idsParaAtualizar.includes(String(u.cargo_id));
-                        if (!pertenceAoCargo) return false;
-                        const chaveUser = `user_${u.id}`;
-                        const regrasUser = permissoesDB[chaveUser];
-                        return Array.isArray(regrasUser) && regrasUser.length > 0 && !regrasUser.includes('__RESET__');
-                    });
-
-                    if (usuariosDoCargoComExcecao.length > 0) {
-                        const nomesLista = usuariosDoCargoComExcecao.map(u => `• ${u.username}`).join('\n');
-                        const sincronizarTodos = confirm(
-                            `⚠️ Atenção: ${usuariosDoCargoComExcecao.length} usuário(s) deste cargo possuem permissões individuais (exceções) que impedem o recebimento automático dos novos menus:\n\n${nomesLista}\n\nDeseja aplicar esta nova matriz do cargo para TODOS eles agora?`
-                        );
-
-                        if (sincronizarTodos) {
-                            for (const u of usuariosDoCargoComExcecao) {
-                                const chaveUser = `user_${u.id}`;
-                                await db.updatePermissoesDB(chaveUser, ['__RESET__']);
-                                if (window.permissoesGlobais) window.permissoesGlobais[chaveUser] = ['__RESET__'];
-                            }
-                        }
-                    }
-                } catch (errSyncUsers) {
-                    console.warn("Aviso ao verificar exceções individuais do cargo:", errSyncUsers);
-                }
-
-            } else {
-                await db.updatePermissoesDB(alvo, novasPermissoes);
-                if (window.permissoesGlobais) window.permissoesGlobais[alvo] = novasPermissoes;
-            }
-        } else {
-            alert("A função db.updatePermissoesDB não foi encontrada no database.js.");
+        if (typeof db.updatePermissoesDB !== 'function') {
+            if (typeof window.notificarConfig === 'function') window.notificarConfig('Função db.updatePermissoesDB não encontrada.', 'error');
             return;
         }
 
-        alert('✅ Permissões salvas e sincronizadas com sucesso!');
-        window.resetarFeedbackSalvar();
-        window.carregarCheckboxesPermissoes(); // recarrega pra ajustar as badges visuais
-        
-        if (typeof window.renderizarMenu === 'function') {
-            window.renderizarMenu();
+        if (tipo === 'perfil') {
+            const selectPerfil = document.getElementById('selectPerfilPermissao');
+            const cargoOption = selectPerfil.options[selectPerfil.selectedIndex];
+            const roleString = cargoOption ? cargoOption.getAttribute('data-role') : null;
+
+            const idsParaAtualizar = alvo.split(',').map(id => id.trim()).filter(Boolean);
+            for (const id of idsParaAtualizar) {
+                await db.updatePermissoesDB(id, novasPermissoes);
+                if (window.permissoesGlobais) window.permissoesGlobais[id] = novasPermissoes;
+            }
+
+            if (roleString) {
+                await db.updatePermissoesDB(roleString, novasPermissoes);
+                if (window.permissoesGlobais) window.permissoesGlobais[roleString] = novasPermissoes;
+            }
+
+            // Verifica usuários do cargo que têm exceções individuais
+            try {
+                const todosUsuarios = await db.getUsuarios('TODAS');
+                const usuariosComExcecao = (todosUsuarios || []).filter(u => {
+                    const pertence = u.cargo_id && idsParaAtualizar.includes(String(u.cargo_id));
+                    if (!pertence) return false;
+                    const regrasUser = permissoesDBAtual[`user_${u.id}`];
+                    return Array.isArray(regrasUser) && regrasUser.length > 0 && !regrasUser.includes('__RESET__');
+                });
+
+                if (usuariosComExcecao.length > 0) {
+                    const nomes = usuariosComExcecao.map(u => u.username).join(', ');
+                    const sincronizar = typeof window.confirmarConfig === 'function'
+                        ? await window.confirmarConfig(
+                            `${usuariosComExcecao.length} usuário(s) com exceção`,
+                            `Os seguintes usuários possuem regras individuais que bloqueiam a herança: ${nomes}. Deseja aplicar a nova matriz do cargo para todos eles agora?`,
+                            'Sincronizar Todos',
+                            '#2563eb'
+                        )
+                        : confirm(`Aplicar a nova matriz do cargo também para os usuários com exceção (${nomes})?`);
+
+                    if (sincronizar) {
+                        for (const u of usuariosComExcecao) {
+                            const chaveUser = `user_${u.id}`;
+                            await db.updatePermissoesDB(chaveUser, ['__RESET__']);
+                            if (window.permissoesGlobais) window.permissoesGlobais[chaveUser] = ['__RESET__'];
+                        }
+                    }
+                }
+            } catch (errSync) {
+                console.warn("Aviso ao sincronizar exceções do cargo:", errSync);
+            }
+        } else {
+            await db.updatePermissoesDB(alvo, novasPermissoes);
+            if (window.permissoesGlobais) window.permissoesGlobais[alvo] = novasPermissoes;
         }
+
+        if (typeof window.notificarConfig === 'function') {
+            window.notificarConfig('Permissões salvas e sincronizadas com sucesso!', 'success');
+        }
+        window.resetarFeedbackSalvar();
+        await window.carregarCheckboxesPermissoes();
+
+        if (typeof window.renderizarUsuarios === 'function') await window.renderizarUsuarios();
+        if (typeof window.renderizarMenu === 'function') window.renderizarMenu();
     } catch (error) {
         console.error("Erro ao salvar permissões:", error);
-        alert("❌ Ocorreu um erro ao tentar salvar as permissões.");
+        if (typeof window.notificarConfig === 'function') window.notificarConfig('Erro ao salvar as permissões.', 'error');
     }
 };
