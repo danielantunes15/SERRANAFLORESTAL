@@ -37,11 +37,15 @@
             </button>
             <button id="rrTabBtn-operacional" class="rr-tab-btn" onclick="window.alternarAbaRR('operacional')">
                 <i class="fas fa-truck-moving"></i> Operacional
-                <span class="rr-tab-status">Em breve</span>
+                <span class="rr-tab-status">Ativo</span>
             </button>
             <button id="rrTabBtn-manutencao" class="rr-tab-btn" onclick="window.alternarAbaRR('manutencao')">
                 <i class="fas fa-tools"></i> Manutenção
                 <span class="rr-tab-status">Em breve</span>
+            </button>
+            <button id="rrTabBtn-financeiro" class="rr-tab-btn" onclick="window.alternarAbaRR('financeiro')">
+                <i class="fas fa-dollar-sign"></i> Financeiro
+                <span class="rr-tab-status">Ativo</span>
             </button>
             <button id="rrTabBtn-plano_acao" class="rr-tab-btn" onclick="window.alternarAbaRR('plano_acao')">
                 <i class="fas fa-bullseye"></i> Plano de Ação
@@ -256,12 +260,70 @@
         </div>
     </section>
 
-    <!-- ==================== PILAR 2: OPERACIONAL ==================== -->
+    <!-- ==================== PILAR 2: OPERACIONAL (SEM VALORES R$) ==================== -->
     <section id="rrPane-operacional" class="rr-pane">
-        <div class="rr-placeholder-box">
-            <i class="fas fa-truck-moving"></i>
-            <h3>Pilar Operacional — Pronto para Integração</h3>
-            <p>Envie os arquivos de Produção, Faturamento, Perdas ou SLA para conectarmos os indicadores de volume transportado, viagens, meta vs. realizado e eficiência da frota nesta aba.</p>
+        <div class="rr-kpi-grid">
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Viagens Realizadas</span><span class="rr-kpi-dot blue"></span></div>
+                <div id="rrOpViagens" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpViagensSub">Carregamento: 0</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Volume Transportado</span><span class="rr-kpi-dot green"></span></div>
+                <div id="rrOpVolume" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpVolumeSub">Carregado: 0 m³</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Caixa Média / PBTC</span><span class="rr-kpi-dot purple"></span></div>
+                <div id="rrOpCaixa" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpCaixaSub">PBTC: 0 t • RPV: 0</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">DMT Média</span><span class="rr-kpi-dot blue"></span></div>
+                <div id="rrOpDmt" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpDmtSub">Asf: 0 km • Ter: 0 km</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Ciclo Médio Total</span><span class="rr-kpi-dot amber"></span></div>
+                <div id="rrOpCiclo" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpCicloSub">Cpo: -- • Fab: --</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Tempo Parado (Perdas)</span><span class="rr-kpi-dot red"></span></div>
+                <div id="rrOpPerdasTempo" class="rr-kpi-val" style="color: #f87171;">—</div>
+                <div class="rr-kpi-sub"><span id="rrOpPerdasSub">0 ocorr. • 0 m³</span></div>
+            </div>
+        </div>
+
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-cubes" style="color: #38bdf8;"></i> Volume Diário (m³): Transporte × Carregamento</h3>
+                        <p>Evolução física diária no mês de referência</p>
+                    </div>
+                </div>
+                <div id="rrChartOpVolDiario" class="rr-chart-box"></div>
+            </div>
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-stopwatch" style="color: #fbbf24;"></i> Tempos Operacionais vs. Meta (Horas)</h3>
+                        <p>Ciclo Total, Espera Campo, Carga e Espera Fábrica</p>
+                    </div>
+                </div>
+                <div id="rrChartOpTempos" class="rr-chart-box"></div>
+            </div>
+        </div>
+
+        <div class="rr-card">
+            <div class="rr-card-head">
+                <div>
+                    <h3><i class="fas fa-exclamation-circle" style="color: #f87171;"></i> Principais Ofensores Operacionais (Tempo Parado &amp; Volume)</h3>
+                    <p>Visão operacional sem exposição de valores financeiros</p>
+                </div>
+            </div>
+            <div id="rrOpListaPerdas" class="rr-insight-list"></div>
         </div>
     </section>
 
@@ -274,7 +336,54 @@
         </div>
     </section>
 
-    <!-- ==================== PILAR 4: PLANO DE AÇÃO ==================== -->
+    <!-- ==================== PILAR 4: FINANCEIRO (FATURAMENTO & PERDAS R$) ==================== -->
+    <section id="rrPane-financeiro" class="rr-pane">
+        <div class="rr-kpi-grid">
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Faturamento Realizado</span><span class="rr-kpi-dot green"></span></div>
+                <div id="rrFinFatTotal" class="rr-kpi-val" style="color: #34d399;">—</div>
+                <div class="rr-kpi-sub"><span id="rrFinFatSub">Transp: R$ 0 • Carreg: R$ 0</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Meta Financeira</span><span class="rr-kpi-dot blue"></span></div>
+                <div id="rrFinMeta" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub"><span id="rrFinMetaPct">0% da meta</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Onde Deixamos de Ganhar</span><span class="rr-kpi-dot red"></span></div>
+                <div id="rrFinPerdido" class="rr-kpi-val" style="color: #f87171;">—</div>
+                <div class="rr-kpi-sub"><span id="rrFinPerdidoSub">Cliente: R$ 0 • Serrana: R$ 0</span></div>
+            </div>
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Potencial de Faturamento</span><span class="rr-kpi-dot amber"></span></div>
+                <div id="rrFinPotencial" class="rr-kpi-val" style="color: #fbbf24;">—</div>
+                <div class="rr-kpi-sub"><span id="rrFinPotencialSub">Captura: 100%</span></div>
+            </div>
+        </div>
+
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-chart-bar" style="color: #34d399;"></i> Faturamento × Perdas × Meta Diária (R$)</h3>
+                        <p>Evolução financeira consolidada no mês</p>
+                    </div>
+                </div>
+                <div id="rrChartFinEvolucao" class="rr-chart-box"></div>
+            </div>
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-hand-holding-usd" style="color: #f87171;"></i> Pareto — Onde Deixamos de Ganhar (R$)</h3>
+                        <p>Principais motivos de perda financeira</p>
+                    </div>
+                </div>
+                <div id="rrChartFinPareto" class="rr-chart-box"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== PILAR 5: PLANO DE AÇÃO ==================== -->
     <section id="rrPane-plano_acao" class="rr-pane">
         <!-- KPIs do Plano de Ação -->
         <div class="rr-kpi-grid">

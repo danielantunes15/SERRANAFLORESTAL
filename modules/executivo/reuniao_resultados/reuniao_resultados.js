@@ -47,7 +47,7 @@ window.initGerencialReuniaoResultados = async function() {
 // ==================== NAVEGAÇÃO ENTRE PILARES ====================
 window.alternarAbaRR = async function(aba) {
     window.rrState.abaAtiva = aba;
-    ['rh_ssma', 'operacional', 'manutencao', 'plano_acao'].forEach(nome => {
+    ['rh_ssma', 'operacional', 'manutencao', 'financeiro', 'plano_acao'].forEach(nome => {
         document.getElementById(`rrTabBtn-${nome}`)?.classList.toggle('active', nome === aba);
         document.getElementById(`rrPane-${nome}`)?.classList.toggle('active', nome === aba);
     });
@@ -74,6 +74,8 @@ window.carregarAbaEspecificaRR = async function(aba) {
             await window.carregarPilarOperacional(filtros);
         } else if (aba === 'manutencao' && typeof window.carregarPilarManutencao === 'function') {
             await window.carregarPilarManutencao(filtros);
+        } else if (aba === 'financeiro' && typeof window.carregarPilarFinanceiro === 'function') {
+            await window.carregarPilarFinanceiro(filtros);
         } else if (aba === 'plano_acao' && typeof window.carregarPilarPlanoAcao === 'function') {
             await window.carregarPilarPlanoAcao(filtros);
         }
@@ -121,7 +123,6 @@ window.carregarFiliaisRR = async function(usarFilialLogada = false) {
     });
     sel.innerHTML = html;
 
-    // Na abertura do menu, prioriza a filial logada para evitar carregar dados de todas as filiais sem necessidade
     let valorFinal = usarFilialLogada ? filialLogada : (valorAnterior || filialLogada);
     const existeOpcao = Array.from(sel.options).some(opt => String(opt.value) === String(valorFinal));
     sel.value = existeOpcao ? valorFinal : 'TODAS';
