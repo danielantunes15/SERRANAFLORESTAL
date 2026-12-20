@@ -41,7 +41,7 @@
             </button>
             <button id="rrTabBtn-manutencao" class="rr-tab-btn" onclick="window.alternarAbaRR('manutencao')">
                 <i class="fas fa-tools"></i> Manutenção
-                <span class="rr-tab-status">Em breve</span>
+                <span class="rr-tab-status">Ativo</span>
             </button>
             <button id="rrTabBtn-financeiro" class="rr-tab-btn" onclick="window.alternarAbaRR('financeiro')">
                 <i class="fas fa-dollar-sign"></i> Financeiro
@@ -398,12 +398,217 @@
         </div>
     </section>
 
-    <!-- ==================== PILAR 3: MANUTENÇÃO ==================== -->
+    <!-- ==================== PILAR 3: MANUTENÇÃO & ALMOXARIFADO ==================== -->
     <section id="rrPane-manutencao" class="rr-pane">
-        <div class="rr-placeholder-box">
-            <i class="fas fa-tools"></i>
-            <h3>Pilar Manutenção — Pronto para Integração</h3>
-            <p>Envie os arquivos de Gestão de O.S., Disponibilidade Mecânica (DM) ou Custos de Manutenção para consolidarmos MTBF, MTTR, backlog de O.S. e disponibilidade da frota aqui.</p>
+        <!-- 8 KPIs Executivos -->
+        <div class="rr-kpi-grid">
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">DM Frota (Tritrem)</span><span class="rr-kpi-dot green"></span></div>
+                <div id="rrManDmFrota" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManDmFrotaSub">Meta: 90,0%</span>
+                    <span id="rrManDmFrotaVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">DM Gruas</span><span class="rr-kpi-dot green"></span></div>
+                <div id="rrManDmGrua" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManDmGruaSub">0 gruas ativas</span>
+                    <span id="rrManDmGruaVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">O.S. Abertas (Backlog)</span><span class="rr-kpi-dot amber"></span></div>
+                <div id="rrManOsAbertas" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManOsAbertasSub">0 atrasadas • 0 S.O.S</span>
+                    <span id="rrManOsAbertasBadge" class="rr-pill ok">Em Dia</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">O.S. no Mês</span><span class="rr-kpi-dot blue"></span></div>
+                <div id="rrManOsMes" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManOsMesSub">0 concluídas</span>
+                    <span id="rrManOsMesVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">MTTR (Tempo Médio O.S.)</span><span class="rr-kpi-dot purple"></span></div>
+                <div id="rrManMttr" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManMttrSub">Média das concluídas</span>
+                    <span id="rrManMttrVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Custo Peças (Mês)</span><span class="rr-kpi-dot red"></span></div>
+                <div id="rrManCustoPecas" class="rr-kpi-val" style="color: #fbbf24;">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManCustoPecasSub">0 peças aplicadas</span>
+                    <span id="rrManCustoPecasVar" class="rr-pill info">—</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Estoque Crítico (Almox.)</span><span class="rr-kpi-dot red"></span></div>
+                <div id="rrManEstoqueCritico" class="rr-kpi-val" style="color: #f87171;">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManEstoqueCriticoSub">0 itens zerados</span>
+                    <span id="rrManEstoqueBadge" class="rr-pill ok">Normal</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Valor em Estoque</span><span class="rr-kpi-dot blue"></span></div>
+                <div id="rrManValorEstoque" class="rr-kpi-val" style="color: #38bdf8;">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrManValorEstoqueSub">0 itens cadastrados</span>
+                    <span class="rr-pill info">Almoxarifado</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4 Gráficos Executivos -->
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-chart-line" style="color: #34d399;"></i> Evolução Diária da DM — Frota (%)</h3>
+                        <p>Disponibilidade Mecânica diária vs. Meta de 90%</p>
+                    </div>
+                </div>
+                <div id="rrChartManDmDiaria" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-truck" style="color: #fbbf24;"></i> Top 8 Frotas por Custo de Peças (R$)</h3>
+                        <p>Veículos com maior consumo de peças aprovadas no mês</p>
+                    </div>
+                </div>
+                <div id="rrChartManCustoFrota" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-wrench" style="color: #38bdf8;"></i> Distribuição de O.S. por Tipo</h3>
+                        <p>Volume de ocorrências abertas no mês por classificação</p>
+                    </div>
+                </div>
+                <div id="rrChartManOsTipo" class="rr-chart-box"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-cubes" style="color: #a855f7;"></i> Custo de Peças por Compartimento (R$)</h3>
+                        <p>Distribuição entre Cavalo, 1º, 2º e 3º Compartimentos</p>
+                    </div>
+                </div>
+                <div id="rrChartManCompartimento" class="rr-chart-box"></div>
+            </div>
+        </div>
+
+        <!-- Comparativo Mensal + Alertas Oficina & Almoxarifado -->
+        <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exchange-alt" style="color: #34d399;"></i> Evolução Mensal (Atual × Anterior)</h3>
+                        <p>Comparativo de confiabilidade, backlog e custos de oficina</p>
+                    </div>
+                    <span id="rrManCompPeriodoBadge" class="rr-pill info">—</span>
+                </div>
+                <div class="pa-table-wrap" style="border: none; background: transparent;">
+                    <table class="pa-table">
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th style="text-align: right;">Mês Anterior</th>
+                                <th style="text-align: right;">Mês Atual</th>
+                                <th style="text-align: right;">Evolução</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rrManCompTbody">
+                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exclamation-triangle" style="color: #f87171;"></i> Pontos de Atenção — Oficina &amp; Almoxarifado</h3>
+                        <p>Pendências críticas de manutenção e reposição de estoque</p>
+                    </div>
+                </div>
+                <div id="rrManAlertasLista" class="rr-insight-list"></div>
+            </div>
+        </div>
+
+        <!-- Painel Inferior: Top 7 Ofensores (Exclui Preventiva, Revisão e S.O.S) -->
+        <div class="rr-card">
+            <div class="rr-card-head">
+                <div>
+                    <h3><i class="fas fa-trophy" style="color: #fbbf24;"></i> Top 7 Abertura de O.S. Corretivas — Máquinas &amp; Colaboradores</h3>
+                    <p>Clique sobre qualquer frota, grua, motorista ou operador para ver o histórico de problemas e horas paradas (desconsidera Preventiva, Revisão e S.O.S)</p>
+                </div>
+                <span class="rr-pill warn" style="font-size: 0.74rem; padding: 4px 10px;">
+                    Somente Corretivas / Não Programadas
+                </span>
+            </div>
+
+            <div class="rr-charts-grid" style="margin-top: 6px;">
+                <div class="rr-card" style="background: rgba(15, 23, 42, 0.55);">
+                    <div class="rr-card-head">
+                        <div>
+                            <h3><i class="fas fa-truck" style="color: #38bdf8;"></i> Top 7 Frotas</h3>
+                            <p>Cavalos / Tritrens com mais O.S. no mês</p>
+                        </div>
+                    </div>
+                    <div id="rrManTopFrotas" class="rr-insight-list"></div>
+                </div>
+
+                <div class="rr-card" style="background: rgba(15, 23, 42, 0.55);">
+                    <div class="rr-card-head">
+                        <div>
+                            <h3><i class="fas fa-id-card" style="color: #a855f7;"></i> Top 7 Motoristas</h3>
+                            <p>Condutores com mais aberturas de O.S.</p>
+                        </div>
+                    </div>
+                    <div id="rrManTopMotoristas" class="rr-insight-list"></div>
+                </div>
+
+                <div class="rr-card" style="background: rgba(15, 23, 42, 0.55);">
+                    <div class="rr-card-head">
+                        <div>
+                            <h3><i class="fas fa-tractor" style="color: #34d399;"></i> Top 7 Gruas</h3>
+                            <p>Máquinas de carregamento com mais O.S.</p>
+                        </div>
+                    </div>
+                    <div id="rrManTopGruas" class="rr-insight-list"></div>
+                </div>
+
+                <div class="rr-card" style="background: rgba(15, 23, 42, 0.55);">
+                    <div class="rr-card-head">
+                        <div>
+                            <h3><i class="fas fa-hard-hat" style="color: #fbbf24;"></i> Top 7 Operadores</h3>
+                            <p>Operadores de grua com mais aberturas de O.S.</p>
+                        </div>
+                    </div>
+                    <div id="rrManTopOperadores" class="rr-insight-list"></div>
+                </div>
+            </div>
         </div>
     </section>
 
@@ -692,5 +897,43 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: DETALHES RANKING MANUTENÇÃO ==================== -->
+<div id="modalDetalhesRankingManutRR" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div class="custom-modal" style="background: #1e293b; border: 1px solid rgba(148,163,184,0.22); border-radius: 14px; width: 100%; max-width: 820px; padding: 24px; max-height: 88vh; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 25px 50px rgba(0,0,0,0.65);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 14px;">
+            <div>
+                <h3 id="rrManModalTitulo" style="margin: 0; color: #f8fafc; font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-tools" style="color: #38bdf8;"></i> Detalhamento de O.S.
+                </h3>
+                <p id="rrManModalSubtitulo" style="margin: 4px 0 0 0; font-size: 0.78rem; color: #94a3b8;">
+                    Ocorrências corretivas registradas no mês (sem Preventiva, Revisão ou S.O.S)
+                </p>
+            </div>
+            <button onclick="window.fecharModalRankingManutRR()" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+            <div style="background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.14); border-radius: 10px; padding: 12px; text-align: center;">
+                <span style="display: block; font-size: 0.7rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Total de O.S.</span>
+                <strong id="rrManModalQtdOS" style="font-size: 1.35rem; color: #38bdf8;">0</strong>
+            </div>
+            <div style="background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.14); border-radius: 10px; padding: 12px; text-align: center;">
+                <span style="display: block; font-size: 0.7rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Horas Paradas Perdidas</span>
+                <strong id="rrManModalHorasTotal" style="font-size: 1.35rem; color: #f87171;">00h 00m</strong>
+            </div>
+            <div style="background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.14); border-radius: 10px; padding: 12px; text-align: center;">
+                <span style="display: block; font-size: 0.7rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Média por O.S.</span>
+                <strong id="rrManModalMediaOS" style="font-size: 1.35rem; color: #fbbf24;">00h 00m</strong>
+            </div>
+        </div>
+
+        <div style="overflow-y: auto; flex: 1; padding-right: 4px;" id="rrManModalListaOS" class="rr-insight-list"></div>
+
+        <div style="display: flex; justify-content: flex-end; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 12px;">
+            <button type="button" class="rr-btn" onclick="window.fecharModalRankingManutRR()">Fechar</button>
+        </div>
     </div>
 </div>
