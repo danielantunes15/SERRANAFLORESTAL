@@ -83,13 +83,15 @@ window.MAPA_MENUS = [
     { id: 'producao_frota', label: 'Produção e Faturamento', setor: 'Gerencial', icon: 'fas fa-money-bill-wave' },
     { id: 'desempenho_frota', label: 'Desempenho da Frota', setor: 'Gerencial', icon: 'fas fa-truck-fast' },
     { id: 'evolucao_fazendas', label: 'Evolução das Fazendas', setor: 'Gerencial', icon: 'fas fa-seedling' },
-    { id: 'visao_executiva', label: 'Visão Executiva (Global)', setor: 'Gerencial', icon: 'fas fa-globe-americas' },
     { id: 'tarifador', label: 'Tarifador', setor: 'Gerencial', icon: 'fas fa-calculator' },
     { id: 'configuracoes_gerenciais', label: 'Configurações Gerenciais', setor: 'Gerencial', icon: 'fas fa-cog' },
     { id: 'sla', label: 'SLA', setor: 'Gerencial', icon: 'fas fa-chart-line' },
     { id: 'qdp_dif', label: 'QDP - DIF', setor: 'Gerencial', icon: 'fas fa-chart-bar' },
     { id: 'gerencial_perdas', label: 'Perdas', setor: 'Gerencial', icon: 'fas fa-hand-holding-usd' },
     { id: 'gerencial_reuniao_resultados', label: 'Reunião de Resultados', setor: 'Gerencial', icon: 'fas fa-chalkboard-user' },
+
+    // --- MÓDULO: EXECUTIVO (EXCLUSIVO ADMIN / SUPERADMIN) ---
+    { id: 'visao_executiva', label: 'Visão Executiva (Global)', setor: 'Executivo', icon: 'fas fa-globe-americas' },
 
     // --- MÓDULO: TECNOLOGIA (EXCLUSIVO SUPERADMIN) ---
     { id: 'cadastro_os_classificacoes', label: 'Cadastros de Serviços', setor: 'Tecnologia', icon: 'fas fa-list' },
@@ -101,7 +103,7 @@ window.MAPA_MENUS = [
     { id: 'gestao_acessos', label: 'Menus e Acessos', setor: 'Configurações', icon: 'fas fa-user-shield' }
 ];
 
-const MAX_SETORES_VISIVEIS = 11;
+const MAX_SETORES_VISIVEIS = 12;
 const ATALHOS_HOME_PREFERIDOS = ['escala', 'os', 'frota_cadastros', 'almoxarifado', 'rh_colaboradores', 'ssma_painel'];
 
 const pageCache = {};
@@ -174,13 +176,15 @@ const ROTAS = {
     'producao_frota': 'modules/gerencial/producao_frota/producao_frota.html',
     'desempenho_frota': 'modules/gerencial/desempenho_frota/desempenho_frota.html',
     'evolucao_fazendas': 'modules/gerencial/evolucao_fazendas/evolucao_fazendas.html',
-    'visao_executiva': 'modules/gerencial/visao_executiva/visao_executiva.html',
     'tarifador': 'modules/gerencial/tarifador/tarifador.html',
     'configuracoes_gerenciais': 'modules/gerencial/configuracoes_gerenciais/configuracoes_gerenciais.html',
     'sla': 'modules/gerencial/sla/sla.html',
     'qdp_dif': 'modules/gerencial/qdp_dif/qdp_dif.html',
     'gerencial_perdas': 'modules/gerencial/perdas/perdas.html',
     'gerencial_reuniao_resultados': 'modules/gerencial/reuniao_resultados/reuniao_resultados.html',
+
+    // --- ROTAS: EXECUTIVO ---
+    'visao_executiva': 'modules/executivo/visao_executiva/visao_executiva.html',
 
     'jornadas': 'modules/monitoramento/jornadas/jornadas.html',
     'historico_producao': 'modules/monitoramento/historico/historico.html',
@@ -206,7 +210,7 @@ const ROTAS = {
     'frota_leves': 'modules/gestao_frotas/frotas_leves/frotas_leves.html'
 };
 
-const VERSAO_SISTEMA = "1.0.44";
+const VERSAO_SISTEMA = "1.0.45";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -561,6 +565,7 @@ window.renderizarMenu = async function() {
 
     const usuarioPodeVerMenu = (menu) => {
         if (menu.setor === 'Tecnologia') return isSuperAdmin;
+        if (menu.setor === 'Executivo') return isAdmin;
         return meusMenus.includes(menu.id) || isAdmin;
     };
 
@@ -800,6 +805,7 @@ window.getIconSetor = function(setor) {
         'Indicadores': 'fas fa-chart-line',
         'Monitoramento': 'fas fa-desktop',
         'Gerencial': 'fas fa-briefcase',
+        'Executivo': 'fas fa-user-tie',
         'Tecnologia': 'fas fa-microchip',
         'Global': 'fas fa-globe',
         'Configurações': 'fas fa-cog',
@@ -1029,6 +1035,22 @@ window.navegarPara = async function(pagina, elementoClicado) {
                 window.mostrarToast('Acesso restrito apenas para usuários SuperAdmin.', 'error');
             } else {
                 alert('Acesso restrito apenas para usuários SuperAdmin.');
+            }
+            return;
+        }
+    }
+
+    if (menuDestino && menuDestino.setor === 'Executivo') {
+        const isAdminOuSuper = (
+            typeof currentUser !== 'undefined' &&
+            currentUser &&
+            (currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin' || currentUser.filial_id === null || currentUser.is_global_session === true)
+        );
+        if (!isAdminOuSuper) {
+            if (typeof window.mostrarToast === 'function') {
+                window.mostrarToast('Acesso restrito apenas para Administradores e SuperAdmin.', 'error');
+            } else {
+                alert('Acesso restrito apenas para Administradores e SuperAdmin.');
             }
             return;
         }
