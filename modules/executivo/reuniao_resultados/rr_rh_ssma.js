@@ -1,8 +1,13 @@
 // ==================== modules/executivo/reuniao_resultados/rr_rh_ssma.js ====================
-// Pilar 1: Indicadores Executivos de Pessoas (RH), Vagas em Aberto & Segurança (SSMA)
+// Pilar 1: Parte 1 (SSMA + Visitas ao Campo & Campanhas) e Parte 2 (RH + Vagas em Aberto)
+
+window.rrAcoesCampoCache = {
+    registros: [],
+    participantes: []
+};
 
 window.carregarPilarRHSSMA = async function(filtros) {
-    const { filialId, ano, mes, chaveMes } = filtros;
+    const { filialId, ano, mes, chaveMes, dataInicio, dataFim } = filtros;
     const f = (q) => window.rrAplicarFiltroFilial(q, filialId);
 
     const [
@@ -14,7 +19,9 @@ window.carregarPilarRHSSMA = async function(filtros) {
         resDocs,
         resDesvios,
         resVagas,
-        resCC
+        resCC,
+        resAcoesCampo,
+        resAcoesPart
     ] = await Promise.all([
         f(window.supabaseClient.from('rh_colaboradores').select('*')),
         f(window.supabaseClient.from('rh_absenteismo').select('*')),
@@ -24,7 +31,15 @@ window.carregarPilarRHSSMA = async function(filtros) {
         f(window.supabaseClient.from('ssma_colaborador_documentos').select('*')),
         f(window.supabaseClient.from('ssma_desvios_incidentes').select('id, status, gravidade, filial_id')),
         f(window.supabaseClient.from('rh_vagas').select('*')),
-        window.supabaseClient.from('centro_custo').select('id, codigo, nome')
+        window.supabaseClient.from('centro_custo').select('id, codigo, nome'),
+        f(window.supabaseClient
+            .from('ssma_dds_registros')
+            .select('*')
+            .gte('data_dds', dataInicio)
+            .lte('data_dds', dataFim)
+            .order('data_dds', { ascending: false })
+            .order('id', { ascending: false })),
+        f(window.supabaseClient.from('ssma_dds_participantes').select('id, dds_id, colaborador_nome, colaborador_funcao'))
     ]);
 
     const colabsTodos = resColabs.data || [];
@@ -32,6 +47,15 @@ window.carregarPilarRHSSMA = async function(filtros) {
         const st = String(c.status || '').toLowerCase();
         return st !== 'inativo' && st !== 'desligado';
     });
+
+    const acoesCampo = resAcoesCampo.data || [];
+    const idsAcoes = new Set(acoesCampo.map(a => a.id));
+    const acoesParticipantes = (resAcoesPart.data || []).filter(p => idsAcoes.has(p.dds_id));
+
+    window.rrAcoesCampoCache = {
+        registros: acoesCampo,
+        participantes: acoesParticipantes
+    };
 
     const dados = {
         colabsTodos,
@@ -43,7 +67,9 @@ window.carregarPilarRHSSMA = async function(filtros) {
         ssmaDocs: resDocs.data || [],
         ssmaDesvios: resDesvios.data || [],
         vagas: resVagas.data || [],
-        centrosCusto: resCC.data || []
+        centrosCusto: resCC.data || [],
+        acoesCampo,
+        acoesParticipantes
     };
 
     window.renderizarPilarRHSSMA(dados, ano, mes, chaveMes);
@@ -82,65 +108,22 @@ window.calcularTurnoverRR = function(colabsTodos, ano, mes) {
     return { admissoes, desligamentos, taxa: Number(taxa.toFixed(2)) };
 };
 
+window.rrEscHTML = function(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
 window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     const hojeIso = hoje.toISOString().slice(0, 10);
 
-    // 1. Efetivo e Passivo de Férias
+    // ==================== 1. CÁLCULOS SSMA ====================
     const totalAtivos = d.colabsAtivos.length;
-    let emFerias = 0;
-    let feriasVencidas = 0;
-    let feriasVencer60 = 0;
-
-    d.colabsAtivos.forEach(c => {
-        const st = String(c.status || '').toLowerCase();
-        const feriasColab = d.ferias.filter(f =>
-            String(f.colaborador_id) === String(c.id) &&
-            ['Concluída', 'Em Gozo', 'Aprovada'].includes(f.status)
-        );
-
-        const estaEmGozo = (st === 'férias' || st === 'ferias') || feriasColab.some(f => {
-            const ini = String(f.data_inicio || '').slice(0, 10);
-            const fim = String(f.data_fim || '').slice(0, 10);
-            return f.status === 'Em Gozo' || (f.status === 'Aprovada' && ini <= hojeIso && fim >= hojeIso);
-        });
-        if (estaEmGozo) emFerias++;
-
-        if (!c.data_admissao) return;
-        let aqInicio;
-        if (feriasColab.length > 0) {
-            const ord = [...feriasColab].sort((a, b) => String(b.periodo_aquisitivo_fim || '').localeCompare(String(a.periodo_aquisitivo_fim || '')));
-            if (ord[0].periodo_aquisitivo_fim) {
-                aqInicio = new Date(String(ord[0].periodo_aquisitivo_fim).slice(0, 10) + 'T00:00:00');
-                aqInicio.setDate(aqInicio.getDate() + 1);
-            } else {
-                aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
-            }
-        } else {
-            aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
-        }
-
-        const aqFim = new Date(aqInicio);
-        aqFim.setFullYear(aqFim.getFullYear() + 1);
-        aqFim.setDate(aqFim.getDate() - 1);
-
-        const limite = new Date(aqFim);
-        limite.setMonth(limite.getMonth() + 11);
-        const diasRest = Math.ceil((limite.getTime() - hoje.getTime()) / 86400000);
-
-        if (diasRest < 0) feriasVencidas++;
-        else if (diasRest <= 60) feriasVencer60++;
-    });
-
-    // 2. Turnover e Atestados do Mês
-    const turnoverAtual = window.calcularTurnoverRR(d.colabsTodos, ano, mes);
-    const atestadosMes = d.absenteismo.filter(a =>
-        a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(chaveMes)
-    );
-    const pctAbs = totalAtivos > 0 ? ((atestadosMes.length / totalAtivos) * 100) : 0;
-
-    // 3. SSMA: Placar, Conformidade e Categorias
     let diasSemAcidente = 0;
     let recorde = 0;
     let metaConformidade = 95;
@@ -205,7 +188,65 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     const conformidadePct = totalAtivos > 0 ? ((aptos / totalAtivos) * 100) : 100;
     const desviosAbertos = d.ssmaDesvios.filter(x => x.status !== 'CONCLUIDO').length;
 
-    // 4. Vagas em Aberto (RH)
+    // Visitas ao Campo & Campanhas/DDS no Período
+    const visitasCampo = (d.acoesCampo || []).filter(a => a.tipo_registro === 'VISITA_CAMPO');
+    const campanhasDds = (d.acoesCampo || []).filter(a => a.tipo_registro !== 'VISITA_CAMPO');
+    const idsVisitas = new Set(visitasCampo.map(v => v.id));
+    const idsCampanhas = new Set(campanhasDds.map(c => c.id));
+    const partVisitas = (d.acoesParticipantes || []).filter(p => idsVisitas.has(p.dds_id)).length;
+    const partCampanhas = (d.acoesParticipantes || []).filter(p => idsCampanhas.has(p.dds_id)).length;
+
+    // ==================== 2. CÁLCULOS RH ====================
+    let emFerias = 0;
+    let feriasVencidas = 0;
+    let feriasVencer60 = 0;
+
+    d.colabsAtivos.forEach(c => {
+        const st = String(c.status || '').toLowerCase();
+        const feriasColab = d.ferias.filter(f =>
+            String(f.colaborador_id) === String(c.id) &&
+            ['Concluída', 'Em Gozo', 'Aprovada'].includes(f.status)
+        );
+
+        const estaEmGozo = (st === 'férias' || st === 'ferias') || feriasColab.some(f => {
+            const ini = String(f.data_inicio || '').slice(0, 10);
+            const fim = String(f.data_fim || '').slice(0, 10);
+            return f.status === 'Em Gozo' || (f.status === 'Aprovada' && ini <= hojeIso && fim >= hojeIso);
+        });
+        if (estaEmGozo) emFerias++;
+
+        if (!c.data_admissao) return;
+        let aqInicio;
+        if (feriasColab.length > 0) {
+            const ord = [...feriasColab].sort((a, b) => String(b.periodo_aquisitivo_fim || '').localeCompare(String(a.periodo_aquisitivo_fim || '')));
+            if (ord[0].periodo_aquisitivo_fim) {
+                aqInicio = new Date(String(ord[0].periodo_aquisitivo_fim).slice(0, 10) + 'T00:00:00');
+                aqInicio.setDate(aqInicio.getDate() + 1);
+            } else {
+                aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
+            }
+        } else {
+            aqInicio = new Date(String(c.data_admissao).slice(0, 10) + 'T00:00:00');
+        }
+
+        const aqFim = new Date(aqInicio);
+        aqFim.setFullYear(aqFim.getFullYear() + 1);
+        aqFim.setDate(aqFim.getDate() - 1);
+
+        const limite = new Date(aqFim);
+        limite.setMonth(limite.getMonth() + 11);
+        const diasRest = Math.ceil((limite.getTime() - hoje.getTime()) / 86400000);
+
+        if (diasRest < 0) feriasVencidas++;
+        else if (diasRest <= 60) feriasVencer60++;
+    });
+
+    const turnoverAtual = window.calcularTurnoverRR(d.colabsTodos, ano, mes);
+    const atestadosMes = d.absenteismo.filter(a =>
+        a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(chaveMes)
+    );
+    const pctAbs = totalAtivos > 0 ? ((atestadosMes.length / totalAtivos) * 100) : 0;
+
     const vagasAbertas = (d.vagas || []).filter(v =>
         ['ABERTA', 'EM_SELECAO'].includes(v.status) && ((v.qtd_vagas || 1) - (v.qtd_preenchidas || 0)) > 0
     );
@@ -217,13 +258,43 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     const vagasUrgentes = vagasAbertas.filter(v => v.prioridade === 'URGENTE').length;
     const fmtMoeda = (val) => (parseFloat(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    // 5. Atualiza KPIs
+    // ==================== 3. ATUALIZA KPIs SSMA ====================
     window.rrSetText('rrDiasSemAcidente', diasSemAcidente);
     window.rrSetText('rrRecordeAcidente', `${recorde} dias`);
     window.rrSetText('rrConformidadeSSMA', `${conformidadePct.toFixed(1)}%`);
     window.rrSetText('rrMetaConformidade', `${metaConformidade.toFixed(0)}%`);
     window.rrSetText('rrDesviosAbertos', desviosAbertos);
 
+    window.rrSetText('rrKpiEquipeApta', `${conformidadePct.toFixed(1)}%`);
+    window.rrSetText('rrKpiEquipeAptaSub', `${aptos} de ${totalAtivos} colaboradores aptos`);
+    const bApt = document.getElementById('rrKpiEquipeAptaBadge');
+    if (bApt) {
+        if (conformidadePct >= metaConformidade) { bApt.className = 'rr-pill ok'; bApt.textContent = 'Na Meta'; }
+        else if (conformidadePct >= metaConformidade - 5) { bApt.className = 'rr-pill warn'; bApt.textContent = 'Abaixo da Meta'; }
+        else { bApt.className = 'rr-pill danger'; bApt.textContent = 'Alerta'; }
+    }
+
+    window.rrSetText('rrKpiDocsVencidos', docsVencidos);
+    window.rrSetText('rrKpiDocsSub', `${docsVencendo} vencendo no alerta`);
+    const bDoc = document.getElementById('rrKpiDocsBadge');
+    if (bDoc) {
+        if (docsVencidos > 0) { bDoc.className = 'rr-pill danger'; bDoc.textContent = 'Crítico'; }
+        else if (docsVencendo > 0) { bDoc.className = 'rr-pill warn'; bDoc.textContent = 'Preventivo'; }
+        else { bDoc.className = 'rr-pill ok'; bDoc.textContent = '100% Em Dia'; }
+    }
+
+    window.rrSetText('rrKpiVisitasCampo', visitasCampo.length);
+    window.rrSetText('rrKpiVisitasCampoSub', `${partVisitas} presentes no período`);
+    const bVis = document.getElementById('rrKpiVisitasCampoBadge');
+    if (bVis) {
+        bVis.className = `rr-pill ${visitasCampo.length > 0 ? 'ok' : 'warn'}`;
+        bVis.textContent = visitasCampo.length > 0 ? 'Ativo' : 'Sem registro';
+    }
+
+    window.rrSetText('rrKpiCampanhasDDS', campanhasDds.length);
+    window.rrSetText('rrKpiCampanhasDDSSub', `${partCampanhas} colaboradores alcançados`);
+
+    // ==================== 4. ATUALIZA KPIs RH ====================
     window.rrSetText('rrKpiEfetivo', totalAtivos);
     window.rrSetText('rrKpiEfetivoSub', `Em férias agora: ${emFerias}`);
 
@@ -248,26 +319,11 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         else { bFer.className = 'rr-pill ok'; bFer.textContent = 'Controlado'; }
     }
 
-    window.rrSetText('rrKpiDocsVencidos', docsVencidos);
-    window.rrSetText('rrKpiDocsSub', `${docsVencendo} vencendo no alerta`);
-    const bDoc = document.getElementById('rrKpiDocsBadge');
-    if (bDoc) {
-        if (docsVencidos > 0) { bDoc.className = 'rr-pill danger'; bDoc.textContent = 'Crítico'; }
-        else if (docsVencendo > 0) { bDoc.className = 'rr-pill warn'; bDoc.textContent = 'Preventivo'; }
-        else { bDoc.className = 'rr-pill ok'; bDoc.textContent = '100% Em Dia'; }
-    }
-
-    window.rrSetText('rrKpiEquipeApta', `${conformidadePct.toFixed(1)}%`);
-    window.rrSetText('rrKpiEquipeAptaSub', `${aptos} de ${totalAtivos} colaboradores aptos`);
-    const bApt = document.getElementById('rrKpiEquipeAptaBadge');
-    if (bApt) {
-        if (conformidadePct >= metaConformidade) { bApt.className = 'rr-pill ok'; bApt.textContent = 'Na Meta'; }
-        else if (conformidadePct >= metaConformidade - 5) { bApt.className = 'rr-pill warn'; bApt.textContent = 'Abaixo da Meta'; }
-        else { bApt.className = 'rr-pill danger'; bApt.textContent = 'Alerta'; }
-    }
-
     window.rrSetText('rrKpiVagasAbertas', totalPosicoesAbertas);
-    window.rrSetText('rrKpiVagasSub', `${vagasAbertas.length} req. • ${fmtMoeda(impactoMensalVagas)}/mês`);
+    const elVagasSub = document.getElementById('rrKpiVagasSub');
+    if (elVagasSub) {
+        elVagasSub.innerHTML = `${vagasAbertas.length} req. • <span class="rr-blur-wrap" onclick="this.classList.toggle('revelado')" title="Clique para mostrar/ocultar"><span class="rr-blur-val">${fmtMoeda(impactoMensalVagas)}/mês</span></span>`;
+    }
     const bVag = document.getElementById('rrKpiVagasBadge');
     if (bVag) {
         if (vagasUrgentes > 0) { bVag.className = 'rr-pill danger'; bVag.textContent = `${vagasUrgentes} urgente(s)`; }
@@ -275,9 +331,16 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         else { bVag.className = 'rr-pill ok'; bVag.textContent = 'Quadro Completo'; }
     }
 
-    window.rrSetText('rrTotalImpactoVagas', `Impacto: ${fmtMoeda(impactoMensalVagas)}/mês`);
+    const elImpactoVagas = document.getElementById('rrTotalImpactoVagas');
+    if (elImpactoVagas) {
+        elImpactoVagas.classList.add('rr-blur-wrap');
+        elImpactoVagas.classList.remove('revelado');
+        elImpactoVagas.title = 'Clique para mostrar/ocultar impacto';
+        elImpactoVagas.onclick = function() { this.classList.toggle('revelado'); };
+        elImpactoVagas.innerHTML = `Impacto: <span class="rr-blur-val">${fmtMoeda(impactoMensalVagas)}/mês</span>`;
+    }
 
-    // 6. Gráficos, Insights e Lista Executiva de Vagas
+    // ==================== 5. RENDERIZAÇÕES ====================
     window.renderizarGraficosRHSSMA(d, ano, mes, catMap);
     window.renderizarInsightsRHSSMA({
         turnoverAtual,
@@ -287,11 +350,138 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         inaptosCount: inaptosSet.size,
         docsVencidos,
         docsVencendo,
-        desviosAbertos
+        desviosAbertos,
+        visitasCount: visitasCampo.length,
+        campanhasCount: campanhasDds.length
     });
+    window.renderizarAcoesCampoSSMARR(d.acoesCampo || [], d.acoesParticipantes || []);
     window.renderizarVagasExecutivasRR(vagasAbertas, d.centrosCusto || [], fmtMoeda);
 };
 
+// ==================== GALERIA DE AÇÕES DE CAMPO & MODAL ====================
+window.renderizarAcoesCampoSSMARR = function(acoes, participantes) {
+    const container = document.getElementById('rrListaAcoesCampoSSMA');
+    window.rrSetText('rrBadgeTotalAcoesCampo', `${acoes.length} ação(ões) no período`);
+    if (!container) return;
+
+    if (!acoes || acoes.length === 0) {
+        container.innerHTML = `
+            <div style="grid-column: 1 / -1; text-align:center; padding:24px; color:#94a3b8; font-size:0.84rem; background:rgba(15,23,42,0.5); border-radius:10px; border:1px dashed rgba(148,163,184,0.2);">
+                Nenhuma visita ao campo, campanha ou DDS registrado no período selecionado.
+            </div>
+        `;
+        return;
+    }
+
+    const labelTipo = {
+        VISITA_CAMPO: 'Visita de Campo',
+        CAMPANHA: 'Campanha',
+        DDS: 'DDS',
+        BLITZ: 'Blitz Educativa'
+    };
+
+    const fmtData = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '-';
+
+    container.innerHTML = acoes.map(a => {
+        const fotos = Array.isArray(a.fotos_urls) ? a.fotos_urls : [];
+        const primeiraFoto = fotos.length > 0 ? (typeof fotos[0] === 'string' ? fotos[0] : fotos[0].url) : null;
+        const qtdPart = participantes.filter(p => p.dds_id === a.id).length;
+        const tipoTxt = labelTipo[a.tipo_registro] || 'DDS';
+        const desc = a.conteudo_resumo || 'Sem descrição detalhada.';
+
+        return `
+            <div class="rr-acao-card" onclick="window.abrirModalAcaoCampoRR(${a.id})">
+                <div class="rr-acao-thumb">
+                    ${primeiraFoto
+                        ? `<img src="${primeiraFoto}" alt="${window.rrEscHTML(a.tema)}" loading="lazy">`
+                        : `<i class="fas fa-hard-hat"></i>`}
+                    <span class="rr-acao-thumb-badge">${tipoTxt}</span>
+                    ${fotos.length > 0 ? `<span class="rr-acao-thumb-count"><i class="fas fa-camera"></i> ${fotos.length}</span>` : ''}
+                </div>
+                <div class="rr-acao-body">
+                    <div class="rr-acao-title">${window.rrEscHTML(a.tema)}</div>
+                    <div class="rr-acao-desc">${window.rrEscHTML(desc)}</div>
+                    <div class="rr-acao-meta">
+                        <span><i class="fas fa-map-marker-alt" style="color:#38bdf8; margin-right:4px;"></i>${window.rrEscHTML(a.local_frente || '-')}</span>
+                        <span>${fmtData(a.data_dds)} • <strong>${qtdPart}</strong> pres.</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.abrirModalAcaoCampoRR = function(id) {
+    const acao = (window.rrAcoesCampoCache.registros || []).find(a => String(a.id) === String(id));
+    if (!acao) return;
+
+    const parts = (window.rrAcoesCampoCache.participantes || []).filter(p => p.dds_id === acao.id);
+    const fotos = Array.isArray(acao.fotos_urls) ? acao.fotos_urls : [];
+    const dataBr = acao.data_dds ? String(acao.data_dds).slice(0, 10).split('-').reverse().join('/') : '-';
+
+    const labelTipo = {
+        VISITA_CAMPO: 'Visita de Campo',
+        CAMPANHA: 'Campanha de Segurança',
+        DDS: 'DDS',
+        BLITZ: 'Blitz Educativa'
+    };
+
+    document.getElementById('rrAcaoModalBadges').innerHTML = `
+        <span class="rr-pill ok">${labelTipo[acao.tipo_registro] || 'DDS'}</span>
+        <span class="rr-pill info">${window.rrEscHTML((acao.categoria || 'SEGURANCA').replace('_', ' '))}</span>
+        <span class="rr-pill warn">${parts.length} presente(s)</span>
+    `;
+    document.getElementById('rrAcaoModalTitulo').textContent = acao.tema || 'Registro de Campo';
+    document.getElementById('rrAcaoModalMeta').textContent =
+        `Data: ${dataBr} (${acao.turno || '-'}) • Local: ${acao.local_frente || '-'} • Responsável: ${acao.instrutor || '-'}`;
+
+    const fotosHtml = fotos.length > 0 ? `
+        <div>
+            <div style="font-size:0.74rem; text-transform:uppercase; color:#94a3b8; font-weight:700; margin-bottom:8px;">Registro Fotográfico (${fotos.length})</div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+                ${fotos.map(f => {
+                    const url = typeof f === 'string' ? f : f.url;
+                    return `<a href="${url}" target="_blank" rel="noopener" style="display:block; border-radius:10px; overflow:hidden; border:1px solid #334155;">
+                        <img src="${url}" style="width:100%; height:190px; object-fit:cover; display:block;" alt="Foto da ação">
+                    </a>`;
+                }).join('')}
+            </div>
+        </div>
+    ` : '';
+
+    const boxTexto = (titulo, texto, cor) => texto ? `
+        <div style="background:rgba(15,23,42,0.7); border:1px solid rgba(148,163,184,0.14); border-left:3px solid ${cor}; border-radius:8px; padding:12px;">
+            <div style="font-size:0.72rem; text-transform:uppercase; color:${cor}; font-weight:700; margin-bottom:5px;">${titulo}</div>
+            <div style="font-size:0.85rem; color:#e2e8f0; line-height:1.5; white-space:pre-line;">${window.rrEscHTML(texto)}</div>
+        </div>
+    ` : '';
+
+    const partsHtml = `
+        <div style="background:rgba(15,23,42,0.7); border:1px solid rgba(148,163,184,0.14); border-radius:8px; padding:12px;">
+            <div style="font-size:0.72rem; text-transform:uppercase; color:#94a3b8; font-weight:700; margin-bottom:8px;">Colaboradores Presentes (${parts.length})</div>
+            ${parts.length === 0
+                ? '<div style="font-size:0.8rem; color:#64748b;">Nenhum colaborador vinculado.</div>'
+                : `<div style="display:flex; flex-wrap:wrap; gap:6px;">
+                    ${parts.map(p => `<span class="rr-pill info" style="padding:4px 9px;">${window.rrEscHTML(p.colaborador_nome)}${p.colaborador_funcao ? ' (' + window.rrEscHTML(p.colaborador_funcao) + ')' : ''}</span>`).join('')}
+                   </div>`}
+        </div>
+    `;
+
+    document.getElementById('rrAcaoModalCorpo').innerHTML =
+        fotosHtml +
+        boxTexto('O que foi feito / Atividades Realizadas', acao.conteudo_resumo || 'Não informado.', '#38bdf8') +
+        boxTexto('Pontos Positivos Observados', acao.pontos_positivos, '#10b981') +
+        boxTexto('Desvios / Ações Corretivas', acao.desvios_observados, '#f59e0b') +
+        partsHtml;
+
+    document.getElementById('modalDetalheAcaoCampoRR').style.display = 'flex';
+};
+
+window.fecharModalAcaoCampoRR = function() {
+    document.getElementById('modalDetalheAcaoCampoRR').style.display = 'none';
+};
+
+// ==================== VAGAS EXECUTIVAS (RH) ====================
 window.renderizarVagasExecutivasRR = function(vagasAbertas, centrosCusto, fmtMoeda) {
     const container = document.getElementById('rrListaVagasExecutivas');
     if (!container) return;
@@ -336,13 +526,17 @@ window.renderizarVagasExecutivasRR = function(vagasAbertas, centrosCusto, fmtMoe
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                     <span class="rr-pill ${prioCls}">${v.prioridade || 'NORMAL'}</span>
                     <span class="rr-pill info">${rest} pos.</span>
-                    <span class="rr-pill ok">${fmtMoeda(impacto)}/mês</span>
+                    <span class="rr-pill ok rr-blur-wrap" onclick="this.classList.toggle('revelado')" title="Clique para mostrar/ocultar valor">
+                        <i class="fas fa-eye" style="font-size:0.65rem; opacity:0.8;"></i>
+                        <span class="rr-blur-val">${fmtMoeda(impacto)}/mês</span>
+                    </span>
                 </div>
             </div>
         `;
     }).join('');
 };
 
+// ==================== GRÁFICOS ====================
 window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
     const labels6m = [];
     const chaves6m = [];
@@ -389,7 +583,6 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
         ]
     });
 
-    // Motivos de Desligamento (12 meses)
     const inicio12m = new Date(anoRef, mesRef - 12, 1);
     const fimRef = new Date(anoRef, mesRef, 0);
     const freqMotivos = {};
@@ -431,7 +624,6 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
         }]
     });
 
-    // Atestados (6 meses)
     const atest6m = chaves6m.map(key =>
         d.absenteismo.filter(a => a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(key)).length
     );
@@ -451,7 +643,6 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
         }]
     });
 
-    // Conformidade SSMA por Categoria
     const cats = Object.values(catMap);
     window.rrInitChart('ssmaCat', 'rrChartSSMACategorias', {
         tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' } },
@@ -467,35 +658,10 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
     });
 };
 
+// ==================== INSIGHTS ====================
 window.renderizarInsightsRHSSMA = function(m) {
     const elRH = document.getElementById('rrInsightsRH');
     const elSSMA = document.getElementById('rrInsightsSSMA');
-
-    if (elRH) {
-        elRH.innerHTML = `
-            <div class="rr-insight-item">
-                <div>
-                    <strong>Passivo de Férias</strong>
-                    <span>${m.feriasVencidas > 0 ? `${m.feriasVencidas} colaborador(es) com período concessivo estourado.` : 'Nenhuma férias vencida no momento.'}</span>
-                </div>
-                <span class="rr-pill ${m.feriasVencidas > 0 ? 'danger' : 'ok'}">${m.feriasVencidas} vencida(s)</span>
-            </div>
-            <div class="rr-insight-item">
-                <div>
-                    <strong>Programação Preventiva (60 dias)</strong>
-                    <span>Colaboradores próximos do limite para concessão de férias.</span>
-                </div>
-                <span class="rr-pill ${m.feriasVencer60 > 0 ? 'warn' : 'ok'}">${m.feriasVencer60} a programar</span>
-            </div>
-            <div class="rr-insight-item">
-                <div>
-                    <strong>Rotatividade &amp; Absenteísmo no Mês</strong>
-                    <span>Turnover em ${m.turnoverAtual.taxa.toFixed(1)}% com ${m.atestadosMesCount} atestado(s) registrado(s).</span>
-                </div>
-                <span class="rr-pill ${m.turnoverAtual.taxa > 5 ? 'danger' : 'info'}">${m.turnoverAtual.taxa.toFixed(1)}%</span>
-            </div>
-        `;
-    }
 
     if (elSSMA) {
         elSSMA.innerHTML = `
@@ -519,6 +685,39 @@ window.renderizarInsightsRHSSMA = function(m) {
                     <span>Ocorrências registradas aguardando fechamento de plano de ação.</span>
                 </div>
                 <span class="rr-pill ${m.desviosAbertos > 0 ? 'warn' : 'ok'}">${m.desviosAbertos} aberto(s)</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Presença da Equipe SSMA em Campo</strong>
+                    <span>${m.visitasCount} visita(s) ao campo e ${m.campanhasCount} campanha(s)/DDS no período.</span>
+                </div>
+                <span class="rr-pill ${(m.visitasCount + m.campanhasCount) > 0 ? 'ok' : 'warn'}">${m.visitasCount + m.campanhasCount} ação(ões)</span>
+            </div>
+        `;
+    }
+
+    if (elRH) {
+        elRH.innerHTML = `
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Passivo de Férias</strong>
+                    <span>${m.feriasVencidas > 0 ? `${m.feriasVencidas} colaborador(es) com período concessivo estourado.` : 'Nenhuma férias vencida no momento.'}</span>
+                </div>
+                <span class="rr-pill ${m.feriasVencidas > 0 ? 'danger' : 'ok'}">${m.feriasVencidas} vencida(s)</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Programação Preventiva (60 dias)</strong>
+                    <span>Colaboradores próximos do limite para concessão de férias.</span>
+                </div>
+                <span class="rr-pill ${m.feriasVencer60 > 0 ? 'warn' : 'ok'}">${m.feriasVencer60} a programar</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Rotatividade &amp; Absenteísmo no Mês</strong>
+                    <span>Turnover em ${m.turnoverAtual.taxa.toFixed(1)}% com ${m.atestadosMesCount} atestado(s) registrado(s).</span>
+                </div>
+                <span class="rr-pill ${m.turnoverAtual.taxa > 5 ? 'danger' : 'info'}">${m.turnoverAtual.taxa.toFixed(1)}%</span>
             </div>
         `;
     }

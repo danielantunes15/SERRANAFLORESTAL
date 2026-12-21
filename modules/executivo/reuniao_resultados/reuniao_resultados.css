@@ -213,6 +213,169 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
+/* Divisores de Bloco (SSMA / RH) */
+.rr-section-divider {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-left: 4px solid #10b981;
+}
+
+.rr-section-divider.rh {
+    border-left-color: #38bdf8;
+    margin-top: 12px;
+}
+
+.rr-section-divider-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.rr-section-divider-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+}
+
+.rr-section-divider.rh .rr-section-divider-icon {
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+}
+
+.rr-section-divider h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.rr-section-divider p {
+    margin: 2px 0 0 0;
+    font-size: 0.76rem;
+    color: #94a3b8;
+}
+
+/* Galeria de Ações de Campo SSMA */
+.rr-acoes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.rr-acao-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.rr-acao-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.rr-acao-thumb {
+    width: 100%;
+    height: 155px;
+    background: #0f172a;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    font-size: 2rem;
+}
+
+.rr-acao-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.rr-acao-thumb-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(15, 23, 42, 0.88);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    font-size: 0.66rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+
+.rr-acao-thumb-count {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    background: rgba(15, 23, 42, 0.88);
+    color: #e2e8f0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+
+.rr-acao-body {
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+}
+
+.rr-acao-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.rr-acao-desc {
+    font-size: 0.77rem;
+    color: #94a3b8;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.rr-acao-meta {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    color: #cbd5e1;
+}
+
 /* Faixa de Segurança Corporativa (Clean) */
 .rr-safety-strip {
     display: flex;
@@ -295,7 +458,7 @@
     margin-top: 2px;
 }
 
-/* Grid de KPIs Executivos (1 linha compacta no desktop sem quebra de texto) */
+/* Grid de KPIs Executivos */
 .rr-kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -816,4 +979,27 @@
     color: #94a3b8;
     display: block;
     margin-bottom: 6px;
+}
+/* Valores sensíveis (Salários / Impacto de Vagas) ocultos com desfoque */
+.rr-blur-wrap {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    user-select: none;
+}
+
+.rr-blur-val {
+    filter: blur(5px);
+    transition: filter 0.2s ease;
+    display: inline-block;
+}
+
+.rr-blur-wrap:hover .rr-blur-val {
+    filter: blur(3.5px);
+}
+
+.rr-blur-wrap.revelado .rr-blur-val {
+    filter: none;
+    user-select: auto;
 }
