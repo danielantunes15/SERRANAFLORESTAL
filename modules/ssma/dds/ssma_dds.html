@@ -3,12 +3,13 @@
     @keyframes fadeInDDS { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
     .ssma-dds-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 15px; }
-    .ssma-dds-header h2 { margin: 0; font-size: 1.7rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; }
-    .ssma-dds-header h2 i { color: #3b82f6; }
+    .ssma-dds-header h2 { margin: 0; font-size: 1.65rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; }
+    .ssma-dds-header h2 i { color: #10b981; }
 
     .ssma-dds-actions { display: flex; flex-wrap: wrap; gap: 10px; }
     .btn-dds { border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s ease; color: #fff; }
     .btn-dds:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn-dds:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
     .btn-dds-dark { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
     .btn-dds-green { background: #10b981; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
     .btn-dds-blue { background: #3b82f6; box-shadow: 0 4px 12px rgba(59,130,246,0.25); }
@@ -36,7 +37,7 @@
 
     /* Filtros */
     .dds-filters { background: rgba(30,41,59,0.75); padding: 16px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
-    .dds-filter-item { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 170px; }
+    .dds-filter-item { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 155px; }
     .dds-filter-item label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
     .dds-filter-item input, .dds-filter-item select { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 0.88rem; outline: none; }
     .dds-filter-item input:focus, .dds-filter-item select:focus { border-color: #3b82f6; }
@@ -49,28 +50,34 @@
     .dds-table td { padding: 12px 14px; color: #e2e8f0; font-size: 0.86rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
     .dds-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
 
-    .dds-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; display: inline-block; white-space: nowrap; }
+    .dds-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; display: inline-block; white-space: nowrap; }
     .dds-badge.seguranca { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.4); }
     .dds-badge.saude { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
     .dds-badge.meio_ambiente { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
     .dds-badge.transito { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
     .dds-badge.campanha { background: rgba(168,85,247,0.18); color: #c084fc; border: 1px solid rgba(168,85,247,0.4); }
 
+    .dds-tipo-pill { padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; display: inline-flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+    .dds-tipo-pill.visita_campo { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .dds-tipo-pill.campanha { background: rgba(168,85,247,0.18); color: #c084fc; border: 1px solid rgba(168,85,247,0.35); }
+    .dds-tipo-pill.dds { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.35); }
+    .dds-tipo-pill.blitz { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+
     .btn-icon-dds { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; }
     .btn-icon-dds:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .btn-icon-dds.sign:hover { background: #10b981; border-color: #10b981; }
+    .btn-icon-dds.foto:hover { background: #0ea5e9; border-color: #0ea5e9; }
     .btn-icon-dds.print:hover { background: #8b5cf6; border-color: #8b5cf6; }
     .btn-icon-dds.del:hover { background: #ef4444; border-color: #ef4444; }
 
     /* Modais */
-    .dds-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; }
-    .dds-modal { background: #0f172a; width: 100%; max-width: 820px; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.55); overflow: hidden; }
-    .dds-modal-header { background: #1e293b; padding: 15px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .dds-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.84); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; overflow-y: auto; }
+    .dds-modal { background: #0f172a; width: 100%; max-width: 900px; max-height: 92vh; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid #334155; box-shadow: 0 25px 50px rgba(0,0,0,0.55); overflow: hidden; }
+    .dds-modal-header { background: #1e293b; padding: 15px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; flex-shrink: 0; }
     .dds-modal-header h3 { margin: 0; color: #fff; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
     .dds-modal-close { background: rgba(239,68,68,0.15); border: none; color: #ef4444; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
     .dds-modal-close:hover { background: #ef4444; color: #fff; }
-    .dds-modal-body { padding: 18px 22px; }
-    .dds-modal-footer { padding: 13px 22px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; }
+    .dds-modal-body { padding: 18px 22px; overflow-y: auto; flex: 1; }
+    .dds-modal-footer { padding: 13px 22px; background: #1e293b; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
 
     .dds-form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
     @media(max-width: 720px) { .dds-form-grid { grid-template-columns: 1fr; } }
@@ -79,15 +86,35 @@
     .dds-field.span-3 { grid-column: span 3; }
     @media(max-width: 720px) { .dds-field.span-2, .dds-field.span-3 { grid-column: span 1; } }
     .dds-field label { font-size: 0.76rem; color: #cbd5e1; font-weight: 600; }
-    .dds-field input, .dds-field select, .dds-field textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 0.88rem; outline: none; }
+    .dds-field input, .dds-field select, .dds-field textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 0.88rem; outline: none; font-family: inherit; }
     .dds-field input:focus, .dds-field select:focus, .dds-field textarea:focus { border-color: #3b82f6; }
 
-    /* Área de Assinatura Digital (Tablet / Mobile Friendly) */
+    /* Upload de Fotos Comprimidas */
+    .dds-foto-box { background: #1e293b; border: 1px dashed #475569; border-radius: 10px; padding: 14px; }
+    .dds-foto-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    .dds-foto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+    .dds-foto-card { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid #334155; background: #0f172a; aspect-ratio: 4/3; }
+    .dds-foto-card img { width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+    .dds-foto-del { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(239,68,68,0.9); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; }
+    .dds-foto-badge-size { position: absolute; bottom: 4px; left: 4px; background: rgba(15,23,42,0.85); color: #34d399; font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+
+    /* Tabs Presença */
+    .presenca-tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+    .presenca-tab-btn { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .presenca-tab-btn.active { background: #10b981; border-color: #10b981; color: #fff; }
+
+    /* Lista Rápida de Colaboradores */
+    .quick-colab-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-right: 4px; }
+    .quick-colab-item { display: flex; align-items: center; gap: 10px; background: #0f172a; border: 1px solid #334155; padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: 0.15s; }
+    .quick-colab-item:hover { border-color: #10b981; }
+    .quick-colab-item input[type="checkbox"] { width: 17px; height: 17px; accent-color: #10b981; cursor: pointer; }
+
+    /* Área de Assinatura Digital */
     .sign-layout { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
     @media(max-width: 850px) { .sign-layout { grid-template-columns: 1fr; } }
     .sign-box { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
     .canvas-wrap { background: #ffffff; border-radius: 10px; border: 2px dashed #64748b; overflow: hidden; margin-top: 8px; touch-action: none; }
-    #canvasAssinaturaDDS { width: 100%; height: 190px; display: block; cursor: crosshair; touch-action: none; }
+    #canvasAssinaturaDDS { width: 100%; height: 180px; display: block; cursor: crosshair; touch-action: none; }
     .lista-assinados-box { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .assinado-item { background: #0f172a; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .assinado-thumb { height: 34px; max-width: 100px; background: #fff; border-radius: 4px; padding: 2px; object-fit: contain; }
@@ -96,12 +123,12 @@
 <div class="ssma-dds-wrap">
     <!-- Cabeçalho -->
     <div class="ssma-dds-header">
-        <h2><i class="fas fa-bullhorn"></i> DDS &amp; Campanhas de Segurança</h2>
+        <h2><i class="fas fa-hard-hat"></i> Visitas de Campo, DDS &amp; Campanhas</h2>
         <div class="ssma-dds-actions">
             <button class="btn-dds btn-dds-dark" onclick="window.initSSMADDS()"><i class="fas fa-sync-alt"></i> Atualizar</button>
             <button class="btn-dds btn-dds-whatsapp" onclick="window.copiarResumoWhatsAppDDS()"><i class="fab fa-whatsapp"></i> Resumo WhatsApp</button>
             <button class="btn-dds btn-dds-purple" onclick="window.exportarExcelDDS()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
-            <button class="btn-dds btn-dds-green" onclick="window.abrirModalDDS()"><i class="fas fa-plus-circle"></i> Novo DDS / Campanha</button>
+            <button class="btn-dds btn-dds-green" onclick="window.abrirModalDDS()"><i class="fas fa-plus-circle"></i> Novo Registro</button>
         </div>
     </div>
 
@@ -109,31 +136,31 @@
     <div class="dds-kpis">
         <div class="dds-kpi-card blue">
             <div class="dds-kpi-top">
-                <span class="dds-kpi-label">DDS Realizados</span>
-                <div class="dds-kpi-icon"><i class="fas fa-bullhorn"></i></div>
+                <span class="dds-kpi-label">Ações Realizadas</span>
+                <div class="dds-kpi-icon"><i class="fas fa-clipboard-check"></i></div>
             </div>
             <div class="dds-kpi-val" id="kpiDdsTotal">0</div>
-            <div class="dds-kpi-sub">No filtro atual</div>
+            <div class="dds-kpi-sub">Visitas, DDS e Campanhas</div>
         </div>
         <div class="dds-kpi-card green">
             <div class="dds-kpi-top">
-                <span class="dds-kpi-label">Assinaturas Coletadas</span>
-                <div class="dds-kpi-icon"><i class="fas fa-signature"></i></div>
+                <span class="dds-kpi-label">Colaboradores Alcançados</span>
+                <div class="dds-kpi-icon"><i class="fas fa-users"></i></div>
             </div>
             <div class="dds-kpi-val" id="kpiDdsParticipantes">0</div>
-            <div class="dds-kpi-sub">Presenças confirmadas</div>
+            <div class="dds-kpi-sub">Presenças registradas</div>
         </div>
         <div class="dds-kpi-card purple">
             <div class="dds-kpi-top">
-                <span class="dds-kpi-label">Média por DDS</span>
-                <div class="dds-kpi-icon"><i class="fas fa-users"></i></div>
+                <span class="dds-kpi-label">Visitas &amp; Campanhas</span>
+                <div class="dds-kpi-icon"><i class="fas fa-bullhorn"></i></div>
             </div>
-            <div class="dds-kpi-val" id="kpiDdsMedia">0</div>
-            <div class="dds-kpi-sub">Colaboradores por diálogo</div>
+            <div class="dds-kpi-val" id="kpiDdsVisitasCampanhas">0</div>
+            <div class="dds-kpi-sub">Ações de campo no filtro</div>
         </div>
         <div class="dds-kpi-card orange">
             <div class="dds-kpi-top">
-                <span class="dds-kpi-label">DDS no Mês Atual</span>
+                <span class="dds-kpi-label">Registros no Mês</span>
                 <div class="dds-kpi-icon"><i class="fas fa-calendar-check"></i></div>
             </div>
             <div class="dds-kpi-val" id="kpiDdsMes">0</div>
@@ -144,8 +171,18 @@
     <!-- Filtros -->
     <div class="dds-filters">
         <div class="dds-filter-item" style="flex: 2;">
-            <label>Buscar (Tema, Local, Instrutor)</label>
+            <label>Buscar (Tema, Local, Responsável, O que foi feito)</label>
             <input type="text" id="filtroDdsBusca" placeholder="Digite para buscar..." onkeyup="window.aplicarFiltrosDDS()">
+        </div>
+        <div class="dds-filter-item">
+            <label>Tipo de Ação</label>
+            <select id="filtroDdsTipo" onchange="window.aplicarFiltrosDDS()">
+                <option value="">Todos</option>
+                <option value="VISITA_CAMPO">Visita de Campo</option>
+                <option value="CAMPANHA">Campanha</option>
+                <option value="DDS">DDS</option>
+                <option value="BLITZ">Blitz Educativa</option>
+            </select>
         </div>
         <div class="dds-filter-item">
             <label>Categoria</label>
@@ -177,53 +214,63 @@
                 <thead>
                     <tr>
                         <th>Data / Turno</th>
-                        <th>Tema do DDS / Campanha</th>
+                        <th>Tipo &amp; Tema / Ação</th>
                         <th>Categoria</th>
                         <th>Local / Frente</th>
-                        <th>Instrutor</th>
-                        <th style="text-align:center;">Participantes</th>
+                        <th>Responsável</th>
+                        <th style="text-align:center;">Fotos</th>
+                        <th style="text-align:center;">Presentes</th>
                         <th style="text-align:right;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyDDS">
-                    <tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
+                    <tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Carregando...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 </div>
 
-<!-- MODAL 1: Cadastrar / Editar DDS -->
+<!-- MODAL 1: Cadastrar / Editar Visita, Campanha ou DDS -->
 <div class="dds-modal-overlay" id="modalCadastroDDS">
     <div class="dds-modal">
         <div class="dds-modal-header">
-            <h3 id="tituloModalDDS"><i class="fas fa-bullhorn" style="color:#10b981;"></i> Novo DDS / Campanha</h3>
+            <h3 id="tituloModalDDS"><i class="fas fa-hard-hat" style="color:#10b981;"></i> Novo Registro de Campo / Campanha</h3>
             <button class="dds-modal-close" onclick="window.fecharModalDDS()"><i class="fas fa-times"></i></button>
         </div>
-        <form id="formCadastroDDS" onsubmit="window.salvarDDS(event)">
+        <form id="formCadastroDDS" onsubmit="window.salvarDDS(event)" style="display:flex; flex-direction:column; overflow:hidden; flex:1;">
             <div class="dds-modal-body">
                 <input type="hidden" id="ddsId">
                 <div class="dds-form-grid">
+                    <div class="dds-field">
+                        <label>Tipo de Ação *</label>
+                        <select id="ddsTipoRegistro" required>
+                            <option value="VISITA_CAMPO">Visita de Campo</option>
+                            <option value="CAMPANHA">Campanha de Segurança</option>
+                            <option value="DDS">DDS (Diálogo Diário)</option>
+                            <option value="BLITZ">Blitz Educativa</option>
+                        </select>
+                    </div>
                     <div class="dds-field">
                         <label>Data *</label>
                         <input type="date" id="ddsData" required>
                     </div>
                     <div class="dds-field">
-                        <label>Hora Início</label>
-                        <input type="time" id="ddsHora">
+                        <label>Hora / Turno *</label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="time" id="ddsHora" style="width:45%;">
+                            <select id="ddsTurno" required style="width:55%;">
+                                <option value="DIA">Dia</option>
+                                <option value="NOITE">Noite</option>
+                                <option value="ADMINISTRATIVO">Adm</option>
+                                <option value="GERAL">Geral</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="dds-field">
-                        <label>Turno *</label>
-                        <select id="ddsTurno" required>
-                            <option value="DIA">Dia</option>
-                            <option value="NOITE">Noite</option>
-                            <option value="ADMINISTRATIVO">Administrativo</option>
-                            <option value="GERAL">Geral</option>
-                        </select>
-                    </div>
+
                     <div class="dds-field span-2">
-                        <label>Tema do DDS / Campanha *</label>
-                        <input type="text" id="ddsTema" required placeholder="Ex: Uso obrigatório de EPIs na amarração de carga">
+                        <label>Título / Tema da Visita ou Campanha *</label>
+                        <input type="text" id="ddsTema" required placeholder="Ex: Visita Técnica Frente 02 - Campanha Maio Amarelo / Uso de EPIs">
                     </div>
                     <div class="dds-field">
                         <label>Categoria *</label>
@@ -235,79 +282,146 @@
                             <option value="CAMPANHA">Campanha Mensal</option>
                         </select>
                     </div>
+
                     <div class="dds-field">
-                        <label>Local / Frente *</label>
-                        <input type="text" id="ddsLocal" required placeholder="Ex: Pátio Mucuri / Frente 02">
+                        <label>Local / Frente / Fazenda *</label>
+                        <input type="text" id="ddsLocal" required placeholder="Ex: Fazenda Boa Vista / Pátio Mucuri">
                     </div>
                     <div class="dds-field">
-                        <label>Instrutor / Aplicador *</label>
-                        <input type="text" id="ddsInstrutor" required placeholder="Nome de quem aplicou">
+                        <label>Técnico / Responsável SSMA *</label>
+                        <input type="text" id="ddsInstrutor" required placeholder="Nome de quem realizou a ação">
                     </div>
                     <div class="dds-field">
                         <label>Duração (Minutos)</label>
-                        <input type="number" id="ddsDuracao" min="1" value="10">
+                        <input type="number" id="ddsDuracao" min="1" value="30">
                     </div>
+
                     <div class="dds-field span-3">
-                        <label>Resumo do Conteúdo Abordado</label>
-                        <textarea id="ddsConteudo" rows="3" placeholder="Principais orientações e pontos discutidos com a equipe..."></textarea>
+                        <label>O que foi feito / Atividades Realizadas *</label>
+                        <textarea id="ddsConteudo" rows="3" required placeholder="Descreva detalhadamente o que foi feito na visita, orientações passadas, entrega de materiais, verificações em campo..."></textarea>
+                    </div>
+
+                    <div class="dds-field span-3" style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                        <div class="dds-field">
+                            <label>Pontos Positivos Observados (Opcional)</label>
+                            <textarea id="ddsPontosPositivos" rows="2" placeholder="Boas práticas da equipe, organização, uso correto de EPIs..."></textarea>
+                        </div>
+                        <div class="dds-field">
+                            <label>Desvios / Ações Corretivas (Opcional)</label>
+                            <textarea id="ddsDesvios" rows="2" placeholder="Pendências encontradas ou orientações corretivas imediatas..."></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Registro de Fotos Comprimidas -->
+                    <div class="dds-field span-3">
+                        <label><i class="fas fa-camera" style="color:#38bdf8;"></i> Registro Fotográfico (Até 4 fotos — compressão automática leve)</label>
+                        <div class="dds-foto-box">
+                            <div class="dds-foto-header">
+                                <span style="font-size:0.78rem; color:#94a3b8;">As fotos são compactadas automaticamente (~80 KB) e salvas no Storage sem pesar o banco.</span>
+                                <label class="btn-dds btn-dds-blue" style="padding:7px 12px; font-size:0.78rem; margin:0; cursor:pointer;">
+                                    <i class="fas fa-camera"></i> Tirar / Anexar Foto
+                                    <input type="file" id="inputFotosDDS" accept="image/*" multiple style="display:none;" onchange="window.processarFotosSelecionadasDDS(this)">
+                                </label>
+                            </div>
+                            <div id="previewFotosDDS" class="dds-foto-grid"></div>
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="dds-modal-footer">
                 <button type="button" class="btn-dds btn-dds-dark" onclick="window.fecharModalDDS()">Cancelar</button>
-                <button type="submit" class="btn-dds btn-dds-green"><i class="fas fa-save"></i> Salvar DDS</button>
+                <button type="submit" id="btnSalvarDDS" class="btn-dds btn-dds-green"><i class="fas fa-save"></i> Salvar Registro</button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- MODAL 2: Lista de Presença e Assinatura Digital (Tablet / Mobile) -->
+<!-- MODAL 2: Colaboradores Presentes (Presença Rápida + Assinatura Digital) -->
 <div class="dds-modal-overlay" id="modalPresencaDDS">
-    <div class="dds-modal" style="max-width: 1020px;">
+    <div class="dds-modal" style="max-width: 1040px;">
         <div class="dds-modal-header">
-            <h3 id="tituloModalPresencaDDS"><i class="fas fa-signature" style="color:#10b981;"></i> Lista de Presença Digital</h3>
+            <h3 id="tituloModalPresencaDDS"><i class="fas fa-users" style="color:#10b981;"></i> Colaboradores Presentes</h3>
             <button class="dds-modal-close" onclick="window.fecharModalPresencaDDS()"><i class="fas fa-times"></i></button>
         </div>
         <div class="dds-modal-body">
             <input type="hidden" id="presencaDdsId">
             <div class="sign-layout">
-                <!-- Coluna Esquerda: Coleta de Assinatura -->
+                <!-- Coluna Esquerda: Seleção Rápida ou Assinatura -->
                 <div class="sign-box">
-                    <div class="dds-field" style="margin-bottom: 12px;">
-                        <label>Selecione o Colaborador *</label>
-                        <select id="presencaColabSelect" style="font-size: 0.95rem; padding: 12px;">
-                            <option value="">Selecione o colaborador...</option>
-                        </select>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <label style="font-size:0.78rem; color:#cbd5e1; font-weight:600;">Assinatura na Tela (Dedo ou Mouse) *</label>
-                        <button type="button" class="btn-dds btn-dds-dark" style="padding:5px 10px; font-size:0.75rem;" onclick="window.limparCanvasAssinaturaDDS()">
-                            <i class="fas fa-eraser"></i> Limpar
+                    <div class="presenca-tabs">
+                        <button type="button" id="tabBtnRapida" class="presenca-tab-btn active" onclick="window.alternarAbaPresencaDDS('rapida')">
+                            <i class="fas fa-user-check"></i> Presença Rápida
+                        </button>
+                        <button type="button" id="tabBtnAssinatura" class="presenca-tab-btn" onclick="window.alternarAbaPresencaDDS('assinatura')">
+                            <i class="fas fa-signature"></i> Assinatura Digital
                         </button>
                     </div>
-                    <div class="canvas-wrap">
-                        <canvas id="canvasAssinaturaDDS"></canvas>
+
+                    <!-- Aba 1: Presença Rápida (Múltiplos Colaboradores) -->
+                    <div id="abaPresencaRapida">
+                        <div class="dds-field">
+                            <label>Buscar Colaborador</label>
+                            <input type="text" id="buscaColabRapidaDDS" placeholder="Digite o nome ou função..." onkeyup="window.filtrarListaColabRapidaDDS()">
+                        </div>
+                        <div id="listaColabRapidaDDS" class="quick-colab-list"></div>
+                        <div style="margin-top: 12px;">
+                            <button type="button" class="btn-dds btn-dds-green" style="width:100%; justify-content:center; padding:11px;" onclick="window.salvarPresencaRapidaDDS()">
+                                <i class="fas fa-check-double"></i> Adicionar Selecionados à Lista
+                            </button>
+                        </div>
                     </div>
-                    <div style="margin-top: 14px; display:flex; justify-content:flex-end;">
-                        <button type="button" class="btn-dds btn-dds-green" style="width:100%; justify-content:center; padding:12px; font-size:0.95rem;" onclick="window.registrarAssinaturaDDS()">
-                            <i class="fas fa-check-circle"></i> Confirmar Presença &amp; Assinatura
-                        </button>
+
+                    <!-- Aba 2: Assinatura Digital -->
+                    <div id="abaPresencaAssinatura" style="display:none;">
+                        <div class="dds-field" style="margin-bottom: 12px;">
+                            <label>Selecione o Colaborador *</label>
+                            <select id="presencaColabSelect" style="font-size: 0.92rem; padding: 10px;">
+                                <option value="">Selecione o colaborador...</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <label style="font-size:0.78rem; color:#cbd5e1; font-weight:600;">Assinatura na Tela (Dedo ou Mouse) *</label>
+                            <button type="button" class="btn-dds btn-dds-dark" style="padding:5px 10px; font-size:0.75rem;" onclick="window.limparCanvasAssinaturaDDS()">
+                                <i class="fas fa-eraser"></i> Limpar
+                            </button>
+                        </div>
+                        <div class="canvas-wrap">
+                            <canvas id="canvasAssinaturaDDS"></canvas>
+                        </div>
+                        <div style="margin-top: 14px;">
+                            <button type="button" class="btn-dds btn-dds-green" style="width:100%; justify-content:center; padding:11px;" onclick="window.registrarAssinaturaDDS()">
+                                <i class="fas fa-check-circle"></i> Confirmar Presença &amp; Assinatura
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Coluna Direita: Participantes já assinados -->
+                <!-- Coluna Direita: Participantes Registrados -->
                 <div class="lista-assinados-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
-                        <strong style="color:#fff; font-size:0.95rem;">Participantes Assinados (<span id="qtdAssinadosModal">0</span>)</strong>
+                        <strong style="color:#fff; font-size:0.95rem;">Presentes Registrados (<span id="qtdAssinadosModal">0</span>)</strong>
                         <button type="button" class="btn-dds btn-dds-purple" style="padding:6px 12px; font-size:0.78rem;" onclick="window.imprimirAtaDDS(document.getElementById('presencaDdsId').value)">
-                            <i class="fas fa-print"></i> Imprimir Ata
+                            <i class="fas fa-print"></i> Imprimir Relatório
                         </button>
                     </div>
-                    <div id="listaAssinadosDDS" style="display:flex; flex-direction:column; gap:8px; max-height: 290px; overflow-y: auto;">
-                        <div style="text-align:center; color:#94a3b8; padding:20px;">Nenhuma assinatura registrada ainda.</div>
+                    <div id="listaAssinadosDDS" style="display:flex; flex-direction:column; gap:8px; max-height: 310px; overflow-y: auto;">
+                        <div style="text-align:center; color:#94a3b8; padding:20px;">Nenhum colaborador registrado ainda.</div>
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: Galeria de Fotos do Registro -->
+<div class="dds-modal-overlay" id="modalGaleriaDDS">
+    <div class="dds-modal" style="max-width: 820px;">
+        <div class="dds-modal-header">
+            <h3 id="tituloModalGaleriaDDS"><i class="fas fa-images" style="color:#38bdf8;"></i> Registro Fotográfico</h3>
+            <button class="dds-modal-close" onclick="window.fecharModalGaleriaDDS()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="dds-modal-body">
+            <div id="conteudoGaleriaDDS" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:14px;"></div>
         </div>
     </div>
 </div>
