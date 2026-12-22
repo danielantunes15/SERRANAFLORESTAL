@@ -3,92 +3,142 @@
 
 <!-- TELA PRINCIPAL: FROTAS LEVES & PORTARIA -->
 <div id="flTelaPrincipal" class="p-4 md:p-6 space-y-6 text-slate-100">
-    <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-800/80 border border-slate-700/80 rounded-xl p-5">
-        <div>
-            <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-3">
-                <span class="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                    <i class="fas fa-car-side"></i>
-                </span>
-                Controle de Frotas Leves &amp; Portaria
-            </h2>
-            <p class="text-sm text-slate-400 mt-1">
-                Veículos ativos da categoria <strong class="text-emerald-400">Frota Leve</strong> integrados ao controle de bordo, portaria, checklist e colaboradores ativos do RH.
-            </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <button onclick="abrirModalSaidaFrotaLeve()" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
-                <i class="fas fa-sign-out-alt"></i> Registrar Saída (Portaria)
-            </button>
-            <button onclick="abrirModalChecklistFL()" class="px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
-                <i class="fas fa-clipboard-check"></i> Novo Checklist
-            </button>
-            <button onclick="initFrotaLeves()" class="px-3 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm transition cursor-pointer" title="Atualizar dados">
-                <i class="fas fa-sync-alt"></i>
-            </button>
+    <!-- Cabeçalho Moderno -->
+    <div class="relative overflow-hidden bg-gradient-to-br from-slate-800/95 via-slate-800/90 to-slate-900 border border-slate-700/80 rounded-2xl p-5 md:p-6 shadow-xl">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex items-start gap-4">
+                <div class="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
+                    <i class="fas fa-car-side text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-xl md:text-2xl font-extrabold text-white tracking-tight">
+                            Controle de Frotas Leves &amp; Portaria
+                        </h2>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            Diário de Bordo
+                        </span>
+                    </div>
+                    <p class="text-sm text-slate-400 mt-1">
+                        Inicie saídas em um clique, acompanhe quem está em circulação e finalize viagens registrando chegada e KM rodado.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="abrirModalSaidaFrotaLeve()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center gap-2 transition shadow-lg shadow-emerald-900/30 cursor-pointer">
+                    <i class="fas fa-play-circle"></i> Iniciar Saída
+                </button>
+                <button onclick="abrirModalChecklistFL()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center gap-2 transition shadow-lg shadow-sky-900/30 cursor-pointer">
+                    <i class="fas fa-clipboard-check"></i> Novo Checklist
+                </button>
+                <button onclick="initFrotaLeves()" class="px-3.5 py-2.5 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-slate-200 text-sm transition cursor-pointer border border-slate-600/50" title="Atualizar dados">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+            </div>
         </div>
     </div>
 
     <!-- KPIs -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 hover:border-blue-500/40 transition">
             <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Frotas Leves</span>
-                <i class="fas fa-car text-blue-400"></i>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Frotas Leves</span>
+                <span class="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center"><i class="fas fa-car"></i></span>
             </div>
-            <div id="flKpiTotal" class="text-2xl font-extrabold text-white mt-2">0</div>
+            <div id="flKpiTotal" class="text-3xl font-extrabold text-white mt-2">0</div>
             <div class="text-xs text-slate-400 mt-1">Ativos em Cadastros</div>
         </div>
-        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
+
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 hover:border-emerald-500/40 transition">
             <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">No Pátio (Disponíveis)</span>
-                <i class="fas fa-check-circle text-emerald-400"></i>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">No Pátio</span>
+                <span class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i class="fas fa-parking"></i></span>
             </div>
-            <div id="flKpiDisponiveis" class="text-2xl font-extrabold text-emerald-400 mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1">Prontos para saída</div>
+            <div id="flKpiDisponiveis" class="text-3xl font-extrabold text-emerald-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Prontos para sair</div>
         </div>
-        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
+
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 hover:border-sky-500/40 transition">
             <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Em Circulação</span>
-                <i class="fas fa-route text-sky-400"></i>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Em Circulação</span>
+                <span class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center"><i class="fas fa-route"></i></span>
             </div>
-            <div id="flKpiEmUso" class="text-2xl font-extrabold text-sky-400 mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1">Saídas em aberto + Fixos</div>
+            <div id="flKpiEmUso" class="text-3xl font-extrabold text-sky-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Viagens abertas + Fixos</div>
         </div>
-        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
+
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 hover:border-amber-500/40 transition">
             <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Empréstimos (Carro Fixo)</span>
-                <i class="fas fa-user-friends text-amber-400"></i>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Empréstimos</span>
+                <span class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center"><i class="fas fa-user-friends"></i></span>
             </div>
-            <div id="flKpiEmprestimos" class="text-2xl font-extrabold text-amber-400 mt-2">0</div>
-            <div class="text-xs text-slate-400 mt-1">Em uso por outro condutor</div>
+            <div id="flKpiEmprestimos" class="text-3xl font-extrabold text-amber-400 mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">Carro fixo com outro condutor</div>
         </div>
     </div>
 
-    <!-- Abas -->
-    <div class="flex flex-wrap gap-2 border-b border-slate-700 pb-2">
-        <button id="flTabBtnPortaria" onclick="alternarAbaFrotaLeve('portaria')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white cursor-pointer">
-            <i class="fas fa-shield-alt mr-2"></i>Portaria &amp; Em Circulação
+    <!-- Navegação em Abas -->
+    <div class="flex flex-wrap gap-2 bg-slate-900/60 p-1.5 rounded-xl border border-slate-700/70">
+        <button id="flTabBtnPortaria" onclick="alternarAbaFrotaLeve('portaria')" class="px-4 py-2.5 rounded-lg text-sm font-bold bg-emerald-600 text-white cursor-pointer transition flex items-center gap-2">
+            <i class="fas fa-shield-alt"></i> Portaria &amp; Viagens
         </button>
-        <button id="flTabBtnVeiculos" onclick="alternarAbaFrotaLeve('veiculos')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
-            <i class="fas fa-car mr-2"></i>Frota Leve &amp; Motoristas Fixos
+        <button id="flTabBtnVeiculos" onclick="alternarAbaFrotaLeve('veiculos')" class="px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer transition flex items-center gap-2">
+            <i class="fas fa-car"></i> Frota &amp; Motoristas Fixos
         </button>
-        <button id="flTabBtnHistorico" onclick="alternarAbaFrotaLeve('historico')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
-            <i class="fas fa-clipboard-list mr-2"></i>Diário de Bordo (Histórico)
+        <button id="flTabBtnHistorico" onclick="alternarAbaFrotaLeve('historico')" class="px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer transition flex items-center gap-2">
+            <i class="fas fa-clipboard-list"></i> Diário de Bordo
         </button>
-        <button id="flTabBtnChecklists" onclick="alternarAbaFrotaLeve('checklists')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
-            <i class="fas fa-clipboard-check mr-2"></i>Checklists Realizados
+        <button id="flTabBtnChecklists" onclick="alternarAbaFrotaLeve('checklists')" class="px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer transition flex items-center gap-2">
+            <i class="fas fa-clipboard-check"></i> Checklists
         </button>
     </div>
 
-    <!-- ABA 1: PORTARIA & EM CIRCULAÇÃO -->
-    <div id="flAbaPortaria" class="space-y-4">
-        <div class="flex flex-col sm:flex-row gap-3 justify-between items-center">
-            <input type="text" id="flBuscaPortaria" oninput="renderizarPortariaFrotaLeve()" placeholder="Buscar placa, condutor atual, motorista fixo ou destino..." class="w-full sm:w-96 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
-            <span class="text-xs text-slate-400">Exibindo veículos em circulação (saídas abertas e motoristas fixos)</span>
+    <!-- ABA 1: PORTARIA & VIAGENS (INICIAR / FINALIZAR) -->
+    <div id="flAbaPortaria" class="space-y-6">
+        <div class="flex flex-col sm:flex-row gap-3 justify-between items-center bg-slate-800/50 p-3.5 rounded-xl border border-slate-700/70">
+            <div class="relative w-full sm:w-96">
+                <i class="fas fa-search absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+                <input type="text" id="flBuscaPortaria" oninput="renderizarPortariaFrotaLeve()" placeholder="Buscar placa, condutor, motorista fixo ou destino..." class="w-full pl-10 pr-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <div class="flex items-center gap-3 text-xs text-slate-400">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Aguardando Chegada</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> No Pátio / Fixo</span>
+            </div>
         </div>
 
-        <div id="flListaEmCirculacao" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        <!-- Seção A: Viagens em Andamento (Aguardando Finalização) -->
+        <div class="space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-sky-400 flex items-center gap-2">
+                    <i class="fas fa-route"></i> Viagens em Andamento (Aguardando Chegada)
+                </h3>
+                <span id="flBadgeQtdAndamento" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">0</span>
+            </div>
+            <div id="flListaEmCirculacao" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Seção B: Veículos Disponíveis no Pátio (Saída Rápida em 1 Clique) -->
+        <div class="space-y-3 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                    <i class="fas fa-parking"></i> No Pátio — Prontos para Iniciar Saída
+                </h3>
+                <span id="flBadgeQtdPatio" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">0</span>
+            </div>
+            <div id="flListaDisponiveisPatio" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+        </div>
+
+        <!-- Seção C: Veículos de Motoristas Fixos -->
+        <div id="flSecaoFixosWrap" class="hidden space-y-3 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <i class="fas fa-user-check text-emerald-400"></i> Em Uso com Motorista Fixo
+                </h3>
+                <span id="flBadgeQtdFixos" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300">0</span>
+            </div>
+            <div id="flListaFixosPortaria" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </div>
     </div>
 
     <!-- ABA 2: FROTA LEVE & MOTORISTAS FIXOS -->
@@ -145,7 +195,7 @@
                         <th class="p-3">Veículo</th>
                         <th class="p-3">Condutor / Tipo</th>
                         <th class="p-3">Destino</th>
-                        <th class="p-3">Saída / Retorno</th>
+                        <th class="p-3">Início / Chegada</th>
                         <th class="p-3">KM (Rodado)</th>
                         <th class="p-3">Portaria</th>
                         <th class="p-3">Status</th>
@@ -188,33 +238,35 @@
 <div id="flTelaDetalheChecklist" class="hidden p-4 md:p-6 text-slate-100"></div>
 
 <!-- MODAL: CONFIGURAR MOTORISTA FIXO / REGIME / KM -->
-<div id="modalFlConfig" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-lg overflow-hidden shadow-2xl">
-        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-            <h3 id="modalFlConfigTitulo" class="text-lg font-bold text-white">Configurar Veículo Leve</h3>
-            <button onclick="fecharModalFl('modalFlConfig')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+<div id="modalFlConfig" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-800/40">
+            <h3 id="modalFlConfigTitulo" class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fas fa-user-cog text-emerald-400"></i> Configurar Veículo Leve
+            </h3>
+            <button onclick="fecharModalFl('modalFlConfig')" class="text-slate-400 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
         </div>
         <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
             <input type="hidden" id="flCfgDocId">
             <input type="hidden" id="flCfgPlaca">
             <input type="hidden" id="flCfgFilialId">
 
-            <div class="p-3 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
-                <div id="flCfgResumoPlaca" class="text-sm font-bold text-white"></div>
+            <div class="p-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-xs">
+                <div id="flCfgResumoPlaca" class="text-base font-extrabold text-white"></div>
                 <div id="flCfgResumoModelo" class="text-slate-400 mt-0.5"></div>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Regime de Uso *</label>
-                    <select id="flCfgRegime" onchange="toggleCampoMotoristaFixo()" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
-                        <option value="COMPARTILHADO">Compartilhado (Mais de 1 pessoa)</option>
+                    <select id="flCfgRegime" onchange="toggleCampoMotoristaFixo()" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
+                        <option value="COMPARTILHADO">Compartilhado (Pool)</option>
                         <option value="FIXO">Motorista Fixo (Titular)</option>
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Status no Pátio</label>
-                    <select id="flCfgStatus" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <select id="flCfgStatus" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
                         <option value="DISPONIVEL">Disponível</option>
                         <option value="MANUTENCAO">Em Manutenção</option>
                     </select>
@@ -223,82 +275,89 @@
 
             <div id="flWrapMotoristaFixo" class="hidden">
                 <label class="block text-xs font-semibold text-emerald-400 mb-1">Motorista Fixo (Colaborador Ativo do RH)</label>
-                <input type="text" id="flCfgMotoristaFixo" list="flListaColaboradoresAtivos" autocomplete="off" placeholder="Digite para buscar colaborador do RH..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-emerald-500/40 text-white text-sm">
+                <input type="text" id="flCfgMotoristaFixo" list="flListaColaboradoresAtivos" autocomplete="off" placeholder="Digite para buscar colaborador do RH..." class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-white text-sm">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Setor Responsável</label>
-                    <input type="text" id="flCfgSetor" placeholder="Ex: Operacional, RH, SSMA..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <input type="text" id="flCfgSetor" placeholder="Ex: Operacional, RH, SSMA..." class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 mb-1">KM Atual</label>
-                    <input type="number" step="0.1" id="flCfgKm" placeholder="0" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <input type="number" step="0.1" id="flCfgKm" placeholder="0" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-mono">
                 </div>
             </div>
 
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Observações</label>
-                <textarea id="flCfgObs" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
+                <textarea id="flCfgObs" rows="2" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
             </div>
         </div>
         <div class="flex justify-end gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900/80">
-            <button onclick="fecharModalFl('modalFlConfig')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
-            <button onclick="salvarConfigVeiculoLeve()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white cursor-pointer">Salvar Configuração</button>
+            <button onclick="fecharModalFl('modalFlConfig')" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
+            <button onclick="salvarConfigVeiculoLeve()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white cursor-pointer">Salvar Configuração</button>
         </div>
     </div>
 </div>
 
-<!-- MODAL: REGISTRAR SAÍDA (PORTARIA / CONTROLE DE BORDO) -->
-<div id="modalFlSaida" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-lg overflow-hidden shadow-2xl">
-        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-            <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                <i class="fas fa-sign-out-alt text-emerald-400"></i> Registrar Saída (Portaria / Bordo)
+<!-- MODAL: INICIAR SAÍDA / VIAGEM -->
+<div id="modalFlSaida" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-emerald-950/30">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                    <i class="fas fa-play-circle"></i>
+                </span>
+                Iniciar Saída / Viagem
             </h3>
-            <button onclick="fecharModalFl('modalFlSaida')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+            <button onclick="fecharModalFl('modalFlSaida')" class="text-slate-400 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
         </div>
         <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Selecione o Veículo Disponível *</label>
-                <select id="flSaidaVeiculo" onchange="aoSelecionarVeiculoSaida()" class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm"></select>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">1. Veículo *</label>
+                <select id="flSaidaVeiculo" onchange="aoSelecionarVeiculoSaida()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold"></select>
             </div>
 
-            <div id="flInfoMotoristaFixoBox" class="hidden p-3 rounded-lg bg-slate-800/90 border border-slate-700 text-xs flex items-center justify-between gap-2">
+            <div id="flInfoMotoristaFixoBox" class="hidden p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs flex items-center justify-between gap-2">
                 <div>
                     <span class="text-slate-400">Motorista Fixo deste veículo:</span>
                     <strong id="flInfoMotoristaFixoNome" class="text-emerald-400 block text-sm mt-0.5"></strong>
                 </div>
-                <button type="button" onclick="usarMotoristaFixoNaSaida()" class="px-2.5 py-1.5 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 font-semibold cursor-pointer">
-                    É o próprio titular
+                <button type="button" onclick="usarMotoristaFixoNaSaida()" class="px-3 py-1.5 rounded-lg bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/40 font-bold cursor-pointer">
+                    Usar Titular
                 </button>
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Quem está pegando o carro (Condutor Atual) *</label>
-                <input type="text" id="flSaidaCondutor" list="flListaColaboradoresAtivos" autocomplete="off" oninput="verificarAlertaEmprestimo()" placeholder="Digite para buscar colaborador do RH..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
-                <div id="flAlertaEmprestimo" class="hidden mt-1.5 text-xs text-amber-400 flex items-center gap-1.5">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">2. Condutor (Quem está saindo) *</label>
+                <input type="text" id="flSaidaCondutor" list="flListaColaboradoresAtivos" autocomplete="off" oninput="verificarAlertaEmprestimo()" placeholder="Digite para buscar colaborador do RH..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
+                <div id="flAlertaEmprestimo" class="hidden mt-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center gap-2">
                     <i class="fas fa-exclamation-triangle"></i>
-                    <span>Atenção: este registro será marcado como <strong>Empréstimo de Carro Fixo</strong>.</span>
+                    <span>Registrado como <strong>Empréstimo de Carro Fixo</strong>.</span>
                 </div>
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Horário de Início (Saída) *</label>
-                <input type="datetime-local" id="flSaidaDataHora" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm font-semibold">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">3. Destino / Motivo *</label>
+                <input type="text" id="flSaidaDestino" placeholder="Ex: Fazenda X, Oficina, Banco, Posto da Mata..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">KM de Saída *</label>
-                    <input type="number" step="0.1" id="flSaidaKm" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-3">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Horário de Início *</label>
+                    <input type="datetime-local" id="flSaidaDataHora" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">KM de Saída *</label>
+                    <input type="number" step="0.1" id="flSaidaKm" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-mono font-bold">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Combustível na Saída</label>
-                    <select id="flSaidaCombustivel" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Combustível</label>
+                    <select id="flSaidaCombustivel" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
                         <option value="Cheio">Cheio (4/4)</option>
                         <option value="3/4">3/4</option>
-                        <option value="Meio Tanque">Meio Tanque (2/4)</option>
+                        <option value="Meio Tanque">Meio (2/4)</option>
                         <option value="1/4">1/4</option>
                         <option value="Reserva">Reserva</option>
                     </select>
@@ -306,30 +365,30 @@
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Destino / Motivo da Viagem *</label>
-                <input type="text" id="flSaidaDestino" placeholder="Ex: Fazenda X, Oficina, Banco, Posto da Mata..." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Observações / Checklist Portaria</label>
-                <textarea id="flSaidaObs" rows="2" placeholder="Avarias visíveis, documentos conferidos, etc." class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Observações de Saída</label>
+                <textarea id="flSaidaObs" rows="2" placeholder="Avarias visíveis, documentos conferidos, etc." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
             </div>
         </div>
         <div class="flex justify-end gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900/80">
-            <button onclick="fecharModalFl('modalFlSaida')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
-            <button onclick="confirmarSaidaFrotaLeve()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white cursor-pointer">Liberar Saída</button>
+            <button onclick="fecharModalFl('modalFlSaida')" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
+            <button id="btnConfirmarSaidaFL" onclick="confirmarSaidaFrotaLeve()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white flex items-center gap-2 cursor-pointer">
+                <i class="fas fa-check"></i> Confirmar Saída
+            </button>
         </div>
     </div>
 </div>
 
-<!-- MODAL: REGISTRAR RETORNO (PORTARIA) -->
-<div id="modalFlRetorno" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md overflow-hidden shadow-2xl">
-        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-            <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                <i class="fas fa-sign-in-alt text-sky-400"></i> Registrar Retorno (Portaria)
+<!-- MODAL: FINALIZAR VIAGEM / REGISTRAR CHEGADA -->
+<div id="modalFlRetorno" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-sky-950/30">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                    <i class="fas fa-flag-checkered"></i>
+                </span>
+                Finalizar Viagem (Chegada)
             </h3>
-            <button onclick="fecharModalFl('modalFlRetorno')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+            <button onclick="fecharModalFl('modalFlRetorno')" class="text-slate-400 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
         </div>
         <div class="p-5 space-y-4">
             <input type="hidden" id="flRetornoMovId">
@@ -339,42 +398,46 @@
             <input type="hidden" id="flRetornoKmSaidaVal">
             <input type="hidden" id="flRetornoDataSaidaVal">
 
-            <div class="p-3 rounded-lg bg-slate-800 border border-slate-700 text-xs space-y-1">
-                <div class="text-white font-bold text-sm" id="flRetornoResumoVeiculo"></div>
+            <div class="p-3.5 rounded-xl bg-slate-800 border border-slate-700 text-xs space-y-1">
+                <div class="text-white font-extrabold text-sm" id="flRetornoResumoVeiculo"></div>
                 <div class="text-slate-300" id="flRetornoResumoCondutor"></div>
                 <div class="text-slate-400" id="flRetornoResumoKmSaida"></div>
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Horário Fim (Retorno) *</label>
-                <input type="datetime-local" id="flRetornoDataHora" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm font-semibold">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Horário de Chegada *</label>
+                <input type="datetime-local" id="flRetornoDataHora" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">KM de Retorno *</label>
-                    <input type="number" step="0.1" id="flRetornoKm" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">KM de Chegada *</label>
+                    <input type="number" step="0.1" id="flRetornoKm" oninput="atualizarPreviewKmRodado()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-mono font-bold">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Combustível Retorno</label>
-                    <select id="flRetornoCombustivel" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Combustível</label>
+                    <select id="flRetornoCombustivel" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm">
                         <option value="Cheio">Cheio (4/4)</option>
                         <option value="3/4">3/4</option>
-                        <option value="Meio Tanque">Meio Tanque (2/4)</option>
+                        <option value="Meio Tanque">Meio (2/4)</option>
                         <option value="1/4">1/4</option>
                         <option value="Reserva">Reserva</option>
                     </select>
                 </div>
             </div>
 
+            <div id="flRetornoPreviewKmRodado" class="hidden p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 font-bold text-center"></div>
+
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Observações de Chegada</label>
-                <textarea id="flRetornoObs" rows="2" placeholder="Alguma avaria, pendência ou observação?" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Observações de Chegada</label>
+                <textarea id="flRetornoObs" rows="2" placeholder="Alguma avaria, pendência ou observação?" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm"></textarea>
             </div>
         </div>
         <div class="flex justify-end gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900/80">
-            <button onclick="fecharModalFl('modalFlRetorno')" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
-            <button onclick="confirmarRetornoFrotaLeve()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold text-white cursor-pointer">Confirmar Retorno</button>
+            <button onclick="fecharModalFl('modalFlRetorno')" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm text-white cursor-pointer">Cancelar</button>
+            <button id="btnConfirmarRetornoFL" onclick="confirmarRetornoFrotaLeve()" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white flex items-center gap-2 cursor-pointer">
+                <i class="fas fa-check-double"></i> Finalizar Viagem
+            </button>
         </div>
     </div>
 </div>

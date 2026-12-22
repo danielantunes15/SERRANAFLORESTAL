@@ -83,6 +83,10 @@ function flEscaparHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
+function flNormalizarPlaca(placa) {
+    return String(placa || '').trim().toUpperCase();
+}
+
 async function carregarColaboradoresAtivosFl() {
     const datalist = document.getElementById('flListaColaboradoresAtivos');
     try {
@@ -164,13 +168,17 @@ window.initFrotaLeves = async function() {
     });
 
     const mapaCfg = new Map();
+    const mapaCfgPorPlaca = new Map();
     if (supa) {
         try {
             let qCfg = supa.from('frotas_leves_config').select('*');
             if (filialId) qCfg = qCfg.eq('filial_id', filialId);
             const { data: configs, error: errCfg } = await qCfg;
             if (!errCfg && configs) {
-                configs.forEach(c => mapaCfg.set(String(c.frota_documento_id), c));
+                configs.forEach(c => {
+                    if (c.frota_documento_id) mapaCfg.set(String(c.frota_documento_id), c);
+                    if (c.placa) mapaCfgPorPlaca.set(flNormalizarPlaca(c.placa), c);
+                });
             }
         } catch (eCfg) {
             console.warn('[Frotas Leves] Aviso frotas_leves_config:', eCfg);
@@ -192,27 +200,34 @@ window.initFrotaLeves = async function() {
     }
 
     const movAbertaPorDoc = new Map();
+    const movAbertaPorPlaca = new Map();
     window.__flMovimentacoes
         .filter(m => m.status === 'EM_ABERTO')
-        .forEach(m => movAbertaPorDoc.set(String(m.frota_documento_id), m));
+        .forEach(m => {
+            if (m.frota_documento_id) movAbertaPorDoc.set(String(m.frota_documento_id), m);
+            if (m.placa) movAbertaPorPlaca.set(flNormalizarPlaca(m.placa), m);
+        });
 
     window.__flVeiculos = levesDocs.map(doc => {
         const docId = String(doc.id || doc.placa);
-        const cfg = mapaCfg.get(docId) || {};
+        const placaNorm = flNormalizarPlaca(doc.placa);
+        const cfg = mapaCfg.get(docId) || mapaCfgPorPlaca.get(placaNorm) || {};
         const regime = cfg.regime_uso || 'COMPARTILHADO';
-        const movAberta = movAbertaPorDoc.get(docId) || null;
+        const movAberta = movAbertaPorDoc.get(docId) || movAbertaPorPlaca.get(placaNorm) || null;
 
         let statusFinal = cfg.status || 'DISPONIVEL';
         if (movAberta) {
             statusFinal = 'EM_USO';
         } else if (statusFinal !== 'MANUTENCAO' && regime === 'FIXO') {
             statusFinal = 'EM_USO_FIXO';
+        } else if (statusFinal === 'EM_USO' && !movAberta) {
+            statusFinal = regime === 'FIXO' ? 'EM_USO_FIXO' : 'DISPONIVEL';
         }
 
         return {
             doc_id: docId,
             filial_id: doc.filial_id || null,
-            placa: (doc.placa || '').toUpperCase(),
+            placa: placaNorm,
             modelo: doc.marca_modelo || 'Modelo não informado',
             apelido: doc.apelido || '',
             cor: doc.cor || '',
@@ -260,8 +275,8 @@ window.alternarAbaFrotaLeve = function(aba) {
         if (div) div.classList.toggle('hidden', id !== aba);
         if (btn) {
             btn.className = id === aba
-                ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white cursor-pointer'
-                : 'px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+                ? 'px-4 py-2.5 rounded-lg text-sm font-bold bg-emerald-600 text-white cursor-pointer transition flex items-center gap-2'
+                : 'px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer transition flex items-center gap-2';
         }
     });
 
@@ -271,8 +286,10 @@ window.alternarAbaFrotaLeve = function(aba) {
 };
 
 window.renderizarPortariaFrotaLeve = function() {
-    const container = document.getElementById('flListaEmCirculacao');
-    if (!container) return;
+    const containerCirc = document.getElementById('flListaEmCirculacao');
+    const containerPatio = document.getElementById('flListaDisponiveisPatio');
+    const containerFixos = document.getElementById('flListaFixosPortaria');
+    const wrapFixos = document.getElementById('flSecaoFixosWrap');
 
     const busca = (document.getElementById('flBuscaPortaria')?.value || '').toLowerCase().trim();
 
@@ -288,6 +305,17 @@ window.renderizarPortariaFrotaLeve = function() {
         );
     });
 
+    const disponiveisPatio = window.__flVeiculos.filter(v => {
+        if (v.status !== 'DISPONIVEL') return false;
+        if (!busca) return true;
+        return (
+            (v.placa || '').toLowerCase().includes(busca) ||
+            (v.modelo || '').toLowerCase().includes(busca) ||
+            (v.apelido || '').toLowerCase().includes(busca) ||
+            (v.setor_responsavel || '').toLowerCase().includes(busca)
+        );
+    });
+
     const fixosEmUso = window.__flVeiculos.filter(v => {
         if (v.status !== 'EM_USO_FIXO') return false;
         if (!busca) return true;
@@ -299,115 +327,162 @@ window.renderizarPortariaFrotaLeve = function() {
         );
     });
 
-    if (emAberto.length === 0 && fixosEmUso.length === 0) {
-        container.innerHTML = `
-            <div class="col-span-full bg-slate-800/60 border border-slate-700/70 rounded-xl p-8 text-center text-slate-400">
-                <i class="fas fa-parking text-3xl text-emerald-500/60 mb-2"></i>
-                <p class="font-semibold text-slate-300">Nenhum veículo leve em circulação no momento.</p>
-                <p class="text-xs mt-1">Todos os carros disponíveis estão no pátio ou use o botão "Registrar Saída".</p>
-            </div>
-        `;
-        return;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('flBadgeQtdAndamento', emAberto.length);
+    setTxt('flBadgeQtdPatio', disponiveisPatio.length);
+    setTxt('flBadgeQtdFixos', fixosEmUso.length);
+
+    // 1. Viagens em Andamento (Aguardando Chegada)
+    if (containerCirc) {
+        if (emAberto.length === 0) {
+            containerCirc.innerHTML = `
+                <div class="col-span-full bg-slate-800/50 border border-dashed border-slate-700 rounded-2xl p-6 text-center text-slate-400">
+                    <i class="fas fa-check-circle text-2xl text-emerald-500/60 mb-1.5"></i>
+                    <p class="font-semibold text-slate-300 text-sm">Nenhuma viagem aberta aguardando chegada.</p>
+                    <p class="text-xs mt-0.5">Selecione um veículo no pátio abaixo para iniciar uma saída.</p>
+                </div>
+            `;
+        } else {
+            containerCirc.innerHTML = emAberto.map(m => {
+                const tempo = flCalcularTempoEmUso(m.data_saida);
+                const corTempo = tempo.horas >= 12
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+
+                let badgeTipo = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Compartilhado</span>`;
+                if (m.tipo_utilizacao === 'TITULAR') {
+                    badgeTipo = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Titular (Fixo)</span>`;
+                } else if (m.tipo_utilizacao === 'EMPRESTIMO_FIXO') {
+                    badgeTipo = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40"><i class="fas fa-exclamation-circle mr-1"></i>Empréstimo</span>`;
+                }
+
+                return `
+                    <div class="bg-slate-800/90 border ${m.tipo_utilizacao === 'EMPRESTIMO_FIXO' ? 'border-amber-500/50' : 'border-sky-500/40'} rounded-2xl p-4 flex flex-col justify-between gap-3.5 shadow-lg">
+                        <div class="space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-lg font-extrabold text-white tracking-wide">${flEscaparHtml(m.placa)}</div>
+                                    <div class="text-xs text-slate-400">${flEscaparHtml(m.modelo || '-')}</div>
+                                </div>
+                                <div class="flex flex-col items-end gap-1">
+                                    ${badgeTipo}
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${corTempo}" title="Tempo fora">
+                                        <i class="far fa-clock mr-1"></i>${tempo.texto}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="pt-2.5 border-t border-slate-700/70 text-xs space-y-1.5">
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">Condutor:</span>
+                                    <strong class="text-white text-right">${flEscaparHtml(m.condutor_atual)}</strong>
+                                </div>
+                                ${m.motorista_fixo ? `
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">Titular Fixo:</span>
+                                    <span class="text-slate-300 text-right">${flEscaparHtml(m.motorista_fixo)}</span>
+                                </div>` : ''}
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">Destino:</span>
+                                    <span class="text-slate-200 text-right">${flEscaparHtml(m.destino)}</span>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">Início:</span>
+                                    <span class="text-slate-300">${flFormatarDataHora(m.data_saida)}</span>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-400">KM Saída / Comb.:</span>
+                                    <span class="text-slate-300 font-mono">${Number(m.km_saida || 0).toLocaleString('pt-BR')} km • ${flEscaparHtml(m.combustivel_saida || '-')}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="abrirModalRetornoFrotaLeve('${m.id}')" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow cursor-pointer">
+                            <i class="fas fa-flag-checkered"></i> Finalizar Viagem (Registrar Chegada)
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
     }
 
-    const cardsMov = emAberto.map(m => {
-        const tempo = flCalcularTempoEmUso(m.data_saida);
-        const corTempo = tempo.horas >= 12
-            ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-            : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
-
-        let badgeTipo = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">Compartilhado</span>`;
-        if (m.tipo_utilizacao === 'TITULAR') {
-            badgeTipo = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Titular (Fixo)</span>`;
-        } else if (m.tipo_utilizacao === 'EMPRESTIMO_FIXO') {
-            badgeTipo = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40"><i class="fas fa-exclamation-circle mr-1"></i>Empréstimo (Fixo)</span>`;
-        }
-
-        return `
-            <div class="bg-slate-800/90 border ${m.tipo_utilizacao === 'EMPRESTIMO_FIXO' ? 'border-amber-500/40' : 'border-slate-700'} rounded-xl p-4 flex flex-col justify-between gap-3">
-                <div class="space-y-2">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="text-base font-extrabold text-white tracking-wide">${m.placa}</div>
-                            <div class="text-xs text-slate-400">${m.modelo || '-'}</div>
+    // 2. Veículos Disponíveis no Pátio (Saída Rápida)
+    if (containerPatio) {
+        if (disponiveisPatio.length === 0) {
+            containerPatio.innerHTML = `
+                <div class="col-span-full bg-slate-800/40 border border-slate-700/60 rounded-xl p-5 text-center text-xs text-slate-400">
+                    Nenhum veículo compartilhado disponível no pátio no momento.
+                </div>
+            `;
+        } else {
+            containerPatio.innerHTML = disponiveisPatio.map(v => `
+                <div class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/40 rounded-xl p-3.5 flex flex-col justify-between gap-3 transition">
+                    <div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-base font-extrabold text-white tracking-wide">${flEscaparHtml(v.placa)}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">No Pátio</span>
                         </div>
-                        <div class="flex flex-col items-end gap-1">
-                            ${badgeTipo}
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${corTempo}" title="Tempo em circulação">
-                                <i class="far fa-clock mr-1"></i>${tempo.texto}
+                        <div class="text-xs text-slate-400 truncate mt-0.5">${flEscaparHtml(v.modelo)} ${v.apelido ? `• ${flEscaparHtml(v.apelido)}` : ''}</div>
+                        <div class="text-[11px] text-slate-400 mt-1.5 font-mono">
+                            <i class="fas fa-tachometer-alt text-slate-500 mr-1"></i>${Number(v.km_atual || 0).toLocaleString('pt-BR')} km
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-play"></i> Sair
+                        </button>
+                        <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-clipboard-check"></i> Checklist
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
+
+    // 3. Veículos com Motoristas Fixos
+    if (wrapFixos && containerFixos) {
+        if (fixosEmUso.length === 0) {
+            wrapFixos.classList.add('hidden');
+        } else {
+            wrapFixos.classList.remove('hidden');
+            containerFixos.innerHTML = fixosEmUso.map(v => `
+                <div class="bg-slate-800/80 border border-emerald-500/30 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-base font-extrabold text-white tracking-wide">${flEscaparHtml(v.placa)} ${v.apelido ? `<span class="text-xs font-normal text-emerald-400">(${flEscaparHtml(v.apelido)})</span>` : ''}</div>
+                                <div class="text-xs text-slate-400">${flEscaparHtml(v.modelo || '-')}</div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                <i class="fas fa-user-check mr-1"></i>Fixo
                             </span>
                         </div>
+                        <div class="pt-2 border-t border-slate-700/70 text-xs space-y-1.5">
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">Titular:</span>
+                                <strong class="text-emerald-300">${flEscaparHtml(v.motorista_fixo || 'Não definido')}</strong>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">Setor:</span>
+                                <span class="text-slate-300">${flEscaparHtml(v.setor_responsavel || '-')}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">KM Atual:</span>
+                                <span class="text-slate-300 font-mono">${Number(v.km_atual || 0).toLocaleString('pt-BR')} km</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="pt-2 border-t border-slate-700/70 text-xs space-y-1.5">
-                        <div class="flex justify-between">
-                            <span class="text-slate-400">Condutor Atual:</span>
-                            <strong class="text-white">${m.condutor_atual}</strong>
-                        </div>
-                        ${m.motorista_fixo ? `
-                        <div class="flex justify-between">
-                            <span class="text-slate-400">Motorista Fixo:</span>
-                            <span class="text-slate-300">${m.motorista_fixo}</span>
-                        </div>` : ''}
-                        <div class="flex justify-between">
-                            <span class="text-slate-400">Destino:</span>
-                            <span class="text-slate-200 text-right">${m.destino}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400">Saída:</span>
-                            <span class="text-slate-300">${flFormatarDataHora(m.data_saida)}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400">KM Saída / Comb.:</span>
-                            <span class="text-slate-300">${Number(m.km_saida || 0).toLocaleString('pt-BR')} km • ${m.combustivel_saida || '-'}</span>
-                        </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-exchange-alt"></i> Registrar Saída
+                        </button>
+                        <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fas fa-clipboard-check"></i> Checklist
+                        </button>
                     </div>
                 </div>
-                <button onclick="abrirModalRetornoFrotaLeve('${m.id}')" class="w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
-                    <i class="fas fa-sign-in-alt"></i> Registrar Retorno na Portaria
-                </button>
-            </div>
-        `;
-    });
-
-    const cardsFixos = fixosEmUso.map(v => `
-        <div class="bg-slate-800/90 border border-emerald-500/35 rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div class="space-y-2">
-                <div class="flex items-start justify-between gap-2">
-                    <div>
-                        <div class="text-base font-extrabold text-white tracking-wide">${v.placa} ${v.apelido ? `<span class="text-xs font-normal text-emerald-400">(${v.apelido})</span>` : ''}</div>
-                        <div class="text-xs text-slate-400">${v.modelo || '-'}</div>
-                    </div>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        <i class="fas fa-user-check mr-1"></i>Em uso (Fixo)
-                    </span>
-                </div>
-                <div class="pt-2 border-t border-slate-700/70 text-xs space-y-1.5">
-                    <div class="flex justify-between">
-                        <span class="text-slate-400">Condutor Titular:</span>
-                        <strong class="text-emerald-300">${v.motorista_fixo || 'Não definido'}</strong>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-400">Setor:</span>
-                        <span class="text-slate-300">${v.setor_responsavel || '-'}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-400">KM Atual:</span>
-                        <span class="text-slate-300">${Number(v.km_atual || 0).toLocaleString('pt-BR')} km</span>
-                    </div>
-                </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
-                    <i class="fas fa-exchange-alt"></i> Empréstimo
-                </button>
-                <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
-                    <i class="fas fa-clipboard-check"></i> Checklist
-                </button>
-            </div>
-        </div>
-    `);
-
-    container.innerHTML = [...cardsMov, ...cardsFixos].join('');
+            `).join('');
+        }
+    }
 };
 
 window.renderizarTabelaVeiculosLeves = function() {
@@ -444,7 +519,7 @@ window.renderizarTabelaVeiculosLeves = function() {
             badgeStatus = `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Em uso (Fixo)</span>`;
         } else if (v.status === 'EM_USO') {
             if (v.mov_aberta && v.mov_aberta.tipo_utilizacao === 'EMPRESTIMO_FIXO') {
-                badgeStatus = `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-amber-500/20 text-amber-300">Emprestado (${v.mov_aberta.condutor_atual})</span>`;
+                badgeStatus = `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-amber-500/20 text-amber-300">Emprestado (${flEscaparHtml(v.mov_aberta.condutor_atual)})</span>`;
             } else {
                 badgeStatus = `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-sky-500/15 text-sky-400">Em Circulação</span>`;
             }
@@ -457,25 +532,29 @@ window.renderizarTabelaVeiculosLeves = function() {
         return `
             <tr class="hover:bg-slate-700/30">
                 <td class="p-3.5">
-                    <div class="font-bold text-white">${v.placa} ${v.apelido ? `<span class="text-xs font-normal text-emerald-400">(${v.apelido})</span>` : ''}</div>
-                    <div class="text-xs text-slate-400">${v.modelo} ${v.cor ? '• ' + v.cor : ''}</div>
+                    <div class="font-bold text-white">${flEscaparHtml(v.placa)} ${v.apelido ? `<span class="text-xs font-normal text-emerald-400">(${flEscaparHtml(v.apelido)})</span>` : ''}</div>
+                    <div class="text-xs text-slate-400">${flEscaparHtml(v.modelo)} ${v.cor ? '• ' + flEscaparHtml(v.cor) : ''}</div>
                 </td>
                 <td class="p-3.5">${badgeRegime}</td>
                 <td class="p-3.5">
-                    <div class="text-slate-200 font-medium">${v.motorista_fixo || 'Uso Coletivo'}</div>
-                    <div class="text-xs text-slate-400">${v.setor_responsavel || '-'}</div>
+                    <div class="text-slate-200 font-medium">${flEscaparHtml(v.motorista_fixo || 'Uso Coletivo')}</div>
+                    <div class="text-xs text-slate-400">${flEscaparHtml(v.setor_responsavel || '-')}</div>
                 </td>
                 <td class="p-3.5 font-mono text-slate-200">${Number(v.km_atual || 0).toLocaleString('pt-BR')} km</td>
                 <td class="p-3.5">${badgeStatus}</td>
                 <td class="p-3.5 text-right space-x-1 whitespace-nowrap">
                     ${podeSair ? `
-                        <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-xs font-semibold cursor-pointer" title="${v.status === 'EM_USO_FIXO' ? 'Registrar Empréstimo / Saída' : 'Registrar Saída'}">
-                            <i class="fas fa-sign-out-alt"></i>
+                        <button onclick="abrirModalSaidaFrotaLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-xs font-semibold cursor-pointer" title="${v.status === 'EM_USO_FIXO' ? 'Registrar Empréstimo / Saída' : 'Iniciar Saída'}">
+                            <i class="fas fa-play"></i>
                         </button>` : ''}
-                    <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 text-xs font-semibold cursor-pointer" title="Preencher Checklist">
+                    ${v.mov_aberta ? `
+                        <button onclick="abrirModalRetornoFrotaLeve('${v.mov_aberta.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/45 text-sky-300 text-xs font-semibold cursor-pointer" title="Finalizar Viagem">
+                            <i class="fas fa-flag-checkered"></i>
+                        </button>` : ''}
+                    <button onclick="abrirModalChecklistFL('${v.doc_id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 text-xs font-semibold cursor-pointer" title="Preencher Checklist">
                         <i class="fas fa-clipboard-check"></i>
                     </button>
-                    <button onclick="abrirModalConfigVeiculoLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs cursor-pointer" title="Configurar Motorista Fixo / KM">
+                    <button onclick="abrirModalConfigVeiculoLeve('${v.doc_id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs cursor-pointer" title="Configurar Motorista Fixo / KM">
                         <i class="fas fa-user-cog"></i> Configurar
                     </button>
                 </td>
@@ -515,35 +594,35 @@ window.renderizarHistoricoFrotaLeve = function() {
         const tipoLabel = m.tipo_utilizacao === 'TITULAR'
             ? `<span class="text-emerald-400 text-xs font-semibold">Titular</span>`
             : (m.tipo_utilizacao === 'EMPRESTIMO_FIXO'
-                ? `<span class="text-amber-400 text-xs font-semibold">Empréstimo (Fixo: ${m.motorista_fixo || '-'})</span>`
+                ? `<span class="text-amber-400 text-xs font-semibold">Empréstimo (Fixo: ${flEscaparHtml(m.motorista_fixo || '-')})</span>`
                 : `<span class="text-sky-400 text-xs font-semibold">Compartilhado</span>`);
 
         const statusBadge = m.status === 'EM_ABERTO'
-            ? `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-sky-500/20 text-sky-300">Em Circulação</span>`
+            ? `<button onclick="abrirModalRetornoFrotaLeve('${m.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-600/25 hover:bg-sky-600/45 text-sky-300 border border-sky-500/40 cursor-pointer">Finalizar</button>`
             : `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-300">Concluído</span>`;
 
         return `
             <tr class="hover:bg-slate-700/30">
                 <td class="p-3">
-                    <div class="font-bold text-white">${m.placa}</div>
-                    <div class="text-xs text-slate-400">${m.modelo || '-'}</div>
+                    <div class="font-bold text-white">${flEscaparHtml(m.placa)}</div>
+                    <div class="text-xs text-slate-400">${flEscaparHtml(m.modelo || '-')}</div>
                 </td>
                 <td class="p-3">
-                    <div class="font-medium text-slate-200">${m.condutor_atual}</div>
+                    <div class="font-medium text-slate-200">${flEscaparHtml(m.condutor_atual)}</div>
                     <div>${tipoLabel}</div>
                 </td>
-                <td class="p-3 text-slate-300">${m.destino}</td>
+                <td class="p-3 text-slate-300">${flEscaparHtml(m.destino)}</td>
                 <td class="p-3 text-xs text-slate-300">
-                    <div><strong class="text-emerald-400">S:</strong> ${flFormatarDataHora(m.data_saida)}</div>
-                    <div><strong class="text-sky-400">R:</strong> ${flFormatarDataHora(m.data_retorno)}</div>
+                    <div><strong class="text-emerald-400">I:</strong> ${flFormatarDataHora(m.data_saida)}</div>
+                    <div><strong class="text-sky-400">F:</strong> ${flFormatarDataHora(m.data_retorno)}</div>
                 </td>
                 <td class="p-3 text-xs font-mono text-slate-200">
                     <div>${Number(m.km_saida || 0).toLocaleString('pt-BR')} → ${m.km_retorno ? Number(m.km_retorno).toLocaleString('pt-BR') : '...'}</div>
                     ${m.km_rodado != null ? `<div class="text-emerald-400 font-bold">+${Number(m.km_rodado).toLocaleString('pt-BR')} km</div>` : ''}
                 </td>
                 <td class="p-3 text-xs text-slate-400">
-                    <div>S: ${m.porteiro_saida || '-'}</div>
-                    ${m.porteiro_retorno ? `<div>R: ${m.porteiro_retorno}</div>` : ''}
+                    <div>S: ${flEscaparHtml(m.porteiro_saida || '-')}</div>
+                    ${m.porteiro_retorno ? `<div>R: ${flEscaparHtml(m.porteiro_retorno)}</div>` : ''}
                 </td>
                 <td class="p-3">${statusBadge}</td>
             </tr>
@@ -704,6 +783,17 @@ window.verificarAlertaEmprestimo = function() {
     }
 };
 
+async function inserirMovimentacaoComFallback(supa, payload) {
+    let { error } = await supa.from('frotas_leves_movimentacoes').insert([payload]);
+    if (error && (error.code === 'PGRST204' || String(error.message || '').includes('frota_documento_id'))) {
+        const payloadSemDocId = { ...payload };
+        delete payloadSemDocId.frota_documento_id;
+        const retry = await supa.from('frotas_leves_movimentacoes').insert([payloadSemDocId]);
+        error = retry.error;
+    }
+    if (error) throw error;
+}
+
 window.confirmarSaidaFrotaLeve = async function() {
     const supa = getFlSupabase();
     if (!supa) return;
@@ -734,8 +824,14 @@ window.confirmarSaidaFrotaLeve = async function() {
         tipoUtilizacao = (condutor.toLowerCase() === fixoNorm) ? 'TITULAR' : 'EMPRESTIMO_FIXO';
     }
 
+    const btn = document.getElementById('btnConfirmarSaidaFL');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+    }
+
     try {
-        const { error: errIns } = await supa.from('frotas_leves_movimentacoes').insert([{
+        const movPayload = {
             filial_id: veic.filial_id || getFlFilialAtiva(),
             frota_documento_id: veic.doc_id,
             placa: veic.placa,
@@ -751,8 +847,9 @@ window.confirmarSaidaFrotaLeve = async function() {
             porteiro_saida: getFlUsuarioLogado(),
             obs_saida: obs,
             status: 'EM_ABERTO'
-        }]);
-        if (errIns) throw errIns;
+        };
+
+        await inserirMovimentacaoComFallback(supa, movPayload);
 
         const { error: errCfg } = await supa.from('frotas_leves_config').upsert([{
             frota_documento_id: veic.doc_id,
@@ -765,23 +862,48 @@ window.confirmarSaidaFrotaLeve = async function() {
             status: 'EM_USO',
             atualizado_em: new Date().toISOString()
         }], { onConflict: 'frota_documento_id' });
-        if (errCfg) throw errCfg;
+        if (errCfg) console.warn('[Frotas Leves] Aviso ao atualizar config na saída:', errCfg);
 
         fecharModalFl('modalFlSaida');
-        flToast(`Saída registrada para ${veic.placa}!`);
+        flToast(`Saída iniciada para ${veic.placa}!`);
         await initFrotaLeves();
     } catch (e) {
         console.error(e);
         flToast('Erro ao registrar saída: ' + e.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-check"></i> Confirmar Saída';
+        }
+    }
+};
+
+window.atualizarPreviewKmRodado = function() {
+    const kmSaida = parseFloat(document.getElementById('flRetornoKmSaidaVal')?.value || 0);
+    const kmRetorno = parseFloat(document.getElementById('flRetornoKm')?.value);
+    const preview = document.getElementById('flRetornoPreviewKmRodado');
+    if (!preview) return;
+
+    if (!isNaN(kmRetorno) && kmRetorno >= kmSaida) {
+        const rodado = Number((kmRetorno - kmSaida).toFixed(1));
+        preview.textContent = `Distância percorrida nesta viagem: +${rodado.toLocaleString('pt-BR')} km`;
+        preview.classList.remove('hidden');
+    } else {
+        preview.classList.add('hidden');
     }
 };
 
 window.abrirModalRetornoFrotaLeve = function(movId) {
-    const mov = window.__flMovimentacoes.find(m => m.id === movId);
+    const mov = window.__flMovimentacoes.find(m => String(m.id) === String(movId));
     if (!mov) return;
 
+    const veic = window.__flVeiculos.find(v =>
+        (mov.frota_documento_id && v.doc_id === String(mov.frota_documento_id)) ||
+        v.placa === flNormalizarPlaca(mov.placa)
+    );
+
     document.getElementById('flRetornoMovId').value = mov.id;
-    document.getElementById('flRetornoDocId').value = mov.frota_documento_id;
+    document.getElementById('flRetornoDocId').value = mov.frota_documento_id || (veic ? veic.doc_id : '');
     document.getElementById('flRetornoPlaca').value = mov.placa;
     document.getElementById('flRetornoFilialId').value = mov.filial_id || '';
     document.getElementById('flRetornoKmSaidaVal').value = mov.km_saida;
@@ -792,6 +914,7 @@ window.abrirModalRetornoFrotaLeve = function(movId) {
     document.getElementById('flRetornoDataHora').value = getFlAgoraDatetimeLocal();
     document.getElementById('flRetornoKm').value = mov.km_saida || '';
     document.getElementById('flRetornoObs').value = '';
+    document.getElementById('flRetornoPreviewKmRodado')?.classList.add('hidden');
 
     document.getElementById('modalFlRetorno').classList.remove('hidden');
 };
@@ -812,32 +935,42 @@ window.confirmarRetornoFrotaLeve = async function() {
     const obsRetorno = document.getElementById('flRetornoObs').value.trim();
 
     if (!dataHoraRetornoVal) {
-        flToast('Informe o Horário Fim (Retorno).', 'error');
+        flToast('Informe o Horário de Chegada.', 'error');
         return;
     }
 
     const dtRetorno = new Date(dataHoraRetornoVal);
     if (isNaN(dtRetorno.getTime())) {
-        flToast('Horário Fim inválido.', 'error');
+        flToast('Horário de Chegada inválido.', 'error');
         return;
     }
 
     if (dataSaidaVal) {
         const dtSaida = new Date(dataSaidaVal);
         if (!isNaN(dtSaida.getTime()) && dtRetorno < dtSaida) {
-            flToast('O Horário Fim não pode ser anterior ao horário de saída.', 'error');
+            flToast('O Horário de Chegada não pode ser anterior ao horário de saída.', 'error');
             return;
         }
     }
 
     if (isNaN(kmRetorno) || kmRetorno < kmSaida) {
-        flToast('O KM de retorno deve ser maior ou igual ao KM de saída.', 'error');
+        flToast('O KM de chegada deve ser maior ou igual ao KM de saída.', 'error');
         return;
     }
 
     const kmRodado = Number((kmRetorno - kmSaida).toFixed(1));
-    const veic = window.__flVeiculos.find(v => v.doc_id === String(docId));
+    const veic = window.__flVeiculos.find(v =>
+        (docId && v.doc_id === String(docId)) ||
+        v.placa === flNormalizarPlaca(placa)
+    );
+    const docIdFinal = docId || (veic ? veic.doc_id : null);
     const statusPosRetorno = (veic && veic.regime_uso === 'FIXO') ? 'EM_USO_FIXO' : 'DISPONIVEL';
+
+    const btn = document.getElementById('btnConfirmarRetornoFL');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Finalizando...';
+    }
 
     try {
         const { error: errMov } = await supa.from('frotas_leves_movimentacoes').update({
@@ -851,25 +984,32 @@ window.confirmarRetornoFrotaLeve = async function() {
         }).eq('id', movId);
         if (errMov) throw errMov;
 
-        const { error: errCfg } = await supa.from('frotas_leves_config').upsert([{
-            frota_documento_id: docId,
-            filial_id: filialIdRaw ? parseInt(filialIdRaw, 10) : getFlFilialAtiva(),
-            placa,
-            regime_uso: veic ? veic.regime_uso : 'COMPARTILHADO',
-            motorista_fixo: veic ? (veic.motorista_fixo || null) : null,
-            setor_responsavel: veic ? (veic.setor_responsavel || null) : null,
-            km_atual: kmRetorno,
-            status: statusPosRetorno,
-            atualizado_em: new Date().toISOString()
-        }], { onConflict: 'frota_documento_id' });
-        if (errCfg) throw errCfg;
+        if (docIdFinal) {
+            const { error: errCfg } = await supa.from('frotas_leves_config').upsert([{
+                frota_documento_id: docIdFinal,
+                filial_id: filialIdRaw ? parseInt(filialIdRaw, 10) : getFlFilialAtiva(),
+                placa,
+                regime_uso: veic ? veic.regime_uso : 'COMPARTILHADO',
+                motorista_fixo: veic ? (veic.motorista_fixo || null) : null,
+                setor_responsavel: veic ? (veic.setor_responsavel || null) : null,
+                km_atual: kmRetorno,
+                status: statusPosRetorno,
+                atualizado_em: new Date().toISOString()
+            }], { onConflict: 'frota_documento_id' });
+            if (errCfg) console.warn('[Frotas Leves] Aviso ao atualizar config no retorno:', errCfg);
+        }
 
         fecharModalFl('modalFlRetorno');
-        flToast(`Retorno confirmado! Rodado: ${kmRodado} km.`);
+        flToast(`Viagem finalizada! Rodado: ${kmRodado} km.`);
         await initFrotaLeves();
     } catch (e) {
         console.error(e);
-        flToast('Erro ao registrar retorno: ' + e.message, 'error');
+        flToast('Erro ao finalizar viagem: ' + e.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-check-double"></i> Finalizar Viagem';
+        }
     }
 };
 
