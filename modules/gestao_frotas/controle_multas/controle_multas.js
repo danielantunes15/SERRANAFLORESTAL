@@ -60,6 +60,32 @@
         else alert(`${titulo}: ${texto}`);
     }
 
+    function normalizarTexto(s) {
+        return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    }
+
+    function filtrarListaMotoristas(termo, limite = 50) {
+        const t = normalizarTexto(termo);
+        return (state.motoristas || [])
+            .filter(c => !t || normalizarTexto(`${c.nome || ''} ${c.cpf || ''} ${c.funcao || ''}`).includes(t))
+            .slice(0, limite);
+    }
+
+    if (!window.__multasKeyBound) {
+        window.__multasKeyBound = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                fecharModalMulta();
+                fecharModalImportacao();
+            }
+        });
+        document.addEventListener('click', (e) => {
+            const dd = document.getElementById('dropdownCondutorForm');
+            const inp = document.getElementById('fCondutorNome');
+            if (dd && inp && !dd.contains(e.target) && e.target !== inp) dd.classList.add('hidden');
+        });
+    }
+
     // ==================== STORAGE PDF ====================
     async function enviarPdfMulta(file, numeroAit) {
         if (!file || !numeroAit) return { url: null, nome: file?.name || null };
@@ -112,23 +138,14 @@
                 if (filialUser && id !== 'multasFiltroFilial') sel.value = String(filialUser);
             });
 
-            // Carrega TODOS os ciclos com tipo_veiculo para distinguir Frota Leve / Carreta / Cavalo
             const { data: veics } = await sb.from('frotas_documentos')
                 .select('id, placa, tipo_veiculo, filial_id, marca_modelo, data_entrada, data_fim, ultimo_dia_trabalho, ativo, status_situacao');
             state.veiculos = veics || [];
 
-            // Carrega colaboradores completos (RG, CPF, CNH)
             let qColab = sb.from('colaboradores').select('id, nome, cpf, rg, cnh_numero, funcao, status, filial_id').order('nome');
             if (filialUser) qColab = qColab.eq('filial_id', filialUser);
             const { data: colabs } = await qColab;
             state.motoristas = colabs || [];
-
-            const dl = document.getElementById('datalistMotoristasMultas');
-            if (dl) {
-                dl.innerHTML = state.motoristas
-                    .map(m => `<option value="${P.escHtml(m.nome)}">${P.escHtml(m.funcao || '')}${m.cpf ? ' - CPF: ' + P.escHtml(m.cpf) : ''}</option>`)
-                    .join('');
-            }
         } catch (err) {
             console.warn('[Multas] Aviso ao carregar tabelas de apoio:', err);
         }
@@ -140,23 +157,60 @@
         const tbody = document.getElementById('multasTabelaBody');
         if (!sb || !P) return;
 
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando multas...</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando multas...</td></tr>`;
 
         try {
-            let query = sb.from('frotas_multas').select('*').order('created_at', { ascending: false });
+            let query = sb.from('frotas_multas').select('*').neq('pertence_operacao', false).order('created_at', { ascending: false });
             const filialUser = getFilialUsuario();
             if (filialUser) query = query.eq('filial_id', filialUser);
 
             const { data, error } = await query;
             if (error) throw error;
-            state.multas = data || [];
+            state.multas = (data || []).filter(m => m.pertence_operacao !== false);
             aplicarFiltros();
             if (forcarToast && window.Swal) {
                 window.Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Multas atualizadas', showConfirmButton: false, timer: 1500, background: '#0f172a', color: '#f8fafc' });
             }
         } catch (err) {
-            if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-rose-400">${P.escHtml(err.message)}</td></tr>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-rose-400">${P.escHtml(err.message)}</td></tr>`;
         }
+    }
+
+    // ==================== DROPDOWN PESQUISÁVEL NO FORMULÁRIO ====================
+    function filtrarDropdownCondutorForm() {
+        const P = getP();
+        const dd = document.getElementById('dropdownCondutorForm');
+        const inp = document.getElementById('fCondutorNome');
+        if (!dd || !inp || !P) return;
+
+        const lista = filtrarListaMotoristas(inp.value, 40);
+        if (!lista.length) {
+            dd.innerHTML = `<div class="p-3 text-xs text-slate-400">Nenhum colaborador encontrado.</div>`;
+        } else {
+            dd.innerHTML = lista.map(c => {
+                const nomeAttr = P.escHtml(c.nome).replace(/'/g, "\\'");
+                const badgeInat = (c.status === 'Inativo' || c.status === 'Desligado')
+                    ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">${P.escHtml(c.status)}</span>` : '';
+                return `
+                    <button type="button" onclick="window.MultasCtrl.selecionarCondutorForm('${nomeAttr}')"
+                        class="w-full text-left px-3 py-2 hover:bg-slate-800 flex flex-col cursor-pointer transition">
+                        <span class="text-xs font-bold text-white">${P.escHtml(c.nome)}${badgeInat}</span>
+                        <span class="text-[10px] text-slate-400">${P.escHtml(c.funcao || 'Sem função')}${c.cpf ? ' • CPF: ' + P.escHtml(c.cpf) : ''}</span>
+                    </button>`;
+            }).join('');
+        }
+        dd.classList.remove('hidden');
+    }
+
+    function selecionarCondutorForm(nome) {
+        setVal('fCondutorNome', nome);
+        document.getElementById('dropdownCondutorForm')?.classList.add('hidden');
+        const c = state.motoristas.find(x => String(x.nome).toUpperCase() === String(nome || '').trim().toUpperCase());
+        if (!c) return;
+        if (c.cpf) setVal('fCondutorDoc', c.cpf);
+        if (c.cnh_numero) setVal('fCondutorCnh', c.cnh_numero);
+        const chk = document.getElementById('fCondutorIdentificado');
+        if (chk) chk.checked = true;
     }
 
     // ==================== FILTROS, KPIs E ABAS ====================
@@ -171,6 +225,7 @@
         const ordem = getVal('multasFiltroOrdem') || 'vencimento_asc';
 
         const base = state.multas.filter(m => {
+            if (m.pertence_operacao === false) return false;
             if (filial && String(m.filial_id || '') !== String(filial)) return false;
             if (tipo && m.tipo_notificacao !== tipo) return false;
             if (status && m.status_tratativa !== status) return false;
@@ -231,7 +286,7 @@
         setTxt('kpiMultasVencidasQtd', `${vencidas.length} vencida(s)`);
         setTxt('kpiMultasValorTotal', P.fmtMoeda(soma(base)));
         setTxt('kpiMultasACobrar', `${P.fmtMoeda(aCobrar)} a cobrar`);
-        setTxt('kpiMultasTotalRegistros', `${base.length} auto(s) no filtro atual`);
+        setTxt('kpiMultasTotalRegistros', `${base.length} auto(s) válidos na operação`);
 
         setTxt('badgeAbaTodas', base.length);
         setTxt('badgeAbaPendentes', pendentes.length);
@@ -245,8 +300,9 @@
         document.querySelectorAll('.multas-aba-btn').forEach(btn => {
             const ativo = btn.dataset.aba === aba;
             btn.className = ativo
-                ? 'multas-aba-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-amber-500 text-slate-950'
-                : 'multas-aba-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800 text-slate-300 hover:bg-slate-700';
+                ? 'multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-amber-500 text-slate-950'
+                : 'multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800';
+            if (btn.dataset.aba === 'relatorios') btn.className += ' xl:ml-auto';
         });
         document.getElementById('multasSecaoTabela')?.classList.toggle('hidden', aba === 'relatorios');
         document.getElementById('multasSecaoRelatorios')?.classList.toggle('hidden', aba !== 'relatorios');
@@ -259,7 +315,7 @@
         aplicarFiltros();
     }
 
-    // ==================== SUGESTÃO + VALIDAÇÃO TRÁFEGO + APROVAÇÃO GESTOR ====================
+    // ==================== SUGESTÃO + VALIDAÇÃO TRÁFEGO + GESTOR ====================
     async function rebuscarSugestao(id) {
         const m = state.multas.find(x => Number(x.id) === Number(id));
         const P = getP();
@@ -280,7 +336,7 @@
 
         if (error) return notificar('Erro', error.message, 'error');
         await carregarDados();
-        notificar('Sugestão atualizada', sug.sugestao_condutor_nome ? `Sugestão: ${sug.sugestao_condutor_nome} (${sug.sugestao_detalhe})` : sug.sugestao_detalhe, 'success');
+        notificar('Sugestão atualizada', sug.sugestao_condutor_nome ? `Sugestão: ${sug.sugestao_condutor_nome}` : sug.sugestao_detalhe, 'success');
     }
 
     async function confirmarSugestaoRapida(id) {
@@ -316,30 +372,44 @@
         if (!m || !window.Swal) return abrirModalMulta(id);
         const P = getP();
 
-        const opcoes = state.motoristas
-            .map(c => `<option value="${P.escHtml(c.nome)}">${P.escHtml(c.nome)} ${c.cpf ? '(' + P.escHtml(c.cpf) + ')' : ''}</option>`)
-            .join('');
-
         const sugestaoBox = m.sugestao_condutor_nome || m.sugestao_detalhe
-            ? `<div style="background:#0c4a6e; border:1px solid #38bdf8; border-radius:8px; padding:8px 10px; margin-bottom:10px; font-size:12px; color:#e0f2fe;">
+            ? `<div style="background:#0c4a6e; border:1px solid #38bdf8; border-radius:8px; padding:8px 10px; margin-bottom:12px; font-size:12px; color:#e0f2fe;">
                    <b><i class="fas fa-magic"></i> Sugestão do Sistema:</b> ${P.escHtml(m.sugestao_condutor_nome || 'Sem motorista')}<br>
                    <span style="color:#bae6fd;">${P.escHtml(m.sugestao_detalhe || '')}</span>
                </div>`
             : '';
 
+        const renderOpcoesLista = (termo) => {
+            const lista = filtrarListaMotoristas(termo, 60);
+            if (!lista.length) return `<div style="padding:10px; color:#94a3b8; font-size:12px; text-align:center;">Nenhum colaborador encontrado.</div>`;
+            return lista.map(c => {
+                const badgeSt = (c.status === 'Inativo' || c.status === 'Desligado')
+                    ? `<span style="margin-left:6px; font-size:10px; padding:1px 6px; border-radius:4px; background:rgba(244,63,94,0.2); color:#fda4af;">${P.escHtml(c.status)}</span>` : '';
+                return `<div class="sw-colab-item" data-nome="${P.escHtml(c.nome)}"
+                    style="padding:8px 10px; cursor:pointer; border-bottom:1px solid #1e293b; display:flex; flex-direction:column;"
+                    onmouseover="this.style.background='#1e293b'" onmouseout="this.style.background='transparent'">
+                    <span style="color:#f8fafc; font-weight:700; font-size:12.5px;">${P.escHtml(c.nome)}${badgeSt}</span>
+                    <span style="color:#94a3b8; font-size:11px;">${P.escHtml(c.funcao || 'Sem função')}${c.cpf ? ' • CPF: ' + P.escHtml(c.cpf) : ''}</span>
+                </div>`;
+            }).join('');
+        };
+
         const { value: formVal } = await window.Swal.fire({
             title: `Validação Tráfego — ${m.numero_ait}`,
+            width: 560,
             html: `
                 <div style="text-align:left; font-size:13px; color:#cbd5e1;">
-                    <p style="margin-bottom:8px;">Placa: <b style="color:#fff;">${P.escHtml(m.placa)}</b> | Infração: <b>${P.fmtDataBR(m.data_infracao)} ${P.escHtml(m.hora_infracao || '')}</b></p>
+                    <p style="margin-bottom:8px;">Placa: <b style="color:#fff;">${P.escHtml(m.placa)}</b> | Ocorrido: <b>${P.fmtDataBR(m.data_infracao)} ${P.escHtml(m.hora_infracao || '')}</b></p>
                     ${sugestaoBox}
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Selecionar Colaborador / Motorista *</label>
-                    <input id="swTrafegoNome" list="swListaColabs" value="${P.escHtml(m.condutor_nome || m.sugestao_condutor_nome || '')}" placeholder="Digite o nome do colaborador..."
-                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:10px;">
-                    <datalist id="swListaColabs">${opcoes}</datalist>
+                    <input id="swTrafegoNome" autocomplete="off" value="${P.escHtml(m.condutor_nome || m.sugestao_condutor_nome || '')}" placeholder="Digite para filtrar ou clique na lista abaixo..."
+                        style="width:100%; padding:9px 11px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:6px; box-sizing:border-box;">
+                    <div id="swListaColabsBox" style="max-height:175px; overflow-y:auto; background:#020617; border:1px solid #334155; border-radius:8px; margin-bottom:12px;">
+                        ${renderOpcoesLista(m.condutor_nome || m.sugestao_condutor_nome || '')}
+                    </div>
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Observação do Controlador de Tráfego</label>
                     <input id="swTrafegoObs" value="${P.escHtml(m.tratativa_notas || '')}" placeholder="Ex: Confirmado via escala/tacógrafo/portaria"
-                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569;">
+                        style="width:100%; padding:9px 11px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; box-sizing:border-box;">
                 </div>`,
             showCancelButton: true,
             confirmButtonText: 'Confirmar Condutor',
@@ -347,10 +417,25 @@
             confirmButtonColor: '#0284c7',
             background: '#0f172a',
             color: '#f8fafc',
+            didOpen: () => {
+                const inp = document.getElementById('swTrafegoNome');
+                const box = document.getElementById('swListaColabsBox');
+                const bindClicks = () => {
+                    box.querySelectorAll('.sw-colab-item').forEach(el => {
+                        el.addEventListener('click', () => {
+                            inp.value = el.getAttribute('data-nome') || '';
+                            box.querySelectorAll('.sw-colab-item').forEach(x => x.style.outline = 'none');
+                            el.style.outline = '1px solid #38bdf8';
+                        });
+                    });
+                };
+                bindClicks();
+                inp.addEventListener('input', () => { box.innerHTML = renderOpcoesLista(inp.value); bindClicks(); });
+            },
             preConfirm: () => {
                 const nome = document.getElementById('swTrafegoNome')?.value.trim();
                 const obs = document.getElementById('swTrafegoObs')?.value.trim();
-                if (!nome) return window.Swal.showValidationMessage('Informe o nome do colaborador.');
+                if (!nome) return window.Swal.showValidationMessage('Selecione ou digite o nome do colaborador.');
                 return { nome, obs };
             }
         });
@@ -375,7 +460,7 @@
 
         if (error) return notificar('Erro', error.message, 'error');
         await carregarDados();
-        notificar('Condutor validado', `${formVal.nome} vinculado à multa ${m.numero_ait}. Pronto para aprovação do gestor.`, 'success');
+        notificar('Condutor validado', `${formVal.nome} vinculado à multa ${m.numero_ait}.`, 'success');
     }
 
     async function aprovarDescontoGestor(id) {
@@ -383,9 +468,7 @@
         if (!m || !window.Swal) return abrirModalMulta(id);
         const P = getP();
 
-        if (!m.condutor_nome) {
-            return notificar('Condutor não validado', 'Primeiro valide o condutor pelo Controlador de Tráfego.', 'warning');
-        }
+        if (!m.condutor_nome) return notificar('Condutor não validado', 'Primeiro valide o condutor pelo Controlador de Tráfego.', 'warning');
 
         const mesPadrao = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
         const { value: formVal } = await window.Swal.fire({
@@ -396,10 +479,10 @@
                     Valor c/ desconto: <b style="color:#34d399;">${P.fmtMoeda(m.valor_com_desconto || m.valor_multa)}</b></p>
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Quantidade de Parcelas *</label>
                     <input type="number" id="swGestorParcelas" min="1" max="12" value="${m.parcelas_cobranca || 1}"
-                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:10px;">
+                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:10px; box-sizing:border-box;">
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Mês/Ano de Início do Desconto *</label>
                     <input type="text" id="swGestorMes" value="${P.escHtml(m.mes_inicio_desconto || mesPadrao)}"
-                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569;">
+                        style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; box-sizing:border-box;">
                 </div>`,
             showCancelButton: true,
             confirmButtonText: 'Aprovar e Gerar Termo',
@@ -436,7 +519,7 @@
         P.imprimirAutorizacaoDescontoFolha(atualizada, state.mapaFiliais[atualizada.filial_id] || '');
     }
 
-    // ==================== RENDERIZAÇÃO TABELA E RELATÓRIOS ====================
+    // ==================== RENDERIZAÇÃO TABELA (COM COLUNA DATA DO OCORRIDO) ====================
     function renderizarBadgePrazo(label, isoDate, aberto) {
         if (!isoDate) return '';
         const P = getP();
@@ -456,7 +539,21 @@
         if (!tbody || !P) return;
 
         if (!state.filtradas.length) {
-            tbody.innerHTML = `<tr><td colspan="8" class="p-10 text-center text-slate-400"><i class="fas fa-inbox text-3xl text-slate-600 mb-2 block"></i>Nenhuma multa encontrada.</td></tr>`;
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="9" class="p-12 text-center">
+                        <div class="max-w-md mx-auto space-y-3">
+                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 text-xl">
+                                <i class="fas fa-inbox"></i>
+                            </div>
+                            <div class="text-sm font-bold text-slate-300">Nenhuma multa encontrada para os filtros atuais.</div>
+                            <div class="flex items-center justify-center gap-2 pt-1">
+                                <button type="button" onclick="window.MultasCtrl.abrirModalImportacao()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"><i class="fas fa-file-import mr-1"></i> Importar PDFs</button>
+                                <button type="button" onclick="window.MultasCtrl.abrirModalMulta()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer"><i class="fas fa-plus mr-1"></i> Nova Multa</button>
+                            </div>
+                        </div>
+                    </td>
+                </tr>`;
             return;
         }
 
@@ -465,9 +562,9 @@
             const cob = STATUS_COBRANCA_CFG[m.status_cobranca] || STATUS_COBRANCA_CFG.NAO_COBRADO;
             const aberto = isStatusAberto(m.status_tratativa);
 
-            const badgeOp = m.pertence_operacao === false
-                ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold" title="${P.escHtml(m.motivo_operacao || '')}">FORA DA OPERAÇÃO</span>`
-                : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">NOSSA OPERAÇÃO</span>`;
+            const badgeTipo = m.tipo_notificacao === 'AUTUACAO'
+                ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[10px] font-bold">AUTUAÇÃO</span>'
+                : '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">PENALIDADE</span>';
 
             let condutorHtml = '';
             if (m.condutor_nome) {
@@ -482,26 +579,18 @@
                         <div class="font-bold text-white text-xs">${P.escHtml(m.sugestao_condutor_nome)}</div>
                         <div class="text-[10px] text-slate-300" title="${P.escHtml(m.sugestao_detalhe || '')}">${P.escHtml((m.sugestao_detalhe || '').slice(0, 48))}</div>
                         <div class="flex gap-1 pt-1">
-                            <button type="button" onclick="window.MultasCtrl.confirmarSugestaoRapida(${m.id})"
-                                class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer">
-                                <i class="fas fa-check"></i> Confirmar
-                            </button>
-                            <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})"
-                                class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-[10px] font-bold cursor-pointer">
-                                Alterar
-                            </button>
+                            <button type="button" onclick="window.MultasCtrl.confirmarSugestaoRapida(${m.id})" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"><i class="fas fa-check"></i> Confirmar</button>
+                            <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-[10px] font-bold cursor-pointer">Alterar</button>
                         </div>
                     </div>`;
             } else {
                 condutorHtml = `
                     <div class="space-y-1">
-                        <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 font-bold text-[11px] cursor-pointer transition">
+                        <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" class="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 font-bold text-[11px] cursor-pointer transition">
                             <i class="fas fa-user-plus"></i> Identificar
                         </button>
                         <div>
-                            <button type="button" onclick="window.MultasCtrl.rebuscarSugestao(${m.id})"
-                                class="text-[10px] text-sky-400 hover:text-sky-300 underline cursor-pointer">
+                            <button type="button" onclick="window.MultasCtrl.rebuscarSugestao(${m.id})" class="text-[10px] text-sky-400 hover:text-sky-300 underline cursor-pointer">
                                 <i class="fas fa-search"></i> Buscar no histórico
                             </button>
                         </div>
@@ -516,10 +605,10 @@
             ].filter(Boolean).join('') || '<span class="text-slate-500">Sem prazos</span>';
 
             return `
-                <tr class="hover:bg-slate-800/60 transition">
+                <tr class="hover:bg-slate-800/50 transition">
                     <td class="p-3 align-top">
                         <div class="font-extrabold text-white text-sm">${P.escHtml(m.numero_ait)}</div>
-                        <div class="mt-1 flex flex-wrap gap-1">${badgeOp}</div>
+                        <div class="mt-1">${badgeTipo}</div>
                         <div class="text-[10px] text-slate-400 mt-1">${P.escHtml(m.orgao_autuador || '-')}</div>
                     </td>
                     <td class="p-3 align-top">
@@ -528,9 +617,13 @@
                         <div class="text-[11px] text-slate-300 mt-1">${P.escHtml(m.marca_modelo || '-')}</div>
                         <div class="text-[10px] text-amber-400/90 mt-0.5">${P.escHtml(state.mapaFiliais[m.filial_id] || 'Sem filial')}</div>
                     </td>
+                    <td class="p-3 align-top whitespace-nowrap">
+                        <div class="font-extrabold text-amber-300 text-xs">${P.fmtDataBR(m.data_infracao)}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5"><i class="far fa-clock mr-1"></i>${P.escHtml(m.hora_infracao || '-')}</div>
+                    </td>
                     <td class="p-3 align-top max-w-xs">
                         <div class="font-bold text-slate-100">[${P.escHtml(m.codigo_infracao || '-')}] ${P.escHtml((m.descricao_infracao || '-').slice(0, 75))}</div>
-                        <div class="text-[11px] text-slate-400 mt-1">${P.fmtDataBR(m.data_infracao)} ${P.escHtml(m.hora_infracao || '')} — ${P.escHtml(m.nome_municipio || '')}/${P.escHtml(m.uf_infracao || '')}</div>
+                        <div class="text-[11px] text-slate-400 mt-1">${P.escHtml(m.local_infracao || '')} ${m.nome_municipio ? `(${P.escHtml(m.nome_municipio)}/${P.escHtml(m.uf_infracao || '')})` : ''}</div>
                     </td>
                     <td class="p-3 align-top">${condutorHtml}</td>
                     <td class="p-3 align-top space-y-0.5 whitespace-nowrap">${prazosHtml}</td>
@@ -544,15 +637,11 @@
                     </td>
                     <td class="p-3 align-top text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" title="Validação Tráfego"
-                                class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-user-check"></i></button>
-                            <button type="button" onclick="window.MultasCtrl.aprovarDescontoGestor(${m.id})" title="Aprovar Desconto em Folha (Gestor)"
-                                class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-hand-holding-usd"></i></button>
-                            <button type="button" onclick="window.MultasCtrl.abrirModalMulta(${m.id})" title="Editar Todos os Campos"
-                                class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 cursor-pointer"><i class="fas fa-edit"></i></button>
+                            <button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" title="Validação Tráfego" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-user-check"></i></button>
+                            <button type="button" onclick="window.MultasCtrl.aprovarDescontoGestor(${m.id})" title="Aprovar Desconto em Folha (Gestor)" class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-hand-holding-usd"></i></button>
+                            <button type="button" onclick="window.MultasCtrl.abrirModalMulta(${m.id})" title="Editar Todos os Campos" class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 cursor-pointer"><i class="fas fa-edit"></i></button>
                             ${m.pdf_url ? `<button type="button" onclick="window.MultasCtrl.abrirPdfPorId(${m.id})" title="Ver PDF" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"><i class="fas fa-file-pdf"></i></button>` : ''}
-                            <button type="button" onclick="window.MultasCtrl.excluirMulta(${m.id})" title="Excluir"
-                                class="w-8 h-8 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white cursor-pointer"><i class="fas fa-trash"></i></button>
+                            <button type="button" onclick="window.MultasCtrl.excluirMulta(${m.id})" title="Excluir" class="w-8 h-8 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white cursor-pointer"><i class="fas fa-trash"></i></button>
                         </div>
                     </td>
                 </tr>`;
@@ -600,7 +689,7 @@
         }), 4);
     }
 
-    // ==================== IMPORTAÇÃO EM LOTE COM SUGESTÃO HISTÓRICA ====================
+    // ==================== IMPORTAÇÃO EM LOTE (DESCONSIDERA FORA DA OPERAÇÃO) ====================
     function abrirModalImportacao() {
         const m = document.getElementById('modalImportarMultasLote');
         if (!m) return;
@@ -644,25 +733,34 @@
                 const texto = await window.lerTextoPDF(file);
                 const dados = P.extrairDadosMultaSENATRAN(texto, file.name, state.veiculos, state.mapaFiliais, getFilialUsuario());
 
-                // Busca sugestão no histórico (Frota Leve, Carreta/Engate, Escala) — fica como SUGESTÃO para validação humana
-                if (dados.pertence_operacao && !dados.condutor_nome) {
-                    const sug = await P.sugerirCondutorPorHistorico(getSb(), dados, state.veiculos, state.motoristas);
-                    if (sug) {
-                        dados.sugestao_condutor_nome = sug.sugestao_condutor_nome || null;
-                        dados.sugestao_colaborador_id = sug.sugestao_colaborador_id || null;
-                        dados.sugestao_origem = sug.sugestao_origem || null;
-                        dados.sugestao_detalhe = sug.sugestao_detalhe || null;
-                        dados.sugestao_cavalo_placa = sug.sugestao_cavalo_placa || null;
+                let situacao = 'NOVO';
+                let existente = null;
+
+                if (!dados.numero_ait) {
+                    situacao = 'ERRO_AIT';
+                } else if (!dados.pertence_operacao) {
+                    // Fora da operação da filial: desconsidera e NÃO salva
+                    situacao = 'IGNORADO_OPERACAO';
+                } else {
+                    if (!dados.condutor_nome) {
+                        const sug = await P.sugerirCondutorPorHistorico(getSb(), dados, state.veiculos, state.motoristas);
+                        if (sug) {
+                            dados.sugestao_condutor_nome = sug.sugestao_condutor_nome || null;
+                            dados.sugestao_colaborador_id = sug.sugestao_colaborador_id || null;
+                            dados.sugestao_origem = sug.sugestao_origem || null;
+                            dados.sugestao_detalhe = sug.sugestao_detalhe || null;
+                            dados.sugestao_cavalo_placa = sug.sugestao_cavalo_placa || null;
+                        }
                     }
+                    existente = state.multas.find(m => m.numero_ait === dados.numero_ait);
+                    situacao = existente ? 'ATUALIZAR' : 'NOVO';
                 }
 
-                const existente = state.multas.find(m => m.numero_ait === dados.numero_ait);
-                const situacao = !dados.numero_ait ? 'ERRO_AIT' : (existente ? 'ATUALIZAR' : 'NOVO');
                 const idxDup = state.loteImportacao.findIndex(x => x.dados.numero_ait && x.dados.numero_ait === dados.numero_ait);
                 const item = { file, dados, situacao, existente };
                 if (idxDup >= 0) state.loteImportacao[idxDup] = item;
                 else state.loteImportacao.push(item);
-            } catch (err) {
+            } catch {
                 state.loteImportacao.push({ file, dados: { numero_ait: '', placa: '', valor_multa: 0 }, situacao: 'ERRO_LEITURA' });
             }
         }
@@ -688,26 +786,33 @@
 
         box.classList.remove('hidden');
         const validos = state.loteImportacao.filter(x => x.situacao === 'NOVO' || x.situacao === 'ATUALIZAR');
-        if (btn) btn.disabled = validos.length === 0;
+        const ignorados = state.loteImportacao.filter(x => x.situacao === 'IGNORADO_OPERACAO');
+        if (btn) {
+            btn.disabled = validos.length === 0;
+            btn.innerHTML = `<i class="fas fa-save mr-1.5"></i> Importar ${validos.length} Válida(s)`;
+        }
 
         const resumo = document.getElementById('multasImportResumoContagem');
         if (resumo) {
-            const opSim = validos.filter(x => x.dados.pertence_operacao).length;
-            const comSug = validos.filter(x => x.dados.sugestao_condutor_nome).length;
-            resumo.textContent = `${state.loteImportacao.length} lido(s) — ${opSim} da operação | ${comSug} com sugestão de condutor.`;
+            resumo.textContent = `${state.loteImportacao.length} lido(s) — ${validos.length} válida(s) para importar | ${ignorados.length} desconsiderada(s) (fora da operação).`;
         }
 
         tbody.innerHTML = state.loteImportacao.map((item, idx) => {
             const d = item.dados;
-            const badgeOp = d.pertence_operacao
-                ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">NOSSA OPERAÇÃO</span>`
-                : `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">FORA OPERAÇÃO</span>`;
+            const ignorada = item.situacao === 'IGNORADO_OPERACAO';
+            const badgeOp = ignorada
+                ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">DESCONSIDERADA</span>`
+                : (item.situacao.startsWith('ERRO')
+                    ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">ERRO LEITURA</span>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">VÁLIDA (${item.situacao})</span>`);
 
-            const sugTxt = d.sugestao_condutor_nome
-                ? `<div class="text-[10px] text-sky-300 font-bold"><i class="fas fa-magic"></i> Sug: ${P.escHtml(d.sugestao_condutor_nome)}</div>`
-                : `<div class="text-[10px] text-slate-400">Sem sugestão</div>`;
+            const sugTxt = ignorada
+                ? `<div class="text-[10px] text-rose-400">Não será salva</div>`
+                : (d.sugestao_condutor_nome
+                    ? `<div class="text-[10px] text-sky-300 font-bold"><i class="fas fa-magic"></i> Sug: ${P.escHtml(d.sugestao_condutor_nome)}</div>`
+                    : `<div class="text-[10px] text-slate-400">Sem sugestão</div>`);
 
-            return `<tr>
+            return `<tr class="${ignorada ? 'opacity-50' : ''}">
                 <td class="p-2.5">${badgeOp}<div class="text-[10px] text-slate-400 mt-0.5">${P.escHtml(d.motivo_operacao || item.situacao)}</div></td>
                 <td class="p-2.5"><b class="text-white">${P.escHtml(d.numero_ait || 'Sem AIT')}</b><div class="text-[10px] text-slate-400">${P.escHtml(d.tipo_notificacao || '-')}</div></td>
                 <td class="p-2.5"><b class="text-amber-300">${P.escHtml(d.placa || '-')}</b>${sugTxt}</td>
@@ -722,13 +827,14 @@
 
     async function salvarLoteImportacao() {
         const sb = getSb();
-        const validos = state.loteImportacao.filter(x => x.situacao === 'NOVO' || x.situacao === 'ATUALIZAR');
+        // Salva SOMENTE as válidas da operação (nunca salva IGNORADO_OPERACAO)
+        const validos = state.loteImportacao.filter(x => (x.situacao === 'NOVO' || x.situacao === 'ATUALIZAR') && x.dados.pertence_operacao);
+        const ignoradosQtd = state.loteImportacao.filter(x => x.situacao === 'IGNORADO_OPERACAO').length;
         if (!sb || !validos.length) return;
 
         const btn = document.getElementById('btnConfirmarImportacaoLote');
         if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Salvando...'; }
 
-        const filialPadrao = getVal('multasImportFilialPadrao');
         const user = getUsuarioNome();
         let ok = 0, erros = 0;
 
@@ -737,7 +843,7 @@
                 const pdfInfo = await enviarPdfMulta(item.file, item.dados.numero_ait);
                 const payload = {
                     ...item.dados,
-                    filial_id: item.dados.filial_id || (filialPadrao ? parseInt(filialPadrao, 10) : null),
+                    pertence_operacao: true,
                     pdf_url: pdfInfo.url || item.existente?.pdf_url || null,
                     pdf_nome_arquivo: pdfInfo.nome || item.dados.pdf_nome_arquivo,
                     atualizado_por: user
@@ -766,7 +872,11 @@
         renderizarPreviewLote();
         fecharModalImportacao();
         await carregarDados();
-        notificar('Importação concluída', `${ok} multa(s) importada(s)${erros ? ` e ${erros} erro(s).` : '.'}`, erros ? 'warning' : 'success');
+        notificar(
+            'Importação concluída',
+            `${ok} multa(s) válida(s) salva(s).${ignoradosQtd ? ` ${ignoradosQtd} fora da operação foram desconsideradas.` : ''}${erros ? ` ${erros} erro(s).` : ''}`,
+            erros ? 'warning' : 'success'
+        );
     }
 
     // ==================== MODAL FORMULÁRIO COMPLETO ====================
@@ -776,26 +886,32 @@
         if (!modal || !form) return;
 
         form.reset();
+        document.getElementById('dropdownCondutorForm')?.classList.add('hidden');
         state.pdfTempUnico = null;
         setVal('multaId', ''); setVal('multaPdfUrl', ''); setVal('multaPdfNome', '');
 
+        const titulo = document.getElementById('modalFormMultaTitulo');
         if (id) {
             const m = state.multas.find(x => Number(x.id) === Number(id));
             if (!m) return;
+            if (titulo) titulo.innerHTML = `<i class="fas fa-edit text-amber-400"></i> Editar Multa — ${getP().escHtml(m.numero_ait)}`;
             preencherCamposFormulario(m);
             document.getElementById('btnMultaImprimirTermoModal')?.classList.remove('hidden');
             document.getElementById('btnVerPdfNoModal')?.classList.toggle('hidden', !m.pdf_url);
         } else {
+            if (titulo) titulo.innerHTML = `<i class="fas fa-plus-circle text-emerald-400"></i> Nova Multa`;
             setVal('fFilialId', getFilialUsuario() || '');
             setVal('fPais', 'Brasil'); setVal('fDescontoPct', '20'); setVal('fParcelas', '1');
             document.getElementById('btnMultaImprimirTermoModal')?.classList.add('hidden');
             document.getElementById('btnVerPdfNoModal')?.classList.add('hidden');
         }
+        form.scrollTop = 0;
         modal.classList.remove('hidden'); modal.classList.add('flex');
     }
 
     function fecharModalMulta() {
         const m = document.getElementById('modalFormMulta');
+        document.getElementById('dropdownCondutorForm')?.classList.add('hidden');
         if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     }
 
@@ -845,7 +961,12 @@
         const numeroAit = getVal('fNumeroAit').toUpperCase();
         const placa = P.normalizarPlaca(getVal('fPlaca'));
         const dataInfracao = getVal('fDataInfracao') || null;
-        const checkOp = P.verificarVeiculoNaOperacao(placa, dataInfracao, state.veiculos, state.mapaFiliais);
+        const checkOp = P.verificarVeiculoNaOperacao(placa, dataInfracao, state.veiculos, state.mapaFiliais, getFilialUsuario());
+
+        if (!checkOp.pertence) {
+            return notificar('Multa fora da operação', `${checkOp.motivo}. Apenas multas ocorridas dentro da operação da filial podem ser salvas.`, 'warning');
+        }
+
         const condutorNome = getVal('fCondutorNome');
         const colab = state.motoristas.find(c => String(c.nome).toUpperCase() === condutorNome.toUpperCase());
 
@@ -858,8 +979,8 @@
         }
 
         const payload = {
-            filial_id: getVal('fFilialId') ? parseInt(getVal('fFilialId'), 10) : checkOp.filial_id,
-            pertence_operacao: checkOp.pertence,
+            filial_id: checkOp.filial_id || (getVal('fFilialId') ? parseInt(getVal('fFilialId'), 10) : null),
+            pertence_operacao: true,
             motivo_operacao: checkOp.motivo,
             tipo_notificacao: getVal('fTipoNotificacao') || 'PENALIDADE',
             numero_ait: numeroAit,
@@ -938,8 +1059,8 @@
         const P = getP();
         if (!window.XLSX || !state.filtradas.length) return notificar('Aviso', 'Sem dados para exportar.', 'info');
         const ws = window.XLSX.utils.json_to_sheet(state.filtradas.map(m => ({
-            'AIT': m.numero_ait, 'Operação': m.pertence_operacao === false ? 'FORA' : 'NOSSA',
-            'Filial': state.mapaFiliais[m.filial_id] || '', 'Placa': m.placa, 'Data Infração': P.fmtDataBR(m.data_infracao),
+            'AIT': m.numero_ait, 'Filial': state.mapaFiliais[m.filial_id] || '', 'Placa': m.placa,
+            'Data do Ocorrido': P.fmtDataBR(m.data_infracao), 'Hora': m.hora_infracao || '',
             'Sugestão Sistema': m.sugestao_condutor_nome || '',
             'Condutor Validado': m.condutor_nome || 'NÃO IDENTIFICADO', 'CPF': m.condutor_doc || '',
             'Vencimento': P.fmtDataBR(m.data_vencimento), 'Valor': Number(m.valor_multa || 0),
@@ -960,10 +1081,10 @@
         doc.text('SERRANALOG FLORESTAL — CONTROLE DE MULTAS', 14, 14);
         doc.autoTable({
             startY: 20,
-            head: [['AIT', 'Operação', 'Placa', 'Infração', 'Condutor', 'Vencimento', 'Valor', 'Tratativa']],
+            head: [['AIT', 'Placa', 'Data Ocorrido', 'Infração', 'Condutor', 'Vencimento', 'Valor', 'Tratativa']],
             body: state.filtradas.map(m => [
-                m.numero_ait, m.pertence_operacao === false ? 'Fora' : 'Nossa', m.placa,
-                `${m.codigo_infracao || '-'} (${P.fmtDataBR(m.data_infracao)})`,
+                m.numero_ait, m.placa, `${P.fmtDataBR(m.data_infracao)} ${m.hora_infracao || ''}`,
+                m.codigo_infracao || '-',
                 m.condutor_nome || (m.sugestao_condutor_nome ? `Sug: ${m.sugestao_condutor_nome}` : 'Pendente'),
                 P.fmtDataBR(m.data_vencimento || m.data_limite_indicacao), P.fmtMoeda(m.valor_multa),
                 STATUS_TRATATIVA_CFG[m.status_tratativa]?.label || '-'
@@ -980,6 +1101,7 @@
         removerItemLote: (idx) => { state.loteImportacao.splice(idx, 1); renderizarPreviewLote(); },
         limparLoteImportacao: () => { state.loteImportacao = []; renderizarPreviewLote(); },
         abrirModalMulta, fecharModalMulta, salvarMultaForm, excluirMulta,
+        filtrarDropdownCondutorForm, selecionarCondutorForm,
         rebuscarSugestao, confirmarSugestaoRapida, validarCondutorTrafego, aprovarDescontoGestor,
         exportarExcel, exportarRelatorioPDF,
         preencherFormularioComPDF: async (file) => {
@@ -990,16 +1112,9 @@
             preencherCamposFormulario({ ...dados, id: getVal('multaId') || null });
         },
         vincularVeiculoPorPlaca: (placa) => {
-            const check = getP().verificarVeiculoNaOperacao(placa, getVal('fDataInfracao'), state.veiculos, state.mapaFiliais);
+            const check = getP().verificarVeiculoNaOperacao(placa, getVal('fDataInfracao'), state.veiculos, state.mapaFiliais, getFilialUsuario());
             if (check.filial_id && !getVal('fFilialId')) setVal('fFilialId', check.filial_id);
             if (check.veiculo?.marca_modelo && !getVal('fMarcaModelo')) setVal('fMarcaModelo', check.veiculo.marca_modelo);
-        },
-        selecionarMotoristaRH: (nome) => {
-            const c = state.motoristas.find(x => String(x.nome).toUpperCase() === String(nome || '').trim().toUpperCase());
-            if (!c) return;
-            if (c.cpf) setVal('fCondutorDoc', c.cpf);
-            if (c.cnh_numero) setVal('fCondutorCnh', c.cnh_numero);
-            const chk = document.getElementById('fCondutorIdentificado'); if (chk) chk.checked = true;
         },
         autoPontosPorGravidade: () => setVal('fPontos', ({ LEVE: 3, MEDIA: 4, GRAVE: 5, GRAVISSIMA: 7 })[getVal('fGravidade')] ?? 4),
         recalcularDesconto: () => setVal('fValorComDesconto', ((parseFloat(getVal('fValorMulta')) || 0) * (1 - (parseFloat(getVal('fDescontoPct')) || 0) / 100)).toFixed(2)),

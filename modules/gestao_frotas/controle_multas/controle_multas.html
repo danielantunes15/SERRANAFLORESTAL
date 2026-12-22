@@ -46,7 +46,6 @@
                             Gestão de Infrações
                         </span>
                     </div>
-                    <!-- Fluxo visual compacto -->
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 mt-1.5">
                         <span class="px-2 py-0.5 rounded bg-slate-800/80 text-slate-300 font-semibold">1. Importação PDF</span>
                         <i class="fas fa-chevron-right text-[9px] text-slate-600"></i>
@@ -59,7 +58,6 @@
                 </div>
             </div>
 
-            <!-- Barra de Ações -->
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="window.MultasCtrl.abrirModalImportacao()"
                     class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-extrabold text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer">
@@ -91,7 +89,7 @@
         </div>
     </div>
 
-    <!-- ==================== CARDS KPI MODERNOS ==================== -->
+    <!-- ==================== CARDS KPI ==================== -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div onclick="window.MultasCtrl.mudarAba('pendentes')"
             class="cm-glass cm-kpi cm-kpi-amber border border-slate-800 hover:border-amber-500/50 rounded-2xl p-4 cursor-pointer">
@@ -150,11 +148,11 @@
                 <span id="kpiMultasValorTotal" class="text-2xl font-black text-white tracking-tight">R$ 0,00</span>
                 <span id="kpiMultasACobrar" class="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-xs font-bold text-emerald-300">R$ 0,00 a cobrar</span>
             </div>
-            <p id="kpiMultasTotalRegistros" class="text-[11px] text-slate-400 mt-2">0 autos registrados no filtro</p>
+            <p id="kpiMultasTotalRegistros" class="text-[11px] text-slate-400 mt-2">0 autos válidos na operação</p>
         </div>
     </div>
 
-    <!-- ==================== BARRA DE ABAS (SEGMENTED CONTROL) ==================== -->
+    <!-- ==================== ABAS ==================== -->
     <div class="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-1.5 flex flex-wrap items-center gap-1.5 shadow-inner" id="multasAbasContainer">
         <button type="button" data-aba="todas" onclick="window.MultasCtrl.mudarAba('todas')"
             class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-amber-500 text-slate-950">
@@ -182,7 +180,7 @@
         </button>
     </div>
 
-    <!-- ==================== BARRA DE FILTROS PRÁTICA ==================== -->
+    <!-- ==================== FILTROS ==================== -->
     <div class="cm-glass border border-slate-800/90 rounded-2xl p-4 shadow-lg space-y-3">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div class="md:col-span-4">
@@ -194,7 +192,6 @@
                         class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition">
                 </div>
             </div>
-
             <div class="md:col-span-2">
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Filial</label>
                 <select id="multasFiltroFilial" onchange="window.MultasCtrl.aplicarFiltros()"
@@ -202,7 +199,6 @@
                     <option value="">Todas as Filiais</option>
                 </select>
             </div>
-
             <div class="md:col-span-2">
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Status Tratativa</label>
                 <select id="multasFiltroStatus" onchange="window.MultasCtrl.aplicarFiltros()"
@@ -217,18 +213,16 @@
                     <option value="CANCELADA_DEFERIDA">Cancelada / Deferida</option>
                 </select>
             </div>
-
             <div class="md:col-span-2">
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Ordenar</label>
                 <select id="multasFiltroOrdem" onchange="window.MultasCtrl.aplicarFiltros()"
                     class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-amber-500">
                     <option value="vencimento_asc">Vencimento (Próximo)</option>
-                    <option value="infracao_desc">Infração (Recente)</option>
+                    <option value="infracao_desc">Data Ocorrido (Recente)</option>
                     <option value="valor_desc">Valor (Maior → Menor)</option>
                     <option value="criacao_desc">Cadastro (Recente)</option>
                 </select>
             </div>
-
             <div class="md:col-span-2 flex items-center justify-end gap-2">
                 <button type="button" onclick="document.getElementById('multasFiltrosAvancados').classList.toggle('hidden')"
                     class="flex-1 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer transition">
@@ -242,12 +236,10 @@
             </div>
         </div>
 
-        <!-- Filtros Avançados (Expansível) -->
         <div id="multasFiltrosAvancados" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-800/80">
             <div>
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Tipo Notificação</label>
-                <select id="multasFiltroTipo" onchange="window.MultasCtrl.aplicarFiltros()"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
+                <select id="multasFiltroTipo" onchange="window.MultasCtrl.aplicarFiltros()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
                     <option value="">Todos</option>
                     <option value="AUTUACAO">Notificação de Autuação</option>
                     <option value="PENALIDADE">Notificação de Penalidade</option>
@@ -255,8 +247,7 @@
             </div>
             <div>
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Status Cobrança</label>
-                <select id="multasFiltroCobranca" onchange="window.MultasCtrl.aplicarFiltros()"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
+                <select id="multasFiltroCobranca" onchange="window.MultasCtrl.aplicarFiltros()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
                     <option value="">Todos</option>
                     <option value="NAO_COBRADO">Não Cobrado</option>
                     <option value="TERMO_ENVIADO">Termo Enviado</option>
@@ -266,14 +257,12 @@
                 </select>
             </div>
             <div>
-                <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Infração De</label>
-                <input type="date" id="multasFiltroDataInicio" onchange="window.MultasCtrl.aplicarFiltros()"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
+                <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Ocorrido De</label>
+                <input type="date" id="multasFiltroDataInicio" onchange="window.MultasCtrl.aplicarFiltros()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
             </div>
             <div>
-                <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Infração Até</label>
-                <input type="date" id="multasFiltroDataFim" onchange="window.MultasCtrl.aplicarFiltros()"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
+                <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Ocorrido Até</label>
+                <input type="date" id="multasFiltroDataFim" onchange="window.MultasCtrl.aplicarFiltros()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-white">
             </div>
         </div>
     </div>
@@ -284,9 +273,10 @@
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="bg-slate-950/90 text-slate-400 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-800">
-                        <th class="py-3.5 px-4">AIT / Operação / Órgão</th>
+                        <th class="py-3.5 px-4">AIT / Tipo / Órgão</th>
                         <th class="py-3.5 px-4">Veículo / Filial</th>
-                        <th class="py-3.5 px-4">Infração / Local / Data</th>
+                        <th class="py-3.5 px-4">Data do Ocorrido</th>
+                        <th class="py-3.5 px-4">Infração / Local</th>
                         <th class="py-3.5 px-4">Condutor (Sugestão / Validado)</th>
                         <th class="py-3.5 px-4">Prazos</th>
                         <th class="py-3.5 px-4 text-right">Valor / Cobrança</th>
@@ -296,24 +286,8 @@
                 </thead>
                 <tbody id="multasTabelaBody" class="divide-y divide-slate-800/70 text-slate-200">
                     <tr>
-                        <td colspan="8" class="p-12 text-center">
-                            <div class="max-w-md mx-auto space-y-3">
-                                <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-amber-400 text-2xl">
-                                    <i class="fas fa-file-invoice-dollar"></i>
-                                </div>
-                                <div class="text-sm font-bold text-white">Carregando controle de multas...</div>
-                                <p class="text-xs text-slate-400">Importe notificações SENATRAN em lote para preencher tudo automaticamente.</p>
-                                <div class="flex items-center justify-center gap-2 pt-1">
-                                    <button type="button" onclick="window.MultasCtrl.abrirModalImportacao()"
-                                        class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer">
-                                        <i class="fas fa-file-import mr-1"></i> Importar PDFs
-                                    </button>
-                                    <button type="button" onclick="window.MultasCtrl.abrirModalMulta()"
-                                        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer">
-                                        <i class="fas fa-plus mr-1"></i> Nova Multa
-                                    </button>
-                                </div>
-                            </div>
+                        <td colspan="9" class="p-10 text-center text-slate-400">
+                            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando controle de multas...
                         </td>
                     </tr>
                 </tbody>
@@ -325,73 +299,44 @@
     <div id="multasSecaoRelatorios" class="hidden space-y-5">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="cm-glass border border-slate-800/90 rounded-2xl p-5 shadow-lg">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-2">
-                    <i class="fas fa-users"></i> Ranking por Motorista / Condutor
-                </h3>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-2"><i class="fas fa-users"></i> Ranking por Motorista / Condutor</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
                         <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2">Condutor</th>
-                                <th class="py-2 text-center">Qtd</th>
-                                <th class="py-2 text-center">Pts</th>
-                                <th class="py-2 text-right">Total R$</th>
-                            </tr>
+                            <tr><th class="py-2">Condutor</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-center">Pts</th><th class="py-2 text-right">Total R$</th></tr>
                         </thead>
                         <tbody id="relRankingMotoristas" class="divide-y divide-slate-800/70"></tbody>
                     </table>
                 </div>
             </div>
-
             <div class="cm-glass border border-slate-800/90 rounded-2xl p-5 shadow-lg">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-3 flex items-center gap-2">
-                    <i class="fas fa-truck"></i> Ranking por Veículo (Placa)
-                </h3>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-3 flex items-center gap-2"><i class="fas fa-truck"></i> Ranking por Veículo (Placa)</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
                         <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2">Placa / Modelo</th>
-                                <th class="py-2 text-center">Qtd</th>
-                                <th class="py-2 text-right">Total R$</th>
-                            </tr>
+                            <tr><th class="py-2">Placa / Modelo</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr>
                         </thead>
                         <tbody id="relRankingPlacas" class="divide-y divide-slate-800/70"></tbody>
                     </table>
                 </div>
             </div>
-
             <div class="cm-glass border border-slate-800/90 rounded-2xl p-5 shadow-lg">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 mb-3 flex items-center gap-2">
-                    <i class="fas fa-gavel"></i> Principais Infrações (Código)
-                </h3>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 mb-3 flex items-center gap-2"><i class="fas fa-gavel"></i> Principais Infrações (Código)</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
                         <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2">Código / Descrição</th>
-                                <th class="py-2 text-center">Qtd</th>
-                                <th class="py-2 text-right">Total R$</th>
-                            </tr>
+                            <tr><th class="py-2">Código / Descrição</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr>
                         </thead>
                         <tbody id="relRankingInfracoes" class="divide-y divide-slate-800/70"></tbody>
                     </table>
                 </div>
             </div>
-
             <div class="cm-glass border border-slate-800/90 rounded-2xl p-5 shadow-lg">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-3 flex items-center gap-2">
-                    <i class="fas fa-wallet"></i> Resumo Financeiro por Cobrança
-                </h3>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-3 flex items-center gap-2"><i class="fas fa-wallet"></i> Resumo Financeiro por Cobrança</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
                         <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2">Status Cobrança</th>
-                                <th class="py-2 text-center">Qtd</th>
-                                <th class="py-2 text-right">Valor Nominal</th>
-                                <th class="py-2 text-right">Com Desconto</th>
-                            </tr>
+                            <tr><th class="py-2">Status Cobrança</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Valor Nominal</th><th class="py-2 text-right">Com Desconto</th></tr>
                         </thead>
                         <tbody id="relResumoCobranca" class="divide-y divide-slate-800/70"></tbody>
                     </table>
@@ -402,28 +347,31 @@
 </div>
 
 <!-- =========================================================================
-     MODAL: IMPORTAÇÃO EM LOTE DE PDFs (SENATRAN)
+     MODAL: IMPORTAÇÃO EM LOTE (ALTURA TRAVADA + CLIQUE FORA FECHA)
      ========================================================================= -->
-<div id="modalImportarMultasLote" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="bg-slate-900 border border-slate-700/90 rounded-2xl w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between px-6 py-4 bg-slate-950/90 border-b border-slate-800">
+<div id="modalImportarMultasLote"
+    onclick="if(event.target === this) window.MultasCtrl.fecharModalImportacao()"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+    style="z-index: 9990;">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden"
+        style="max-height: 88vh; display: flex; flex-direction: column;">
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800" style="flex-shrink: 0;">
             <div>
                 <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
                     <i class="fas fa-file-import text-amber-400"></i> Importação em Lote de Multas (PDF SENATRAN)
                 </h3>
-                <p class="text-xs text-slate-400">Valida automaticamente operação/filial e sugere o condutor cruzando Escala, Engates e Frota Leve.</p>
+                <p class="text-xs text-slate-400">Importa somente multas ocorridas dentro da operação da filial; fora da operação são desconsideradas.</p>
             </div>
-            <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()" class="text-slate-400 hover:text-white text-xl cursor-pointer">
+            <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()"
+                class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition" title="Fechar (ESC)">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <div class="p-5 overflow-y-auto space-y-4 flex-1">
-            <div id="multasDropzone"
-                onclick="document.getElementById('multasInputPdfsLote').click()"
+        <div class="p-5 space-y-4" style="flex: 1; overflow-y: auto; min-height: 0;">
+            <div id="multasDropzone" onclick="document.getElementById('multasInputPdfsLote').click()"
                 class="border-2 border-dashed border-amber-500/50 hover:border-amber-400 bg-slate-950/50 hover:bg-slate-800/60 rounded-2xl p-8 text-center cursor-pointer transition">
-                <input type="file" id="multasInputPdfsLote" accept=".pdf,application/pdf" multiple class="hidden"
-                    onchange="window.MultasCtrl.processarArquivosPDF(this.files)">
+                <input type="file" id="multasInputPdfsLote" accept=".pdf,application/pdf" multiple class="hidden" onchange="window.MultasCtrl.processarArquivosPDF(this.files)">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 text-2xl mb-3">
                     <i class="fas fa-cloud-upload-alt"></i>
                 </div>
@@ -445,26 +393,19 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span id="multasImportResumoContagem" class="text-xs font-bold text-slate-300"></span>
                     <div class="flex items-center gap-2">
-                        <label class="text-xs text-slate-400">Filial padrão (se placa não cadastrada):</label>
-                        <select id="multasImportFilialPadrao"
-                            class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white">
+                        <label class="text-xs text-slate-400">Filial padrão:</label>
+                        <select id="multasImportFilialPadrao" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white">
                             <option value="">Sem filial</option>
                         </select>
                     </div>
                 </div>
-
                 <div class="overflow-x-auto border border-slate-800 rounded-xl">
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="bg-slate-950 text-slate-400 uppercase text-[10px]">
                             <tr>
-                                <th class="p-2.5">Operação</th>
-                                <th class="p-2.5">AIT / Tipo</th>
-                                <th class="p-2.5">Placa / Sugestão</th>
-                                <th class="p-2.5">Órgão</th>
-                                <th class="p-2.5">Infração / Data</th>
-                                <th class="p-2.5">Vencimento</th>
-                                <th class="p-2.5 text-right">Valor</th>
-                                <th class="p-2.5 text-center">Remover</th>
+                                <th class="p-2.5">Situação</th><th class="p-2.5">AIT / Tipo</th><th class="p-2.5">Placa / Sugestão</th>
+                                <th class="p-2.5">Órgão</th><th class="p-2.5">Infração / Data</th><th class="p-2.5">Vencimento</th>
+                                <th class="p-2.5 text-right">Valor</th><th class="p-2.5 text-center">Remover</th>
                             </tr>
                         </thead>
                         <tbody id="multasImportPreviewBody" class="divide-y divide-slate-800 text-slate-200"></tbody>
@@ -473,16 +414,10 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-between px-6 py-4 bg-slate-950/90 border-t border-slate-800">
-            <button type="button" onclick="window.MultasCtrl.limparLoteImportacao()"
-                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
-                Limpar Lista
-            </button>
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-t border-slate-800" style="flex-shrink: 0;">
+            <button type="button" onclick="window.MultasCtrl.limparLoteImportacao()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Limpar Lista</button>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()"
-                    class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
-                    Cancelar
-                </button>
+                <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Cancelar</button>
                 <button type="button" id="btnConfirmarImportacaoLote" onclick="window.MultasCtrl.salvarLoteImportacao()" disabled
                     class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer">
                     <i class="fas fa-save mr-1.5"></i> Confirmar e Importar Lote
@@ -493,11 +428,17 @@
 </div>
 
 <!-- =========================================================================
-     MODAL: CADASTRO / DETALHES / TRATATIVA COMPLETA DA MULTA
+     MODAL: NOVA MULTA / EDITAR (CABEÇALHO E RODAPÉ FIXOS + FECHAR FÁCIL)
      ========================================================================= -->
-<div id="modalFormMulta" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="bg-slate-900 border border-slate-700/90 rounded-2xl w-full max-w-5xl max-h-[93vh] flex flex-col shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between px-6 py-4 bg-slate-950/90 border-b border-slate-800">
+<div id="modalFormMulta"
+    onclick="if(event.target === this) window.MultasCtrl.fecharModalMulta()"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+    style="z-index: 9990;">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden"
+        style="max-height: 88vh; display: flex; flex-direction: column;">
+
+        <!-- Cabeçalho Fixo -->
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800" style="flex-shrink: 0;">
             <h3 id="modalFormMultaTitulo" class="text-lg font-extrabold text-white flex items-center gap-2">
                 <i class="fas fa-file-invoice-dollar text-amber-400"></i> Nova Multa
             </h3>
@@ -506,13 +447,16 @@
                     class="hidden px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
                     <i class="fas fa-print mr-1"></i> Termo de Desconto
                 </button>
-                <button type="button" onclick="window.MultasCtrl.fecharModalMulta()" class="text-slate-400 hover:text-white text-xl cursor-pointer">
+                <button type="button" onclick="window.MultasCtrl.fecharModalMulta()"
+                    class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition" title="Fechar (ESC)">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
         </div>
 
-        <form id="formMulta" onsubmit="window.MultasCtrl.salvarMultaForm(event)" class="p-5 overflow-y-auto space-y-5 flex-1 text-xs">
+        <!-- Corpo Rolável -->
+        <form id="formMulta" onsubmit="window.MultasCtrl.salvarMultaForm(event)" class="p-5 space-y-5 text-xs"
+            style="flex: 1; overflow-y: auto; min-height: 0;">
             <input type="hidden" id="multaId">
             <input type="hidden" id="multaPdfUrl">
             <input type="hidden" id="multaPdfNome">
@@ -523,14 +467,11 @@
                     <span>Preencher automaticamente a partir de 1 PDF SENATRAN:</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <input type="file" id="multaInputPdfUnico" accept=".pdf,application/pdf" class="hidden"
-                        onchange="window.MultasCtrl.preencherFormularioComPDF(this.files[0])">
-                    <button type="button" onclick="document.getElementById('multaInputPdfUnico').click()"
-                        class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-bold cursor-pointer">
+                    <input type="file" id="multaInputPdfUnico" accept=".pdf,application/pdf" class="hidden" onchange="window.MultasCtrl.preencherFormularioComPDF(this.files[0])">
+                    <button type="button" onclick="document.getElementById('multaInputPdfUnico').click()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-bold cursor-pointer">
                         <i class="fas fa-file-pdf mr-1"></i> Ler PDF da Multa
                     </button>
-                    <button type="button" id="btnVerPdfNoModal" onclick="window.MultasCtrl.abrirPdfAtual()"
-                        class="hidden px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">
+                    <button type="button" id="btnVerPdfNoModal" onclick="window.MultasCtrl.abrirPdfAtual()" class="hidden px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">
                         <i class="fas fa-eye mr-1"></i> Ver PDF
                     </button>
                 </div>
@@ -547,46 +488,16 @@
                             <option value="AUTUACAO">Notificação de Autuação</option>
                         </select>
                     </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Número do AIT *</label>
-                        <input type="text" id="fNumeroAit" required placeholder="Ex: ES00002405" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Cód. Órgão Autuador</label>
-                        <input type="text" id="fCodOrgaoAutuador" placeholder="Ex: 000400" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Filial</label>
-                        <select id="fFilialId" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">Selecione...</option></select>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 font-bold mb-1">Órgão Autuador</label>
-                        <input type="text" id="fOrgaoAutuador" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Cód. Órgão Competente</label>
-                        <input type="text" id="fCodOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Órgão Competente</label>
-                        <input type="text" id="fOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Número RENAINF</label>
-                        <input type="text" id="fRenainf" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">RENAINF Multa Original</label>
-                        <input type="text" id="fRenainfOriginal" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Nº Equipamento</label>
-                        <input type="text" id="fEquipamento" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Agente / Autoridade</label>
-                        <input type="text" id="fAgente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Número do AIT *</label><input type="text" id="fNumeroAit" required placeholder="Ex: ES00002405" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Cód. Órgão Autuador</label><input type="text" id="fCodOrgaoAutuador" placeholder="Ex: 000400" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Filial</label><select id="fFilialId" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">Selecione...</option></select></div>
+                    <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Órgão Autuador</label><input type="text" id="fOrgaoAutuador" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Cód. Órgão Competente</label><input type="text" id="fCodOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Órgão Competente</label><input type="text" id="fOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Número RENAINF</label><input type="text" id="fRenainf" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">RENAINF Multa Original</label><input type="text" id="fRenainfOriginal" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Nº Equipamento</label><input type="text" id="fEquipamento" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Agente / Autoridade</label><input type="text" id="fAgente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                 </div>
             </div>
 
@@ -605,14 +516,8 @@
             <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 border-b border-slate-800 pb-2">3. Veículo, Local e Dados da Infração</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Placa *</label>
-                        <input type="text" id="fPlaca" required onblur="window.MultasCtrl.vincularVeiculoPorPlaca(this.value)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase font-bold">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 font-bold mb-1">Marca / Modelo / Versão</label>
-                        <input type="text" id="fMarcaModelo" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Placa *</label><input type="text" id="fPlaca" required onblur="window.MultasCtrl.vincularVeiculoPorPlaca(this.value)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase font-bold"></div>
+                    <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Marca / Modelo / Versão</label><input type="text" id="fMarcaModelo" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div>
                         <label class="block text-slate-400 font-bold mb-1">Espécie / País</label>
                         <div class="grid grid-cols-2 gap-1.5">
@@ -620,7 +525,7 @@
                             <input type="text" id="fPais" value="Brasil" class="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
                         </div>
                     </div>
-                    <div><label class="block text-slate-400 font-bold mb-1">Data da Infração</label><input type="date" id="fDataInfracao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Data do Ocorrido</label><input type="date" id="fDataInfracao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Hora</label><input type="text" id="fHoraInfracao" placeholder="00:12" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Local da Infração</label><input type="text" id="fLocalInfracao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Cód. Município</label><input type="text" id="fCodMunicipio" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
@@ -673,14 +578,19 @@
                 </div>
             </div>
 
-            <!-- BLOCO 5 -->
+            <!-- BLOCO 5: CONDUTOR COM BUSCA + LISTA CLICÁVEL -->
             <div class="bg-slate-950/40 border border-rose-500/35 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-2">5. Identificação e Indicação do Condutor</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 font-bold mb-1">Nome do Condutor (RH)</label>
-                        <input type="text" id="fCondutorNome" list="datalistMotoristasMultas" onchange="window.MultasCtrl.selecionarMotoristaRH(this.value)" placeholder="Buscar colaborador..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        <datalist id="datalistMotoristasMultas"></datalist>
+                    <div class="sm:col-span-2 relative">
+                        <label class="block text-slate-400 font-bold mb-1">Nome do Condutor (digite ou clique para escolher)</label>
+                        <input type="text" id="fCondutorNome" autocomplete="off"
+                            onfocus="window.MultasCtrl.filtrarDropdownCondutorForm()"
+                            oninput="window.MultasCtrl.filtrarDropdownCondutorForm()"
+                            placeholder="Clique ou digite para buscar colaborador..."
+                            class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                        <div id="dropdownCondutorForm" class="hidden absolute left-0 right-0 mt-1 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl divide-y divide-slate-800"
+                            style="max-height: 190px; overflow-y: auto; z-index: 60;"></div>
                     </div>
                     <div><label class="block text-slate-400 font-bold mb-1">CNH do Condutor</label><input type="text" id="fCondutorCnh" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div>
@@ -753,13 +663,18 @@
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Notas da Tratativa Interna</label><textarea id="fTratativaNotas" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></textarea></div>
                 </div>
             </div>
-
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button type="button" onclick="window.MultasCtrl.fecharModalMulta()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">Cancelar</button>
-                <button type="submit" id="btnSalvarMulta" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold uppercase tracking-wider cursor-pointer">
-                    <i class="fas fa-save mr-1.5"></i> Salvar Multa
-                </button>
-            </div>
         </form>
+
+        <!-- Rodapé Fixo -->
+        <div class="flex items-center justify-end gap-2 px-6 py-3.5 bg-slate-950 border-t border-slate-800" style="flex-shrink: 0;">
+            <button type="button" onclick="window.MultasCtrl.fecharModalMulta()"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
+                Cancelar
+            </button>
+            <button type="submit" form="formMulta" id="btnSalvarMulta"
+                class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer">
+                <i class="fas fa-save mr-1.5"></i> Salvar Multa
+            </button>
+        </div>
     </div>
 </div>

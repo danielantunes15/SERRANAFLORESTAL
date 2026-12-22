@@ -62,16 +62,31 @@
         return null;
     }
 
-    // ==================== 1. VALIDAÇÃO DE OPERAÇÃO (DATA ENTRADA / DATA FIM) ====================
-    function verificarVeiculoNaOperacao(placaBruta, dataInfracaoISO, listaVeiculos, mapaFiliais) {
+    // ==================== 1. VALIDAÇÃO DE OPERAÇÃO POR FILIAL E PERÍODO ====================
+    function verificarVeiculoNaOperacao(placaBruta, dataInfracaoISO, listaVeiculos, mapaFiliais, filialRestrita = null) {
         const placa = normalizarPlaca(placaBruta);
         if (!placa) {
             return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não informada' };
         }
 
-        const registrosPlaca = (listaVeiculos || []).filter(v => normalizarPlaca(v.placa) === placa);
-        if (!registrosPlaca.length) {
+        const todosDaPlaca = (listaVeiculos || []).filter(v => normalizarPlaca(v.placa) === placa);
+        if (!todosDaPlaca.length) {
             return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não cadastrada em Cadastros/Documentos' };
+        }
+
+        // Se o usuário pertence a uma filial específica, considera apenas os ciclos daquela filial
+        const registrosPlaca = filialRestrita
+            ? todosDaPlaca.filter(v => String(v.filial_id) === String(filialRestrita))
+            : todosDaPlaca;
+
+        if (!registrosPlaca.length) {
+            const nomeFilialUser = mapaFiliais[filialRestrita] || `Filial ${filialRestrita}`;
+            return {
+                pertence: false,
+                veiculo: null,
+                filial_id: null,
+                motivo: `Placa de outra filial (não pertence à operação de ${nomeFilialUser})`
+            };
         }
 
         if (!dataInfracaoISO) {
@@ -99,19 +114,17 @@
             };
         }
 
-        const primeiro = registrosPlaca[0];
         return {
             pertence: false,
-            veiculo: primeiro,
-            filial_id: primeiro.filial_id || null,
-            motivo: `Fora do período de operação (Infração ${fmtDataBR(dtInf)} fora das datas cadastradas)`
+            veiculo: null,
+            filial_id: null,
+            motivo: `Fora do período de operação (Infração em ${fmtDataBR(dtInf)} fora das datas de entrada/saída)`
         };
     }
 
     // ==================== 2. RASTREIO HISTÓRICO (FROTA LEVE + CARRETA/ENGATE + ESCALA) ====================
     async function resolverCavaloDaCarreta(sb, placaCarreta, dataHoraISO) {
         try {
-            // 1) Busca no log histórico de compartimentos o último evento até a data/hora da infração
             const { data: logs } = await sb
                 .from('frota_engates_compartimentos_log')
                 .select('cavalo_placa, acao, data_movimentacao, numero_go')
@@ -127,7 +140,6 @@
                 };
             }
 
-            // 2) Fallback: verifica engates ativos atuais
             const { data: ativos } = await sb
                 .from('frota_engates')
                 .select('cavalo_placa, numero_go, data_engate')
@@ -153,7 +165,6 @@
         const dtIniDia = `${dataISO}T00:00:00`;
         const dtFimDia = `${dataISO}T23:59:59`;
 
-        // 1) Diário de Bordo / Portaria (frotas_leves_movimentacoes)
         try {
             const { data: movs } = await sb
                 .from('frotas_leves_movimentacoes')
@@ -179,7 +190,6 @@
             }
         } catch (e) { console.warn('[MultasParser] Aviso frotas_leves_movimentacoes:', e.message); }
 
-        // 2) Checklist do dia (frotas_leves_checklists)
         try {
             const { data: chks } = await sb
                 .from('frotas_leves_checklists')
@@ -202,7 +212,6 @@
             }
         } catch (e) { console.warn('[MultasParser] Aviso frotas_leves_checklists:', e.message); }
 
-        // 3) Motorista Fixo configurado (frotas_leves_config)
         try {
             const { data: cfg } = await sb
                 .from('frotas_leves_config')
@@ -229,7 +238,6 @@
         const prefixo = detalheEngate ? `${detalheEngate} → ` : '';
         const noite = isHorarioNoturno(horaStr);
 
-        // 1) Banco de Horas / Extra na data (rh_banco_horas)
         try {
             const { data: bhs } = await sb
                 .from('rh_banco_horas')
@@ -252,7 +260,6 @@
             }
         } catch (e) { console.warn('[MultasParser] Aviso rh_banco_horas:', e.message); }
 
-        // 2) Escala Manual / CCOL na data (escalas)
         try {
             const { data: escs } = await sb
                 .from('escalas')
@@ -275,7 +282,6 @@
             }
         } catch (e) { console.warn('[MultasParser] Aviso escalas:', e.message); }
 
-        // 3) RH Escalas sincronizada (rh_escalas com observação contendo a placa)
         try {
             const { data: rhEscs } = await sb
                 .from('rh_escalas')
@@ -327,13 +333,11 @@
         const veic = (listaVeiculos || []).find(v => normalizarPlaca(v.placa) === placa);
         const tipoCat = String(veic?.tipo_veiculo || dadosMulta?.especie_veiculo || '').toUpperCase();
 
-        // Caso A: Frota Leve
         if (tipoCat.includes('LEVE') || tipoCat.includes('PASSAGEIRO')) {
             const sugLeve = await sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas);
             if (sugLeve) return sugLeve;
         }
 
-        // Caso B: Semirreboque / Carreta -> descobre o Cavalo engatado na data/hora
         const ehCarreta = /SEMI|CARRETA|REBOQUE|TRITREM|BITREM|RODOTREM|PRANCHA/.test(tipoCat);
         if (ehCarreta) {
             const eng = await resolverCavaloDaCarreta(sb, placa, dtHoraISO);
@@ -343,7 +347,6 @@
             return null;
         }
 
-        // Caso C: Cavalo Mecânico (ou não classificado) -> tenta escala pesada e fallback frota leve
         const sugPesado = await sugerirCondutorPesado(sb, placa, dataISO, horaStr, motoristas, '');
         if (sugPesado) return sugPesado;
 
@@ -421,7 +424,7 @@
         else if (valorMulta >= 125) { gravidade = 'MEDIA'; pontos = 4; }
         else if (valorMulta > 0) { gravidade = 'LEVE'; pontos = 3; }
 
-        const checkOp = verificarVeiculoNaOperacao(placa, dataInfracao, listaVeiculos, mapaFiliais);
+        const checkOp = verificarVeiculoNaOperacao(placa, dataInfracao, listaVeiculos, mapaFiliais, filialUsuario);
         const condutorNome = pegarApos(/^NOME$/i, 1, 0);
 
         let equipamento = '', agente = '';
@@ -455,7 +458,7 @@
             pais_veiculo: pegarApos(/^PA[ÍI]S$/i, 1) || 'Brasil',
             marca_modelo: pegarApos(/^MARCA\/MODELO\/VERS[ÃA]O$/i, 2) || checkOp.veiculo?.marca_modelo || '',
             veiculo_frota_id: checkOp.veiculo?.id || null,
-            filial_id: checkOp.filial_id || filialUsuario || null,
+            filial_id: checkOp.filial_id || null,
             pertence_operacao: checkOp.pertence,
             motivo_operacao: checkOp.motivo,
             local_infracao: pegarApos(/^LOCAL\s+DA\s+INFRA[ÇC][ÃA]O$/i, 2),
