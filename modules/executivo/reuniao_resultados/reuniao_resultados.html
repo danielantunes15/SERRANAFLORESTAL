@@ -707,6 +707,7 @@
 
     <!-- ==================== PILAR 4: FINANCEIRO (FATURAMENTO & PERDAS R$) ==================== -->
     <section id="rrPane-financeiro" class="rr-pane">
+        <!-- KPIs Consolidados -->
         <div class="rr-kpi-grid">
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Faturamento Realizado</span><span class="rr-kpi-dot green"></span></div>
@@ -714,9 +715,12 @@
                 <div class="rr-kpi-sub"><span id="rrFinFatSub">Transp: R$ 0 • Carreg: R$ 0</span></div>
             </div>
             <div class="rr-kpi-card">
-                <div class="rr-kpi-top"><span class="rr-kpi-title">Meta Financeira</span><span class="rr-kpi-dot blue"></span></div>
+                <div class="rr-kpi-top"><span class="rr-kpi-title">Meta Global do Ciclo</span><span class="rr-kpi-dot blue"></span></div>
                 <div id="rrFinMeta" class="rr-kpi-val">—</div>
-                <div class="rr-kpi-sub"><span id="rrFinMetaPct">0% da meta</span></div>
+                <div class="rr-kpi-sub">
+                    <span id="rrFinMetaPct">0% da meta</span>
+                    <span id="rrFinMetaBadge" class="rr-pill info">—</span>
+                </div>
             </div>
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top"><span class="rr-kpi-title">Onde Deixamos de Ganhar</span><span class="rr-kpi-dot red"></span></div>
@@ -730,12 +734,92 @@
             </div>
         </div>
 
+        <!-- Detalhamento Separado: Transporte x Carregamento vs Metas da Filial -->
+        <div class="rr-charts-grid">
+            <!-- Card Transporte -->
+            <div class="rr-card" style="border-left: 4px solid #38bdf8;">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-truck-moving" style="color: #38bdf8;"></i> Transporte — Realizado × Meta</h3>
+                        <p id="rrFinTranspCicloSub">Ciclo de fechamento do transporte</p>
+                    </div>
+                    <span id="rrFinTranspPctBadge" class="rr-pill info">0,0%</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Realizado</span>
+                        <strong id="rrFinTranspReal" style="font-size:1.05rem; color:#38bdf8;">R$ 0,00</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Meta do Ciclo</span>
+                        <strong id="rrFinTranspMeta" style="font-size:1.05rem; color:#f8fafc;">R$ 0,00</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Saldo / Gap</span>
+                        <strong id="rrFinTranspSaldo" style="font-size:1.05rem; color:#f87171;">R$ 0,00</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#94a3b8; margin-bottom:5px;">
+                        <span id="rrFinTranspRitmo">Projeção: R$ 0,00</span>
+                        <strong id="rrFinTranspPctTxt" style="color:#38bdf8;">0,0%</strong>
+                    </div>
+                    <div class="pa-progress-track" style="height: 8px;">
+                        <div id="rrFinTranspBar" class="pa-progress-fill" style="width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8);"></div>
+                    </div>
+                </div>
+
+                <div id="rrFinTranspQuinzenas" class="rr-insight-list" style="margin-top: 2px;"></div>
+            </div>
+
+            <!-- Card Carregamento -->
+            <div class="rr-card" style="border-left: 4px solid #10b981;">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-tractor" style="color: #34d399;"></i> Carregamento — Realizado × Meta</h3>
+                        <p id="rrFinCarregCicloSub">Ciclo de fechamento do carregamento</p>
+                    </div>
+                    <span id="rrFinCarregPctBadge" class="rr-pill info">0,0%</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Realizado</span>
+                        <strong id="rrFinCarregReal" style="font-size:1.05rem; color:#34d399;">R$ 0,00</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Meta do Ciclo</span>
+                        <strong id="rrFinCarregMeta" style="font-size:1.05rem; color:#f8fafc;">R$ 0,00</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Saldo / Gap</span>
+                        <strong id="rrFinCarregSaldo" style="font-size:1.05rem; color:#f87171;">R$ 0,00</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#94a3b8; margin-bottom:5px;">
+                        <span id="rrFinCarregRitmo">Projeção: R$ 0,00</span>
+                        <strong id="rrFinCarregPctTxt" style="color:#34d399;">0,0%</strong>
+                    </div>
+                    <div class="pa-progress-track" style="height: 8px;">
+                        <div id="rrFinCarregBar" class="pa-progress-fill" style="width: 0%; background: linear-gradient(90deg, #059669, #34d399);"></div>
+                    </div>
+                </div>
+
+                <div id="rrFinCarregQuinzenas" class="rr-insight-list" style="margin-top: 2px;"></div>
+            </div>
+        </div>
+
+        <!-- Gráficos Financeiros -->
         <div class="rr-charts-grid">
             <div class="rr-card">
                 <div class="rr-card-head">
                     <div>
-                        <h3><i class="fas fa-chart-bar" style="color: #34d399;"></i> Faturamento × Perdas × Meta Diária (R$)</h3>
-                        <p>Evolução financeira consolidada no mês</p>
+                        <h3><i class="fas fa-chart-bar" style="color: #34d399;"></i> Faturamento (Transp. + Carreg.) × Perdas × Meta Diária (R$)</h3>
+                        <p>Evolução financeira consolidada no ciclo</p>
                     </div>
                 </div>
                 <div id="rrChartFinEvolucao" class="rr-chart-box"></div>

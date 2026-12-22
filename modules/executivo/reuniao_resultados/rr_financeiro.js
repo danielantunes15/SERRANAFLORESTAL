@@ -1,12 +1,12 @@
 // ==================== modules/executivo/reuniao_resultados/rr_financeiro.js ====================
-// Pilar 4: Faturamento, Metas Financeiras e Onde Deixamos de Ganhar (R$)
-// Otimizado com cache em memória (tarifadores/metas/gruas) + pré-indexação O(1) de tarifas
-// Integrado às novas colunas de Perdas: status (EM_ABERTO), evento_id e causa_raiz
+// Pilar 4: Faturamento (Transporte x Carregamento), Metas por Ciclo/Fechamento e Perdas (R$)
+// Otimizado: carregamento sob demanda de tarifadores em lotes leves (evita erro 500 do Supabase)
 
 window.rrFinCache = {
-    carregado: false,
+    metaCarregada: false,
     metasPorFilial: {},
-    tarifadores: [],
+    tarifadoresMeta: [],
+    tarifadoresDadosPorId: new Map(), // id -> tarifador pré-indexado
     gruasProprias: new Set(),
     tarifaLookup: new Map()
 };
@@ -28,17 +28,17 @@ window.rrFinHelpers = {
     },
     preIndexarTarifador(t) {
         const dados = Array.isArray(t.dados) ? t.dados : [];
-        if (dados.length === 0) return { ...t, _vazio: true };
-
-        const isRaio = Boolean(dados[0].is_raio || dados[0].raio_inicial !== undefined);
         const iniVig = t.data_inicio ? String(t.data_inicio).slice(0, 10) : (t.data_importacao ? String(t.data_importacao).slice(0, 10) : '1900-01-01');
         const fimVig = t.data_fim ? String(t.data_fim).slice(0, 10) : '9999-12-31';
 
+        if (dados.length === 0) return { ...t, _vazio: true, _iniVig: iniVig, _fimVig: fimVig };
+
+        const isRaio = Boolean(dados[0].is_raio || dados[0].raio_inicial !== undefined);
         if (isRaio) {
             const faixas = dados
                 .map(r => ({ ini: parseFloat(r.raio_inicial) || 0, fim: parseFloat(r.raio_final) || 0, tar: parseFloat(r.tarifa) || 0 }))
                 .sort((a, b) => a.fim - b.fim);
-            return { ...t, _isRaio: true, _faixas: faixas, _iniVig: iniVig, _fimVig: fimVig };
+            return { ...t, _vazio: false, _isRaio: true, _faixas: faixas, _iniVig: iniVig, _fimVig: fimVig };
         }
 
         const aSet = new Set();
@@ -57,6 +57,7 @@ window.rrFinHelpers = {
 
         return {
             ...t,
+            _vazio: false,
             _isRaio: false,
             _aLim: aLim,
             _aLimRev: [...aLim].reverse(),
@@ -82,18 +83,40 @@ window.rrFinHelpers = {
         const dc2 = parseInt(metaCfg?.dia_fechamento_carreg_2, 10) || d2;
 
         const calcIntervalo = (tipo, diaA, diaB) => {
-            let ini, fim;
             if (tipo === 'mensal') {
-                ini = (diaA > diaB)
+                const ini = (diaA > diaB)
                     ? this.criarDataClamped(ano, mesIdx - 1, diaA)
                     : this.criarDataClamped(ano, mesIdx, diaA);
-                fim = this.criarDataClamped(ano, mesIdx, diaB);
-            } else {
-                ini = new Date(ano, mesIdx - 1, diaB + 1);
-                fim = this.criarDataClamped(ano, mesIdx, diaB);
+                const fim = this.criarDataClamped(ano, mesIdx, diaB);
+                const dias = Math.max(1, Math.round((fim - ini) / 86400000) + 1);
+                return {
+                    tipo: 'mensal',
+                    iniKey: this.fmtKey(ini),
+                    fimKey: this.fmtKey(fim),
+                    dias,
+                    q1: null,
+                    q2: null
+                };
             }
-            const dias = Math.max(1, Math.round((fim - ini) / 86400000) + 1);
-            return { iniKey: this.fmtKey(ini), fimKey: this.fmtKey(fim), dias };
+
+            // Quinzenal: Q1 vai de (mesAnt, diaB + 1) até (mesAtual, diaA); Q2 vai de (mesAtual, diaA + 1) até (mesAtual, diaB)
+            const q1Ini = new Date(ano, mesIdx - 1, diaB + 1);
+            const q1Fim = this.criarDataClamped(ano, mesIdx, diaA);
+            const q2Ini = new Date(q1Fim.getFullYear(), q1Fim.getMonth(), q1Fim.getDate() + 1);
+            const q2Fim = this.criarDataClamped(ano, mesIdx, diaB);
+
+            const diasQ1 = Math.max(1, Math.round((q1Fim - q1Ini) / 86400000) + 1);
+            const diasQ2 = Math.max(1, Math.round((q2Fim - q2Ini) / 86400000) + 1);
+            const dias = Math.max(1, Math.round((q2Fim - q1Ini) / 86400000) + 1);
+
+            return {
+                tipo: 'quinzenal',
+                iniKey: this.fmtKey(q1Ini),
+                fimKey: this.fmtKey(q2Fim),
+                dias,
+                q1: { iniKey: this.fmtKey(q1Ini), fimKey: this.fmtKey(q1Fim), dias: diasQ1 },
+                q2: { iniKey: this.fmtKey(q2Ini), fimKey: this.fmtKey(q2Fim), dias: diasQ2 }
+            };
         };
 
         const transp = calcIntervalo(tipoT, d1, d2);
@@ -110,11 +133,9 @@ window.rrFinHelpers = {
     }
 };
 
-window.rrFinGarantirConfig = async function() {
-    if (window.rrFinCache.carregado) return;
-    const FH = window.rrFinHelpers;
+window.rrFinGarantirMetadados = async function() {
+    if (window.rrFinCache.metaCarregada) return;
 
-    // 1. Busca metadados leves em paralelo
     const [resMetas, resTarifMeta, resGruas] = await Promise.all([
         window.supabaseClient.from('metas_gerenciais').select('*'),
         window.supabaseClient
@@ -139,20 +160,55 @@ window.rrFinGarantirConfig = async function() {
         }
     });
 
-    // 2. Carrega 'dados' dos tarifadores em paralelo
-    const metasTarif = resTarifMeta.data || [];
-    const dets = await Promise.all(
-        metasTarif.map(t => window.supabaseClient.from('tarifadores').select('dados').eq('id', t.id).single())
-    );
-    const tarifadoresIndexados = metasTarif.map((t, idx) =>
-        FH.preIndexarTarifador({ ...t, dados: dets[idx]?.data?.dados || [] })
-    );
-
     window.rrFinCache.metasPorFilial = metasPorFilial;
     window.rrFinCache.gruasProprias = gruasProprias;
-    window.rrFinCache.tarifadores = tarifadoresIndexados;
-    window.rrFinCache.tarifaLookup.clear();
-    window.rrFinCache.carregado = true;
+    window.rrFinCache.tarifadoresMeta = resTarifMeta.data || [];
+    window.rrFinCache.metaCarregada = true;
+};
+
+// Carrega 'dados' APENAS dos tarifadores relevantes para a filial/período, em lotes de 2 (evita erro 500)
+window.rrFinCarregarTarifadoresNecessarios = async function(filialId, minKey, maxKey) {
+    const FH = window.rrFinHelpers;
+    const metas = window.rrFinCache.tarifadoresMeta || [];
+
+    const relevantes = metas.filter(t => {
+        if (filialId !== 'TODAS' && String(t.filial_id) !== String(filialId)) return false;
+        const iniVig = t.data_inicio ? String(t.data_inicio).slice(0, 10) : '1900-01-01';
+        const fimVig = t.data_fim ? String(t.data_fim).slice(0, 10) : '9999-12-31';
+        const vigenteNoPeriodo = iniVig <= maxKey && fimVig >= minKey;
+        return t.ativo === true || vigenteNoPeriodo;
+    });
+
+    const pendentes = relevantes.filter(t => !window.rrFinCache.tarifadoresDadosPorId.has(t.id));
+
+    // Busca em lotes pequenos (2 por vez) para não estourar memória/timeout do Supabase
+    const loteSize = 2;
+    for (let i = 0; i < pendentes.length; i += loteSize) {
+        const lote = pendentes.slice(i, i + loteSize);
+        await Promise.all(lote.map(async (t) => {
+            try {
+                const { data, error } = await window.supabaseClient
+                    .from('tarifadores')
+                    .select('dados')
+                    .eq('id', t.id)
+                    .maybeSingle();
+
+                if (error) {
+                    console.warn(`[RR Financeiro] Aviso ao carregar tarifador ${t.nome || t.id}:`, error.message);
+                    window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: [] }));
+                    return;
+                }
+                window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: data?.dados || [] }));
+            } catch (err) {
+                console.warn(`[RR Financeiro] Falha ao carregar tarifador ${t.id}:`, err);
+                window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: [] }));
+            }
+        }));
+    }
+
+    return relevantes
+        .map(t => window.rrFinCache.tarifadoresDadosPorId.get(t.id))
+        .filter(Boolean);
 };
 
 window.carregarPilarFinanceiro = async function(filtros) {
@@ -161,9 +217,9 @@ window.carregarPilarFinanceiro = async function(filtros) {
     const H = window.rrOpHelpers;
     const FH = window.rrFinHelpers;
 
-    await window.rrFinGarantirConfig();
+    await window.rrFinGarantirMetadados();
 
-    const { metasPorFilial, tarifadores, gruasProprias, tarifaLookup } = window.rrFinCache;
+    const { metasPorFilial, gruasProprias, tarifaLookup } = window.rrFinCache;
     const usarIntervaloFixo = modoPeriodo !== 'MES';
 
     // Define ciclos por filial (ou intervalo fixo quando D-1 / D-7 / CUSTOM)
@@ -185,8 +241,8 @@ window.carregarPilarFinanceiro = async function(filtros) {
         const metaCfg = metasPorFilial[fId] || null;
         const ciclo = usarIntervaloFixo
             ? {
-                transp: { iniKey: dataInicio, fimKey: dataFim, dias: diasFixos },
-                carreg: { iniKey: dataInicio, fimKey: dataFim, dias: diasFixos },
+                transp: { tipo: 'custom', iniKey: dataInicio, fimKey: dataFim, dias: diasFixos, q1: null, q2: null },
+                carreg: { tipo: 'custom', iniKey: dataInicio, fimKey: dataFim, dias: diasFixos, q1: null, q2: null },
                 minKey: dataInicio,
                 maxKey: dataFim,
                 metaDiaTransp: parseFloat(metaCfg?.meta_diaria_transporte) || 0,
@@ -205,8 +261,8 @@ window.carregarPilarFinanceiro = async function(filtros) {
             const metaCfg = metasPorFilial[key] || null;
             ciclosPorFilial[key] = usarIntervaloFixo
                 ? {
-                    transp: { iniKey: dataInicio, fimKey: dataFim, dias: diasFixos },
-                    carreg: { iniKey: dataInicio, fimKey: dataFim, dias: diasFixos },
+                    transp: { tipo: 'custom', iniKey: dataInicio, fimKey: dataFim, dias: diasFixos, q1: null, q2: null },
+                    carreg: { tipo: 'custom', iniKey: dataInicio, fimKey: dataFim, dias: diasFixos, q1: null, q2: null },
                     minKey: dataInicio,
                     maxKey: dataFim,
                     metaDiaTransp: parseFloat(metaCfg?.meta_diaria_transporte) || 0,
@@ -217,15 +273,16 @@ window.carregarPilarFinanceiro = async function(filtros) {
         return ciclosPorFilial[key];
     };
 
-    // Margem reduzida (mais rápido no Supabase)
     const dtMinBusca = new Date(minKeyGlobal + 'T00:00:00');
-    dtMinBusca.setDate(dtMinBusca.getDate() - 5);
+    dtMinBusca.setDate(dtMinBusca.getDate() - 4);
     const dtMaxBusca = new Date(maxKeyGlobal + 'T23:59:59');
-    dtMaxBusca.setDate(dtMaxBusca.getDate() + 4);
+    dtMaxBusca.setDate(dtMaxBusca.getDate() + 3);
     const minISO = `${FH.fmtKey(dtMinBusca)}T00:00:00`;
     const maxISO = `${FH.fmtKey(dtMaxBusca)}T23:59:59`;
 
-    const [resPerdas, resCount] = await Promise.all([
+    // Carrega tarifadores necessários, perdas e contagem de viagens em paralelo
+    const [tarifadores, resPerdas, resCount] = await Promise.all([
+        window.rrFinCarregarTarifadoresNecessarios(filialId, minKeyGlobal, maxKeyGlobal),
         f(window.supabaseClient
             .from('logistica_controle_perdas')
             .select('id, filial_id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl')
@@ -317,6 +374,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
 
     const mapaDia = {};
     let fatTransp = 0, fatCarreg = 0, volTransp = 0;
+    let fatTranspQ1 = 0, fatTranspQ2 = 0, fatCarregQ1 = 0, fatCarregQ2 = 0;
     const placasSet = new Set();
 
     for (let i = 0; i < viagens.length; i++) {
@@ -340,22 +398,33 @@ window.carregarPilarFinanceiro = async function(filtros) {
         const tarifObj = selecionarTarifador(fIdReg, r.tipo_conjunto, op, dtKey);
         const vol = H.num(r.volumeReal) > 0 ? H.num(r.volumeReal) : H.num(r.pesoLiquido);
 
-        const recT = isSerrana
-            ? (tarifObj ? calcTarifaFast(tarifObj, H.num(r.distanciaAsfalto), H.num(r.distanciaTerra), H.num(r.distancia_total)) * vol : H.num(r.valor_cte))
-            : 0;
+        let recT = 0;
+        if (isSerrana) {
+            const tarUnit = tarifObj && !tarifObj._vazio
+                ? calcTarifaFast(tarifObj, H.num(r.distanciaAsfalto), H.num(r.distanciaTerra), H.num(r.distancia_total))
+                : 0;
+            recT = tarUnit > 0 ? (tarUnit * vol) : H.num(r.valor_cte);
+        }
         const recC = isGrua ? (vol * (parseFloat(tarifObj?.preco_carregamento) || 0)) : 0;
 
-        if (!mapaDia[dtKey]) mapaDia[dtKey] = { fatTotal: 0, valPerdido: 0, volTransp: 0 };
-        mapaDia[dtKey].fatTotal += (recT + recC);
+        if (!mapaDia[dtKey]) mapaDia[dtKey] = { fatTransp: 0, fatCarreg: 0, valPerdido: 0, volTransp: 0 };
+        mapaDia[dtKey].fatTransp += recT;
+        mapaDia[dtKey].fatCarreg += recC;
 
         if (isSerrana) {
             fatTransp += recT;
             volTransp += vol;
             mapaDia[dtKey].volTransp += vol;
+            if (ciclo.transp.q1 && dtKey >= ciclo.transp.q1.iniKey && dtKey <= ciclo.transp.q1.fimKey) fatTranspQ1 += recT;
+            if (ciclo.transp.q2 && dtKey >= ciclo.transp.q2.iniKey && dtKey <= ciclo.transp.q2.fimKey) fatTranspQ2 += recT;
             const pl = String(r.placa || '').trim().toUpperCase();
             if (pl && pl !== '-') placasSet.add(pl);
         }
-        if (isGrua) fatCarreg += recC;
+        if (isGrua) {
+            fatCarreg += recC;
+            if (ciclo.carreg.q1 && dtKey >= ciclo.carreg.q1.iniKey && dtKey <= ciclo.carreg.q1.fimKey) fatCarregQ1 += recC;
+            if (ciclo.carreg.q2 && dtKey >= ciclo.carreg.q2.iniKey && dtKey <= ciclo.carreg.q2.fimKey) fatCarregQ2 += recC;
+        }
     }
 
     const fatTotal = fatTransp + fatCarreg;
@@ -384,8 +453,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
         if (rUp.includes('VCC') || rUp.includes('VERACEL') || rUp.includes('SUZANO')) valCli += val;
         else if (rUp.includes('SRL') || rUp.includes('SERRANA')) valSrl += val;
 
-        // Garante que dias sem viagem (ex: parada total) também exibam a perda no gráfico diário
-        if (!mapaDia[dtKey]) mapaDia[dtKey] = { fatTotal: 0, valPerdido: 0, volTransp: 0 };
+        if (!mapaDia[dtKey]) mapaDia[dtKey] = { fatTransp: 0, fatCarreg: 0, valPerdido: 0, volTransp: 0 };
         mapaDia[dtKey].valPerdido += val;
 
         const mot = String(p.tipo_perda || 'NÃO INFORMADO').trim().toUpperCase();
@@ -400,29 +468,34 @@ window.carregarPilarFinanceiro = async function(filtros) {
         }
     });
 
-    let metaPeriodo = 0;
-    let metaDiaTotal = 0;
+    // Metas separadas: Transporte e Carregamento
+    let metaTranspTotal = 0, metaCarregTotal = 0;
+    let metaDiaTranspTotal = 0, metaDiaCarregTotal = 0;
     idsParaCalcular.forEach(fId => {
         const c = ciclosPorFilial[fId];
         if (!c) return;
-        metaPeriodo += (c.metaDiaTransp * c.transp.dias) + (c.metaDiaCarreg * c.carreg.dias);
-        metaDiaTotal += (c.metaDiaTransp + c.metaDiaCarreg);
+        metaTranspTotal += (c.metaDiaTransp * c.transp.dias);
+        metaCarregTotal += (c.metaDiaCarreg * c.carreg.dias);
+        metaDiaTranspTotal += c.metaDiaTransp;
+        metaDiaCarregTotal += c.metaDiaCarreg;
     });
 
+    const metaPeriodo = metaTranspTotal + metaCarregTotal;
+    const metaDiaTotal = metaDiaTranspTotal + metaDiaCarregTotal;
     const potencial = fatTotal + valorPerdido;
     const atingPct = metaPeriodo > 0 ? (fatTotal / metaPeriodo) * 100 : 0;
     const money = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    const labelCiclo = usarIntervaloFixo
-        ? `${FH.fmtBR(dataInicio)} a ${FH.fmtBR(dataFim)}`
-        : (filialId !== 'TODAS'
-            ? `Ciclo ${FH.fmtBR(ciclosPorFilial[String(filialId)].transp.iniKey)} a ${FH.fmtBR(ciclosPorFilial[String(filialId)].transp.fimKey)}`
-            : 'Ciclo individual por filial');
-
+    // Atualiza KPIs Globais
     window.rrSetText('rrFinFatTotal', money(fatTotal));
     window.rrSetText('rrFinFatSub', `Transp: ${money(fatTransp)} • Carreg: ${money(fatCarreg)}`);
     window.rrSetText('rrFinMeta', money(metaPeriodo));
-    window.rrSetText('rrFinMetaPct', `${atingPct.toFixed(1)}% • ${labelCiclo}`);
+    window.rrSetText('rrFinMetaPct', `Transp: ${money(metaTranspTotal)} • Carreg: ${money(metaCarregTotal)}`);
+    const bMetaGlobal = document.getElementById('rrFinMetaBadge');
+    if (bMetaGlobal) {
+        bMetaGlobal.className = `rr-pill ${atingPct >= 100 ? 'ok' : (atingPct >= 85 ? 'warn' : 'danger')}`;
+        bMetaGlobal.textContent = `${atingPct.toFixed(1)}%`;
+    }
     window.rrSetText('rrFinPerdido', money(valorPerdido));
     window.rrSetText(
         'rrFinPerdidoSub',
@@ -431,13 +504,92 @@ window.carregarPilarFinanceiro = async function(filtros) {
     window.rrSetText('rrFinPotencial', money(potencial));
     window.rrSetText('rrFinPotencialSub', `Captura: ${potencial > 0 ? ((fatTotal / potencial) * 100).toFixed(1) : 100}% do potencial`);
 
-    const labelsDias = [], sFat = [], sPerd = [], sMeta = [];
+    // Helper para renderizar os cards separados (Transporte e Carregamento)
+    const hojeKey = FH.fmtKey(new Date());
+    const renderCardOperacao = (prefixo, realizado, metaTotal, metaDia, cicloOp, realQ1, realQ2) => {
+        const pct = metaTotal > 0 ? (realizado / metaTotal) * 100 : 0;
+        const saldo = realizado - metaTotal;
+        const clsPill = pct >= 100 ? 'ok' : (pct >= 85 ? 'warn' : 'danger');
+
+        // Calcula dias decorridos no ciclo para projeção de fechamento
+        let diasDecorridos = cicloOp ? cicloOp.dias : diasFixos;
+        if (cicloOp && hojeKey < cicloOp.fimKey && hojeKey >= cicloOp.iniKey) {
+            const dIni = new Date(cicloOp.iniKey + 'T00:00:00');
+            const dHoje = new Date(hojeKey + 'T00:00:00');
+            diasDecorridos = Math.max(1, Math.round((dHoje - dIni) / 86400000) + 1);
+        }
+        const totalDiasCiclo = cicloOp ? cicloOp.dias : diasFixos;
+        const projecao = diasDecorridos > 0 ? (realizado / diasDecorridos) * totalDiasCiclo : realizado;
+
+        const labelCiclo = !cicloOp
+            ? 'Consolidado de todas as filiais (ciclos individuais)'
+            : (cicloOp.tipo === 'quinzenal'
+                ? `Fechamento Quinzenal: ${FH.fmtBR(cicloOp.iniKey)} a ${FH.fmtBR(cicloOp.fimKey)} (${cicloOp.dias} dias)`
+                : `Ciclo ${cicloOp.tipo === 'mensal' ? 'Mês Fechado' : 'Personalizado'}: ${FH.fmtBR(cicloOp.iniKey)} a ${FH.fmtBR(cicloOp.fimKey)} (${cicloOp.dias} dias)`);
+
+        window.rrSetText(`${prefixo}CicloSub`, labelCiclo);
+        window.rrSetText(`${prefixo}Real`, money(realizado));
+        window.rrSetText(`${prefixo}Meta`, money(metaTotal));
+
+        const elSaldo = document.getElementById(`${prefixo}Saldo`);
+        if (elSaldo) {
+            elSaldo.textContent = (saldo >= 0 ? '+' : '') + money(saldo);
+            elSaldo.style.color = saldo >= 0 ? '#34d399' : '#f87171';
+        }
+
+        const elBadge = document.getElementById(`${prefixo}PctBadge`);
+        if (elBadge) {
+            elBadge.className = `rr-pill ${clsPill}`;
+            elBadge.textContent = `${pct.toFixed(1)}% da meta`;
+        }
+        window.rrSetText(`${prefixo}PctTxt`, `${pct.toFixed(1)}%`);
+        window.rrSetText(`${prefixo}Ritmo`, `Meta/dia: ${money(metaDia)} • Projeção: ${money(projecao)} (${diasDecorridos}/${totalDiasCiclo}d)`);
+
+        const elBar = document.getElementById(`${prefixo}Bar`);
+        if (elBar) elBar.style.width = `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`;
+
+        const elQuinz = document.getElementById(`${prefixo}Quinzenas`);
+        if (elQuinz) {
+            if (cicloOp && cicloOp.tipo === 'quinzenal' && cicloOp.q1 && cicloOp.q2) {
+                const mQ1 = metaDia * cicloOp.q1.dias;
+                const mQ2 = metaDia * cicloOp.q2.dias;
+                const pQ1 = mQ1 > 0 ? (realQ1 / mQ1) * 100 : 0;
+                const pQ2 = mQ2 > 0 ? (realQ2 / mQ2) * 100 : 0;
+                elQuinz.innerHTML = `
+                    <div class="rr-insight-item" style="padding: 8px 12px;">
+                        <div>
+                            <strong>1ª Quinzena (${FH.fmtBR(cicloOp.q1.iniKey)} a ${FH.fmtBR(cicloOp.q1.fimKey)})</strong>
+                            <span>Realizado: ${money(realQ1)} • Meta: ${money(mQ1)} (${cicloOp.q1.dias}d)</span>
+                        </div>
+                        <span class="rr-pill ${pQ1 >= 100 ? 'ok' : (pQ1 >= 85 ? 'warn' : 'danger')}">${pQ1.toFixed(1)}%</span>
+                    </div>
+                    <div class="rr-insight-item" style="padding: 8px 12px;">
+                        <div>
+                            <strong>2ª Quinzena (${FH.fmtBR(cicloOp.q2.iniKey)} a ${FH.fmtBR(cicloOp.q2.fimKey)})</strong>
+                            <span>Realizado: ${money(realQ2)} • Meta: ${money(mQ2)} (${cicloOp.q2.dias}d)</span>
+                        </div>
+                        <span class="rr-pill ${pQ2 >= 100 ? 'ok' : (pQ2 >= 85 ? 'warn' : 'danger')}">${pQ2.toFixed(1)}%</span>
+                    </div>
+                `;
+            } else {
+                elQuinz.innerHTML = '';
+            }
+        }
+    };
+
+    const cicloUnico = filialId !== 'TODAS' ? ciclosPorFilial[String(filialId)] : null;
+    renderCardOperacao('rrFinTransp', fatTransp, metaTranspTotal, metaDiaTranspTotal, cicloUnico?.transp || null, fatTranspQ1, fatTranspQ2);
+    renderCardOperacao('rrFinCarreg', fatCarreg, metaCarregTotal, metaDiaCarregTotal, cicloUnico?.carreg || null, fatCarregQ1, fatCarregQ2);
+
+    // Gráfico 1: Evolução Diária (Transporte + Carregamento + Perdas vs Meta Diária)
+    const labelsDias = [], sFatT = [], sFatC = [], sPerd = [], sMeta = [];
     const dtCur = new Date(minKeyGlobal + 'T00:00:00');
     const dtLim = new Date(maxKeyGlobal + 'T00:00:00');
     while (dtCur <= dtLim) {
         const k = FH.fmtKey(dtCur);
         labelsDias.push(`${k.slice(8, 10)}/${k.slice(5, 7)}`);
-        sFat.push(Number((mapaDia[k]?.fatTotal || 0).toFixed(2)));
+        sFatT.push(Number((mapaDia[k]?.fatTransp || 0).toFixed(2)));
+        sFatC.push(Number((mapaDia[k]?.fatCarreg || 0).toFixed(2)));
         sPerd.push(Number((mapaDia[k]?.valPerdido || 0).toFixed(2)));
         sMeta.push(Number(metaDiaTotal.toFixed(2)));
         dtCur.setDate(dtCur.getDate() + 1);
@@ -450,12 +602,14 @@ window.carregarPilarFinanceiro = async function(filtros) {
         xAxis: { type: 'category', data: labelsDias, axisLabel: { color: '#94a3b8', fontSize: 10 }, axisLine: { lineStyle: { color: '#334155' } } },
         yAxis: { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10, formatter: v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
         series: [
-            { name: 'Faturamento (R$)', type: 'bar', stack: 'f', data: sFat, itemStyle: { color: '#10b981' } },
+            { name: 'Transporte (R$)', type: 'bar', stack: 'f', data: sFatT, itemStyle: { color: '#38bdf8' } },
+            { name: 'Carregamento (R$)', type: 'bar', stack: 'f', data: sFatC, itemStyle: { color: '#10b981' } },
             { name: 'Deixou de Ganhar (R$)', type: 'bar', stack: 'f', data: sPerd, itemStyle: { color: '#ef4444', borderRadius: [4, 4, 0, 0] } },
             { name: 'Meta Diária', type: 'line', data: sMeta, symbol: 'none', lineStyle: { color: '#fbbf24', width: 2.5, type: 'dashed' } }
         ]
     });
 
+    // Gráfico 2: Pareto — Onde Deixamos de Ganhar (R$)
     const topMot = Object.values(porMotivo)
         .sort((a, b) => b.val - a.val)
         .slice(0, 6)
