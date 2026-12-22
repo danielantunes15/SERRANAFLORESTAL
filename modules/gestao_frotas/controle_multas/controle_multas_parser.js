@@ -35,10 +35,8 @@
     }
 
     function normalizarHora(horaStr) {
-        if (!horaStr) return '12:00:00';
-        const m = String(horaStr).match(/(\d{1,2}):(\d{2})/);
-        if (!m) return '12:00:00';
-        return `${String(m[1]).padStart(2, '0')}:${m[2]}:00`;
+        const m = String(horaStr || '').match(/(\d{1,2}):(\d{2})/);
+        return m ? `${String(m[1]).padStart(2, '0')}:${m[2]}:00` : '12:00:00';
     }
 
     function isHorarioNoturno(horaStr) {
@@ -55,14 +53,14 @@
             if (porId) return porId;
         }
         if (nome) {
-            const alvo = String(nome).trim().toUpperCase();
-            const exato = motoristas.find(c => String(c.nome || '').trim().toUpperCase() === alvo);
+            const alvo = String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+            const exato = motoristas.find(c => String(c.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase() === alvo);
             if (exato) return exato;
         }
         return null;
     }
 
-    // ==================== DETECÇÃO DE INFRAÇÃO DE EXCESSO DE PESO ====================
+    // ==================== DETECÇÃO DE EXCESSO DE PESO ====================
     const CODIGOS_EXCESSO_PESO = new Set([
         '6831', '6832', '6833', '6840', '6858', '6866', '6874',
         '6882', '6890', '6904', '6912', '6920', '6939', '6947'
@@ -71,27 +69,17 @@
     function isInfracaoExcessoPeso(codigo, descricao) {
         const codLimpo = String(codigo || '').replace(/\D/g, '').slice(0, 4);
         if (codLimpo && CODIGOS_EXCESSO_PESO.has(codLimpo)) return true;
-
-        const descNorm = String(descricao || '')
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toUpperCase();
-
-        if (!descNorm) return false;
+        const descNorm = String(descricao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
         return /(EXCESSO\s+DE\s+PESO|PESO\s+BRUTO|PESO\s+POR\s+EIXO|PESO\s+DECLARADO|CAPACIDADE\s+MAXIMA\s+DE\s+TRACAO|\bPBT\b|\bPBTC\b|\bCMT\b|BALANCA|PESAGEM)/.test(descNorm);
     }
 
     // ==================== 1. VALIDAÇÃO DE OPERAÇÃO POR FILIAL E PERÍODO ====================
     function verificarVeiculoNaOperacao(placaBruta, dataInfracaoISO, listaVeiculos, mapaFiliais, filialRestrita = null) {
         const placa = normalizarPlaca(placaBruta);
-        if (!placa) {
-            return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não informada' };
-        }
+        if (!placa) return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não informada' };
 
         const todosDaPlaca = (listaVeiculos || []).filter(v => normalizarPlaca(v.placa) === placa);
-        if (!todosDaPlaca.length) {
-            return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não cadastrada em Cadastros/Documentos' };
-        }
+        if (!todosDaPlaca.length) return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não cadastrada em Cadastros/Documentos' };
 
         const registrosPlaca = filialRestrita
             ? todosDaPlaca.filter(v => String(v.filial_id) === String(filialRestrita))
@@ -99,12 +87,7 @@
 
         if (!registrosPlaca.length) {
             const nomeFilialUser = mapaFiliais[filialRestrita] || `Filial ${filialRestrita}`;
-            return {
-                pertence: false,
-                veiculo: null,
-                filial_id: null,
-                motivo: `Placa de outra filial (não pertence à operação de ${nomeFilialUser})`
-            };
+            return { pertence: false, veiculo: null, filial_id: null, motivo: `Placa de outra filial (não pertence à operação de ${nomeFilialUser})` };
         }
 
         if (!dataInfracaoISO) {
@@ -124,20 +107,10 @@
             const nomeFil = mapaFiliais[matchPeriodo.filial_id] || `Filial ${matchPeriodo.filial_id || '-'}`;
             const iniBR = fmtDataBR(matchPeriodo.data_entrada);
             const fimBR = matchPeriodo.data_fim || matchPeriodo.ultimo_dia_trabalho ? fmtDataBR(matchPeriodo.data_fim || matchPeriodo.ultimo_dia_trabalho) : 'Atual';
-            return {
-                pertence: true,
-                veiculo: matchPeriodo,
-                filial_id: matchPeriodo.filial_id,
-                motivo: `Na operação (${nomeFil}: ${iniBR} até ${fimBR})`
-            };
+            return { pertence: true, veiculo: matchPeriodo, filial_id: matchPeriodo.filial_id, motivo: `Na operação (${nomeFil}: ${iniBR} até ${fimBR})` };
         }
 
-        return {
-            pertence: false,
-            veiculo: null,
-            filial_id: null,
-            motivo: `Fora do período de operação (Infração em ${fmtDataBR(dtInf)} fora das datas de entrada/saída)`
-        };
+        return { pertence: false, veiculo: null, filial_id: null, motivo: `Fora do período de operação (Infração em ${fmtDataBR(dtInf)} fora das datas cadastradas)` };
     }
 
     // ==================== 2. RASTREIO HISTÓRICO (FROTA LEVE + CARRETA/ENGATE + ESCALA) ====================
@@ -152,49 +125,42 @@
                 .limit(1);
 
             if (logs && logs.length > 0 && logs[0].acao === 'ENGATE' && logs[0].cavalo_placa) {
-                return {
-                    cavalo: normalizarPlaca(logs[0].cavalo_placa),
-                    detalhe: `Carreta ${placaCarreta} engatada no cavalo ${logs[0].cavalo_placa} (GO ${logs[0].numero_go || '-'})`
-                };
+                return { cavalo: normalizarPlaca(logs[0].cavalo_placa), detalhe: `Carreta ${placaCarreta} engatada no cavalo ${logs[0].cavalo_placa} (GO ${logs[0].numero_go || '-'})` };
             }
 
             const { data: ativos } = await sb
                 .from('frota_engates')
-                .select('cavalo_placa, numero_go, data_engate')
+                .select('cavalo_placa, numero_go')
                 .eq('status', 'ENGATADO')
                 .or(`compartimento_1.eq.${placaCarreta},compartimento_2.eq.${placaCarreta},compartimento_3.eq.${placaCarreta}`)
                 .limit(1);
 
             if (ativos && ativos.length > 0 && ativos[0].cavalo_placa) {
-                return {
-                    cavalo: normalizarPlaca(ativos[0].cavalo_placa),
-                    detalhe: `Carreta ${placaCarreta} vinculada ao cavalo ${ativos[0].cavalo_placa} (GO ${ativos[0].numero_go || '-'})`
-                };
+                return { cavalo: normalizarPlaca(ativos[0].cavalo_placa), detalhe: `Carreta ${placaCarreta} vinculada ao cavalo ${ativos[0].cavalo_placa} (GO ${ativos[0].numero_go || '-'})` };
             }
-        } catch (e) {
-            console.warn('[MultasParser] Aviso ao buscar engate da carreta:', e.message);
-        }
+        } catch (e) { console.warn('[MultasParser] Aviso engate:', e.message); }
         return null;
     }
 
-    async function sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas) {
-        const horaNorm = normalizarHora(horaStr);
-        const dtAlvo = `${dataISO}T${horaNorm}`;
+    async function sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas, veiculoDocId = null) {
+        const dtAlvo = `${dataISO}T${normalizarHora(horaStr)}`;
         const dtIniDia = `${dataISO}T00:00:00`;
         const dtFimDia = `${dataISO}T23:59:59`;
 
+        // 1) Diário de Bordo / Portaria
         try {
             const { data: movs } = await sb
                 .from('frotas_leves_movimentacoes')
-                .select('condutor_atual, motorista_fixo, destino, data_saida, data_retorno, tipo_utilizacao')
-                .eq('placa', placa)
+                .select('condutor_atual, motorista_fixo, destino, data_saida, data_retorno, tipo_utilizacao, placa')
+                .ilike('placa', `%${placa}%`)
                 .lte('data_saida', dtFimDia)
                 .order('data_saida', { ascending: false })
                 .limit(15);
 
-            if (movs && movs.length) {
-                const exato = movs.find(m => m.data_saida <= dtAlvo && (!m.data_retorno || m.data_retorno >= dtAlvo));
-                const doDia = exato || movs.find(m => String(m.data_saida || '').startsWith(dataISO));
+            const movsPlaca = (movs || []).filter(m => normalizarPlaca(m.placa) === placa);
+            if (movsPlaca.length) {
+                const exato = movsPlaca.find(m => m.data_saida <= dtAlvo && (!m.data_retorno || m.data_retorno >= dtAlvo));
+                const doDia = exato || movsPlaca.find(m => String(m.data_saida || '').startsWith(dataISO));
                 if (doDia?.condutor_atual) {
                     const colab = buscarColaboradorPorNomeOuId(motoristas, null, doDia.condutor_atual);
                     return {
@@ -208,39 +174,48 @@
             }
         } catch (e) { console.warn('[MultasParser] Aviso frotas_leves_movimentacoes:', e.message); }
 
+        // 2) Checklist do dia
         try {
             const { data: chks } = await sb
                 .from('frotas_leves_checklists')
-                .select('motorista, data_hora')
-                .eq('placa', placa)
+                .select('motorista, data_hora, placa')
+                .ilike('placa', `%${placa}%`)
                 .gte('data_hora', dtIniDia)
                 .lte('data_hora', dtFimDia)
                 .order('data_hora', { ascending: false })
-                .limit(3);
+                .limit(5);
 
-            if (chks && chks.length && chks[0].motorista) {
-                const colab = buscarColaboradorPorNomeOuId(motoristas, null, chks[0].motorista);
+            const chkValido = (chks || []).find(c => normalizarPlaca(c.placa) === placa && c.motorista);
+            if (chkValido) {
+                const colab = buscarColaboradorPorNomeOuId(motoristas, null, chkValido.motorista);
                 return {
-                    sugestao_condutor_nome: colab?.nome || chks[0].motorista,
+                    sugestao_condutor_nome: colab?.nome || chkValido.motorista,
                     sugestao_colaborador_id: colab?.id || null,
                     sugestao_origem: 'FROTA_LEVE_CHECKLIST',
-                    sugestao_detalhe: `Checklist Frota Leve preenchido no dia por ${chks[0].motorista}`,
+                    sugestao_detalhe: `Checklist Frota Leve preenchido no dia por ${chkValido.motorista}`,
                     sugestao_cavalo_placa: null
                 };
             }
         } catch (e) { console.warn('[MultasParser] Aviso frotas_leves_checklists:', e.message); }
 
+        // 3) Motorista Fixo configurado (busca segura sem maybeSingle)
         try {
-            const { data: cfg } = await sb
+            const { data: cfgs } = await sb
                 .from('frotas_leves_config')
-                .select('regime_uso, motorista_fixo, setor_responsavel')
-                .eq('placa', placa)
-                .maybeSingle();
+                .select('frota_documento_id, placa, regime_uso, motorista_fixo, setor_responsavel, atualizado_em')
+                .order('atualizado_em', { ascending: false })
+                .limit(200);
 
-            if (cfg && cfg.regime_uso === 'FIXO' && cfg.motorista_fixo) {
+            const cfg = (cfgs || []).find(c =>
+                ((veiculoDocId && String(c.frota_documento_id) === String(veiculoDocId)) || normalizarPlaca(c.placa) === placa) &&
+                String(c.regime_uso || '').toUpperCase() === 'FIXO' &&
+                String(c.motorista_fixo || '').trim() !== ''
+            );
+
+            if (cfg) {
                 const colab = buscarColaboradorPorNomeOuId(motoristas, null, cfg.motorista_fixo);
                 return {
-                    sugestao_condutor_nome: colab?.nome || cfg.motorista_fixo,
+                    sugestao_condutor_nome: colab?.nome || cfg.motorista_fixo.trim(),
                     sugestao_colaborador_id: colab?.id || null,
                     sugestao_origem: 'FROTA_LEVE_FIXO',
                     sugestao_detalhe: `Motorista Fixo do veículo${cfg.setor_responsavel ? ' (' + cfg.setor_responsavel + ')' : ''}`,
@@ -257,57 +232,23 @@
         const noite = isHorarioNoturno(horaStr);
 
         try {
-            const { data: bhs } = await sb
-                .from('rh_banco_horas')
-                .select('motorista_id, caminhao_placa, turno')
-                .eq('data_extra', dataISO)
-                .ilike('caminhao_placa', `%${placaCavalo}%`)
-                .limit(5);
-
+            const { data: bhs } = await sb.from('rh_banco_horas').select('motorista_id, caminhao_placa, turno').eq('data_extra', dataISO).ilike('caminhao_placa', `%${placaCavalo}%`).limit(5);
             if (bhs && bhs.length) {
                 const colab = buscarColaboradorPorNomeOuId(motoristas, bhs[0].motorista_id, null);
-                if (colab) {
-                    return {
-                        sugestao_condutor_nome: colab.nome,
-                        sugestao_colaborador_id: colab.id,
-                        sugestao_origem: 'BANCO_HORAS',
-                        sugestao_detalhe: `${prefixo}Alocado em Extra (Banco de Horas) no dia ${fmtDataBR(dataISO)}`,
-                        sugestao_cavalo_placa: placaCavalo
-                    };
-                }
+                if (colab) return { sugestao_condutor_nome: colab.nome, sugestao_colaborador_id: colab.id, sugestao_origem: 'BANCO_HORAS', sugestao_detalhe: `${prefixo}Alocado em Extra (BH) em ${fmtDataBR(dataISO)}`, sugestao_cavalo_placa: placaCavalo };
             }
         } catch (e) { console.warn('[MultasParser] Aviso rh_banco_horas:', e.message); }
 
         try {
-            const { data: escs } = await sb
-                .from('escalas')
-                .select('motorista_id, caminhao, turno')
-                .eq('data', dataISO)
-                .ilike('caminhao', `%${placaCavalo}%`)
-                .limit(5);
-
+            const { data: escs } = await sb.from('escalas').select('motorista_id, caminhao, turno').eq('data', dataISO).ilike('caminhao', `%${placaCavalo}%`).limit(5);
             if (escs && escs.length) {
                 const colab = buscarColaboradorPorNomeOuId(motoristas, escs[0].motorista_id, null);
-                if (colab) {
-                    return {
-                        sugestao_condutor_nome: colab.nome,
-                        sugestao_colaborador_id: colab.id,
-                        sugestao_origem: 'ESCALA_MANUAL',
-                        sugestao_detalhe: `${prefixo}Escalado na Escala CCOL (${escs[0].turno || 'Turno'}) em ${fmtDataBR(dataISO)}`,
-                        sugestao_cavalo_placa: placaCavalo
-                    };
-                }
+                if (colab) return { sugestao_condutor_nome: colab.nome, sugestao_colaborador_id: colab.id, sugestao_origem: 'ESCALA_MANUAL', sugestao_detalhe: `${prefixo}Escalado na Escala CCOL (${escs[0].turno || 'Turno'}) em ${fmtDataBR(dataISO)}`, sugestao_cavalo_placa: placaCavalo };
             }
         } catch (e) { console.warn('[MultasParser] Aviso escalas:', e.message); }
 
         try {
-            const { data: rhEscs } = await sb
-                .from('rh_escalas')
-                .select('colaborador_id, status, turno, observacao')
-                .eq('data', dataISO)
-                .ilike('observacao', `%${placaCavalo}%`)
-                .limit(6);
-
+            const { data: rhEscs } = await sb.from('rh_escalas').select('colaborador_id, status, turno, observacao').eq('data', dataISO).ilike('observacao', `%${placaCavalo}%`).limit(6);
             if (rhEscs && rhEscs.length) {
                 let escolhido = rhEscs[0];
                 if (noite !== null && rhEscs.length > 1) {
@@ -315,28 +256,13 @@
                     if (matchTurno) escolhido = matchTurno;
                 }
                 const colab = buscarColaboradorPorNomeOuId(motoristas, escolhido.colaborador_id, null);
-                if (colab) {
-                    return {
-                        sugestao_condutor_nome: colab.nome,
-                        sugestao_colaborador_id: colab.id,
-                        sugestao_origem: 'RH_ESCALAS',
-                        sugestao_detalhe: `${prefixo}Escala RH (${escolhido.status || ''} ${escolhido.turno || ''}) em ${fmtDataBR(dataISO)}`,
-                        sugestao_cavalo_placa: placaCavalo
-                    };
-                }
+                if (colab) return { sugestao_condutor_nome: colab.nome, sugestao_colaborador_id: colab.id, sugestao_origem: 'RH_ESCALAS', sugestao_detalhe: `${prefixo}Escala RH (${escolhido.status || ''} ${escolhido.turno || ''}) em ${fmtDataBR(dataISO)}`, sugestao_cavalo_placa: placaCavalo };
             }
         } catch (e) { console.warn('[MultasParser] Aviso rh_escalas:', e.message); }
 
         if (detalheEngate) {
-            return {
-                sugestao_condutor_nome: null,
-                sugestao_colaborador_id: null,
-                sugestao_origem: 'ENGATE_SEM_ESCALA',
-                sugestao_detalhe: `${detalheEngate} (sem motorista localizado na escala)`,
-                sugestao_cavalo_placa: placaCavalo
-            };
+            return { sugestao_condutor_nome: null, sugestao_colaborador_id: null, sugestao_origem: 'ENGATE_SEM_ESCALA', sugestao_detalhe: `${detalheEngate} (sem motorista localizado na escala)`, sugestao_cavalo_placa: placaCavalo };
         }
-
         return null;
     }
 
@@ -347,37 +273,28 @@
 
         const horaStr = dadosMulta?.hora_infracao || '';
         const dtHoraISO = `${dataISO}T${normalizarHora(horaStr)}`;
-
         const veic = (listaVeiculos || []).find(v => normalizarPlaca(v.placa) === placa);
         const tipoCat = String(veic?.tipo_veiculo || dadosMulta?.especie_veiculo || '').toUpperCase();
 
         if (tipoCat.includes('LEVE') || tipoCat.includes('PASSAGEIRO')) {
-            const sugLeve = await sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas);
+            const sugLeve = await sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas, veic?.id);
             if (sugLeve) return sugLeve;
         }
 
-        const ehCarreta = /SEMI|CARRETA|REBOQUE|TRITREM|BITREM|RODOTREM|PRANCHA/.test(tipoCat);
-        if (ehCarreta) {
+        if (/SEMI|CARRETA|REBOQUE|TRITREM|BITREM|RODOTREM|PRANCHA/.test(tipoCat)) {
             const eng = await resolverCavaloDaCarreta(sb, placa, dtHoraISO);
-            if (eng?.cavalo) {
-                return await sugerirCondutorPesado(sb, eng.cavalo, dataISO, horaStr, motoristas, eng.detalhe);
-            }
+            if (eng?.cavalo) return await sugerirCondutorPesado(sb, eng.cavalo, dataISO, horaStr, motoristas, eng.detalhe);
             return null;
         }
 
         const sugPesado = await sugerirCondutorPesado(sb, placa, dataISO, horaStr, motoristas, '');
         if (sugPesado) return sugPesado;
-
-        return await sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas);
+        return await sugerirCondutorFrotaLeve(sb, placa, dataISO, horaStr, motoristas, veic?.id);
     }
 
     // ==================== 3. PARSER DE PDF SENATRAN ====================
     function extrairDadosMultaSENATRAN(textoBruto, nomeArquivo = '', listaVeiculos = [], mapaFiliais = {}, filialUsuario = null) {
-        const linhas = String(textoBruto || '')
-            .split(/\r?\n/)
-            .map(l => l.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim())
-            .filter(Boolean);
-
+        const linhas = String(textoBruto || '').split(/\r?\n/).map(l => l.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
         const textoUnico = linhas.join('\n');
         const tipoNotificacao = /NOTIFICA[ÇC][ÃA]O\s+DE\s+AUTUA[ÇC][ÃA]O/i.test(textoUnico) ? 'AUTUACAO' : 'PENALIDADE';
 
@@ -392,11 +309,7 @@
             'NOME DO PROPRIETÁRIO', 'OBSERVAÇÕES', 'EMBARCADOR/TRANSPORTADOR', 'IDENTIFICAÇÃO DO',
             'NÚMERO DO EQUIPAMENTO', 'MENSAGEM SENATRAN', 'REGISTRO FOTOGRÁFICO'
         ];
-
-        const ehRotulo = (linha) => {
-            const u = linha.toUpperCase();
-            return rotulos.some(r => u === r || u.startsWith(r + ' ') || u.startsWith(r + '('));
-        };
+        const ehRotulo = (linha) => { const u = linha.toUpperCase(); return rotulos.some(r => u === r || u.startsWith(r + ' ') || u.startsWith(r + '(')); };
 
         const pegarApos = (rx, maxLinhas = 1, ocorrencia = 0) => {
             let count = 0;
@@ -404,9 +317,7 @@
                 if (rx.test(linhas[i])) {
                     if (count < ocorrencia) { count++; continue; }
                     const resto = linhas[i].replace(rx, '').replace(/^[:\s-]+/, '').trim();
-                    if (resto && !/^\(?N[ÚU]MERO\s+DO\s+AIT\)?$/i.test(resto) && !/DESCONTO\)?$/i.test(resto)) {
-                        return limparCampoPdf(resto);
-                    }
+                    if (resto && !/^\(?N[ÚU]MERO\s+DO\s+AIT\)?$/i.test(resto) && !/DESCONTO\)?$/i.test(resto)) return limparCampoPdf(resto);
                     const partes = [];
                     for (let j = i + 1; j < linhas.length && partes.length < maxLinhas; j++) {
                         if (/^DESCONTO\)$/i.test(linhas[j])) continue;
@@ -418,18 +329,10 @@
             }
             return '';
         };
+        const pegarRx = (rx) => { const m = textoUnico.match(rx); return m && m[1] ? limparCampoPdf(m[1]) : ''; };
 
-        const pegarRx = (rx) => {
-            const m = textoUnico.match(rx);
-            return m && m[1] ? limparCampoPdf(m[1]) : '';
-        };
-
-        let numeroAit = pegarApos(/^IDENTIFICA[ÇC][ÃA]O\s+DO\s+AUTO\s+DE\s+INFRA[ÇC][ÃA]O.*$/i, 1)
-            || pegarRx(/AUTO\s+DE\s+INFRA[ÇC][ÃA]O[^\n]*\n([A-Z0-9\-\/]+)/i);
-        if (!numeroAit && nomeArquivo) {
-            const mArq = nomeArquivo.match(/^([A-Z]{2}\d{5,12})/i);
-            if (mArq) numeroAit = mArq[1].toUpperCase();
-        }
+        let numeroAit = pegarApos(/^IDENTIFICA[ÇC][ÃA]O\s+DO\s+AUTO\s+DE\s+INFRA[ÇC][ÃA]O.*$/i, 1) || pegarRx(/AUTO\s+DE\s+INFRA[ÇC][ÃA]O[^\n]*\n([A-Z0-9\-\/]+)/i);
+        if (!numeroAit && nomeArquivo) { const mArq = nomeArquivo.match(/^([A-Z]{2}\d{5,12})/i); if (mArq) numeroAit = mArq[1].toUpperCase(); }
 
         const placa = normalizarPlaca(pegarApos(/^PLACA$/i, 1) || pegarRx(/\bPLACA[\s\n]+([A-Z]{3}\d[A-Z0-9]\d{2})\b/i));
         const dataInfracao = dataBRParaISO(pegarApos(/^DATA$/i, 1));
@@ -520,33 +423,50 @@
         };
     }
 
-    // ==================== 4. IMPRESSÃO DA AUTORIZAÇÃO DE DESCONTO EM FOLHA ====================
+    // ==================== 4. IMPRESSÃO INDIVIDUAL E EM LOTE (VALOR CHEIO) ====================
     function imprimirAutorizacaoDescontoFolha(m, nomeFilial = '') {
-        if (!m) return;
-        const win = window.open('', '_blank', 'width=850,height=920');
+        if (m) imprimirAutorizacaoLoteCondutor([m], nomeFilial);
+    }
+
+    function imprimirAutorizacaoLoteCondutor(multasLista, nomeFilial = '') {
+        const lista = Array.isArray(multasLista) ? multasLista.filter(Boolean) : [];
+        if (!lista.length) return;
+        const win = window.open('', '_blank', 'width=880,height=940');
         if (!win) { alert('Permita pop-ups para imprimir a autorização.'); return; }
 
-        const valorBase = Number(m.valor_com_desconto || m.valor_multa || 0);
-        const parcelas = Math.max(1, parseInt(m.parcelas_cobranca || 1, 10));
-        const valorParcela = valorBase / parcelas;
-        const valorDobroNIC = Number(m.valor_multa || 0) * 2;
-        const markSim = m.condutor_identificado ? 'X' : '&nbsp;&nbsp;';
-        const markNao = !m.condutor_identificado ? 'X' : '&nbsp;&nbsp;';
+        const ref = lista[0];
+        const valorTotalCheio = lista.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
+        const parcelas = Math.max(1, parseInt(ref.parcelas_cobranca || 1, 10));
+        const valorParcela = valorTotalCheio / parcelas;
+        const valorDobroNIC = valorTotalCheio * 2;
+        const todosIdentificados = lista.every(x => Boolean(x.condutor_identificado));
+        const markSim = todosIdentificados ? 'X' : '&nbsp;&nbsp;';
+        const markNao = !todosIdentificados ? 'X' : '&nbsp;&nbsp;';
         const hojeExtenso = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-        const mesInicio = m.mes_inicio_desconto || '______/2026';
+        const mesInicio = ref.mes_inicio_desconto || '______/2026';
+        const listaAits = lista.map(x => x.numero_ait).join(', ');
+
+        const linhasTabela = lista.map(x => `
+            <tr>
+                <td><b>${escHtml(x.numero_ait)}</b></td><td>${escHtml(x.placa)}</td>
+                <td>${fmtDataBR(x.data_infracao)} ${escHtml(x.hora_infracao || '')}</td>
+                <td>[${escHtml(x.codigo_infracao || '-')}] ${escHtml((x.descricao_infracao || '-').slice(0, 65))}</td>
+                <td style="text-align:center;">${x.pontos || 0}</td><td style="text-align:right;"><b>${fmtMoeda(x.valor_multa)}</b></td>
+            </tr>`).join('');
 
         win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
-            <title>Autorização de Desconto em Folha - ${escHtml(m.numero_ait)}</title>
+            <title>Autorização de Desconto em Folha - ${escHtml(ref.condutor_nome || listaAits)}</title>
             <style>
-                body { font-family: Arial, sans-serif; color: #111; padding: 42px 48px; line-height: 1.65; font-size: 13.5px; }
-                .header { text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 24px; }
-                .header h2 { margin: 0; font-size: 16px; text-transform: uppercase; letter-spacing: 0.5px; }
+                body { font-family: Arial, sans-serif; color: #111; padding: 38px 44px; line-height: 1.6; font-size: 13px; }
+                .header { text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 20px; }
+                .header h2 { margin: 0; font-size: 16px; text-transform: uppercase; }
                 .header p { margin: 4px 0 0; font-size: 12px; color: #444; }
-                .bloco-dados { border: 1px solid #333; border-radius: 4px; padding: 12px 16px; margin: 18px 0; background: #f8fafc; font-size: 12.5px; }
-                .bloco-dados div { margin-bottom: 4px; }
-                .assinaturas { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; text-align: center; }
+                table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 11.5px; }
+                th, td { border: 1px solid #333; padding: 6px 8px; text-align: left; }
+                th { background: #f1f5f9; text-transform: uppercase; font-size: 10.5px; }
+                .assinaturas { margin-top: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; text-align: center; }
                 .linha { border-top: 1px solid #111; padding-top: 6px; font-size: 12px; }
-                .testemunhas { margin-top: 42px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; font-size: 12px; }
+                .testemunhas { margin-top: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; font-size: 12px; }
                 @media print { .no-print { display: none; } }
             </style></head><body>
             <div class="header">
@@ -554,39 +474,44 @@
                 <p>SERRANALOG FLORESTAL LTDA — CNPJ: 64.120.338/0001-60 ${nomeFilial ? ' | Filial: ' + escHtml(nomeFilial) : ''}</p>
             </div>
             <p style="text-align: justify;">
-                Eu, <b>${escHtml(m.condutor_nome || '________________________________________')}</b>,
-                portador(a) do RG nº <b>${escHtml(m.condutor_rg || '__________________')}</b>
-                e CPF <b>${escHtml(m.condutor_doc || '____________________')}</b>,
-                autorizo o desconto em minha folha de pagamento no valor de <b>${fmtMoeda(valorBase)}</b>,
-                referente à infração de trânsito registrada no Auto de Infração (AIT) nº <b>${escHtml(m.numero_ait)}</b>
-                (Placa <b>${escHtml(m.placa)}</b> — ${fmtDataBR(m.data_infracao)}).
+                Eu, <b>${escHtml(ref.condutor_nome || '________________________________________')}</b>,
+                portador(a) do RG nº <b>${escHtml(ref.condutor_rg || '__________________')}</b>
+                e CPF <b>${escHtml(ref.condutor_doc || '____________________')}</b>,
+                autorizo o desconto em minha folha de pagamento no valor total (integral) de <b>${fmtMoeda(valorTotalCheio)}</b>,
+                referente ${lista.length > 1 ? `às <b>${lista.length}</b> infrações de trânsito dos autos:` : 'à infração de trânsito do auto:'}
+                <b>${escHtml(listaAits)}</b>.
             </p>
-            <p><b>Identificação do condutor realizada na multa?</b> &nbsp; ( ${markSim} ) SIM &nbsp;&nbsp;&nbsp; ( ${markNao} ) NÃO</p>
+            <p><b>Identificação do condutor realizada na(s) multa(s)?</b> &nbsp; ( ${markSim} ) SIM &nbsp;&nbsp;&nbsp; ( ${markNao} ) NÃO</p>
             <p style="text-align: justify;">
                 Fica esclarecido que, nos casos de não indicação do condutor infrator dentro do prazo legal,
                 incidirá a penalidade por não identificação (NIC) em dobro, conforme previsto no art. 257, § 8º do
                 Código de Trânsito Brasileiro (Lei nº 9.503/97), totalizando <b>${fmtMoeda(valorDobroNIC)}</b>.
             </p>
             <p style="text-align: justify;">
-                Declaro ciência de que o montante autorizado será descontado em <b>${parcelas}</b> parcela(s) igual(is) de
+                Declaro ciência de que o montante integral acima autorizado será descontado em <b>${parcelas}</b> parcela(s) igual(is) de
                 <b>${fmtMoeda(valorParcela)}</b> no holerite, com início previsto na competência de <b>${escHtml(mesInicio)}</b>,
                 autorizando ainda o desconto do saldo remanescente em eventual rescisão contratual, respeitados os limites legais.
             </p>
-            <div class="bloco-dados">
-                <div><b>Infração:</b> [${escHtml(m.codigo_infracao || '-')}] ${escHtml(m.descricao_infracao || '-')} (${m.pontos || 0} pts)</div>
-                <div><b>Local / Órgão:</b> ${escHtml(m.local_infracao || '-')} — ${escHtml(m.nome_municipio || '')}/${escHtml(m.uf_infracao || '')} (${escHtml(m.orgao_autuador || '-')})</div>
-                <div><b>Validação Tráfego:</b> ${escHtml(m.validado_trafego_por || '-')} &nbsp;|&nbsp; <b>Aprovação Gestor:</b> ${escHtml(m.aprovado_gestor_por || '-')}</div>
-            </div>
-            <p style="margin-top: 26px;">${escHtml(nomeFilial || 'Mucuri/BA')}, ${hojeExtenso}.</p>
+            <table>
+                <thead><tr><th>AIT</th><th>Placa</th><th>Ocorrido</th><th>Infração</th><th style="text-align:center;">Pts</th><th style="text-align:right;">Valor Cheio</th></tr></thead>
+                <tbody>
+                    ${linhasTabela}
+                    <tr style="background:#f1f5f9;">
+                        <td colspan="5" style="text-align:right;"><b>TOTAL INTEGRAL A DESCONTAR (${parcelas}x de ${fmtMoeda(valorParcela)}):</b></td>
+                        <td style="text-align:right;"><b>${fmtMoeda(valorTotalCheio)}</b></td>
+                    </tr>
+                </tbody>
+            </table>
+            <p style="margin-top: 22px;">${escHtml(nomeFilial || 'Mucuri/BA')}, ${hojeExtenso}.</p>
             <div class="assinaturas">
-                <div class="linha"><b>${escHtml(m.condutor_nome || 'Nome do Funcionário')}</b><br>Funcionário / Condutor</div>
-                <div class="linha"><b>${escHtml(m.aprovado_gestor_por || 'Gestor do Setor')}</b><br>Gestor do Setor</div>
+                <div class="linha"><b>${escHtml(ref.condutor_nome || 'Nome do Funcionário')}</b><br>Funcionário / Condutor</div>
+                <div class="linha"><b>${escHtml(ref.aprovado_gestor_por || 'Gestor do Setor')}</b><br>Gestor do Setor</div>
             </div>
             <div class="testemunhas">
                 <div>1ª Testemunha: ___________________________<br>RG: ___________________________</div>
                 <div>2ª Testemunha: ___________________________<br>RG: ___________________________</div>
             </div>
-            <div class="no-print" style="text-align:center; margin-top:30px;">
+            <div class="no-print" style="text-align:center; margin-top:28px;">
                 <button onclick="window.print()" style="padding:10px 22px; font-weight:bold; cursor:pointer;">Imprimir Autorização</button>
             </div>
             </body></html>`);
@@ -594,15 +519,8 @@
     }
 
     window.MultasParser = {
-        normalizarPlaca,
-        fmtMoeda,
-        fmtDataBR,
-        dataBRParaISO,
-        escHtml,
-        isInfracaoExcessoPeso,
-        verificarVeiculoNaOperacao,
-        sugerirCondutorPorHistorico,
-        extrairDadosMultaSENATRAN,
-        imprimirAutorizacaoDescontoFolha
+        normalizarPlaca, fmtMoeda, fmtDataBR, dataBRParaISO, escHtml,
+        isInfracaoExcessoPeso, verificarVeiculoNaOperacao, sugerirCondutorPorHistorico,
+        extrairDadosMultaSENATRAN, imprimirAutorizacaoDescontoFolha, imprimirAutorizacaoLoteCondutor
     };
 })();

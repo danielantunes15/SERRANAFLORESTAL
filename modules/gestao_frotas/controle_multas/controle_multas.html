@@ -1,313 +1,70 @@
 <style>
-    #moduloControleMultas {
-        padding: 16px 20px 28px;
-        color: #f1f5f9;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        font-family: inherit;
-    }
-
-    /* Cartões Base */
-    #moduloControleMultas .cm-card {
-        background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 28, 0.96));
-        border: 1px solid rgba(51, 65, 85, 0.65);
-        border-radius: 14px;
-        box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65);
-    }
-
-    /* Cabeçalho Compacto */
-    #moduloControleMultas .cm-header {
-        padding: 14px 18px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        flex-wrap: wrap;
-    }
-    #moduloControleMultas .cm-header-left {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-    #moduloControleMultas .cm-icon-box {
-        width: 42px;
-        height: 42px;
-        border-radius: 11px;
-        background: rgba(245, 158, 11, 0.16);
-        border: 1px solid rgba(245, 158, 11, 0.4);
-        color: #fbbf24;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.15rem;
-        flex-shrink: 0;
-    }
-    #moduloControleMultas .cm-title {
-        margin: 0;
-        font-size: 1.2rem;
-        font-weight: 800;
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    #moduloControleMultas .cm-badge-pill {
-        font-size: 0.65rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        padding: 2px 8px;
-        border-radius: 999px;
-        background: rgba(245, 158, 11, 0.14);
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        color: #fcd34d;
-    }
-    #moduloControleMultas .cm-steps {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        margin-top: 4px;
-        font-size: 0.7rem;
-        color: #94a3b8;
-    }
-    #moduloControleMultas .cm-step-chip {
-        background: rgba(30, 41, 59, 0.85);
-        padding: 2px 7px;
-        border-radius: 6px;
-        font-weight: 600;
-    }
-
-    /* Botões de Ação */
-    #moduloControleMultas .cm-actions {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-    }
-    #moduloControleMultas .cm-btn {
-        border: none;
-        border-radius: 9px;
-        padding: 8px 14px;
-        font-size: 0.74rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-    }
-    #moduloControleMultas .cm-btn-amber {
-        background: linear-gradient(135deg, #f59e0b, #fbbf24);
-        color: #0f172a;
-        box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28);
-    }
+    #moduloControleMultas { padding: 16px 20px 28px; color: #f1f5f9; display: flex; flex-direction: column; gap: 14px; font-family: inherit; }
+    #moduloControleMultas .cm-card { background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 28, 0.96)); border: 1px solid rgba(51, 65, 85, 0.65); border-radius: 14px; box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65); }
+    #moduloControleMultas .cm-header { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    #moduloControleMultas .cm-header-left { display: flex; align-items: center; gap: 12px; }
+    #moduloControleMultas .cm-icon-box { width: 42px; height: 42px; border-radius: 11px; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); color: #fbbf24; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
+    #moduloControleMultas .cm-title { margin: 0; font-size: 1.2rem; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; }
+    #moduloControleMultas .cm-badge-pill { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; padding: 2px 8px; border-radius: 999px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    #moduloControleMultas .cm-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 0.7rem; color: #94a3b8; }
+    #moduloControleMultas .cm-step-chip { background: rgba(30, 41, 59, 0.85); padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+    #moduloControleMultas .cm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #moduloControleMultas .cm-btn { border: none; border-radius: 9px; padding: 8px 14px; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; transition: all 0.15s ease; }
+    #moduloControleMultas .cm-btn-amber { background: linear-gradient(135deg, #f59e0b, #fbbf24); color: #0f172a; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28); }
     #moduloControleMultas .cm-btn-amber:hover { filter: brightness(1.08); transform: translateY(-1px); }
-    #moduloControleMultas .cm-btn-green {
-        background: #059669;
-        color: #ffffff;
-    }
+    #moduloControleMultas .cm-btn-green { background: #059669; color: #fff; }
     #moduloControleMultas .cm-btn-green:hover { background: #10b981; }
-    #moduloControleMultas .cm-btn-group {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        background: rgba(2, 6, 23, 0.75);
-        border: 1px solid rgba(51, 65, 85, 0.7);
-        border-radius: 10px;
-        padding: 3px;
-    }
-    #moduloControleMultas .cm-btn-ghost {
-        background: transparent;
-        border: none;
-        border-radius: 7px;
-        padding: 6px 10px;
-        font-size: 0.74rem;
-        font-weight: 700;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        transition: background 0.15s;
-    }
+    #moduloControleMultas .cm-btn-sky { background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+    #moduloControleMultas .cm-btn-sky:hover { background: #0284c7; color: #fff; }
+    #moduloControleMultas .cm-btn-group { display: inline-flex; align-items: center; gap: 4px; background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 10px; padding: 3px; }
+    #moduloControleMultas .cm-btn-ghost { background: transparent; border: none; border-radius: 7px; padding: 6px 10px; font-size: 0.74rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s; }
     #moduloControleMultas .cm-btn-ghost:hover { background: rgba(51, 65, 85, 0.65); }
-
-    /* KPIs Compactos em 4 Colunas */
-    #moduloControleMultas .cm-kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px;
-    }
-    @media (max-width: 1100px) {
-        #moduloControleMultas .cm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 600px) {
-        #moduloControleMultas .cm-kpi-grid { grid-template-columns: 1fr; }
-    }
-    #moduloControleMultas .cm-kpi {
-        position: relative;
-        overflow: hidden;
-        padding: 13px 16px;
-        cursor: pointer;
-        transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    #moduloControleMultas .cm-kpi:hover {
-        transform: translateY(-2px);
-        border-color: rgba(148, 163, 184, 0.5);
-    }
-    #moduloControleMultas .cm-kpi::before {
-        content: "";
-        position: absolute;
-        top: 0; left: 0; right: 0;
-        height: 3px;
-    }
+    #moduloControleMultas .cm-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 1100px) { #moduloControleMultas .cm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { #moduloControleMultas .cm-kpi-grid { grid-template-columns: 1fr; } }
+    #moduloControleMultas .cm-kpi { position: relative; overflow: hidden; padding: 13px 16px; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
+    #moduloControleMultas .cm-kpi:hover { transform: translateY(-2px); border-color: rgba(148, 163, 184, 0.5); }
+    #moduloControleMultas .cm-kpi::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
     #moduloControleMultas .cm-kpi-amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
     #moduloControleMultas .cm-kpi-rose::before { background: linear-gradient(90deg, #f43f5e, #fb7185); }
     #moduloControleMultas .cm-kpi-orange::before { background: linear-gradient(90deg, #f97316, #fb923c); }
     #moduloControleMultas .cm-kpi-emerald::before { background: linear-gradient(90deg, #10b981, #34d399); }
-    #moduloControleMultas .cm-kpi-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    #moduloControleMultas .cm-kpi-label {
-        font-size: 0.68rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-    #moduloControleMultas .cm-kpi-icon {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.85rem;
-    }
-    #moduloControleMultas .cm-kpi-main {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 8px;
-    }
-    #moduloControleMultas .cm-kpi-val {
-        font-size: 1.65rem;
-        font-weight: 900;
-        color: #ffffff;
-        line-height: 1;
-    }
-    #moduloControleMultas .cm-kpi-sub {
-        font-size: 0.69rem;
-        color: #94a3b8;
-        margin-top: 6px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    /* Abas Segmentadas */
-    #moduloControleMultas .cm-tabs-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-        padding: 6px;
-        background: rgba(2, 6, 23, 0.72);
-        border: 1px solid rgba(51, 65, 85, 0.65);
-        border-radius: 12px;
-    }
-
-    /* Barra de Filtros Horizontal e Compacta */
-    #moduloControleMultas .cm-filters-card {
-        padding: 12px 16px;
-    }
-    #moduloControleMultas .cm-filters-row {
-        display: grid;
-        grid-template-columns: 2.2fr 1.1fr 1.1fr 1.1fr auto;
-        gap: 10px;
-        align-items: end;
-    }
-    #moduloControleMultas .cm-filters-adv {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(51, 65, 85, 0.6);
-    }
-    #moduloControleMultas .cm-filters-adv.hidden {
-        display: none;
-    }
-    @media (max-width: 1024px) {
-        #moduloControleMultas .cm-filters-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        #moduloControleMultas .cm-filters-adv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 600px) {
-        #moduloControleMultas .cm-filters-row,
-        #moduloControleMultas .cm-filters-adv { grid-template-columns: 1fr; }
-    }
-    #moduloControleMultas .cm-field-label {
-        display: block;
-        font-size: 0.64rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: #94a3b8;
-        margin-bottom: 4px;
-    }
-    #moduloControleMultas .cm-input {
-        width: 100%;
-        height: 36px;
-        padding: 0 11px;
-        border-radius: 8px;
-        background: #0b1220;
-        border: 1px solid #334155;
-        color: #f8fafc;
-        font-size: 0.8rem;
-        outline: none;
-        box-sizing: border-box;
-        transition: border-color 0.15s;
-    }
+    #moduloControleMultas .cm-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #moduloControleMultas .cm-kpi-label { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    #moduloControleMultas .cm-kpi-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+    #moduloControleMultas .cm-kpi-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    #moduloControleMultas .cm-kpi-val { font-size: 1.65rem; font-weight: 900; color: #fff; line-height: 1; }
+    #moduloControleMultas .cm-kpi-sub { font-size: 0.69rem; color: #94a3b8; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #moduloControleMultas .cm-tabs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(51, 65, 85, 0.65); border-radius: 12px; }
+    #moduloControleMultas .multas-aba-btn { border: none; border-radius: 9px; padding: 7px 12px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; cursor: pointer; background: rgba(30, 41, 59, 0.7); color: #cbd5e1; transition: all 0.15s; }
+    #moduloControleMultas .multas-aba-btn:hover { background: #1e293b; color: #fff; }
+    #moduloControleMultas .multas-aba-btn.cm-tab-active { background: #f59e0b; color: #0f172a; font-weight: 800; }
+    #moduloControleMultas .cm-filters-card { padding: 12px 16px; }
+    #moduloControleMultas .cm-filters-row { display: grid; grid-template-columns: 2.2fr 1.1fr 1.1fr 1.1fr auto; gap: 10px; align-items: end; }
+    #moduloControleMultas .cm-filters-adv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(51, 65, 85, 0.6); }
+    #moduloControleMultas .cm-filters-adv.hidden { display: none; }
+    @media (max-width: 1024px) { #moduloControleMultas .cm-filters-row, #moduloControleMultas .cm-filters-adv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { #moduloControleMultas .cm-filters-row, #moduloControleMultas .cm-filters-adv { grid-template-columns: 1fr; } }
+    #moduloControleMultas .cm-field-label { display: block; font-size: 0.64rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; margin-bottom: 4px; }
+    #moduloControleMultas .cm-input { width: 100%; height: 36px; padding: 0 11px; border-radius: 8px; background: #0b1220; border: 1px solid #334155; color: #f8fafc; font-size: 0.8rem; outline: none; box-sizing: border-box; transition: border-color 0.15s; }
     #moduloControleMultas .cm-input:focus { border-color: #f59e0b; }
-
-    /* Tabela Limpa */
-    #moduloControleMultas .cm-table-wrap {
-        overflow-x: auto;
-    }
+    #moduloControleMultas .cm-table-wrap { overflow-x: auto; max-height: 62vh; overflow-y: auto; }
+    #moduloControleMultas .cm-table-wrap thead th { position: sticky; top: 0; z-index: 10; background: #020617; }
     #moduloControleMultas .cm-table-wrap::-webkit-scrollbar { height: 7px; width: 7px; }
     #moduloControleMultas .cm-table-wrap::-webkit-scrollbar-track { background: #0b1220; }
     #moduloControleMultas .cm-table-wrap::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
-
-    /* Relatórios Grid 2x2 */
-    #moduloControleMultas .cm-rel-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-    }
-    @media (max-width: 960px) {
-        #moduloControleMultas .cm-rel-grid { grid-template-columns: 1fr; }
-    }
+    #moduloControleMultas .cm-rel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { #moduloControleMultas .cm-rel-grid { grid-template-columns: 1fr; } }
 </style>
 
 <div id="moduloControleMultas">
 
-    <!-- ==================== 1. CABEÇALHO COMPACTO ==================== -->
+    <!-- 1. CABEÇALHO -->
     <div class="cm-card cm-header">
         <div class="cm-header-left">
-            <div class="cm-icon-box">
-                <i class="fas fa-file-invoice-dollar"></i>
-            </div>
+            <div class="cm-icon-box"><i class="fas fa-file-invoice-dollar"></i></div>
             <div>
-                <h2 class="cm-title">
-                    Controle de Multas
-                    <span class="cm-badge-pill">Gestão de Infrações</span>
-                </h2>
+                <h2 class="cm-title">Controle de Multas <span class="cm-badge-pill">Gestão de Infrações</span></h2>
                 <div class="cm-steps">
                     <span class="cm-step-chip" style="color:#e2e8f0;">1. Importação PDF</span>
                     <i class="fas fa-chevron-right" style="font-size:9px; color:#475569;"></i>
@@ -319,604 +76,283 @@
                 </div>
             </div>
         </div>
-
         <div class="cm-actions">
-            <button type="button" onclick="window.MultasCtrl.abrirModalImportacao()" class="cm-btn cm-btn-amber">
-                <i class="fas fa-file-import"></i> Importar PDFs em Lote
-            </button>
-            <button type="button" onclick="window.MultasCtrl.abrirModalMulta()" class="cm-btn cm-btn-green">
-                <i class="fas fa-plus"></i> Nova Multa
-            </button>
+            <button type="button" onclick="window.MultasCtrl.abrirModalImportacao()" class="cm-btn cm-btn-amber"><i class="fas fa-file-import"></i> Importar PDFs em Lote</button>
+            <button type="button" onclick="window.MultasCtrl.abrirModalMulta()" class="cm-btn cm-btn-green"><i class="fas fa-plus"></i> Nova Multa</button>
+            <button type="button" id="btnRebuscarLote" onclick="window.MultasCtrl.rebuscarTodasSugestoes()" class="cm-btn cm-btn-sky" title="Cruzar novamente todas as multas sem condutor com Motorista Fixo, Diário de Bordo, Engates e Escala"><i class="fas fa-magic"></i> Rebuscar Sugestões</button>
             <div class="cm-btn-group">
-                <button type="button" onclick="window.MultasCtrl.exportarExcel()" class="cm-btn-ghost" style="color:#34d399;" title="Exportar Excel">
-                    <i class="fas fa-file-excel"></i> Excel
-                </button>
-                <button type="button" onclick="window.MultasCtrl.exportarRelatorioPDF()" class="cm-btn-ghost" style="color:#fb7185;" title="Exportar PDF">
-                    <i class="fas fa-file-pdf"></i> PDF
-                </button>
-                <button type="button" onclick="window.MultasCtrl.carregarDados(true)" class="cm-btn-ghost" style="color:#cbd5e1;" title="Atualizar dados">
-                    <i class="fas fa-sync-alt"></i>
-                </button>
+                <button type="button" onclick="window.MultasCtrl.exportarExcel()" class="cm-btn-ghost" style="color:#34d399;" title="Exportar Excel"><i class="fas fa-file-excel"></i> Excel</button>
+                <button type="button" onclick="window.MultasCtrl.exportarRelatorioPDF()" class="cm-btn-ghost" style="color:#fb7185;" title="Exportar PDF"><i class="fas fa-file-pdf"></i> PDF</button>
+                <button type="button" onclick="window.MultasCtrl.carregarDados(true)" class="cm-btn-ghost" style="color:#cbd5e1;" title="Atualizar dados"><i class="fas fa-sync-alt"></i></button>
             </div>
         </div>
     </div>
 
-    <!-- ==================== 2. CARDS KPI (4 COLUNAS) ==================== -->
+    <!-- 2. CARDS KPI -->
     <div class="cm-kpi-grid">
-        <div onclick="window.MultasCtrl.mudarAba('pendentes')" class="cm-card cm-kpi cm-kpi-amber">
-            <div class="cm-kpi-top">
-                <span class="cm-kpi-label" style="color:#fbbf24;">Pendentes de Tratativa</span>
-                <span class="cm-kpi-icon" style="background:rgba(245,158,11,0.14); color:#fbbf24;"><i class="fas fa-hourglass-half"></i></span>
-            </div>
-            <div class="cm-kpi-main">
-                <span id="kpiMultasPendentesQtd" class="cm-kpi-val">0</span>
-                <span id="kpiMultasPendentesVal" style="font-size:0.75rem; font-weight:800; color:#fcd34d; background:rgba(245,158,11,0.12); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
-            </div>
-            <div class="cm-kpi-sub">Aguardando análise, indicação ou pagamento</div>
+        <div onclick="window.MultasCtrl.mudarAba('todas')" class="cm-card cm-kpi cm-kpi-amber">
+            <div class="cm-kpi-top"><span class="cm-kpi-label" style="color:#fbbf24;">Total Multas Importadas</span><span class="cm-kpi-icon" style="background:rgba(245,158,11,0.14); color:#fbbf24;"><i class="fas fa-file-invoice-dollar"></i></span></div>
+            <div class="cm-kpi-main"><span id="kpiMultasTotalQtd" class="cm-kpi-val">0</span><span id="kpiMultasTotalVal" style="font-size:0.78rem; font-weight:800; color:#fcd34d; background:rgba(245,158,11,0.12); padding:2px 8px; border-radius:6px;">R$ 0,00</span></div>
+            <div id="kpiMultasTotalRegistros" class="cm-kpi-sub">0 excesso de peso (R$ 0,00)</div>
         </div>
-
         <div onclick="window.MultasCtrl.mudarAba('sem_condutor')" class="cm-card cm-kpi cm-kpi-rose">
-            <div class="cm-kpi-top">
-                <span class="cm-kpi-label" style="color:#fb7185;">Sem Condutor (Tráfego)</span>
-                <span class="cm-kpi-icon" style="background:rgba(244,63,94,0.14); color:#fb7185;"><i class="fas fa-user-slash"></i></span>
-            </div>
-            <div class="cm-kpi-main">
-                <span id="kpiMultasSemCondutorQtd" class="cm-kpi-val">0</span>
-                <span id="kpiMultasSemCondutorVal" style="font-size:0.75rem; font-weight:800; color:#fda4af; background:rgba(244,63,94,0.12); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
-            </div>
-            <div class="cm-kpi-sub">Risco de multa NIC em dobro sem indicação</div>
+            <div class="cm-kpi-top"><span class="cm-kpi-label" style="color:#fb7185;">Sem Condutor (Tráfego)</span><span class="cm-kpi-icon" style="background:rgba(244,63,94,0.14); color:#fb7185;"><i class="fas fa-user-slash"></i></span></div>
+            <div class="cm-kpi-main"><span id="kpiMultasSemCondutorQtd" class="cm-kpi-val">0</span><span id="kpiMultasSemCondutorVal" style="font-size:0.78rem; font-weight:800; color:#fda4af; background:rgba(244,63,94,0.12); padding:2px 8px; border-radius:6px;">R$ 0,00</span></div>
+            <div class="cm-kpi-sub">Aguardando identificação do motorista</div>
         </div>
-
-        <div onclick="window.MultasCtrl.mudarAba('prazos')" class="cm-card cm-kpi cm-kpi-orange">
-            <div class="cm-kpi-top">
-                <span class="cm-kpi-label" style="color:#fb923c;">Prazos Críticos (≤ 7d)</span>
-                <span class="cm-kpi-icon" style="background:rgba(249,115,22,0.14); color:#fb923c;"><i class="fas fa-clock"></i></span>
-            </div>
-            <div class="cm-kpi-main">
-                <span id="kpiMultasPrazosQtd" class="cm-kpi-val">0</span>
-                <span id="kpiMultasVencidasQtd" style="font-size:0.75rem; font-weight:800; color:#fda4af; background:rgba(244,63,94,0.14); padding:2px 8px; border-radius:6px;">0 vencidas</span>
-            </div>
-            <div class="cm-kpi-sub">Vencimento, recurso ou indicação próximos</div>
+        <div onclick="window.MultasCtrl.mudarAba('gestor')" class="cm-card cm-kpi cm-kpi-orange">
+            <div class="cm-kpi-top"><span class="cm-kpi-label" style="color:#fb923c;">Aguard. Aprovação Gestor</span><span class="cm-kpi-icon" style="background:rgba(249,115,22,0.14); color:#fb923c;"><i class="fas fa-user-tie"></i></span></div>
+            <div class="cm-kpi-main"><span id="kpiMultasGestorQtd" class="cm-kpi-val">0</span><span id="kpiMultasGestorVal" style="font-size:0.78rem; font-weight:800; color:#fdba74; background:rgba(249,115,22,0.14); padding:2px 8px; border-radius:6px;">R$ 0,00</span></div>
+            <div class="cm-kpi-sub">Condutor validado • Falta aprovar parcelas</div>
         </div>
-
         <div onclick="window.MultasCtrl.mudarAba('cobranca')" class="cm-card cm-kpi cm-kpi-emerald">
-            <div class="cm-kpi-top">
-                <span class="cm-kpi-label" style="color:#34d399;">Financeiro / Folha</span>
-                <span class="cm-kpi-icon" style="background:rgba(16,185,129,0.14); color:#34d399;"><i class="fas fa-hand-holding-usd"></i></span>
-            </div>
-            <div class="cm-kpi-main">
-                <span id="kpiMultasValorTotal" class="cm-kpi-val" style="font-size:1.35rem;">R$ 0,00</span>
-                <span id="kpiMultasACobrar" style="font-size:0.72rem; font-weight:800; color:#6ee7b7; background:rgba(16,185,129,0.12); padding:2px 8px; border-radius:6px;">R$ 0,00 a cobrar</span>
-            </div>
-            <div id="kpiMultasTotalRegistros" class="cm-kpi-sub">0 operacionais • 0 peso (R$ 0,00)</div>
+            <div class="cm-kpi-top"><span class="cm-kpi-label" style="color:#34d399;">Valor a Descontar (Aprovado)</span><span class="cm-kpi-icon" style="background:rgba(16,185,129,0.14); color:#34d399;"><i class="fas fa-hand-holding-usd"></i></span></div>
+            <div class="cm-kpi-main"><span id="kpiMultasAprovadasQtd" class="cm-kpi-val">0</span><span id="kpiMultasValorADescontar" style="font-size:0.82rem; font-weight:900; color:#6ee7b7; background:rgba(16,185,129,0.14); padding:2px 8px; border-radius:6px;">R$ 0,00</span></div>
+            <div class="cm-kpi-sub">Condutor reconhecido + aprovado p/ folha</div>
         </div>
     </div>
 
-    <!-- ==================== 3. ABAS DE NAVEGAÇÃO ==================== -->
+    <!-- 3. ABAS -->
     <div class="cm-tabs-bar" id="multasAbasContainer">
-        <button type="button" data-aba="todas" onclick="window.MultasCtrl.mudarAba('todas')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-amber-500 text-slate-950">
-            <i class="fas fa-list mr-1.5"></i> Todas <span id="badgeAbaTodas" class="ml-1 px-1.5 py-0.5 rounded-md bg-black/20">0</span>
-        </button>
-        <button type="button" data-aba="pendentes" onclick="window.MultasCtrl.mudarAba('pendentes')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-hourglass-half mr-1.5 text-amber-400"></i> Pendentes <span id="badgeAbaPendentes" class="ml-1 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300">0</span>
-        </button>
-        <button type="button" data-aba="sem_condutor" onclick="window.MultasCtrl.mudarAba('sem_condutor')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-user-tag mr-1.5 text-rose-400"></i> Painel Tráfego <span id="badgeAbaSemCondutor" class="ml-1 px-1.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300">0</span>
-        </button>
-        <button type="button" data-aba="sugestoes" onclick="window.MultasCtrl.mudarAba('sugestoes')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-magic mr-1.5 text-sky-400"></i> Sugestões <span id="badgeAbaSugestoes" class="ml-1 px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300">0</span>
-        </button>
-        <button type="button" data-aba="prazos" onclick="window.MultasCtrl.mudarAba('prazos')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-calendar-times mr-1.5 text-orange-400"></i> Prazos Críticos <span id="badgeAbaPrazos" class="ml-1 px-1.5 py-0.5 rounded-md bg-orange-500/20 text-orange-300">0</span>
-        </button>
-        <button type="button" data-aba="cobranca" onclick="window.MultasCtrl.mudarAba('cobranca')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-money-bill-wave mr-1.5 text-emerald-400"></i> Cobrança / Folha <span id="badgeAbaCobranca" class="ml-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">0</span>
-        </button>
-        <button type="button" data-aba="peso" onclick="window.MultasCtrl.mudarAba('peso')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800">
-            <i class="fas fa-weight-hanging mr-1.5 text-purple-400"></i> Excesso de Peso <span id="badgeAbaPeso" class="ml-1 px-1.5 py-0.5 rounded-md bg-purple-500/20 text-purple-300">0</span>
-        </button>
-        <button type="button" data-aba="relatorios" onclick="window.MultasCtrl.mudarAba('relatorios')"
-            class="multas-aba-btn px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer bg-slate-800/70 text-slate-300 hover:bg-slate-800"
-            style="margin-left: auto;">
-            <i class="fas fa-chart-bar mr-1.5 text-sky-400"></i> Relatórios
-        </button>
+        <button type="button" data-aba="todas" onclick="window.MultasCtrl.mudarAba('todas')" class="multas-aba-btn cm-tab-active"><i class="fas fa-list mr-1.5"></i> Todas <span id="badgeAbaTodas" class="ml-1 px-1.5 py-0.5 rounded bg-black/20">0</span></button>
+        <button type="button" data-aba="pendentes" onclick="window.MultasCtrl.mudarAba('pendentes')" class="multas-aba-btn"><i class="fas fa-hourglass-half mr-1.5 text-amber-400"></i> Pendentes <span id="badgeAbaPendentes" class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">0</span></button>
+        <button type="button" data-aba="sem_condutor" onclick="window.MultasCtrl.mudarAba('sem_condutor')" class="multas-aba-btn"><i class="fas fa-user-tag mr-1.5 text-rose-400"></i> Painel Tráfego <span id="badgeAbaSemCondutor" class="ml-1 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">0</span></button>
+        <button type="button" data-aba="sugestoes" onclick="window.MultasCtrl.mudarAba('sugestoes')" class="multas-aba-btn"><i class="fas fa-magic mr-1.5 text-sky-400"></i> Sugestões <span id="badgeAbaSugestoes" class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">0</span></button>
+        <button type="button" data-aba="gestor" onclick="window.MultasCtrl.mudarAba('gestor')" class="multas-aba-btn"><i class="fas fa-user-tie mr-1.5 text-emerald-400"></i> Aprovação Gestor <span id="badgeAbaGestor" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0</span></button>
+        <button type="button" data-aba="prazos" onclick="window.MultasCtrl.mudarAba('prazos')" class="multas-aba-btn"><i class="fas fa-calendar-times mr-1.5 text-orange-400"></i> Prazos Críticos <span id="badgeAbaPrazos" class="ml-1 px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300">0</span></button>
+        <button type="button" data-aba="cobranca" onclick="window.MultasCtrl.mudarAba('cobranca')" class="multas-aba-btn"><i class="fas fa-money-bill-wave mr-1.5 text-emerald-400"></i> Cobrança / Folha <span id="badgeAbaCobranca" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0</span></button>
+        <button type="button" data-aba="peso" onclick="window.MultasCtrl.mudarAba('peso')" class="multas-aba-btn"><i class="fas fa-weight-hanging mr-1.5 text-purple-400"></i> Excesso de Peso <span id="badgeAbaPeso" class="ml-1 px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">0</span></button>
+        <button type="button" data-aba="relatorios" onclick="window.MultasCtrl.mudarAba('relatorios')" class="multas-aba-btn" style="margin-left: auto;"><i class="fas fa-chart-bar mr-1.5 text-sky-400"></i> Relatórios</button>
     </div>
 
-    <!-- ==================== 4. BARRA DE FILTROS HORIZONTAL ==================== -->
+    <!-- 4. FILTROS -->
     <div class="cm-card cm-filters-card">
         <div class="cm-filters-row">
-            <div>
-                <label class="cm-field-label">Busca Rápida</label>
-                <input type="text" id="multasFiltroBusca" oninput="window.MultasCtrl.aplicarFiltros()"
-                    placeholder="Pesquisar AIT, placa, motorista, local, RENAINF..." class="cm-input">
-            </div>
-            <div>
-                <label class="cm-field-label">Filial</label>
-                <select id="multasFiltroFilial" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-                    <option value="">Todas as Filiais</option>
-                </select>
-            </div>
+            <div><label class="cm-field-label">Busca Rápida</label><input type="text" id="multasFiltroBusca" oninput="window.MultasCtrl.aplicarFiltros()" placeholder="Pesquisar AIT, placa, motorista, local, RENAINF..." class="cm-input"></div>
+            <div><label class="cm-field-label">Filial</label><select id="multasFiltroFilial" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input"><option value="">Todas as Filiais</option></select></div>
             <div>
                 <label class="cm-field-label">Status Tratativa</label>
                 <select id="multasFiltroStatus" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-                    <option value="">Todos</option>
-                    <option value="PENDENTE">Pendente</option>
-                    <option value="EM_ANALISE">Em Análise</option>
-                    <option value="AGUARDANDO_INDICACAO">Aguard. Tráfego</option>
-                    <option value="EM_RECURSO">Em Recurso / Defesa</option>
-                    <option value="AGUARDANDO_PAGAMENTO">Aguard. Pagamento</option>
-                    <option value="PAGA">Paga / Encerrada</option>
-                    <option value="CANCELADA_DEFERIDA">Cancelada / Deferida</option>
-                    <option value="DESCONSIDERADA_PESO">Excesso de Peso</option>
+                    <option value="">Todos</option><option value="PENDENTE">Pendente</option><option value="EM_ANALISE">Em Análise</option><option value="AGUARDANDO_INDICACAO">Aguard. Tráfego</option><option value="EM_RECURSO">Em Recurso / Defesa</option><option value="AGUARDANDO_PAGAMENTO">Aguard. Pagamento</option><option value="PAGA">Paga / Encerrada</option><option value="CANCELADA_DEFERIDA">Cancelada / Deferida</option><option value="DESCONSIDERADA_PESO">Excesso de Peso</option>
                 </select>
             </div>
             <div>
                 <label class="cm-field-label">Ordenar Por</label>
                 <select id="multasFiltroOrdem" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-                    <option value="vencimento_asc">Vencimento (Próximo)</option>
-                    <option value="infracao_desc">Data Ocorrido (Recente)</option>
-                    <option value="valor_desc">Valor (Maior → Menor)</option>
-                    <option value="criacao_desc">Cadastro (Recente)</option>
+                    <option value="vencimento_asc">Vencimento (Próximo)</option><option value="infracao_desc">Data Ocorrido (Recente)</option><option value="valor_desc">Valor (Maior → Menor)</option><option value="criacao_desc">Cadastro (Recente)</option>
                 </select>
             </div>
             <div style="display:flex; gap:6px;">
-                <button type="button" onclick="document.getElementById('multasFiltrosAvancados').classList.toggle('hidden')"
-                    class="cm-input" style="width:auto; padding:0 12px; background:#1e293b; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                    <i class="fas fa-sliders-h" style="color:#fbbf24;"></i> Mais
-                </button>
-                <button type="button" onclick="window.MultasCtrl.limparFiltros()"
-                    class="cm-input" style="width:36px; padding:0; background:#1e293b; color:#94a3b8; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"
-                    title="Limpar filtros">
-                    <i class="fas fa-eraser"></i>
-                </button>
+                <button type="button" onclick="document.getElementById('multasFiltrosAvancados').classList.toggle('hidden')" class="cm-input" style="width:auto; padding:0 12px; background:#1e293b; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><i class="fas fa-sliders-h" style="color:#fbbf24;"></i> Mais</button>
+                <button type="button" onclick="window.MultasCtrl.limparFiltros()" class="cm-input" style="width:36px; padding:0; background:#1e293b; color:#94a3b8; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;" title="Limpar filtros"><i class="fas fa-eraser"></i></button>
             </div>
         </div>
-
-        <!-- Filtros Avançados (Expansível) -->
         <div id="multasFiltrosAvancados" class="cm-filters-adv hidden">
-            <div>
-                <label class="cm-field-label">Tipo Notificação</label>
-                <select id="multasFiltroTipo" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-                    <option value="">Todos</option>
-                    <option value="AUTUACAO">Notificação de Autuação</option>
-                    <option value="PENALIDADE">Notificação de Penalidade</option>
-                </select>
-            </div>
-            <div>
-                <label class="cm-field-label">Status Cobrança</label>
-                <select id="multasFiltroCobranca" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-                    <option value="">Todos</option>
-                    <option value="NAO_COBRADO">Não Cobrado</option>
-                    <option value="TERMO_ENVIADO">Termo Enviado</option>
-                    <option value="EM_DESCONTO_FOLHA">Em Desconto em Folha</option>
-                    <option value="QUITADO">Quitado</option>
-                    <option value="ISENTO_EMPRESA">Isento / Custo Empresa</option>
-                </select>
-            </div>
-            <div>
-                <label class="cm-field-label">Ocorrido De</label>
-                <input type="date" id="multasFiltroDataInicio" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-            </div>
-            <div>
-                <label class="cm-field-label">Ocorrido Até</label>
-                <input type="date" id="multasFiltroDataFim" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input">
-            </div>
+            <div><label class="cm-field-label">Tipo Notificação</label><select id="multasFiltroTipo" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input"><option value="">Todos</option><option value="AUTUACAO">Autuação</option><option value="PENALIDADE">Penalidade</option></select></div>
+            <div><label class="cm-field-label">Status Cobrança</label><select id="multasFiltroCobranca" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input"><option value="">Todos</option><option value="NAO_COBRADO">Não Cobrado</option><option value="TERMO_ENVIADO">Termo Enviado</option><option value="EM_DESCONTO_FOLHA">Em Desconto em Folha</option><option value="QUITADO">Quitado</option><option value="ISENTO_EMPRESA">Isento / Custo Empresa</option></select></div>
+            <div><label class="cm-field-label">Ocorrido De</label><input type="date" id="multasFiltroDataInicio" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input"></div>
+            <div><label class="cm-field-label">Ocorrido Até</label><input type="date" id="multasFiltroDataFim" onchange="window.MultasCtrl.aplicarFiltros()" class="cm-input"></div>
         </div>
     </div>
 
-    <!-- ==================== 5. TABELA PRINCIPAL ==================== -->
+    <!-- 5. TABELA PRINCIPAL -->
     <div id="multasSecaoTabela" class="cm-card" style="overflow:hidden;">
         <div class="cm-table-wrap">
             <table class="w-full text-left border-collapse text-xs" style="min-width: 1080px;">
                 <thead>
-                    <tr class="bg-slate-950 text-slate-400 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-800">
-                        <th class="py-3 px-3">AIT / Tipo / Órgão</th>
-                        <th class="py-3 px-3">Veículo / Filial</th>
-                        <th class="py-3 px-3">Data do Ocorrido</th>
-                        <th class="py-3 px-3">Infração / Local</th>
-                        <th class="py-3 px-3">Condutor (Sugestão / Validado)</th>
-                        <th class="py-3 px-3">Prazos</th>
-                        <th class="py-3 px-3 text-right">Valor / Cobrança</th>
-                        <th class="py-3 px-3 text-center">Tratativa</th>
-                        <th class="py-3 px-3 text-center">Ações</th>
+                    <tr class="text-slate-400 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-800">
+                        <th class="py-3 px-3">AIT / Tipo / Órgão</th><th class="py-3 px-3">Veículo / Filial</th><th class="py-3 px-3">Data do Ocorrido</th><th class="py-3 px-3">Infração / Local</th><th class="py-3 px-3">Condutor (Sugestão / Validado)</th><th class="py-3 px-3">Prazos</th><th class="py-3 px-3 text-right">Valor Cheio / Cobrança</th><th class="py-3 px-3 text-center">Tratativa</th><th class="py-3 px-3 text-center">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="multasTabelaBody" class="divide-y divide-slate-800/70 text-slate-200">
-                    <tr>
-                        <td colspan="9" class="p-10 text-center text-slate-400">
-                            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando controle de multas...
-                        </td>
-                    </tr>
+                    <tr><td colspan="9" class="p-10 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando controle de multas...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- ==================== 6. RELATÓRIOS & RANKINGS ==================== -->
+    <!-- 5B. PAINEL APROVAÇÃO GESTOR (POR CONDUTOR) -->
+    <div id="multasSecaoGestor" class="hidden space-y-4">
+        <div id="multasGestorLista" class="space-y-4"></div>
+    </div>
+
+    <!-- 6. RELATÓRIOS & RANKINGS -->
     <div id="multasSecaoRelatorios" class="hidden">
         <div class="cm-rel-grid">
             <div class="cm-card p-5">
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-2"><i class="fas fa-users"></i> Ranking por Motorista / Condutor</h3>
-                <div class="cm-table-wrap">
-                    <table class="w-full text-xs text-left">
-                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr><th class="py-2">Condutor</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-center">Pts</th><th class="py-2 text-right">Total R$</th></tr>
-                        </thead>
-                        <tbody id="relRankingMotoristas" class="divide-y divide-slate-800/70"></tbody>
-                    </table>
-                </div>
+                <div class="cm-table-wrap"><table class="w-full text-xs text-left"><thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]"><tr><th class="py-2">Condutor</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-center">Pts</th><th class="py-2 text-right">Total R$</th></tr></thead><tbody id="relRankingMotoristas" class="divide-y divide-slate-800/70"></tbody></table></div>
             </div>
             <div class="cm-card p-5">
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-3 flex items-center gap-2"><i class="fas fa-truck"></i> Ranking por Veículo (Placa)</h3>
-                <div class="cm-table-wrap">
-                    <table class="w-full text-xs text-left">
-                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr><th class="py-2">Placa / Modelo</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr>
-                        </thead>
-                        <tbody id="relRankingPlacas" class="divide-y divide-slate-800/70"></tbody>
-                    </table>
-                </div>
+                <div class="cm-table-wrap"><table class="w-full text-xs text-left"><thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]"><tr><th class="py-2">Placa / Modelo</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr></thead><tbody id="relRankingPlacas" class="divide-y divide-slate-800/70"></tbody></table></div>
             </div>
             <div class="cm-card p-5">
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 mb-3 flex items-center gap-2"><i class="fas fa-gavel"></i> Principais Infrações (Código)</h3>
-                <div class="cm-table-wrap">
-                    <table class="w-full text-xs text-left">
-                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr><th class="py-2">Código / Descrição</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr>
-                        </thead>
-                        <tbody id="relRankingInfracoes" class="divide-y divide-slate-800/70"></tbody>
-                    </table>
-                </div>
+                <div class="cm-table-wrap"><table class="w-full text-xs text-left"><thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]"><tr><th class="py-2">Código / Descrição</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Total R$</th></tr></thead><tbody id="relRankingInfracoes" class="divide-y divide-slate-800/70"></tbody></table></div>
             </div>
             <div class="cm-card p-5">
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-3 flex items-center gap-2"><i class="fas fa-wallet"></i> Resumo Financeiro (Cobrança & Excesso de Peso)</h3>
-                <div class="cm-table-wrap">
-                    <table class="w-full text-xs text-left">
-                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
-                            <tr><th class="py-2">Categoria / Status</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Valor Nominal</th><th class="py-2 text-right">Com Desconto</th></tr>
-                        </thead>
-                        <tbody id="relResumoCobranca" class="divide-y divide-slate-800/70"></tbody>
-                    </table>
-                </div>
+                <div class="cm-table-wrap"><table class="w-full text-xs text-left"><thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]"><tr><th class="py-2">Categoria / Status</th><th class="py-2 text-center">Qtd</th><th class="py-2 text-right">Valor Cheio</th><th class="py-2 text-right">Com Desconto</th></tr></thead><tbody id="relResumoCobranca" class="divide-y divide-slate-800/70"></tbody></table></div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- =========================================================================
-     MODAL: IMPORTAÇÃO EM LOTE DE PDFs (SENATRAN)
-     ========================================================================= -->
-<div id="modalImportarMultasLote"
-    onclick="if(event.target === this) window.MultasCtrl.fecharModalImportacao()"
-    class="fixed inset-0 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-    style="z-index: 9990;">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden"
-        style="max-height: 88vh; display: flex; flex-direction: column;">
+<!-- MODAL: IMPORTAÇÃO EM LOTE -->
+<div id="modalImportarMultasLote" onclick="if(event.target === this) window.MultasCtrl.fecharModalImportacao()" class="fixed inset-0 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" style="z-index: 9990;">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl shadow-2xl overflow-hidden" style="max-height: 88vh; display: flex; flex-direction: column;">
         <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800" style="flex-shrink: 0;">
             <div>
-                <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
-                    <i class="fas fa-file-import text-amber-400"></i> Importação em Lote de Multas (PDF SENATRAN)
-                </h3>
+                <h3 class="text-lg font-extrabold text-white flex items-center gap-2"><i class="fas fa-file-import text-amber-400"></i> Importação em Lote de Multas (PDF SENATRAN)</h3>
                 <p class="text-xs text-slate-400">Importa somente multas da operação da filial; excesso de peso entra apenas para estatística.</p>
             </div>
-            <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()"
-                class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition" title="Fechar (ESC)">
-                <i class="fas fa-times"></i>
-            </button>
+            <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition"><i class="fas fa-times"></i></button>
         </div>
-
         <div class="p-5 space-y-4" style="flex: 1; overflow-y: auto; min-height: 0;">
-            <div id="multasDropzone" onclick="document.getElementById('multasInputPdfsLote').click()"
-                class="border-2 border-dashed border-amber-500/50 hover:border-amber-400 bg-slate-950/50 hover:bg-slate-800/60 rounded-2xl p-8 text-center cursor-pointer transition">
+            <div id="multasDropzone" onclick="document.getElementById('multasInputPdfsLote').click()" class="border-2 border-dashed border-amber-500/50 hover:border-amber-400 bg-slate-950/50 hover:bg-slate-800/60 rounded-2xl p-8 text-center cursor-pointer transition">
                 <input type="file" id="multasInputPdfsLote" accept=".pdf,application/pdf" multiple class="hidden" onchange="window.MultasCtrl.processarArquivosPDF(this.files)">
-                <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 text-2xl mb-3">
-                    <i class="fas fa-cloud-upload-alt"></i>
-                </div>
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 text-2xl mb-3"><i class="fas fa-cloud-upload-alt"></i></div>
                 <p class="text-sm font-extrabold text-white">Clique para selecionar ou arraste os arquivos PDF aqui</p>
                 <p class="text-xs text-slate-400 mt-1">Suporta múltiplos arquivos simultâneos (Autuação e Penalidade gov.br / SENATRAN)</p>
             </div>
-
             <div id="multasImportProgressoBox" class="hidden bg-slate-800/80 border border-slate-700 rounded-xl p-3.5 space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                    <span id="multasImportProgressoTexto" class="text-amber-300 font-semibold">Lendo arquivos...</span>
-                    <span id="multasImportProgressoPct" class="text-slate-300 font-bold">0%</span>
-                </div>
-                <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
-                    <div id="multasImportProgressoBarra" class="h-full bg-amber-500 transition-all duration-200" style="width: 0%"></div>
-                </div>
+                <div class="flex items-center justify-between text-xs"><span id="multasImportProgressoTexto" class="text-amber-300 font-semibold">Lendo arquivos...</span><span id="multasImportProgressoPct" class="text-slate-300 font-bold">0%</span></div>
+                <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden"><div id="multasImportProgressoBarra" class="h-full bg-amber-500 transition-all duration-200" style="width: 0%"></div></div>
             </div>
-
             <div id="multasImportPreviewBox" class="hidden space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span id="multasImportResumoContagem" class="text-xs font-bold text-slate-300"></span>
-                    <div class="flex items-center gap-2">
-                        <label class="text-xs text-slate-400">Filial padrão:</label>
-                        <select id="multasImportFilialPadrao" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white">
-                            <option value="">Sem filial</option>
-                        </select>
-                    </div>
+                    <div class="flex items-center gap-2"><label class="text-xs text-slate-400">Filial padrão:</label><select id="multasImportFilialPadrao" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white"><option value="">Sem filial</option></select></div>
                 </div>
                 <div class="overflow-x-auto border border-slate-800 rounded-xl">
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="bg-slate-950 text-slate-400 uppercase text-[10px]">
-                            <tr>
-                                <th class="p-2.5">Situação</th><th class="p-2.5">AIT / Tipo</th><th class="p-2.5">Placa / Sugestão</th>
-                                <th class="p-2.5">Órgão</th><th class="p-2.5">Infração / Data</th><th class="p-2.5">Vencimento</th>
-                                <th class="p-2.5 text-right">Valor</th><th class="p-2.5 text-center">Remover</th>
-                            </tr>
+                            <tr><th class="p-2.5">Situação</th><th class="p-2.5">AIT / Tipo</th><th class="p-2.5">Placa / Sugestão</th><th class="p-2.5">Órgão</th><th class="p-2.5">Infração / Data</th><th class="p-2.5">Vencimento</th><th class="p-2.5 text-right">Valor</th><th class="p-2.5 text-center">Remover</th></tr>
                         </thead>
                         <tbody id="multasImportPreviewBody" class="divide-y divide-slate-800 text-slate-200"></tbody>
                     </table>
                 </div>
             </div>
         </div>
-
         <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-t border-slate-800" style="flex-shrink: 0;">
             <button type="button" onclick="window.MultasCtrl.limparLoteImportacao()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Limpar Lista</button>
             <div class="flex items-center gap-2">
                 <button type="button" onclick="window.MultasCtrl.fecharModalImportacao()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Cancelar</button>
-                <button type="button" id="btnConfirmarImportacaoLote" onclick="window.MultasCtrl.salvarLoteImportacao()" disabled
-                    class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer">
-                    <i class="fas fa-save mr-1.5"></i> Confirmar e Importar Lote
-                </button>
+                <button type="button" id="btnConfirmarImportacaoLote" onclick="window.MultasCtrl.salvarLoteImportacao()" disabled class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"><i class="fas fa-save mr-1.5"></i> Confirmar e Importar Lote</button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- =========================================================================
-     MODAL: NOVA MULTA / EDITAR (CABEÇALHO E RODAPÉ FIXOS)
-     ========================================================================= -->
-<div id="modalFormMulta"
-    onclick="if(event.target === this) window.MultasCtrl.fecharModalMulta()"
-    class="fixed inset-0 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-    style="z-index: 9990;">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden"
-        style="max-height: 88vh; display: flex; flex-direction: column;">
-
+<!-- MODAL: NOVA MULTA / EDITAR -->
+<div id="modalFormMulta" onclick="if(event.target === this) window.MultasCtrl.fecharModalMulta()" class="fixed inset-0 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" style="z-index: 9990;">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden" style="max-height: 88vh; display: flex; flex-direction: column;">
         <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800" style="flex-shrink: 0;">
-            <h3 id="modalFormMultaTitulo" class="text-lg font-extrabold text-white flex items-center gap-2">
-                <i class="fas fa-file-invoice-dollar text-amber-400"></i> Nova Multa
-            </h3>
+            <h3 id="modalFormMultaTitulo" class="text-lg font-extrabold text-white flex items-center gap-2"><i class="fas fa-file-invoice-dollar text-amber-400"></i> Nova Multa</h3>
             <div class="flex items-center gap-2">
-                <button type="button" id="btnMultaImprimirTermoModal" onclick="window.MultasCtrl.imprimirTermoAtual()"
-                    class="hidden px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
-                    <i class="fas fa-print mr-1"></i> Termo de Desconto
-                </button>
-                <button type="button" onclick="window.MultasCtrl.fecharModalMulta()"
-                    class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition" title="Fechar (ESC)">
-                    <i class="fas fa-times"></i>
-                </button>
+                <button type="button" id="btnMultaImprimirTermoModal" onclick="window.MultasCtrl.imprimirTermoAtual()" class="hidden px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer"><i class="fas fa-print mr-1"></i> Termo de Desconto</button>
+                <button type="button" onclick="window.MultasCtrl.fecharModalMulta()" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition"><i class="fas fa-times"></i></button>
             </div>
         </div>
-
-        <form id="formMulta" onsubmit="window.MultasCtrl.salvarMultaForm(event)" class="p-5 space-y-5 text-xs"
-            style="flex: 1; overflow-y: auto; min-height: 0;">
-            <input type="hidden" id="multaId">
-            <input type="hidden" id="multaPdfUrl">
-            <input type="hidden" id="multaPdfNome">
-
+        <form id="formMulta" onsubmit="window.MultasCtrl.salvarMultaForm(event)" class="p-5 space-y-5 text-xs" style="flex: 1; overflow-y: auto; min-height: 0;">
+            <input type="hidden" id="multaId"><input type="hidden" id="multaPdfUrl"><input type="hidden" id="multaPdfNome">
             <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
-                <div class="flex items-center gap-2 text-slate-300">
-                    <i class="fas fa-magic text-amber-400"></i>
-                    <span>Preencher automaticamente a partir de 1 PDF SENATRAN:</span>
-                </div>
+                <div class="flex items-center gap-2 text-slate-300"><i class="fas fa-magic text-amber-400"></i><span>Preencher automaticamente a partir de 1 PDF SENATRAN:</span></div>
                 <div class="flex items-center gap-2">
                     <input type="file" id="multaInputPdfUnico" accept=".pdf,application/pdf" class="hidden" onchange="window.MultasCtrl.preencherFormularioComPDF(this.files[0])">
-                    <button type="button" onclick="document.getElementById('multaInputPdfUnico').click()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-bold cursor-pointer">
-                        <i class="fas fa-file-pdf mr-1"></i> Ler PDF da Multa
-                    </button>
-                    <button type="button" id="btnVerPdfNoModal" onclick="window.MultasCtrl.abrirPdfAtual()" class="hidden px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">
-                        <i class="fas fa-eye mr-1"></i> Ver PDF
-                    </button>
+                    <button type="button" onclick="document.getElementById('multaInputPdfUnico').click()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-bold cursor-pointer"><i class="fas fa-file-pdf mr-1"></i> Ler PDF da Multa</button>
+                    <button type="button" id="btnVerPdfNoModal" onclick="window.MultasCtrl.abrirPdfAtual()" class="hidden px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"><i class="fas fa-eye mr-1"></i> Ver PDF</button>
                 </div>
             </div>
-
-            <!-- BLOCO 1 -->
             <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-2">1. Identificação da Notificação e Órgão Autuador</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Tipo de Notificação *</label>
-                        <select id="fTipoNotificacao" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <option value="PENALIDADE">Notificação de Penalidade</option>
-                            <option value="AUTUACAO">Notificação de Autuação</option>
-                        </select>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Tipo *</label><select id="fTipoNotificacao" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="PENALIDADE">Notificação de Penalidade</option><option value="AUTUACAO">Notificação de Autuação</option></select></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Número do AIT *</label><input type="text" id="fNumeroAit" required placeholder="Ex: ES00002405" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase"></div>
-                    <div><label class="block text-slate-400 font-bold mb-1">Cód. Órgão Autuador</label><input type="text" id="fCodOrgaoAutuador" placeholder="Ex: 000400" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Cód. Órgão Autuador</label><input type="text" id="fCodOrgaoAutuador" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Filial</label><select id="fFilialId" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">Selecione...</option></select></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Órgão Autuador</label><input type="text" id="fOrgaoAutuador" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Cód. Órgão Competente</label><input type="text" id="fCodOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Órgão Competente</label><input type="text" id="fOrgaoCompetente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Número RENAINF</label><input type="text" id="fRenainf" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div><label class="block text-slate-400 font-bold mb-1">RENAINF Multa Original</label><input type="text" id="fRenainfOriginal" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">RENAINF Original</label><input type="text" id="fRenainfOriginal" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Nº Equipamento</label><input type="text" id="fEquipamento" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Agente / Autoridade</label><input type="text" id="fAgente" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                 </div>
             </div>
-
-            <!-- BLOCO 2 -->
             <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-orange-400 border-b border-slate-800 pb-2">2. Datas e Prazos Legais</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div><label class="block text-slate-400 font-bold mb-1">Data da Notificação</label><input type="date" id="fDataNotificacao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Limite Recurso / Defesa</label><input type="date" id="fDataLimiteRecurso" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div><label class="block text-slate-400 font-bold mb-1">Vencimento (c/ Desconto)</label><input type="date" id="fDataVencimento" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Vencimento</label><input type="date" id="fDataVencimento" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Limite Indicação Condutor</label><input type="date" id="fDataLimiteIndicacao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                 </div>
             </div>
-
-            <!-- BLOCO 3 -->
             <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 border-b border-slate-800 pb-2">3. Veículo, Local e Dados da Infração</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div><label class="block text-slate-400 font-bold mb-1">Placa *</label><input type="text" id="fPlaca" required onblur="window.MultasCtrl.vincularVeiculoPorPlaca(this.value)" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase font-bold"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Marca / Modelo / Versão</label><input type="text" id="fMarcaModelo" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Espécie / País</label>
-                        <div class="grid grid-cols-2 gap-1.5">
-                            <input type="text" id="fEspecie" placeholder="TRACAO" class="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fPais" value="Brasil" class="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Espécie / País</label><div class="grid grid-cols-2 gap-1.5"><input type="text" id="fEspecie" placeholder="TRACAO" class="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fPais" value="Brasil" class="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Data do Ocorrido</label><input type="date" id="fDataInfracao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Hora</label><input type="text" id="fHoraInfracao" placeholder="00:12" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Local da Infração</label><input type="text" id="fLocalInfracao" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Cód. Município</label><input type="text" id="fCodMunicipio" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Nome do Município</label><input type="text" id="fNomeMunicipio" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">UF</label><input type="text" id="fUfInfracao" maxlength="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white uppercase"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Cód. Infração / Desdob.</label>
-                        <div class="grid grid-cols-3 gap-1.5">
-                            <input type="text" id="fCodInfracao" class="col-span-2 px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fDesdobramento" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Gravidade</label>
-                        <select id="fGravidade" onchange="window.MultasCtrl.autoPontosPorGravidade()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <option value="LEVE">Leve (3 pts)</option>
-                            <option value="MEDIA">Média (4 pts)</option>
-                            <option value="GRAVE" selected>Grave (5 pts)</option>
-                            <option value="GRAVISSIMA">Gravíssima (7 pts)</option>
-                        </select>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Cód. Infração / Desdob.</label><div class="grid grid-cols-3 gap-1.5"><input type="text" id="fCodInfracao" class="col-span-2 px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fDesdobramento" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Gravidade</label><select id="fGravidade" onchange="window.MultasCtrl.autoPontosPorGravidade()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="LEVE">Leve (3 pts)</option><option value="MEDIA">Média (4 pts)</option><option value="GRAVE" selected>Grave (5 pts)</option><option value="GRAVISSIMA">Gravíssima (7 pts)</option></select></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Pontos CNH</label><input type="number" id="fPontos" min="0" max="21" value="5" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Medição / Consid. / Limite</label>
-                        <div class="grid grid-cols-3 gap-1">
-                            <input type="text" id="fMedicao" placeholder="Med." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fValorConsiderado" placeholder="Cons." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fLimiteReg" placeholder="Lim." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Medição / Consid. / Limite</label><div class="grid grid-cols-3 gap-1"><input type="text" id="fMedicao" placeholder="Med." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fValorConsiderado" placeholder="Cons." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fLimiteReg" placeholder="Lim." class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
                     <div class="sm:col-span-2 lg:col-span-4"><label class="block text-slate-400 font-bold mb-1">Descrição da Infração</label><textarea id="fDescricaoInfracao" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></textarea></div>
                 </div>
             </div>
-
-            <!-- BLOCO 4 -->
             <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-300 border-b border-slate-800 pb-2">4. Proprietário / Arrendatário e Embarcador</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Nome do Proprietário</label><input type="text" id="fPropNome" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div><label class="block text-slate-400 font-bold mb-1">CPF / CNPJ</label><input type="text" id="fPropCpfCnpj" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">CNH / UF</label>
-                        <div class="grid grid-cols-2 gap-1.5">
-                            <input type="text" id="fPropCnh" placeholder="CNH" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fPropUf" placeholder="UF" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">CNH / UF</label><div class="grid grid-cols-2 gap-1.5"><input type="text" id="fPropCnh" placeholder="CNH" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fPropUf" placeholder="UF" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Embarcador / Transportador</label><input type="text" id="fEmbNome" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">CPF/CNPJ Embarcador</label><input type="text" id="fEmbCpfCnpj" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                 </div>
             </div>
-
-            <!-- BLOCO 5: CONDUTOR -->
             <div class="bg-slate-950/40 border border-rose-500/35 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-2">5. Identificação e Indicação do Condutor</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="sm:col-span-2 relative">
                         <label class="block text-slate-400 font-bold mb-1">Nome do Condutor (digite ou clique para escolher)</label>
-                        <input type="text" id="fCondutorNome" autocomplete="off"
-                            onfocus="window.MultasCtrl.filtrarDropdownCondutorForm()"
-                            oninput="window.MultasCtrl.filtrarDropdownCondutorForm()"
-                            placeholder="Clique ou digite para buscar colaborador..."
-                            class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        <div id="dropdownCondutorForm" class="hidden absolute left-0 right-0 mt-1 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl divide-y divide-slate-800"
-                            style="max-height: 190px; overflow-y: auto; z-index: 60;"></div>
+                        <input type="text" id="fCondutorNome" autocomplete="off" onfocus="window.MultasCtrl.filtrarDropdownCondutorForm()" oninput="window.MultasCtrl.filtrarDropdownCondutorForm()" placeholder="Clique ou digite para buscar colaborador..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                        <div id="dropdownCondutorForm" class="hidden absolute left-0 right-0 mt-1 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl divide-y divide-slate-800" style="max-height: 190px; overflow-y: auto; z-index: 60;"></div>
                     </div>
                     <div><label class="block text-slate-400 font-bold mb-1">CNH do Condutor</label><input type="text" id="fCondutorCnh" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">CPF / Doc / UF</label>
-                        <div class="grid grid-cols-3 gap-1">
-                            <input type="text" id="fCondutorDoc" placeholder="CPF" class="col-span-2 px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="text" id="fCondutorUf" placeholder="UF" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">CPF / Doc / UF</label><div class="grid grid-cols-3 gap-1"><input type="text" id="fCondutorDoc" placeholder="CPF" class="col-span-2 px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="text" id="fCondutorUf" placeholder="UF" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
                     <div class="flex items-center gap-2 pt-2"><input type="checkbox" id="fCondutorIdentificado" class="w-4 h-4 accent-emerald-500"><label for="fCondutorIdentificado" class="text-slate-200 font-bold">Condutor Identificado</label></div>
                     <div class="flex items-center gap-2 pt-2"><input type="checkbox" id="fIndicacaoEnviada" class="w-4 h-4 accent-amber-500"><label for="fIndicacaoEnviada" class="text-slate-200 font-bold">Indicação Protocolada</label></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Data do Protocolo</label><input type="date" id="fDataIndicacaoEnviada" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                 </div>
             </div>
-
-            <!-- BLOCO 6 -->
             <div class="bg-slate-950/40 border border-emerald-500/35 rounded-xl p-4 space-y-3">
                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 border-b border-slate-800 pb-2">6. Financeiro, Cobrança e Tratativa</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div><label class="block text-slate-400 font-bold mb-1">Valor da Multa (R$) *</label><input type="number" step="0.01" id="fValorMulta" required oninput="window.MultasCtrl.recalcularDesconto()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Desconto (%)</label>
-                        <select id="fDescontoPct" onchange="window.MultasCtrl.recalcularDesconto()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <option value="0">0%</option>
-                            <option value="20" selected>20% (Vencimento)</option>
-                            <option value="40">40% (SNE)</option>
-                        </select>
-                    </div>
-                    <div><label class="block text-slate-400 font-bold mb-1">Valor c/ Desconto (R$)</label><input type="number" step="0.01" id="fValorComDesconto" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-bold"></div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Valor Pago / Data</label>
-                        <div class="grid grid-cols-2 gap-1.5">
-                            <input type="number" step="0.01" id="fValorPago" placeholder="R$" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <input type="date" id="fDataPagamento" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Status Tratativa *</label>
-                        <select id="fStatusTratativa" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold">
-                            <option value="PENDENTE">Pendente</option>
-                            <option value="EM_ANALISE">Em Análise</option>
-                            <option value="AGUARDANDO_INDICACAO">Aguard. Tráfego</option>
-                            <option value="EM_RECURSO">Em Recurso / Defesa</option>
-                            <option value="AGUARDANDO_PAGAMENTO">Aguard. Pagamento</option>
-                            <option value="PAGA">Paga / Encerrada</option>
-                            <option value="CANCELADA_DEFERIDA">Cancelada / Deferida</option>
-                            <option value="DESCONSIDERADA_PESO">Excesso de Peso</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Responsável</label>
-                        <select id="fResponsavelPagto" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <option value="MOTORISTA">Motorista (Folha)</option>
-                            <option value="EMPRESA">Empresa</option>
-                            <option value="RECURSO">Aguardando Recurso</option>
-                            <option value="COMPARTILHADO">Compartilhado</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 font-bold mb-1">Status Cobrança</label>
-                        <select id="fStatusCobranca" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
-                            <option value="NAO_COBRADO">Não Cobrado</option>
-                            <option value="TERMO_ENVIADO">Termo Enviado</option>
-                            <option value="EM_DESCONTO_FOLHA">Em Desconto em Folha</option>
-                            <option value="QUITADO">Quitado</option>
-                            <option value="ISENTO_EMPRESA">Isento / Empresa</option>
-                        </select>
-                    </div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Valor Cheio (R$) *</label><input type="number" step="0.01" id="fValorMulta" required oninput="window.MultasCtrl.recalcularDesconto()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Desconto (%)</label><select id="fDescontoPct" onchange="window.MultasCtrl.recalcularDesconto()" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="0">0%</option><option value="20" selected>20%</option><option value="40">40% (SNE)</option></select></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Valor c/ Desconto</label><input type="number" step="0.01" id="fValorComDesconto" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-bold"></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Valor Pago / Data</label><div class="grid grid-cols-2 gap-1.5"><input type="number" step="0.01" id="fValorPago" placeholder="R$" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><input type="date" id="fDataPagamento" class="px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Status Tratativa *</label><select id="fStatusTratativa" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold"><option value="PENDENTE">Pendente</option><option value="EM_ANALISE">Em Análise</option><option value="AGUARDANDO_INDICACAO">Aguard. Tráfego</option><option value="EM_RECURSO">Em Recurso / Defesa</option><option value="AGUARDANDO_PAGAMENTO">Aguard. Pagamento</option><option value="PAGA">Paga / Encerrada</option><option value="CANCELADA_DEFERIDA">Cancelada / Deferida</option><option value="DESCONSIDERADA_PESO">Excesso de Peso</option></select></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Responsável</label><select id="fResponsavelPagto" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="MOTORISTA">Motorista (Folha)</option><option value="EMPRESA">Empresa</option><option value="RECURSO">Aguardando Recurso</option><option value="COMPARTILHADO">Compartilhado</option></select></div>
+                    <div><label class="block text-slate-400 font-bold mb-1">Status Cobrança</label><select id="fStatusCobranca" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="NAO_COBRADO">Não Cobrado</option><option value="TERMO_ENVIADO">Termo Enviado</option><option value="EM_DESCONTO_FOLHA">Em Desconto em Folha</option><option value="QUITADO">Quitado</option><option value="ISENTO_EMPRESA">Isento / Empresa</option></select></div>
                     <div><label class="block text-slate-400 font-bold mb-1">Parcelas (Folha)</label><input type="number" id="fParcelas" min="1" max="24" value="1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Observações do PDF</label><textarea id="fObsPdf" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-300"></textarea></div>
                     <div class="sm:col-span-2"><label class="block text-slate-400 font-bold mb-1">Notas da Tratativa Interna</label><textarea id="fTratativaNotas" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white"></textarea></div>
                 </div>
             </div>
         </form>
-
         <div class="flex items-center justify-end gap-2 px-6 py-3.5 bg-slate-950 border-t border-slate-800" style="flex-shrink: 0;">
-            <button type="button" onclick="window.MultasCtrl.fecharModalMulta()"
-                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
-                Cancelar
-            </button>
-            <button type="submit" form="formMulta" id="btnSalvarMulta"
-                class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer">
-                <i class="fas fa-save mr-1.5"></i> Salvar Multa
-            </button>
+            <button type="button" onclick="window.MultasCtrl.fecharModalMulta()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Cancelar</button>
+            <button type="submit" form="formMulta" id="btnSalvarMulta" class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"><i class="fas fa-save mr-1.5"></i> Salvar Multa</button>
         </div>
     </div>
 </div>
