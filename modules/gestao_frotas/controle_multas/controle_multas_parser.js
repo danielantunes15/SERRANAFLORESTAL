@@ -62,6 +62,25 @@
         return null;
     }
 
+    // ==================== DETECÇÃO DE INFRAÇÃO DE EXCESSO DE PESO ====================
+    const CODIGOS_EXCESSO_PESO = new Set([
+        '6831', '6832', '6833', '6840', '6858', '6866', '6874',
+        '6882', '6890', '6904', '6912', '6920', '6939', '6947'
+    ]);
+
+    function isInfracaoExcessoPeso(codigo, descricao) {
+        const codLimpo = String(codigo || '').replace(/\D/g, '').slice(0, 4);
+        if (codLimpo && CODIGOS_EXCESSO_PESO.has(codLimpo)) return true;
+
+        const descNorm = String(descricao || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase();
+
+        if (!descNorm) return false;
+        return /(EXCESSO\s+DE\s+PESO|PESO\s+BRUTO|PESO\s+POR\s+EIXO|PESO\s+DECLARADO|CAPACIDADE\s+MAXIMA\s+DE\s+TRACAO|\bPBT\b|\bPBTC\b|\bCMT\b|BALANCA|PESAGEM)/.test(descNorm);
+    }
+
     // ==================== 1. VALIDAÇÃO DE OPERAÇÃO POR FILIAL E PERÍODO ====================
     function verificarVeiculoNaOperacao(placaBruta, dataInfracaoISO, listaVeiculos, mapaFiliais, filialRestrita = null) {
         const placa = normalizarPlaca(placaBruta);
@@ -74,7 +93,6 @@
             return { pertence: false, veiculo: null, filial_id: null, motivo: 'Placa não cadastrada em Cadastros/Documentos' };
         }
 
-        // Se o usuário pertence a uma filial específica, considera apenas os ciclos daquela filial
         const registrosPlaca = filialRestrita
             ? todosDaPlaca.filter(v => String(v.filial_id) === String(filialRestrita))
             : todosDaPlaca;
@@ -417,6 +435,9 @@
         const dataInfracao = dataBRParaISO(pegarApos(/^DATA$/i, 1));
         const horaInfracao = pegarApos(/^HORA$/i, 1);
         const valorMulta = limparValorMonetario(pegarApos(/^VALOR\s+DA\s+MULTA$/i, 1) || pegarRx(/VALOR\s+DA\s+MULTA[\s\n]+(R\$\s*[\d\.,]+)/i));
+        const codInfracao = pegarApos(/^C[ÓO]DIGO\s+DA\s+INFRA[ÇC][ÃA]O$/i, 1);
+        const descricaoInfracao = pegarApos(/^DESCRI[ÇC][ÃA]O\s+DA\s+INFRA[ÇC][ÃA]O$/i, 3);
+        const ehExcessoPeso = isInfracaoExcessoPeso(codInfracao, descricaoInfracao);
 
         let gravidade = 'MEDIA', pontos = 4;
         if (valorMulta >= 290) { gravidade = 'GRAVISSIMA'; pontos = 7; }
@@ -461,15 +482,16 @@
             filial_id: checkOp.filial_id || null,
             pertence_operacao: checkOp.pertence,
             motivo_operacao: checkOp.motivo,
+            eh_excesso_peso: ehExcessoPeso,
             local_infracao: pegarApos(/^LOCAL\s+DA\s+INFRA[ÇC][ÃA]O$/i, 2),
             codigo_municipio: pegarApos(/^C[ÓO]DIGO\s+DO\s+MUNIC[ÍI]PIO$/i, 1),
             nome_municipio: pegarApos(/^NOME\s+DO\s+MUNIC[ÍI]PIO$/i, 1),
             uf_infracao: pegarApos(/^UF$/i, 1),
-            codigo_infracao: pegarApos(/^C[ÓO]DIGO\s+DA\s+INFRA[ÇC][ÃA]O$/i, 1),
+            codigo_infracao: codInfracao,
             desdobramento: pegarApos(/^DESDOBRAMENTO$/i, 1),
-            descricao_infracao: pegarApos(/^DESCRI[ÇC][ÃA]O\s+DA\s+INFRA[ÇC][ÃA]O$/i, 3),
+            descricao_infracao: descricaoInfracao,
             gravidade,
-            pontos,
+            pontos: ehExcessoPeso ? 0 : pontos,
             medicao_realizada: pegarApos(/^MEDI[ÇC][ÃA]O\s+REALIZADA$/i, 1),
             valor_considerado: pegarApos(/^VALOR\s+CONSIDERADO$/i, 1),
             limite_regulamentado: pegarApos(/^LIMITE\s+REGULAMENTADO$/i, 1),
@@ -481,16 +503,18 @@
             proprietario_uf: pegarApos(/^UF\/PA[ÍI]S$/i, 1, 1),
             embarcador_nome: pegarApos(/^NOME$/i, 1, 1),
             embarcador_cpf_cnpj: pegarApos(/^CPF\/CNPJ$/i, 1, 1),
-            condutor_nome: condutorNome,
-            condutor_cnh: pegarApos(/^CNH$/i, 1, 0),
-            condutor_doc: pegarApos(/^DOC$/i, 1, 0),
-            condutor_uf: pegarApos(/^UF\/PA[ÍI]S$/i, 1, 0),
-            condutor_identificado: Boolean(condutorNome),
-            origem_identificacao: condutorNome ? 'PDF' : 'PENDENTE',
+            condutor_nome: ehExcessoPeso ? '' : condutorNome,
+            condutor_cnh: ehExcessoPeso ? '' : pegarApos(/^CNH$/i, 1, 0),
+            condutor_doc: ehExcessoPeso ? '' : pegarApos(/^DOC$/i, 1, 0),
+            condutor_uf: ehExcessoPeso ? '' : pegarApos(/^UF\/PA[ÍI]S$/i, 1, 0),
+            condutor_identificado: ehExcessoPeso ? false : Boolean(condutorNome),
+            origem_identificacao: ehExcessoPeso ? 'DESCONSIDERADA_PESO' : (condutorNome ? 'PDF' : 'PENDENTE'),
             valor_multa: valorMulta,
             desconto_percentual: 20,
             valor_com_desconto: Number((valorMulta * 0.8).toFixed(2)),
-            status_tratativa: condutorNome ? 'PENDENTE' : 'AGUARDANDO_INDICACAO',
+            responsavel_pagamento: ehExcessoPeso ? 'EMPRESA' : 'MOTORISTA',
+            status_cobranca: ehExcessoPeso ? 'ISENTO_EMPRESA' : 'NAO_COBRADO',
+            status_tratativa: ehExcessoPeso ? 'DESCONSIDERADA_PESO' : (condutorNome ? 'PENDENTE' : 'AGUARDANDO_INDICACAO'),
             observacoes_pdf: mObs ? mObs[0].replace(/\s+/g, ' ').trim() : '',
             pdf_nome_arquivo: nomeArquivo
         };
@@ -575,6 +599,7 @@
         fmtDataBR,
         dataBRParaISO,
         escHtml,
+        isInfracaoExcessoPeso,
         verificarVeiculoNaOperacao,
         sugerirCondutorPorHistorico,
         extrairDadosMultaSENATRAN,
