@@ -1,5 +1,7 @@
 // ==================== modules/executivo/reuniao_resultados/rr_rh_ssma.js ====================
-// Pilar 1: Parte 1 (SSMA + Visitas ao Campo & Campanhas) e Parte 2 (RH + Vagas em Aberto)
+// Pilar 1: Parte 1 (SSMA + Visitas ao Campo & Campanhas) e Parte 2 (RH + Absenteísmo/INSS + Vagas em Aberto)
+
+const RR_ABS_DIAS_BASE = 22; // Base mensal de dias úteis para cálculo da Taxa de Absenteísmo (%)
 
 window.rrAcoesCampoCache = {
     registros: [],
@@ -105,7 +107,60 @@ window.calcularTurnoverRR = function(colabsTodos, ano, mes) {
     const efetivoMedio = (ativosInicio + ativosFim) / 2;
     const taxa = efetivoMedio > 0 ? (((admissoes + desligamentos) / 2) / efetivoMedio) * 100 : 0;
 
-    return { admissoes, desligamentos, taxa: Number(taxa.toFixed(2)) };
+    return { admissoes, desligamentos, efetivoMedio, taxa: Number(taxa.toFixed(2)) };
+};
+
+window.calcularAbsenteismoMesRR = function(absenteismo, efetivoBase, chaveMes) {
+    let qtdAtestados = 0;
+    let qtdFaltas = 0;
+    let qtdLicencas = 0;
+    let diasAtestados = 0;
+    let diasFaltas = 0;
+    const freqMotivo = {};
+
+    (absenteismo || []).forEach(a => {
+        const dataIso = String(a.data_inicio || '').slice(0, 10);
+        if (!dataIso.startsWith(chaveMes)) return;
+
+        const tipo = String(a.tipo_registro || '').toUpperCase().trim();
+        const diasCalc = Number(a.quantidade_horas) > 0
+            ? (Number(a.quantidade_horas) / 8)
+            : (parseInt(a.dias_afastamento, 10) || 1);
+
+        if (tipo === 'ATESTADO') {
+            qtdAtestados++;
+            diasAtestados += diasCalc;
+        } else if (tipo === 'FALTA') {
+            qtdFaltas++;
+            diasFaltas += diasCalc;
+        } else if (tipo === 'LICENCA') {
+            qtdLicencas++;
+        }
+
+        if (tipo === 'ATESTADO' || tipo === 'FALTA') {
+            const cid = String(a.cid || '').trim().toUpperCase();
+            const mot = String(a.motivo || '').trim();
+            const chave = cid ? `CID ${cid}${mot ? ' - ' + mot : ''}` : (mot || 'Não informado');
+            freqMotivo[chave] = (freqMotivo[chave] || 0) + diasCalc;
+        }
+    });
+
+    const totalDiasPerdidos = Number((diasAtestados + diasFaltas).toFixed(1));
+    const diasPrevistos = (efetivoBase || 0) * RR_ABS_DIAS_BASE;
+    const taxa = diasPrevistos > 0 ? Number(((totalDiasPerdidos / diasPrevistos) * 100).toFixed(2)) : 0;
+
+    const topMotivoEntry = Object.entries(freqMotivo).sort((a, b) => b[1] - a[1])[0];
+
+    return {
+        qtdAtestados,
+        qtdFaltas,
+        qtdLicencas,
+        diasAtestados: Number(diasAtestados.toFixed(1)),
+        diasFaltas: Number(diasFaltas.toFixed(1)),
+        totalDiasPerdidos,
+        taxa,
+        topMotivo: topMotivoEntry ? topMotivoEntry[0] : 'Nenhum registro no mês'
+    };
 };
 
 window.rrEscHTML = function(str) {
@@ -242,10 +297,21 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     });
 
     const turnoverAtual = window.calcularTurnoverRR(d.colabsTodos, ano, mes);
-    const atestadosMes = d.absenteismo.filter(a =>
-        a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(chaveMes)
-    );
-    const pctAbs = totalAtivos > 0 ? ((atestadosMes.length / totalAtivos) * 100) : 0;
+    const efetivoParaAbs = turnoverAtual.efetivoMedio > 0 ? turnoverAtual.efetivoMedio : totalAtivos;
+    const absAtual = window.calcularAbsenteismoMesRR(d.absenteismo, efetivoParaAbs, chaveMes);
+
+    // INSS (>= 15 dias) e Retornos Pendentes (> 7 dias) ativos no momento
+    const inssAtivos = (d.absenteismo || []).filter(a =>
+        a.tipo_registro === 'ATESTADO' &&
+        (Number(a.dias_afastamento || 0) >= 15 || a.afastamento_inss === true) &&
+        (a.status_retorno_rh || 'Aguardando RH') !== 'Autorizado'
+    ).length;
+
+    const retornosPendentesRH = (d.absenteismo || []).filter(a =>
+        a.tipo_registro === 'ATESTADO' &&
+        Number(a.dias_afastamento || 0) > 7 &&
+        (a.status_retorno_rh || 'Aguardando RH') !== 'Autorizado'
+    ).length;
 
     const vagasAbertas = (d.vagas || []).filter(v =>
         ['ABERTA', 'EM_SELECAO'].includes(v.status) && ((v.qtd_vagas || 1) - (v.qtd_preenchidas || 0)) > 0
@@ -307,8 +373,23 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         else { bTurn.className = 'rr-pill ok'; bTurn.textContent = 'Saudável'; }
     }
 
-    window.rrSetText('rrKpiAtestados', atestadosMes.length);
-    window.rrSetText('rrKpiAtestadosSub', `${pctAbs.toFixed(1)}% do efetivo ativo`);
+    window.rrSetText('rrKpiTaxaAbs', `${absAtual.taxa.toFixed(2)}%`);
+    window.rrSetText('rrKpiTaxaAbsSub', `${absAtual.totalDiasPerdidos}d • ${absAtual.qtdAtestados} atest. • ${absAtual.qtdFaltas} faltas`);
+    const bAbs = document.getElementById('rrKpiTaxaAbsBadge');
+    if (bAbs) {
+        if (absAtual.taxa > 5) { bAbs.className = 'rr-pill danger'; bAbs.textContent = 'Crítico'; }
+        else if (absAtual.taxa > 3) { bAbs.className = 'rr-pill warn'; bAbs.textContent = 'Atenção'; }
+        else { bAbs.className = 'rr-pill ok'; bAbs.textContent = 'Controlado'; }
+    }
+
+    window.rrSetText('rrKpiInssAtivos', inssAtivos);
+    window.rrSetText('rrKpiInssSub', `${retornosPendentesRH} pend. liberação (>7d)`);
+    const bInss = document.getElementById('rrKpiInssBadge');
+    if (bInss) {
+        if (inssAtivos > 0) { bInss.className = 'rr-pill danger'; bInss.textContent = 'INSS Ativo'; }
+        else if (retornosPendentesRH > 0) { bInss.className = 'rr-pill warn'; bInss.textContent = 'Acompanhar'; }
+        else { bInss.className = 'rr-pill ok'; bInss.textContent = 'Regular'; }
+    }
 
     window.rrSetText('rrKpiFeriasRisco', feriasVencidas);
     window.rrSetText('rrKpiFeriasSub', `${feriasVencidas} vencidas • ${feriasVencer60} a vencer (60d)`);
@@ -344,9 +425,11 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     window.renderizarGraficosRHSSMA(d, ano, mes, catMap);
     window.renderizarInsightsRHSSMA({
         turnoverAtual,
+        absAtual,
+        inssAtivos,
+        retornosPendentesRH,
         feriasVencidas,
         feriasVencer60,
-        atestadosMesCount: atestadosMes.length,
         inaptosCount: inaptosSet.size,
         docsVencidos,
         docsVencendo,
@@ -543,18 +626,28 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
     const adms6m = [];
     const desls6m = [];
     const taxas6m = [];
+    const diasAtest6m = [];
+    const diasFaltas6m = [];
+    const taxaAbs6m = [];
 
     for (let i = 5; i >= 0; i--) {
         const dt = new Date(anoRef, mesRef - 1 - i, 1);
         const a = dt.getFullYear();
         const m = dt.getMonth() + 1;
+        const chave = `${a}-${String(m).padStart(2, '0')}`;
         labels6m.push(`${String(m).padStart(2, '0')}/${String(a).slice(2)}`);
-        chaves6m.push(`${a}-${String(m).padStart(2, '0')}`);
+        chaves6m.push(chave);
 
-        const res = window.calcularTurnoverRR(d.colabsTodos, a, m);
-        adms6m.push(res.admissoes);
-        desls6m.push(res.desligamentos);
-        taxas6m.push(res.taxa);
+        const resTurn = window.calcularTurnoverRR(d.colabsTodos, a, m);
+        adms6m.push(resTurn.admissoes);
+        desls6m.push(resTurn.desligamentos);
+        taxas6m.push(resTurn.taxa);
+
+        const efetivoMes = resTurn.efetivoMedio > 0 ? resTurn.efetivoMedio : d.colabsAtivos.length;
+        const resAbs = window.calcularAbsenteismoMesRR(d.absenteismo, efetivoMes, chave);
+        diasAtest6m.push(resAbs.diasAtestados);
+        diasFaltas6m.push(resAbs.diasFaltas);
+        taxaAbs6m.push(resAbs.taxa);
     }
 
     window.rrInitChart('turnover', 'rrChartTurnover', {
@@ -624,23 +717,31 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
         }]
     });
 
-    const atest6m = chaves6m.map(key =>
-        d.absenteismo.filter(a => a.tipo_registro === 'ATESTADO' && String(a.data_inicio || '').startsWith(key)).length
-    );
-
+    // Gráfico Evolução do Absenteísmo (6 Meses): Dias Perdidos (Atestados + Faltas) + Taxa (%)
     window.rrInitChart('atestados', 'rrChartAtestados', {
         tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' } },
-        grid: { left: '3%', right: '4%', top: '14%', bottom: '10%', containLabel: true },
+        legend: { bottom: 0, textStyle: { color: '#94a3b8', fontSize: 11 } },
+        grid: { left: '3%', right: '4%', top: '14%', bottom: '16%', containLabel: true },
         xAxis: { type: 'category', data: labels6m, axisLabel: { color: '#94a3b8' }, axisLine: { lineStyle: { color: '#334155' } } },
-        yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
-        series: [{
-            name: 'Atestados',
-            type: 'bar',
-            barMaxWidth: 32,
-            data: atest6m,
-            itemStyle: { color: '#f59e0b', borderRadius: [6, 6, 0, 0] },
-            label: { show: true, position: 'top', color: '#f8fafc', fontWeight: 700 }
-        }]
+        yAxis: [
+            { type: 'value', name: 'Dias', nameTextStyle: { color: '#94a3b8', fontSize: 10 }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+            { type: 'value', name: 'Taxa %', nameTextStyle: { color: '#38bdf8', fontSize: 10 }, axisLabel: { color: '#38bdf8', formatter: '{value}%' }, splitLine: { show: false } }
+        ],
+        series: [
+            { name: 'Dias Atestados', type: 'bar', stack: 'abs', barMaxWidth: 26, data: diasAtest6m, itemStyle: { color: '#f59e0b' } },
+            { name: 'Dias Faltas', type: 'bar', stack: 'abs', barMaxWidth: 26, data: diasFaltas6m, itemStyle: { color: '#ef4444', borderRadius: [4, 4, 0, 0] } },
+            {
+                name: 'Taxa Absenteísmo (%)',
+                type: 'line',
+                yAxisIndex: 1,
+                smooth: true,
+                data: taxaAbs6m,
+                symbolSize: 7,
+                itemStyle: { color: '#38bdf8' },
+                lineStyle: { width: 3, color: '#38bdf8' },
+                label: { show: true, position: 'top', formatter: '{c}%', color: '#e2e8f0', fontSize: 10, fontWeight: 700 }
+            }
+        ]
     });
 
     const cats = Object.values(catMap);
@@ -697,25 +798,35 @@ window.renderizarInsightsRHSSMA = function(m) {
     }
 
     if (elRH) {
+        const abs = m.absAtual;
+        const absCls = abs.taxa > 5 ? 'danger' : (abs.taxa > 3 ? 'warn' : 'ok');
+
         elRH.innerHTML = `
             <div class="rr-insight-item">
                 <div>
+                    <strong>Absenteísmo no Mês (${abs.totalDiasPerdidos} dia(s) perdidos)</strong>
+                    <span>${abs.qtdAtestados} atestado(s) (${abs.diasAtestados}d) • ${abs.qtdFaltas} falta(s) (${abs.diasFaltas}d) • Principal: ${window.rrEscHTML(abs.topMotivo)}</span>
+                </div>
+                <span class="rr-pill ${absCls}">${abs.taxa.toFixed(2)}%</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
+                    <strong>Afastamentos INSS &amp; Retornos Pendentes</strong>
+                    <span>${m.inssAtivos} colaborador(es) pelo INSS (&ge;15d) e ${m.retornosPendentesRH} atestado(s) &gt;7d aguardando liberação do RH.</span>
+                </div>
+                <span class="rr-pill ${m.inssAtivos > 0 ? 'danger' : (m.retornosPendentesRH > 0 ? 'warn' : 'ok')}">${m.inssAtivos} INSS</span>
+            </div>
+            <div class="rr-insight-item">
+                <div>
                     <strong>Passivo de Férias</strong>
-                    <span>${m.feriasVencidas > 0 ? `${m.feriasVencidas} colaborador(es) com período concessivo estourado.` : 'Nenhuma férias vencida no momento.'}</span>
+                    <span>${m.feriasVencidas > 0 ? `${m.feriasVencidas} colaborador(es) com período concessivo estourado.` : 'Nenhuma férias vencida no momento.'} (${m.feriasVencer60} a vencer em 60d)</span>
                 </div>
-                <span class="rr-pill ${m.feriasVencidas > 0 ? 'danger' : 'ok'}">${m.feriasVencidas} vencida(s)</span>
+                <span class="rr-pill ${m.feriasVencidas > 0 ? 'danger' : (m.feriasVencer60 > 0 ? 'warn' : 'ok')}">${m.feriasVencidas} vencida(s)</span>
             </div>
             <div class="rr-insight-item">
                 <div>
-                    <strong>Programação Preventiva (60 dias)</strong>
-                    <span>Colaboradores próximos do limite para concessão de férias.</span>
-                </div>
-                <span class="rr-pill ${m.feriasVencer60 > 0 ? 'warn' : 'ok'}">${m.feriasVencer60} a programar</span>
-            </div>
-            <div class="rr-insight-item">
-                <div>
-                    <strong>Rotatividade &amp; Absenteísmo no Mês</strong>
-                    <span>Turnover em ${m.turnoverAtual.taxa.toFixed(1)}% com ${m.atestadosMesCount} atestado(s) registrado(s).</span>
+                    <strong>Rotatividade (Turnover) no Mês</strong>
+                    <span>${m.turnoverAtual.admissoes} admissão(ões) e ${m.turnoverAtual.desligamentos} desligamento(s) registrados.</span>
                 </div>
                 <span class="rr-pill ${m.turnoverAtual.taxa > 5 ? 'danger' : 'info'}">${m.turnoverAtual.taxa.toFixed(1)}%</span>
             </div>

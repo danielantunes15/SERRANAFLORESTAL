@@ -212,7 +212,7 @@
                 <div class="rr-section-divider-icon"><i class="fas fa-users"></i></div>
                 <div>
                     <h3>Parte 2 — RH (Pessoas, Rotatividade, Absenteísmo &amp; Vagas)</h3>
-                    <p>Quadro de colaboradores, turnover, atestados, passivo de férias e recrutamento</p>
+                    <p>Quadro de colaboradores, turnover, taxa de absenteísmo, INSS, passivo de férias e recrutamento</p>
                 </div>
             </div>
             <span class="rr-pill info">Apresentação RH</span>
@@ -246,13 +246,25 @@
 
             <div class="rr-kpi-card">
                 <div class="rr-kpi-top">
-                    <span class="rr-kpi-title">Atestados (Mês Ref.)</span>
+                    <span class="rr-kpi-title">Taxa de Absenteísmo</span>
                     <span class="rr-kpi-dot amber"></span>
                 </div>
-                <div id="rrKpiAtestados" class="rr-kpi-val">—</div>
+                <div id="rrKpiTaxaAbs" class="rr-kpi-val">—</div>
                 <div class="rr-kpi-sub">
-                    <span id="rrKpiAtestadosSub">0% do efetivo</span>
-                    <span class="rr-pill warn">Absenteísmo</span>
+                    <span id="rrKpiTaxaAbsSub">0d • 0 atest. • 0 faltas</span>
+                    <span id="rrKpiTaxaAbsBadge" class="rr-pill ok">Controlado</span>
+                </div>
+            </div>
+
+            <div class="rr-kpi-card">
+                <div class="rr-kpi-top">
+                    <span class="rr-kpi-title">Afastados INSS / &gt;7d</span>
+                    <span class="rr-kpi-dot purple"></span>
+                </div>
+                <div id="rrKpiInssAtivos" class="rr-kpi-val">—</div>
+                <div class="rr-kpi-sub">
+                    <span id="rrKpiInssSub">0 pend. liberação RH</span>
+                    <span id="rrKpiInssBadge" class="rr-pill ok">Regular</span>
                 </div>
             </div>
 
@@ -306,8 +318,8 @@
             <div class="rr-card">
                 <div class="rr-card-head">
                     <div>
-                        <h3><i class="fas fa-notes-medical" style="color: #fbbf24;"></i> Evolução de Atestados (6 Meses)</h3>
-                        <p>Volume mensal de atestados registrados no RH</p>
+                        <h3><i class="fas fa-user-clock" style="color: #fbbf24;"></i> Evolução do Absenteísmo (6 Meses)</h3>
+                        <p>Dias perdidos (Atestados × Faltas) e Taxa de Absenteísmo (%)</p>
                     </div>
                 </div>
                 <div id="rrChartAtestados" class="rr-chart-box"></div>
@@ -317,7 +329,7 @@
                 <div class="rr-card-head">
                     <div>
                         <h3><i class="fas fa-briefcase" style="color: #38bdf8;"></i> Pontos de Atenção — Pessoas &amp; RH</h3>
-                        <p>Resumo automático de exposição trabalhista e retenção</p>
+                        <p>Resumo automático de absenteísmo, INSS, férias e retenção</p>
                     </div>
                 </div>
                 <div id="rrInsightsRH" class="rr-insight-list"></div>

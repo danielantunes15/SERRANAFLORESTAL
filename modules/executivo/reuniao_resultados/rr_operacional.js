@@ -1,6 +1,7 @@
 // ==================== modules/executivo/reuniao_resultados/rr_operacional.js ====================
 // Pilar 2: Indicadores Executivos Operacionais (SEM VALORES FINANCEIROS / R$)
 // Inclui Volume Transportado + Volume Carregado + Produtividade + Comparativo Mês Atual vs Anterior
+// Integrado às novas colunas de Perdas: status (EM_ABERTO), evento_id, causa_raiz e status_plano_acao
 
 window.rrOpHelpers = {
     num(val) {
@@ -8,6 +9,14 @@ window.rrOpHelpers = {
         if (typeof val === 'number') return isNaN(val) ? 0 : val;
         const n = parseFloat(String(val).replace('R$', '').trim().replace(',', '.'));
         return isNaN(n) ? 0 : n;
+    },
+    esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     },
     normDataKey(dataStr) {
         if (!dataStr || dataStr === '-' || dataStr === 'Desconhecida') return '';
@@ -37,13 +46,32 @@ window.rrOpHelpers = {
         const m = total % 60;
         return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     },
+    isPerdaAberta(item) {
+        if (!item) return false;
+        const st = String(item.status || '').toUpperCase().trim();
+        if (st === 'EM_ABERTO') return true;
+        if (st === 'ENCERRADO') return false;
+        return !item.hora_fim && (item.tempo_minutos === null || item.tempo_minutos === undefined);
+    },
     minutosPerda(item) {
+        if (!item) return 0;
+        const dIni = item.data_inicio || item.data || '';
+        const hIni = item.hora_inicio || '';
+
+        // Se a perda estiver EM_ABERTO, calcula o tempo decorrido até o momento atual
+        if (this.isPerdaAberta(item)) {
+            if (!dIni || !hIni) return 0;
+            const [y1, m1, day1] = dIni.slice(0, 10).split('-').map(Number);
+            const [hr1, min1] = hIni.slice(0, 5).split(':').map(Number);
+            const dtIni = new Date(y1, m1 - 1, day1, hr1, min1, 0, 0);
+            return Math.max(0, Math.round((Date.now() - dtIni.getTime()) / 60000));
+        }
+
         if (item.tempo_minutos !== null && item.tempo_minutos !== undefined && !isNaN(Number(item.tempo_minutos))) {
             return Math.max(0, Number(item.tempo_minutos));
         }
-        const dIni = item.data_inicio || item.data || '';
+
         const dFim = item.data_fim || dIni;
-        const hIni = item.hora_inicio || '';
         const hFim = item.hora_fim || '';
         if (!dIni || !hIni || !dFim || !hFim) return 0;
         const [y1, m1, day1] = dIni.slice(0, 10).split('-').map(Number);
@@ -78,7 +106,12 @@ window.carregarPilarOperacional = async function(filtros) {
 
     const [resCount, resPerdas, resGruas, resMetasGlob] = await Promise.all([
         f(window.supabaseClient.from('historico_viagens').select('*', { count: 'exact', head: true }).gte('created_at', minISO).lte('created_at', maxISO)),
-        f(window.supabaseClient.from('logistica_controle_perdas').select('data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, vcc_x_srl').gte('data', dataInicioAnt).lte('data', dataFim).limit(6000)),
+        f(window.supabaseClient
+            .from('logistica_controle_perdas')
+            .select('id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl, status_plano_acao')
+            .gte('data', dataInicioAnt)
+            .lte('data', dataFim)
+            .limit(6000)),
         window.supabaseClient.from('config_gruas').select('codigos, tipo_frente'),
         filialId !== 'TODAS'
             ? window.supabaseClient.from('metas_globais').select('*').eq('id', parseInt(filialId, 10)).maybeSingle()
@@ -205,8 +238,13 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
     const prodHoraMedia = placasAtivas.size > 0 ? (volTransp / diasComProd / placasAtivas.size / 24) : 0;
 
     let totalMinParados = 0;
+    let minCliente = 0;
+    let minSrl = 0;
     let volPerdidoTotal = 0;
     let qtdPerdas = 0;
+    let qtdAbertas = 0;
+    let planosPendentes = 0;
+    const eventosUnicos = new Set();
     const porMotivo = {};
 
     perdasBrutas.forEach(p => {
@@ -218,15 +256,49 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         totalMinParados += mins;
         volPerdidoTotal += volPerd;
         qtdPerdas++;
+        eventosUnicos.add(p.evento_id || p.id);
 
-        if (mapaDia[dtKey]) mapaDia[dtKey].minParados += mins;
+        if (H.isPerdaAberta(p)) qtdAbertas++;
+
+        const stPlano = String(p.status_plano_acao || '').toUpperCase().trim();
+        if (stPlano === 'PENDENTE' || stPlano === 'EM_ANDAMENTO') planosPendentes++;
+
+        const rUp = String(p.vcc_x_srl || '').toUpperCase();
+        if (rUp.includes('VCC') || rUp.includes('VERACEL') || rUp.includes('SUZANO')) minCliente += mins;
+        else if (rUp.includes('SRL') || rUp.includes('SERRANA')) minSrl += mins;
+
+        if (!mapaDia[dtKey]) mapaDia[dtKey] = { volTransp: 0, volCarreg: 0, viagTransp: 0, minParados: 0 };
+        mapaDia[dtKey].minParados += mins;
 
         const mot = String(p.tipo_perda || 'NÃO INFORMADO').trim().toUpperCase();
-        if (!porMotivo[mot]) porMotivo[mot] = { motivo: mot, qtd: 0, mins: 0, vol: 0 };
+        if (!porMotivo[mot]) {
+            porMotivo[mot] = { motivo: mot, qtd: 0, eventos: new Set(), mins: 0, vol: 0, causas: {} };
+        }
         porMotivo[mot].qtd++;
+        porMotivo[mot].eventos.add(p.evento_id || p.id);
         porMotivo[mot].mins += mins;
         porMotivo[mot].vol += volPerd;
+
+        const causa = String(p.causa_raiz || '').trim().toUpperCase();
+        if (causa) {
+            porMotivo[mot].causas[causa] = (porMotivo[mot].causas[causa] || 0) + mins;
+        }
     });
+
+    const topMotivos = Object.values(porMotivo)
+        .sort((a, b) => b.mins - a.mins)
+        .slice(0, 6)
+        .map(m => {
+            const topCausa = Object.entries(m.causas).sort((a, b) => b[1] - a[1])[0];
+            return {
+                motivo: m.motivo,
+                qtd: m.qtd,
+                qtdEventos: m.eventos.size,
+                mins: m.mins,
+                vol: m.vol,
+                principalCausa: topCausa ? topCausa[0] : ''
+            };
+        });
 
     return {
         mapaDia,
@@ -248,9 +320,14 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         placasAtivasCount: placasAtivas.size,
         viagPorPlaca: placasAtivas.size > 0 ? viagTransp / placasAtivas.size : 0,
         totalMinParados,
+        minCliente,
+        minSrl,
         volPerdidoTotal,
         qtdPerdas,
-        topMotivos: Object.values(porMotivo).sort((a, b) => b.mins - a.mins).slice(0, 6)
+        qtdEventosPerda: eventosUnicos.size,
+        qtdAbertas,
+        planosPendentes,
+        topMotivos
     };
 };
 
@@ -309,7 +386,12 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
     setBadge('rrOpProdutividadeVar', at.viagPorPlaca, ant.viagPorPlaca, false);
 
     window.rrSetText('rrOpPerdasTempo', H.fmtMinHHMM(at.totalMinParados));
-    window.rrSetText('rrOpPerdasSub', `${at.qtdPerdas} ocorr. • ≈ ${fmt(at.volPerdidoTotal, 1)} m³`);
+    const subPerdas = `${at.qtdEventosPerda} ev. (${at.qtdPerdas} fr.) • Cli ${H.fmtMinHHMM(at.minCliente)} | SRL ${H.fmtMinHHMM(at.minSrl)}`;
+    const elPerdasSub = document.getElementById('rrOpPerdasSub');
+    if (elPerdasSub) {
+        elPerdasSub.textContent = subPerdas;
+        elPerdasSub.title = `${subPerdas} • Volume est.: ${fmt(at.volPerdidoTotal, 1)} m³`;
+    }
     setBadge('rrOpPerdasVar', at.totalMinParados, ant.totalMinParados, true);
 
     // 2. Gráfico Volume Diário (Transporte × Carregamento)
@@ -385,21 +467,40 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
         }).join('');
     }
 
-    // 5. Principais Ofensores Operacionais
+    // 5. Principais Ofensores Operacionais (com Causa Raiz, Eventos x Frotas e Alertas de Pendências)
     const elPerdasOp = document.getElementById('rrOpListaPerdas');
     if (elPerdasOp) {
         if (at.topMotivos.length === 0) {
             elPerdasOp.innerHTML = `<div class="rr-insight-item"><div><strong>Operação Fluida</strong><span>Nenhuma perda operacional registrada no período.</span></div><span class="rr-pill ok">00:00</span></div>`;
         } else {
-            elPerdasOp.innerHTML = at.topMotivos.map(m => `
-                <div class="rr-insight-item">
-                    <div>
-                        <strong>${m.motivo}</strong>
-                        <span>${m.qtd} ocorrência(s) • Volume comprometido estimado: ${fmt(m.vol, 1)} m³</span>
+            let bannerAlertas = '';
+            if (at.qtdAbertas > 0 || at.planosPendentes > 0) {
+                const partes = [];
+                if (at.qtdAbertas > 0) partes.push(`${at.qtdAbertas} perda(s) em andamento agora`);
+                if (at.planosPendentes > 0) partes.push(`${at.planosPendentes} plano(s) de ação pendente(s)`);
+                bannerAlertas = `
+                    <div class="rr-insight-item" style="border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.08);">
+                        <div>
+                            <strong style="color: #fbbf24;">Acompanhamento Logística</strong>
+                            <span>${partes.join(' • ')}</span>
+                        </div>
+                        <span class="rr-pill warn">Atenção</span>
                     </div>
-                    <span class="rr-pill danger">${H.fmtMinHHMM(m.mins)}</span>
-                </div>
-            `).join('');
+                `;
+            }
+
+            elPerdasOp.innerHTML = bannerAlertas + at.topMotivos.map(m => {
+                const causaTxt = m.principalCausa ? ` • Causa principal: <strong>${H.esc(m.principalCausa)}</strong>` : '';
+                return `
+                    <div class="rr-insight-item">
+                        <div>
+                            <strong>${H.esc(m.motivo)}</strong>
+                            <span>${m.qtdEventos} evento(s) (${m.qtd} frota(s)) • Est.: ${fmt(m.vol, 1)} m³${causaTxt}</span>
+                        </div>
+                        <span class="rr-pill danger">${H.fmtMinHHMM(m.mins)}</span>
+                    </div>
+                `;
+            }).join('');
         }
     }
 };

@@ -1,6 +1,7 @@
 // ==================== modules/executivo/reuniao_resultados/rr_financeiro.js ====================
 // Pilar 4: Faturamento, Metas Financeiras e Onde Deixamos de Ganhar (R$)
 // Otimizado com cache em memória (tarifadores/metas/gruas) + pré-indexação O(1) de tarifas
+// Integrado às novas colunas de Perdas: status (EM_ABERTO), evento_id e causa_raiz
 
 window.rrFinCache = {
     carregado: false,
@@ -138,7 +139,7 @@ window.rrFinGarantirConfig = async function() {
         }
     });
 
-    // 2. Carrega 'dados' dos tarifadores em paralelo (muito mais rápido que sequencial)
+    // 2. Carrega 'dados' dos tarifadores em paralelo
     const metasTarif = resTarifMeta.data || [];
     const dets = await Promise.all(
         metasTarif.map(t => window.supabaseClient.from('tarifadores').select('dados').eq('id', t.id).single())
@@ -227,7 +228,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
     const [resPerdas, resCount] = await Promise.all([
         f(window.supabaseClient
             .from('logistica_controle_perdas')
-            .select('filial_id, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, vcc_x_srl')
+            .select('id, filial_id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl')
             .gte('data', minKeyGlobal)
             .lte('data', maxKeyGlobal)
             .limit(4000)),
@@ -363,7 +364,9 @@ window.carregarPilarFinanceiro = async function(filtros) {
     const prodHoraMedia = placasSet.size > 0 ? (volTransp / diasComProd / placasSet.size / 24) : 0;
 
     let valorPerdido = 0, valCli = 0, valSrl = 0;
+    let qtdAbertasFin = 0;
     const porMotivo = {};
+
     (resPerdas.data || []).forEach(p => {
         const dtKey = H.normDataKey(p.data_inicio || p.data);
         if (!dtKey) return;
@@ -375,16 +378,26 @@ window.carregarPilarFinanceiro = async function(filtros) {
         const val = (mins / 60) * prodHoraMedia * tarifaMedia;
         valorPerdido += val;
 
+        if (H.isPerdaAberta(p)) qtdAbertasFin++;
+
         const rUp = String(p.vcc_x_srl || '').toUpperCase();
         if (rUp.includes('VCC') || rUp.includes('VERACEL') || rUp.includes('SUZANO')) valCli += val;
         else if (rUp.includes('SRL') || rUp.includes('SERRANA')) valSrl += val;
 
-        if (mapaDia[dtKey]) mapaDia[dtKey].valPerdido += val;
+        // Garante que dias sem viagem (ex: parada total) também exibam a perda no gráfico diário
+        if (!mapaDia[dtKey]) mapaDia[dtKey] = { fatTotal: 0, valPerdido: 0, volTransp: 0 };
+        mapaDia[dtKey].valPerdido += val;
 
         const mot = String(p.tipo_perda || 'NÃO INFORMADO').trim().toUpperCase();
-        if (!porMotivo[mot]) porMotivo[mot] = { motivo: mot, val: 0, mins: 0 };
+        if (!porMotivo[mot]) porMotivo[mot] = { motivo: mot, val: 0, mins: 0, eventos: new Set(), causas: {} };
         porMotivo[mot].val += val;
         porMotivo[mot].mins += mins;
+        porMotivo[mot].eventos.add(p.evento_id || p.id);
+
+        const causa = String(p.causa_raiz || '').trim().toUpperCase();
+        if (causa) {
+            porMotivo[mot].causas[causa] = (porMotivo[mot].causas[causa] || 0) + val;
+        }
     });
 
     let metaPeriodo = 0;
@@ -411,7 +424,10 @@ window.carregarPilarFinanceiro = async function(filtros) {
     window.rrSetText('rrFinMeta', money(metaPeriodo));
     window.rrSetText('rrFinMetaPct', `${atingPct.toFixed(1)}% • ${labelCiclo}`);
     window.rrSetText('rrFinPerdido', money(valorPerdido));
-    window.rrSetText('rrFinPerdidoSub', `Cliente: ${money(valCli)} • Serrana: ${money(valSrl)}`);
+    window.rrSetText(
+        'rrFinPerdidoSub',
+        `Cliente: ${money(valCli)} • Serrana: ${money(valSrl)}${qtdAbertasFin > 0 ? ` • ${qtdAbertasFin} aberta(s)` : ''}`
+    );
     window.rrSetText('rrFinPotencial', money(potencial));
     window.rrSetText('rrFinPotencialSub', `Captura: ${potencial > 0 ? ((fatTotal / potencial) * 100).toFixed(1) : 100}% do potencial`);
 
@@ -440,16 +456,48 @@ window.carregarPilarFinanceiro = async function(filtros) {
         ]
     });
 
-    const topMot = Object.values(porMotivo).sort((a, b) => b.val - a.val).slice(0, 6).reverse();
+    const topMot = Object.values(porMotivo)
+        .sort((a, b) => b.val - a.val)
+        .slice(0, 6)
+        .reverse()
+        .map(m => {
+            const topCausa = Object.entries(m.causas).sort((a, b) => b[1] - a[1])[0];
+            return {
+                motivo: m.motivo,
+                val: Number(m.val.toFixed(2)),
+                mins: m.mins,
+                qtdEventos: m.eventos.size,
+                principalCausa: topCausa ? topCausa[0] : ''
+            };
+        });
+
     window.rrInitChart('finPareto', 'rrChartFinPareto', {
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc' }, valueFormatter: v => money(v) },
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            backgroundColor: '#0f172a',
+            borderColor: '#334155',
+            textStyle: { color: '#f8fafc' },
+            formatter: (params) => {
+                const p = Array.isArray(params) ? params[0] : params;
+                const item = topMot[p.dataIndex];
+                if (!item) return `${p.name}: ${money(p.value)}`;
+                let html = `<strong>${H.esc(item.motivo)}</strong><br/>`;
+                html += `Impacto: <strong>${money(item.val)}</strong><br/>`;
+                html += `Tempo: ${H.fmtMinHHMM(item.mins)} (${item.qtdEventos} evento(s))`;
+                if (item.principalCausa) {
+                    html += `<br/>Causa principal: <span style="color:#fbbf24;">${H.esc(item.principalCausa)}</span>`;
+                }
+                return html;
+            }
+        },
         grid: { left: '3%', right: '18%', top: '8%', bottom: '6%', containLabel: true },
         xAxis: { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10, formatter: v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
         yAxis: { type: 'category', data: topMot.map(m => m.motivo), axisLabel: { color: '#e2e8f0', fontSize: 10 }, axisLine: { lineStyle: { color: '#334155' } } },
         series: [{
             type: 'bar',
             barMaxWidth: 22,
-            data: topMot.map(m => Number(m.val.toFixed(2))),
+            data: topMot.map(m => m.val),
             itemStyle: { color: '#f43f5e', borderRadius: [0, 5, 5, 0] },
             label: { show: true, position: 'right', color: '#f8fafc', fontSize: 10, formatter: p => money(p.value) }
         }]
