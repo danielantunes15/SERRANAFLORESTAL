@@ -1,6 +1,12 @@
 // ==================== modules/suprimentos/fornecedores/fornecedores.js ====================
 
 let __listaFornecedores = [];
+let __paginaAtualForn = 1;
+let __totalFiltradosForn = 0;
+let __modoExibicaoForn = 'aguardando'; // 'aguardando' | 'busca' | 'recentes'
+let __timerBuscaForn = null;
+const ITENS_POR_PAGINA_FORN = 50;
+
 let __etapaAtualForn = 1;
 const TOTAL_ETAPAS_FORN = 4;
 
@@ -188,21 +194,17 @@ function parsearCartaoCnpjTexto(linhas) {
         telefone: ''
     };
 
-    // 1. CNPJ
     const matchCnpj = textoCompleto.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
     if (matchCnpj) resultado.cnpj = matchCnpj[0];
 
-    // 2. Razão Social (Redesim: "NOME EMPRESARIAL" na linha anterior)
     for (let i = 0; i < linhas.length; i++) {
         if (/^NOME EMPRESARIAL\b/i.test(linhas[i])) {
             const prox = linhas[i + 1] || '';
-            // Remove porte no final (ME, EPP, DEMAIS) se vier na mesma linha
             resultado.razao_social = prox.replace(/\s+(ME|EPP|DEMAIS|MICROEMPRESA)$/i, '').trim();
             break;
         }
     }
 
-    // 3. Nome Fantasia
     for (let i = 0; i < linhas.length; i++) {
         if (/T[IÍ]TULO DO ESTABELECIMENTO/i.test(linhas[i])) {
             for (let j = i + 1; j <= Math.min(i + 5, linhas.length - 1); j++) {
@@ -218,7 +220,6 @@ function parsearCartaoCnpjTexto(linhas) {
         }
     }
 
-    // 4. Endereço completo (linha contendo "CEP 00000-000" ou "CEP 00.000-000")
     const linhaEnd = linhas.find(l => /CEP\s+\d{2}\.?\d{3}-?\d{3}/i.test(l));
     if (linhaEnd) {
         const matchCep = linhaEnd.match(/CEP\s+(\d{2}\.?\d{3}-?\d{3})/i);
@@ -232,7 +233,6 @@ function parsearCartaoCnpjTexto(linhas) {
 
         if (partesVirgula.length >= 1) resultado.endereco = partesVirgula[0];
         if (partesVirgula.length >= 2) {
-            // Ex: "617 LETRA C" -> numero: "617", complemento: "LETRA C"
             const mNum = partesVirgula[1].match(/^(\d+|S\/N)\s*(.*)$/i);
             if (mNum) {
                 resultado.numero = mNum[1];
@@ -251,11 +251,9 @@ function parsearCartaoCnpjTexto(linhas) {
         }
     }
 
-    // 5. E-mail
     const matchEmail = textoCompleto.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
     if (matchEmail) resultado.email = matchEmail[0].toLowerCase();
 
-    // 6. Telefone (após rótulo TELEFONE)
     for (let i = 0; i < linhas.length; i++) {
         if (/TELEFONE/i.test(linhas[i])) {
             const bloco = `${linhas[i]} ${linhas[i + 1] || ''}`;
@@ -305,7 +303,6 @@ window.importarCartaoCnpjPDF = async function (input) {
             window.aplicarMascaraTelefone(elTel);
         }
 
-        // Se a Cidade/UF não veio por extenso (ex: Redesim mostra código IBGE), completa via ViaCEP
         if (!dados.cidade_uf && dados.cep) {
             try {
                 const cepLimpo = dados.cep.replace(/\D/g, '');
@@ -433,62 +430,252 @@ window.consultarCepAutomatico = async function () {
     }
 };
 
-// ==================== INICIALIZAÇÃO E LISTAGEM ====================
+// ==================== KPIs REAIS (COUNT NO BANCO) ====================
+async function carregarKPIsFornecedoresBanco() {
+    const client = getSupabaseFornecedores();
+    if (!client) return;
+
+    try {
+        const [rTotal, rForn, rCli, rTransp] = await Promise.all([
+            client.from('suprimentos_fornecedores').select('id', { count: 'exact', head: true }),
+            client.from('suprimentos_fornecedores').select('id', { count: 'exact', head: true }).contains('modalidades', ['Fornecedor']),
+            client.from('suprimentos_fornecedores').select('id', { count: 'exact', head: true }).contains('modalidades', ['Cliente']),
+            client.from('suprimentos_fornecedores').select('id', { count: 'exact', head: true }).overlaps('modalidades', ['Transportador', 'Oficina Terceira', 'Proprietário/Arrendatário'])
+        ]);
+
+        const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+        const elTotal = document.getElementById('kpiFornTotal');
+        const elForn = document.getElementById('kpiFornFornecedores');
+        const elCli = document.getElementById('kpiFornClientes');
+        const elServ = document.getElementById('kpiFornServicos');
+
+        if (elTotal) elTotal.textContent = fmt(rTotal.count);
+        if (elForn) elForn.textContent = fmt(rForn.count);
+        if (elCli) elCli.textContent = fmt(rCli.count);
+        if (elServ) elServ.textContent = fmt(rTransp.count);
+    } catch (err) {
+        console.warn('[KPIs Fornecedores] Erro ao contar:', err);
+    }
+}
+
+// ==================== ESTADO INICIAL LEVE & PAGINAÇÃO ====================
+function garantirBarraPaginacaoFornecedores() {
+    let bar = document.getElementById('paginacaoFornecedoresBar');
+    if (bar) return bar;
+
+    const tbody = document.getElementById('tabelaFornecedoresBody');
+    const cardTabela = tbody?.closest('.overflow-x-auto')?.parentElement;
+    if (!cardTabela) return null;
+
+    bar = document.createElement('div');
+    bar.id = 'paginacaoFornecedoresBar';
+    bar.style.cssText = 'display:none; padding:12px 16px; background:#020617; border-top:1px solid #1e293b; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:13px; color:#94a3b8;';
+    bar.innerHTML = `
+        <div id="infoPagForn">Exibindo 0 de 0</div>
+        <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btnPagFornAnt" onclick="mudarPaginaFornecedores(-1)" style="padding:6px 12px; background:#1e293b; border:1px solid #334155; border-radius:6px; color:#e2e8f0; cursor:pointer; font-size:12px;">
+                <i class="fas fa-chevron-left mr-1"></i> Anterior
+            </button>
+            <span id="numPagForn" style="font-weight:600; color:#e2e8f0; padding:0 6px;">Página 1</span>
+            <button type="button" id="btnPagFornProx" onclick="mudarPaginaFornecedores(1)" style="padding:6px 12px; background:#1e293b; border:1px solid #334155; border-radius:6px; color:#e2e8f0; cursor:pointer; font-size:12px;">
+                Próxima <i class="fas fa-chevron-right ml-1"></i>
+            </button>
+        </div>
+    `;
+    cardTabela.appendChild(bar);
+    return bar;
+}
+
+function renderizarEstadoAguardandoBusca() {
+    const tbody = document.getElementById('tabelaFornecedoresBody');
+    const bar = document.getElementById('paginacaoFornecedoresBar');
+    if (bar) bar.style.display = 'none';
+    if (!tbody) return;
+
+    __listaFornecedores = [];
+    __totalFiltradosForn = 0;
+
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="8" class="py-12 px-4 text-center">
+                <div style="max-width: 480px; margin: 0 auto;">
+                    <i class="fas fa-search text-3xl text-sky-400/70 mb-3 block"></i>
+                    <div class="text-slate-200 font-semibold text-base">Pesquise ou filtre para visualizar os cadastros</div>
+                    <p class="text-slate-400 text-xs mt-1.5 leading-relaxed">
+                        Para manter o sistema leve e rápido, os registros são carregados sob demanda.
+                        Digite um nome, CNPJ/CPF, código ou cidade acima, ou clique abaixo para ver os mais recentes.
+                    </p>
+                    <button type="button" onclick="verUltimosFornecedores()" class="mt-4 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 rounded-lg text-xs font-semibold transition inline-flex items-center gap-2">
+                        <i class="fas fa-list"></i> Ver últimos 50 cadastrados
+                    </button>
+                </div>
+            </td>
+        </tr>
+    `;
+}
+
+function atualizarControlesPaginacao() {
+    const bar = garantirBarraPaginacaoFornecedores();
+    if (!bar) return;
+
+    if (__totalFiltradosForn === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    const totalPaginas = Math.max(1, Math.ceil(__totalFiltradosForn / ITENS_POR_PAGINA_FORN));
+    const inicio = ((__paginaAtualForn - 1) * ITENS_POR_PAGINA_FORN) + 1;
+    const fim = Math.min(__paginaAtualForn * ITENS_POR_PAGINA_FORN, __totalFiltradosForn);
+
+    bar.style.display = 'flex';
+    const info = document.getElementById('infoPagForn');
+    const num = document.getElementById('numPagForn');
+    const btnAnt = document.getElementById('btnPagFornAnt');
+    const btnProx = document.getElementById('btnPagFornProx');
+
+    if (info) info.textContent = `Exibindo ${inicio.toLocaleString('pt-BR')}–${fim.toLocaleString('pt-BR')} de ${__totalFiltradosForn.toLocaleString('pt-BR')} registros`;
+    if (num) num.textContent = `Página ${__paginaAtualForn} de ${totalPaginas}`;
+    if (btnAnt) {
+        btnAnt.disabled = __paginaAtualForn <= 1;
+        btnAnt.style.opacity = __paginaAtualForn <= 1 ? '0.45' : '1';
+    }
+    if (btnProx) {
+        btnProx.disabled = __paginaAtualForn >= totalPaginas;
+        btnProx.style.opacity = __paginaAtualForn >= totalPaginas ? '0.45' : '1';
+    }
+}
+
+window.mudarPaginaFornecedores = function (delta) {
+    const totalPaginas = Math.max(1, Math.ceil(__totalFiltradosForn / ITENS_POR_PAGINA_FORN));
+    const novaPag = __paginaAtualForn + delta;
+    if (novaPag < 1 || novaPag > totalPaginas) return;
+    executarConsultaFornecedores(novaPag);
+};
+
+// ==================== INICIALIZAÇÃO E BUSCA NO BANCO ====================
 window.initSuprimentosFornecedores = async function () {
-    await window.carregarFornecedores();
+    __modoExibicaoForn = 'aguardando';
+    __paginaAtualForn = 1;
+    renderizarEstadoAguardandoBusca();
+    await carregarKPIsFornecedoresBanco();
 };
 
 window.carregarFornecedores = async function () {
+    await carregarKPIsFornecedoresBanco();
+    if (__modoExibicaoForn === 'aguardando') {
+        renderizarEstadoAguardandoBusca();
+    } else {
+        await executarConsultaFornecedores(__paginaAtualForn);
+    }
+};
+
+window.verUltimosFornecedores = async function () {
+    __modoExibicaoForn = 'recentes';
+    await executarConsultaFornecedores(1);
+};
+
+window.filtrarFornecedores = function () {
+    clearTimeout(__timerBuscaForn);
+    __timerBuscaForn = setTimeout(() => {
+        const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
+        const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
+        const categoria = document.getElementById('filtroFornCategoria')?.value || '';
+        const status = document.getElementById('filtroFornStatus')?.value || '';
+
+        const temAlgumFiltro = Boolean(termo || modalidade || categoria || status);
+        if (!temAlgumFiltro) {
+            __modoExibicaoForn = 'aguardando';
+            renderizarEstadoAguardandoBusca();
+            return;
+        }
+
+        __modoExibicaoForn = 'busca';
+        executarConsultaFornecedores(1);
+    }, 320);
+};
+
+async function executarConsultaFornecedores(pagina = 1) {
     const tbody = document.getElementById('tabelaFornecedoresBody');
     const client = getSupabaseFornecedores();
+    if (!client) return;
 
-    if (!client) {
-        if (tbody) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="8" class="py-8 text-center text-rose-400">
-                        Conexão com o banco de dados não encontrada.
-                    </td>
-                </tr>
-            `;
-        }
-        return;
-    }
+    __paginaAtualForn = pagina;
+    const from = (pagina - 1) * ITENS_POR_PAGINA_FORN;
+    const to = from + ITENS_POR_PAGINA_FORN - 1;
 
     if (tbody) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="8" class="py-10 text-center text-slate-400">
-                    <i class="fas fa-circle-notch fa-spin mr-2"></i> Carregando cadastros...
+                    <i class="fas fa-circle-notch fa-spin mr-2"></i> Buscando no banco de dados...
                 </td>
             </tr>
         `;
     }
 
     try {
-        const { data, error } = await client
-            .from('suprimentos_fornecedores')
-            .select('*')
-            .order('razao_social', { ascending: true });
+        const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
+        const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
+        const categoria = document.getElementById('filtroFornCategoria')?.value || '';
+        const status = document.getElementById('filtroFornStatus')?.value || '';
 
+        let query = client
+            .from('suprimentos_fornecedores')
+            .select('*', { count: 'exact' });
+
+        if (termo) {
+            const seguro = termo.replace(/[,()]/g, ' ').trim();
+            const condicoes = [
+                `razao_social.ilike.%${seguro}%`,
+                `nome_fantasia.ilike.%${seguro}%`,
+                `cpf_cnpj.ilike.%${seguro}%`,
+                `cidade_uf.ilike.%${seguro}%`,
+                `contato_nome.ilike.%${seguro}%`
+            ];
+            if (/^\d+$/.test(seguro)) {
+                condicoes.push(`id.eq.${seguro}`);
+                condicoes.push(`codigo_legado.eq.${seguro}`);
+            }
+            query = query.or(condicoes.join(','));
+        }
+
+        if (modalidade) {
+            query = query.contains('modalidades', [modalidade]);
+        }
+        if (categoria) {
+            query = query.eq('categoria', categoria);
+        }
+        if (status) {
+            query = query.eq('status', status);
+        }
+
+        if (__modoExibicaoForn === 'recentes' && !termo) {
+            query = query.order('id', { ascending: false });
+        } else {
+            query = query.order('razao_social', { ascending: true });
+        }
+
+        const { data, count, error } = await query.range(from, to);
         if (error) throw error;
 
         __listaFornecedores = data || [];
-        atualizarKPIsFornecedores(__listaFornecedores);
-        window.filtrarFornecedores();
+        __totalFiltradosForn = count || 0;
+
+        renderizarTabelaFornecedores(__listaFornecedores);
+        atualizarControlesPaginacao();
     } catch (err) {
-        console.error('[Clientes/Fornecedores] Erro ao carregar:', err);
+        console.error('[Clientes/Fornecedores] Erro na busca:', err);
         if (tbody) {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="8" class="py-8 text-center text-rose-400">
-                        Erro ao carregar dados: ${escaparHtmlForn(err.message)}
+                        Erro ao buscar dados: ${escaparHtmlForn(err.message)}
                     </td>
                 </tr>
             `;
         }
     }
-};
+}
 
 function obterModalidadesRegistro(item) {
     if (Array.isArray(item.modalidades) && item.modalidades.length > 0) {
@@ -496,52 +683,6 @@ function obterModalidadesRegistro(item) {
     }
     return ['Fornecedor'];
 }
-
-function atualizarKPIsFornecedores(lista) {
-    const total = lista.length;
-    const fornecedores = lista.filter(f => obterModalidadesRegistro(f).includes('Fornecedor')).length;
-    const clientes = lista.filter(f => obterModalidadesRegistro(f).includes('Cliente')).length;
-    const servicos = lista.filter(f => {
-        const mods = obterModalidadesRegistro(f);
-        return mods.includes('Transportador') || mods.includes('Oficina Terceira');
-    }).length;
-
-    const elTotal = document.getElementById('kpiFornTotal');
-    const elForn = document.getElementById('kpiFornFornecedores');
-    const elCli = document.getElementById('kpiFornClientes');
-    const elServ = document.getElementById('kpiFornServicos');
-
-    if (elTotal) elTotal.textContent = total;
-    if (elForn) elForn.textContent = fornecedores;
-    if (elCli) elCli.textContent = clientes;
-    if (elServ) elServ.textContent = servicos;
-}
-
-window.filtrarFornecedores = function () {
-    const termo = (document.getElementById('filtroFornBusca')?.value || '').trim().toLowerCase();
-    const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
-    const categoria = document.getElementById('filtroFornCategoria')?.value || '';
-    const status = document.getElementById('filtroFornStatus')?.value || '';
-
-    const filtrados = __listaFornecedores.filter(f => {
-        const mods = obterModalidadesRegistro(f);
-        const bateBusca = !termo ||
-            String(f.id || '').includes(termo) ||
-            (f.razao_social || '').toLowerCase().includes(termo) ||
-            (f.nome_fantasia || '').toLowerCase().includes(termo) ||
-            (f.cpf_cnpj || '').toLowerCase().includes(termo) ||
-            (f.cidade_uf || '').toLowerCase().includes(termo) ||
-            (f.contato_nome || '').toLowerCase().includes(termo);
-
-        const bateMod = !modalidade || mods.includes(modalidade);
-        const bateCat = !categoria || f.categoria === categoria;
-        const bateStatus = !status || f.status === status;
-
-        return bateBusca && bateMod && bateCat && bateStatus;
-    });
-
-    renderizarTabelaFornecedores(filtrados);
-};
 
 function renderizarTabelaFornecedores(lista) {
     const tbody = document.getElementById('tabelaFornecedoresBody');
@@ -552,7 +693,7 @@ function renderizarTabelaFornecedores(lista) {
             <tr>
                 <td colspan="8" class="py-10 text-center text-slate-500">
                     <i class="fas fa-inbox text-2xl mb-2 block text-slate-600"></i>
-                    Nenhum cliente ou fornecedor encontrado.
+                    Nenhum cliente ou fornecedor encontrado para essa busca.
                 </td>
             </tr>
         `;
@@ -568,7 +709,7 @@ function renderizarTabelaFornecedores(lista) {
             let cor = 'bg-slate-800 text-slate-300 border-slate-700';
             if (m === 'Fornecedor') cor = 'bg-sky-500/10 text-sky-300 border-sky-500/30';
             if (m === 'Cliente') cor = 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30';
-            if (m === 'Transportador') cor = 'bg-amber-500/10 text-amber-300 border-amber-500/30';
+            if (m === 'Transportador' || m === 'Proprietário/Arrendatário') cor = 'bg-amber-500/10 text-amber-300 border-amber-500/30';
             if (m === 'Oficina Terceira') cor = 'bg-purple-500/10 text-purple-300 border-purple-500/30';
             return `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium border ${cor} mr-1 mb-1">${escaparHtmlForn(m)}</span>`;
         }).join('');
@@ -580,10 +721,11 @@ function renderizarTabelaFornecedores(lista) {
         const foneExibir = f.celular || f.telefone || '';
         const contatoLinha1 = f.contato_nome ? escaparHtmlForn(f.contato_nome) : (foneExibir ? escaparHtmlForn(foneExibir) : '<span class="text-slate-500">—</span>');
         const contatoLinha2 = (f.contato_nome && foneExibir) ? `<div class="text-xs text-slate-400 mt-0.5">${escaparHtmlForn(foneExibir)}</div>` : '';
+        const codExibir = f.codigo_legado ? f.codigo_legado : f.id;
 
         return `
             <tr class="hover:bg-slate-800/40 transition">
-                <td class="py-3 px-4 font-mono text-xs text-slate-400">#${f.id}</td>
+                <td class="py-3 px-4 font-mono text-xs text-slate-400">#${codExibir}</td>
                 <td class="py-3 px-4">
                     <div class="font-semibold text-slate-100">${escaparHtmlForn(f.razao_social)}</div>
                     ${subNome}
@@ -631,7 +773,8 @@ window.abrirModalFornecedor = function (fornecedor = null) {
     const checkboxes = document.querySelectorAll('input[name="fornModalidade"]');
 
     if (fornecedor) {
-        titulo.innerHTML = `<i class="fas fa-edit text-sky-400"></i> Editar Cadastro #${fornecedor.id}`;
+        const cod = fornecedor.codigo_legado || fornecedor.id;
+        titulo.innerHTML = `<i class="fas fa-edit text-sky-400"></i> Editar Cadastro #${cod}`;
         document.getElementById('fornId').value = fornecedor.id;
         document.getElementById('fornTipoPessoa').value = fornecedor.tipo_pessoa || 'Jurídica';
         document.getElementById('fornCpfCnpj').value = fornecedor.cpf_cnpj || '';
@@ -732,7 +875,6 @@ window.salvarFornecedor = async function (event) {
     const bancoConta = document.getElementById('fornBancoConta').value.trim() || null;
     const bancoTitular = document.getElementById('fornBancoTitular').value.trim() || null;
 
-    // Mantém resumo compatível na coluna antiga dados_bancarios
     const resumoBanco = [
         bancoCodigo ? `Cód ${bancoCodigo}` : '',
         bancoNome || '',
@@ -813,7 +955,10 @@ window.salvarFornecedor = async function (event) {
         }
 
         window.fecharModalFornecedor();
-        await window.carregarFornecedores();
+        await carregarKPIsFornecedoresBanco();
+        if (__modoExibicaoForn !== 'aguardando') {
+            await executarConsultaFornecedores(__paginaAtualForn);
+        }
     } catch (err) {
         console.error('[Clientes/Fornecedores] Erro ao salvar:', err);
         notificarForn('Erro ao salvar: ' + err.message, 'error');
@@ -862,7 +1007,8 @@ window.excluirFornecedor = async function (id) {
         if (error) throw error;
 
         notificarForn('Cadastro excluído com sucesso.', 'success');
-        await window.carregarFornecedores();
+        await carregarKPIsFornecedoresBanco();
+        await executarConsultaFornecedores(__paginaAtualForn);
     } catch (err) {
         console.error('[Clientes/Fornecedores] Erro ao excluir:', err);
         notificarForn('Erro ao excluir: ' + err.message, 'error');
