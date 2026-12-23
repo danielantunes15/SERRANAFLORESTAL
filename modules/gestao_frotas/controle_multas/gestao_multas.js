@@ -388,14 +388,21 @@
                     </td>
                     <td class="p-3 align-top text-center">
                         <span class="inline-block px-2.5 py-1 rounded-full border text-[11px] font-bold ${cob.cls}">${cob.label}</span>
+                        ${!peso && m.condutor_nome && m.status_cobranca !== 'ISENTO_EMPRESA' ? (
+                            m.termo_assinado_url
+                                ? `<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold"><i class="fas fa-check-circle"></i> Termo Assinado</span></div>`
+                                : `<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-semibold"><i class="fas fa-clock"></i> Sem Assinatura</span></div>`
+                        ) : ''}
                     </td>
                     <td class="p-3 align-top text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
+                            ${!peso && m.condutor_nome && m.status_cobranca !== 'ISENTO_EMPRESA' ? `<button type="button" onclick="window.GestaoMultasCtrl.anexarTermoAssinado(${m.id})" title="${m.termo_assinado_url ? 'Substituir Termo Assinado' : 'Anexar Termo Assinado (Evidência)'}" class="w-8 h-8 rounded-lg ${m.termo_assinado_url ? 'bg-slate-700 hover:bg-emerald-600 text-emerald-300 hover:text-white' : 'bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white'} cursor-pointer"><i class="fas fa-upload"></i></button>` : ''}
+                            ${m.termo_assinado_url ? `<button type="button" onclick="window.GestaoMultasCtrl.verTermoAssinado(${m.id})" title="Ver Evidência (Termo Assinado)" class="w-8 h-8 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-file-signature"></i></button>` : ''}
                             ${!peso && m.condutor_nome ? `<button type="button" onclick="window.GestaoMultasCtrl.abrirModalSinalizarRH(${m.id})" title="Sinalizar RH por E-mail / Gerar PDF" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-envelope"></i></button>` : ''}
                             ${!peso && m.condutor_nome ? `<button type="button" onclick="window.GestaoMultasCtrl.imprimirTermo(${m.id})" title="Emitir / Reimprimir Termo de Desconto" class="w-8 h-8 rounded-lg bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white cursor-pointer"><i class="fas fa-print"></i></button>` : ''}
                             ${m.status_cobranca === 'TERMO_ENVIADO' ? `<button type="button" onclick="window.GestaoMultasCtrl.atualizarStatusCobranca(${m.id}, 'EM_DESCONTO_FOLHA')" title="Enviar para Desconto em Folha" class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 cursor-pointer"><i class="fas fa-file-invoice-dollar"></i></button>` : ''}
                             ${(m.status_cobranca === 'TERMO_ENVIADO' || m.status_cobranca === 'EM_DESCONTO_FOLHA') ? `<button type="button" onclick="window.GestaoMultasCtrl.atualizarStatusCobranca(${m.id}, 'QUITADO')" title="Marcar como Quitado" class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-check-double"></i></button>` : ''}
-                            ${m.pdf_url ? `<button type="button" onclick="window.GestaoMultasCtrl.abrirPdf(${m.id})" title="Ver PDF" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"><i class="fas fa-file-pdf"></i></button>` : ''}
+                            ${m.pdf_url ? `<button type="button" onclick="window.GestaoMultasCtrl.abrirPdf(${m.id})" title="Ver PDF da Multa" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"><i class="fas fa-file-pdf"></i></button>` : ''}
                         </div>
                     </td>
                 </tr>`;
@@ -853,6 +860,120 @@
         notificar('Status atualizado', `AIT ${m.numero_ait}: ${STATUS_COBRANCA_CFG[novoStatus]?.label || novoStatus}.`, 'success');
     }
 
+    // ==================== EVIDÊNCIA: TERMO ASSINADO PELO COLABORADOR ====================
+    async function anexarTermoAssinado(id) {
+        const m = state.multas.find(x => Number(x.id) === Number(id));
+        const P = getP();
+        const sb = getSb();
+        if (!m || !P || !sb || !window.Swal) return;
+
+        const outrasMesmoCondutor = m.condutor_nome
+            ? state.multas.filter(x =>
+                x.condutor_nome === m.condutor_nome &&
+                isEmCobranca(x) &&
+                Number(x.id) !== Number(m.id)
+            )
+            : [];
+
+        const { value: formVal } = await window.Swal.fire({
+            title: m.termo_assinado_url ? `Substituir Termo Assinado — ${m.numero_ait}` : `Anexar Termo Assinado — ${m.numero_ait}`,
+            width: 520,
+            html: `
+                <div style="text-align:left; font-size:13px; color:#cbd5e1;">
+                    <div style="background:#020617; border:1px solid #334155; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+                        <div>Condutor: <b style="color:#fff;">${P.escHtml(m.condutor_nome || 'Não informado')}</b></div>
+                        <div style="margin-top:3px;">AIT: <b style="color:#fbbf24;">${P.escHtml(m.numero_ait)}</b> • Placa: <b>${P.escHtml(m.placa)}</b></div>
+                        ${m.termo_assinado_url ? `<div style="margin-top:6px; font-size:11px; color:#34d399;"><i class="fas fa-check-circle"></i> Já possui anexo: ${P.escHtml(m.termo_assinado_nome || 'Termo Assinado')}</div>` : ''}
+                    </div>
+                    <label style="display:block; margin-bottom:6px; font-weight:bold;">Arquivo do Termo Assinado (PDF ou Foto) *</label>
+                    <input type="file" id="gmSwArquivoTermo" accept=".pdf,image/*" style="width:100%; padding:10px; border-radius:8px; background:#1e293b; color:#fff; border:1px dashed #475569; box-sizing:border-box;">
+                    <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Formatos aceitos: PDF, JPG, PNG ou WEBP (máx. 15 MB).</div>
+                    ${outrasMesmoCondutor.length > 0 ? `
+                    <label style="display:flex; align-items:flex-start; gap:8px; margin-top:12px; padding:10px; border-radius:8px; background:#0f172a; border:1px solid #334155; cursor:pointer;">
+                        <input type="checkbox" id="gmSwAplicarLote" checked style="margin-top:2px; accent-color:#10b981;">
+                        <span style="font-size:12px; color:#e2e8f0;">
+                            Vincular também às outras <b>${outrasMesmoCondutor.length}</b> multa(s) em cobrança de <b>${P.escHtml(m.condutor_nome)}</b> (termo em lote)
+                        </span>
+                    </label>` : ''}
+                </div>`,
+            showCancelButton: true,
+            confirmButtonText: 'Salvar Evidência',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#059669',
+            background: '#0f172a',
+            color: '#f8fafc',
+            preConfirm: () => {
+                const inp = document.getElementById('gmSwArquivoTermo');
+                const file = inp?.files?.[0];
+                if (!file) return window.Swal.showValidationMessage('Selecione o PDF ou a foto do termo assinado.');
+                if (file.size > 15 * 1024 * 1024) return window.Swal.showValidationMessage('O arquivo excede o limite de 15 MB.');
+                const aplicarLote = Boolean(document.getElementById('gmSwAplicarLote')?.checked);
+                return { file, aplicarLote };
+            }
+        });
+
+        if (!formVal) return;
+
+        window.Swal.fire({
+            title: 'Enviando evidência...',
+            text: 'Salvando arquivo no servidor...',
+            allowOutsideClick: false,
+            didOpen: () => window.Swal.showLoading(),
+            background: '#0f172a',
+            color: '#f8fafc'
+        });
+
+        try {
+            const { file, aplicarLote } = formVal;
+            const ext = (file.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const aitLimpo = String(m.numero_ait || m.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+            const caminho = `termos_assinados/${aitLimpo}_${Date.now()}.${ext}`;
+
+            const { error: upErr } = await sb.storage
+                .from('multas_termos')
+                .upload(caminho, file, { upsert: true, contentType: file.type || 'application/octet-stream' });
+
+            if (upErr) throw upErr;
+
+            const { data: pub } = sb.storage.from('multas_termos').getPublicUrl(caminho);
+            const urlPublica = pub?.publicUrl;
+            if (!urlPublica) throw new Error('Não foi possível gerar a URL pública do arquivo.');
+
+            const idsAtualizar = aplicarLote
+                ? [m.id, ...outrasMesmoCondutor.map(x => x.id)]
+                : [m.id];
+
+            const { error: dbErr } = await sb.from('frotas_multas').update({
+                termo_assinado_url: urlPublica,
+                termo_assinado_nome: file.name,
+                termo_assinado_em: new Date().toISOString(),
+                termo_assinado_por: getUsuarioNome(),
+                atualizado_por: getUsuarioNome()
+            }).in('id', idsAtualizar);
+
+            if (dbErr) throw dbErr;
+
+            await carregarDados();
+            notificar(
+                'Evidência salva!',
+                idsAtualizar.length > 1
+                    ? `Termo assinado vinculado a ${idsAtualizar.length} multas de ${m.condutor_nome}.`
+                    : `Termo assinado anexado ao AIT ${m.numero_ait}.`,
+                'success'
+            );
+        } catch (err) {
+            notificar('Erro ao anexar evidência', err.message || 'Falha no envio do arquivo.', 'error');
+        }
+    }
+
+    function verTermoAssinado(id) {
+        const m = state.multas.find(x => Number(x.id) === Number(id));
+        if (!m?.termo_assinado_url) {
+            return notificar('Sem evidência', 'Nenhum termo assinado foi anexado para esta multa ainda.', 'info');
+        }
+        abrirPdfUrl(m.termo_assinado_url, `Termo Assinado — AIT ${m.numero_ait} (${m.condutor_nome || m.placa})`);
+    }
+
     // ==================== EXPORTAÇÕES ====================
     function exportarExcel() {
         const P = getP();
@@ -868,7 +989,8 @@
             'Parcelas': m.parcelas_cobranca || 1,
             'Início Desconto': m.mes_inicio_desconto || '',
             'Gestor do Setor': m.aprovado_gestor_por || '',
-            'Status Cobrança': STATUS_COBRANCA_CFG[m.status_cobranca]?.label || m.status_cobranca || ''
+            'Status Cobrança': STATUS_COBRANCA_CFG[m.status_cobranca]?.label || m.status_cobranca || '',
+            'Termo Assinado': m.termo_assinado_url ? 'Sim' : 'Não'
         })));
         const wb = window.XLSX.utils.book_new();
         window.XLSX.utils.book_append_sheet(wb, ws, 'Gestao_Multas');
@@ -899,6 +1021,7 @@
     window.GestaoMultasCtrl = {
         carregarDados, mudarAba, aplicarFiltros, limparFiltros,
         aprovarLoteCondutor, aprovarIndividual, isentarEmpresa, atualizarStatusCobranca,
+        anexarTermoAssinado, verTermoAssinado,
         abrirModalSinalizarRH, fecharModalSinalizarRH, atualizarEscopoRH,
         gerarPdfSinalizacaoRH, copiarTextoRH, enviarEmailRH,
         exportarExcel, exportarPDF,
