@@ -424,6 +424,12 @@
     }
 
     // ==================== 4. IMPRESSÃO INDIVIDUAL E EM LOTE (VALOR CHEIO) ====================
+    function formatarCpfTermo(cpf) {
+        const d = String(cpf || '').replace(/\D/g, '');
+        if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        return cpf || '______________________';
+    }
+
     function imprimirAutorizacaoDescontoFolha(m, nomeFilial = '') {
         if (m) imprimirAutorizacaoLoteCondutor([m], nomeFilial);
     }
@@ -431,88 +437,374 @@
     function imprimirAutorizacaoLoteCondutor(multasLista, nomeFilial = '') {
         const lista = Array.isArray(multasLista) ? multasLista.filter(Boolean) : [];
         if (!lista.length) return;
-        const win = window.open('', '_blank', 'width=880,height=940');
+        const win = window.open('', '_blank', 'width=900,height=960');
         if (!win) { alert('Permita pop-ups para imprimir a autorização.'); return; }
 
         const ref = lista[0];
         const valorTotalCheio = lista.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
+        const totalPontos = lista.reduce((acc, x) => acc + Number(x.pontos || 0), 0);
         const parcelas = Math.max(1, parseInt(ref.parcelas_cobranca || 1, 10));
         const valorParcela = valorTotalCheio / parcelas;
         const valorDobroNIC = valorTotalCheio * 2;
         const todosIdentificados = lista.every(x => Boolean(x.condutor_identificado));
-        const markSim = todosIdentificados ? 'X' : '&nbsp;&nbsp;';
-        const markNao = !todosIdentificados ? 'X' : '&nbsp;&nbsp;';
         const hojeExtenso = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+        const dataEmissaoCurta = new Date().toLocaleDateString('pt-BR');
         const mesInicio = ref.mes_inicio_desconto || '______/2026';
         const listaAits = lista.map(x => x.numero_ait).join(', ');
+        const cpfFormatado = formatarCpfTermo(ref.condutor_doc);
+        const rgFormatado = ref.condutor_rg || '__________________';
+        const nomeGestor = String(ref.aprovado_gestor_por || 'Gestor do Setor').replace(/\./g, ' ');
+        const filialTexto = nomeFilial || 'Mucuri / BA';
+        const logoUrl = new URL('assets/logoverde.png', window.location.href).href;
 
         const linhasTabela = lista.map(x => `
             <tr>
-                <td><b>${escHtml(x.numero_ait)}</b></td><td>${escHtml(x.placa)}</td>
-                <td>${fmtDataBR(x.data_infracao)} ${escHtml(x.hora_infracao || '')}</td>
-                <td>[${escHtml(x.codigo_infracao || '-')}] ${escHtml((x.descricao_infracao || '-').slice(0, 65))}</td>
-                <td style="text-align:center;">${x.pontos || 0}</td><td style="text-align:right;"><b>${fmtMoeda(x.valor_multa)}</b></td>
+                <td style="font-weight:700; color:#0f172a;">${escHtml(x.numero_ait)}</td>
+                <td style="font-weight:700;">${escHtml(x.placa)}</td>
+                <td style="white-space:nowrap;">${fmtDataBR(x.data_infracao)}<br><span style="color:#64748b; font-size:10px;">${escHtml(x.hora_infracao || '')}</span></td>
+                <td><b>[${escHtml(x.codigo_infracao || '-')}]</b> ${escHtml((x.descricao_infracao || '-').slice(0, 85))}</td>
+                <td style="text-align:center; font-weight:700;">${x.pontos || 0}</td>
+                <td style="text-align:right; font-weight:700; white-space:nowrap;">${fmtMoeda(x.valor_multa)}</td>
             </tr>`).join('');
 
         win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
             <title>Autorização de Desconto em Folha - ${escHtml(ref.condutor_nome || listaAits)}</title>
             <style>
-                body { font-family: Arial, sans-serif; color: #111; padding: 38px 44px; line-height: 1.6; font-size: 13px; }
-                .header { text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 20px; }
-                .header h2 { margin: 0; font-size: 16px; text-transform: uppercase; }
-                .header p { margin: 4px 0 0; font-size: 12px; color: #444; }
-                table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 11.5px; }
-                th, td { border: 1px solid #333; padding: 6px 8px; text-align: left; }
-                th { background: #f1f5f9; text-transform: uppercase; font-size: 10.5px; }
-                .assinaturas { margin-top: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; text-align: center; }
-                .linha { border-top: 1px solid #111; padding-top: 6px; font-size: 12px; }
-                .testemunhas { margin-top: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 38px; font-size: 12px; }
-                @media print { .no-print { display: none; } }
+                @page { size: A4 portrait; margin: 12mm 14mm; }
+                * { box-sizing: border-box; }
+                body {
+                    font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+                    color: #1e293b;
+                    background: #f1f5f9;
+                    margin: 0;
+                    padding: 20px;
+                    font-size: 12px;
+                    line-height: 1.5;
+                }
+                .sheet {
+                    max-width: 794px;
+                    margin: 0 auto;
+                    background: #ffffff;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 8px;
+                    padding: 28px 34px 24px;
+                    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+                }
+                .doc-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 16px;
+                    border-bottom: 2.5px solid #065f46;
+                    padding-bottom: 14px;
+                    margin-bottom: 18px;
+                }
+                .doc-header-left { display: flex; align-items: center; gap: 14px; }
+                .doc-logo { height: 46px; width: auto; object-fit: contain; }
+                .company-name { font-size: 14px; font-weight: 800; color: #064e3b; letter-spacing: 0.3px; margin: 0; }
+                .company-sub { font-size: 10.5px; color: #475569; margin: 2px 0 0; }
+                .doc-meta { text-align: right; font-size: 10.5px; color: #475569; }
+                .doc-badge {
+                    display: inline-block;
+                    background: #ecfdf5;
+                    color: #065f46;
+                    border: 1px solid #a7f3d0;
+                    font-weight: 800;
+                    font-size: 10px;
+                    padding: 3px 9px;
+                    border-radius: 999px;
+                    text-transform: uppercase;
+                    letter-spacing: 0.4px;
+                    margin-bottom: 4px;
+                }
+                .doc-title {
+                    text-align: center;
+                    font-size: 15px;
+                    font-weight: 800;
+                    text-transform: uppercase;
+                    letter-spacing: 0.6px;
+                    color: #0f172a;
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 6px;
+                    padding: 9px 12px;
+                    margin: 0 0 16px;
+                }
+                .section-label {
+                    font-size: 10px;
+                    font-weight: 800;
+                    text-transform: uppercase;
+                    letter-spacing: 0.6px;
+                    color: #065f46;
+                    margin: 14px 0 6px;
+                }
+                .info-grid {
+                    display: grid;
+                    grid-template-columns: 2fr 1fr 1fr;
+                    gap: 8px;
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 6px;
+                    padding: 10px 12px;
+                }
+                .info-item small { display: block; font-size: 9.5px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+                .info-item strong { font-size: 12px; color: #0f172a; }
+                .summary-strip {
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 8px;
+                    margin-top: 10px;
+                }
+                .sum-box {
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    padding: 8px 10px;
+                    background: #fff;
+                }
+                .sum-box.highlight {
+                    background: #ecfdf5;
+                    border-color: #6ee7b7;
+                }
+                .sum-box small { display: block; font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+                .sum-box strong { font-size: 13px; color: #0f172a; }
+                .sum-box.highlight strong { color: #065f46; font-size: 14px; }
+                .declaration {
+                    text-align: justify;
+                    margin: 12px 0;
+                    font-size: 11.8px;
+                    color: #1e293b;
+                }
+                .check-row {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 12px;
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 6px;
+                    padding: 8px 12px;
+                    margin: 10px 0;
+                    font-size: 11.5px;
+                }
+                .chk-box {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 5px;
+                    font-weight: 700;
+                    margin-left: 12px;
+                }
+                .chk-sq {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 15px;
+                    height: 15px;
+                    border: 1.5px solid #0f172a;
+                    border-radius: 3px;
+                    font-size: 11px;
+                    font-weight: 900;
+                }
+                .legal-note {
+                    background: #fffbeb;
+                    border-left: 3.5px solid #d97706;
+                    border-top: 1px solid #fde68a;
+                    border-right: 1px solid #fde68a;
+                    border-bottom: 1px solid #fde68a;
+                    border-radius: 0 6px 6px 0;
+                    padding: 8px 12px;
+                    font-size: 11px;
+                    color: #78350f;
+                    text-align: justify;
+                    margin: 10px 0 14px;
+                }
+                table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 11px; }
+                th {
+                    background: #0f172a;
+                    color: #ffffff;
+                    text-transform: uppercase;
+                    font-size: 9.5px;
+                    letter-spacing: 0.4px;
+                    padding: 7px 8px;
+                    text-align: left;
+                    border: 1px solid #0f172a;
+                }
+                td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
+                tbody tr:nth-child(even) { background: #f8fafc; }
+                tfoot td {
+                    background: #ecfdf5;
+                    border: 1px solid #a7f3d0;
+                    color: #064e3b;
+                    font-weight: 800;
+                    padding: 8px;
+                }
+                .local-data {
+                    text-align: right;
+                    font-size: 11.5px;
+                    color: #334155;
+                    margin: 16px 0 38px;
+                }
+                .assinaturas {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 42px;
+                    text-align: center;
+                    margin-bottom: 30px;
+                }
+                .sig-line {
+                    border-top: 1.2px solid #334155;
+                    padding-top: 6px;
+                }
+                .sig-name { font-size: 11.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; }
+                .sig-role { font-size: 10px; color: #64748b; }
+                .testemunhas {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 42px;
+                    font-size: 10.5px;
+                    color: #475569;
+                    border-top: 1px dashed #cbd5e1;
+                    padding-top: 14px;
+                }
+                .test-item div { margin-top: 8px; }
+                .doc-footer {
+                    margin-top: 18px;
+                    padding-top: 8px;
+                    border-top: 1px solid #e2e8f0;
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 9.5px;
+                    color: #94a3b8;
+                }
+                .no-print { text-align: center; margin-top: 18px; }
+                .btn-print {
+                    background: #065f46;
+                    color: #fff;
+                    border: none;
+                    border-radius: 8px;
+                    padding: 10px 24px;
+                    font-size: 12px;
+                    font-weight: 700;
+                    cursor: pointer;
+                    text-transform: uppercase;
+                    letter-spacing: 0.4px;
+                }
+                .btn-print:hover { background: #047857; }
+                @media print {
+                    body { background: #fff; padding: 0; }
+                    .sheet { border: none; border-radius: 0; box-shadow: none; padding: 0; max-width: 100%; }
+                    .no-print { display: none !important; }
+                }
             </style></head><body>
-            <div class="header">
-                <h2>Autorização para Desconto em Folha de Pagamento</h2>
-                <p>SERRANALOG FLORESTAL LTDA — CNPJ: 64.120.338/0001-60 ${nomeFilial ? ' | Filial: ' + escHtml(nomeFilial) : ''}</p>
+            <div class="sheet">
+                <div class="doc-header">
+                    <div class="doc-header-left">
+                        <img src="${logoUrl}" alt="Serranalog Florestal" class="doc-logo" onerror="this.style.display='none'">
+                        <div>
+                            <p class="company-name">SERRANALOG FLORESTAL LTDA</p>
+                            <p class="company-sub">CNPJ: 64.120.338/0001-60 • Gestão de Frotas</p>
+                            <p class="company-sub">Filial: <b>${escHtml(filialTexto)}</b></p>
+                        </div>
+                    </div>
+                    <div class="doc-meta">
+                        <div class="doc-badge">Termo de Desconto</div><br>
+                        Emissão: <b>${dataEmissaoCurta}</b><br>
+                        Qtd. Autos: <b>${lista.length}</b>
+                    </div>
+                </div>
+
+                <h1 class="doc-title">Autorização para Desconto em Folha de Pagamento</h1>
+
+                <div class="section-label">1. Identificação do Colaborador</div>
+                <div class="info-grid">
+                    <div class="info-item"><small>Nome Completo</small><strong>${escHtml(ref.condutor_nome || '________________________________________')}</strong></div>
+                    <div class="info-item"><small>CPF</small><strong>${escHtml(cpfFormatado)}</strong></div>
+                    <div class="info-item"><small>RG</small><strong>${escHtml(rgFormatado)}</strong></div>
+                </div>
+
+                <div class="section-label">2. Condições do Desconto</div>
+                <div class="summary-strip">
+                    <div class="sum-box highlight"><small>Valor Total (Cheio)</small><strong>${fmtMoeda(valorTotalCheio)}</strong></div>
+                    <div class="sum-box"><small>Parcelamento</small><strong>${parcelas}x de ${fmtMoeda(valorParcela)}</strong></div>
+                    <div class="sum-box"><small>Início Previsto</small><strong>${escHtml(mesInicio)}</strong></div>
+                    <div class="sum-box"><small>Pontuação Total</small><strong>${totalPontos} ponto(s)</strong></div>
+                </div>
+
+                <p class="declaration">
+                    Eu, <b>${escHtml(ref.condutor_nome || '________________________________________')}</b>, acima qualificado(a),
+                    autorizo expressamente a <b>SERRANALOG FLORESTAL LTDA</b> a efetuar o desconto em minha folha de pagamento no valor
+                    total integral de <b>${fmtMoeda(valorTotalCheio)}</b>, em <b>${parcelas}</b> parcela(s) igual(is) de <b>${fmtMoeda(valorParcela)}</b>,
+                    com início previsto na competência de <b>${escHtml(mesInicio)}</b>, referente ${lista.length > 1 ? `às <b>${lista.length}</b> infrações de trânsito dos autos` : 'à infração de trânsito do auto'}
+                    <b>${escHtml(listaAits)}</b>. Autorizo, ainda, o desconto de eventual saldo remanescente em caso de rescisão contratual, respeitados os limites previstos em lei.
+                </p>
+
+                <div class="check-row">
+                    <span><b>Identificação do condutor infrator realizada na(s) multa(s)?</b></span>
+                    <div>
+                        <span class="chk-box"><span class="chk-sq">${todosIdentificados ? 'X' : '&nbsp;'}</span> SIM</span>
+                        <span class="chk-box"><span class="chk-sq">${!todosIdentificados ? 'X' : '&nbsp;'}</span> NÃO</span>
+                    </div>
+                </div>
+
+                <div class="legal-note">
+                    <b>Ciência Legal (Art. 257, § 8º do CTB — Lei nº 9.503/97):</b> Fica esclarecido que, nos casos de não indicação do condutor infrator dentro do prazo legal,
+                    incidirá a penalidade por não identificação do condutor (NIC) em dobro, totalizando <b>${fmtMoeda(valorDobroNIC)}</b>.
+                </div>
+
+                <div class="section-label">3. Relação da(s) Infração(ões)</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>AIT</th>
+                            <th>Placa</th>
+                            <th>Ocorrido</th>
+                            <th>Infração</th>
+                            <th style="text-align:center;">Pts</th>
+                            <th style="text-align:right;">Valor Cheio</th>
+                        </tr>
+                    </thead>
+                    <tbody>${linhasTabela}</tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="5" style="text-align:right;">TOTAL INTEGRAL A DESCONTAR (${parcelas}x de ${fmtMoeda(valorParcela)}):</td>
+                            <td style="text-align:right; white-space:nowrap;">${fmtMoeda(valorTotalCheio)}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                <div class="local-data">${escHtml(filialTexto)}, ${hojeExtenso}.</div>
+
+                <div class="assinaturas">
+                    <div class="sig-line">
+                        <div class="sig-name">${escHtml(ref.condutor_nome || 'Nome do Funcionário')}</div>
+                        <div class="sig-role">Funcionário / Condutor • CPF: ${escHtml(cpfFormatado)}</div>
+                    </div>
+                    <div class="sig-line">
+                        <div class="sig-name">${escHtml(nomeGestor)}</div>
+                        <div class="sig-role">Gestor do Setor</div>
+                    </div>
+                </div>
+
+                <div class="testemunhas">
+                    <div class="test-item">
+                        <b>1ª Testemunha</b>
+                        <div>Nome: ____________________________________</div>
+                        <div>CPF / RG: _________________________________</div>
+                    </div>
+                    <div class="test-item">
+                        <b>2ª Testemunha</b>
+                        <div>Nome: ____________________________________</div>
+                        <div>CPF / RG: _________________________________</div>
+                    </div>
+                </div>
+
+                <div class="doc-footer">
+                    <span>SGC — Serranalog Florestal LTDA</span>
+                    <span>Documento gerado eletronicamente em ${dataEmissaoCurta}</span>
+                </div>
             </div>
-            <p style="text-align: justify;">
-                Eu, <b>${escHtml(ref.condutor_nome || '________________________________________')}</b>,
-                portador(a) do RG nº <b>${escHtml(ref.condutor_rg || '__________________')}</b>
-                e CPF <b>${escHtml(ref.condutor_doc || '____________________')}</b>,
-                autorizo o desconto em minha folha de pagamento no valor total (integral) de <b>${fmtMoeda(valorTotalCheio)}</b>,
-                referente ${lista.length > 1 ? `às <b>${lista.length}</b> infrações de trânsito dos autos:` : 'à infração de trânsito do auto:'}
-                <b>${escHtml(listaAits)}</b>.
-            </p>
-            <p><b>Identificação do condutor realizada na(s) multa(s)?</b> &nbsp; ( ${markSim} ) SIM &nbsp;&nbsp;&nbsp; ( ${markNao} ) NÃO</p>
-            <p style="text-align: justify;">
-                Fica esclarecido que, nos casos de não indicação do condutor infrator dentro do prazo legal,
-                incidirá a penalidade por não identificação (NIC) em dobro, conforme previsto no art. 257, § 8º do
-                Código de Trânsito Brasileiro (Lei nº 9.503/97), totalizando <b>${fmtMoeda(valorDobroNIC)}</b>.
-            </p>
-            <p style="text-align: justify;">
-                Declaro ciência de que o montante integral acima autorizado será descontado em <b>${parcelas}</b> parcela(s) igual(is) de
-                <b>${fmtMoeda(valorParcela)}</b> no holerite, com início previsto na competência de <b>${escHtml(mesInicio)}</b>,
-                autorizando ainda o desconto do saldo remanescente em eventual rescisão contratual, respeitados os limites legais.
-            </p>
-            <table>
-                <thead><tr><th>AIT</th><th>Placa</th><th>Ocorrido</th><th>Infração</th><th style="text-align:center;">Pts</th><th style="text-align:right;">Valor Cheio</th></tr></thead>
-                <tbody>
-                    ${linhasTabela}
-                    <tr style="background:#f1f5f9;">
-                        <td colspan="5" style="text-align:right;"><b>TOTAL INTEGRAL A DESCONTAR (${parcelas}x de ${fmtMoeda(valorParcela)}):</b></td>
-                        <td style="text-align:right;"><b>${fmtMoeda(valorTotalCheio)}</b></td>
-                    </tr>
-                </tbody>
-            </table>
-            <p style="margin-top: 22px;">${escHtml(nomeFilial || 'Mucuri/BA')}, ${hojeExtenso}.</p>
-            <div class="assinaturas">
-                <div class="linha"><b>${escHtml(ref.condutor_nome || 'Nome do Funcionário')}</b><br>Funcionário / Condutor</div>
-                <div class="linha"><b>${escHtml(ref.aprovado_gestor_por || 'Gestor do Setor')}</b><br>Gestor do Setor</div>
-            </div>
-            <div class="testemunhas">
-                <div>1ª Testemunha: ___________________________<br>RG: ___________________________</div>
-                <div>2ª Testemunha: ___________________________<br>RG: ___________________________</div>
-            </div>
-            <div class="no-print" style="text-align:center; margin-top:28px;">
-                <button onclick="window.print()" style="padding:10px 22px; font-weight:bold; cursor:pointer;">Imprimir Autorização</button>
+
+            <div class="no-print">
+                <button class="btn-print" onclick="window.print()">Imprimir / Salvar em PDF</button>
             </div>
             </body></html>`);
         win.document.close();

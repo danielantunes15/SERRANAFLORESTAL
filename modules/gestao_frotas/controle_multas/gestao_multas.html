@@ -12,6 +12,8 @@
     #moduloGestaoMultas .gm-btn { border: none; border-radius: 9px; padding: 8px 14px; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; transition: all 0.15s ease; }
     #moduloGestaoMultas .gm-btn-emerald { background: linear-gradient(135deg, #059669, #10b981); color: #fff; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25); }
     #moduloGestaoMultas .gm-btn-emerald:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    #moduloGestaoMultas .gm-btn-sky { background: rgba(14, 165, 233, 0.18); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+    #moduloGestaoMultas .gm-btn-sky:hover { background: #0284c7; color: #fff; }
     #moduloGestaoMultas .gm-btn-amber { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); color: #fcd34d; }
     #moduloGestaoMultas .gm-btn-amber:hover { background: #f59e0b; color: #0f172a; }
     #moduloGestaoMultas .gm-btn-group { display: inline-flex; align-items: center; gap: 4px; background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 10px; padding: 3px; }
@@ -71,13 +73,16 @@
                     <i class="fas fa-chevron-right" style="font-size:9px; color:#475569;"></i>
                     <span class="gm-step-chip" style="color:#fcd34d;">2. Solicitar Cobrança / Parcelas</span>
                     <i class="fas fa-chevron-right" style="font-size:9px; color:#475569;"></i>
-                    <span class="gm-step-chip" style="color:#6ee7b7;">3. Emitir Termo & Desconto em Folha</span>
+                    <span class="gm-step-chip" style="color:#6ee7b7;">3. Emitir Termo & Sinalizar RH</span>
                 </div>
             </div>
         </div>
         <div class="gm-actions">
+            <button type="button" onclick="window.GestaoMultasCtrl.abrirModalSinalizarRH()" class="gm-btn gm-btn-sky" title="Enviar e-mail de sinalização para o RH com resumo dos descontos">
+                <i class="fas fa-envelope-open-text"></i> Sinalizar RH (E-mail)
+            </button>
             <button type="button" onclick="window.navegarPara('frota_controle_multas')" class="gm-btn gm-btn-amber" title="Ir para Importação e Identificação de Condutor">
-                <i class="fas fa-file-invoice-dollar"></i> Ir para Controle de Multas
+                <i class="fas fa-file-invoice-dollar"></i> Controle de Multas
             </button>
             <div class="gm-btn-group">
                 <button type="button" onclick="window.GestaoMultasCtrl.exportarExcel()" class="gm-btn-ghost" style="color:#34d399;" title="Exportar Excel"><i class="fas fa-file-excel"></i> Excel</button>
@@ -299,6 +304,76 @@
                         <tbody id="gmIndInfracoes" class="divide-y divide-slate-800/70"></tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: SINALIZAÇÃO PARA O RH (E-MAIL + PDF) -->
+<div id="modalSinalizarRH" onclick="if(event.target === this) window.GestaoMultasCtrl.fecharModalSinalizarRH()" class="fixed inset-0 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" style="z-index: 9992;">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden" style="max-height: 90vh; display: flex; flex-direction: column;">
+        <div class="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800" style="flex-shrink: 0;">
+            <div>
+                <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+                    <i class="fas fa-envelope-open-text text-sky-400"></i> Sinalizar RH — Desconto em Folha
+                </h3>
+                <p id="gmRhSubtitulo" class="text-xs text-slate-400 mt-0.5">Prepare o e-mail e gere o PDF resumo para anexar ao envio.</p>
+            </div>
+            <button type="button" onclick="window.GestaoMultasCtrl.fecharModalSinalizarRH()" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center text-base cursor-pointer transition">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="p-5 space-y-4 text-xs" style="flex: 1; overflow-y: auto; min-height: 0;">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-slate-400 font-bold uppercase text-[10px] mb-1">Escopo da Sinalização</label>
+                    <select id="gmRhEscopo" onchange="window.GestaoMultasCtrl.atualizarEscopoRH()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold">
+                        <option value="unica">Apenas a multa selecionada</option>
+                        <option value="condutor">Todas em cobrança deste condutor</option>
+                        <option value="todas_cobranca">Todas as multas em cobrança (Lote Geral)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-400 font-bold uppercase text-[10px] mb-1">E-mail do RH (salvo automaticamente)</label>
+                    <input type="email" id="gmRhEmailDestino" placeholder="rh@serranalog.com.br" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white">
+                </div>
+            </div>
+
+            <div id="gmRhResumoBanner" class="bg-slate-950/70 border border-sky-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+
+            <div>
+                <label class="block text-slate-400 font-bold uppercase text-[10px] mb-1">Assunto do E-mail</label>
+                <input type="text" id="gmRhAssunto" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold">
+            </div>
+
+            <div>
+                <label class="block text-slate-400 font-bold uppercase text-[10px] mb-1">Resumo / Corpo do E-mail (editável)</label>
+                <textarea id="gmRhCorpo" rows="10" class="w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 font-mono text-xs leading-relaxed"></textarea>
+            </div>
+
+            <label class="flex items-center gap-2 text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="gmRhMarcarFolha" checked class="w-4 h-4 accent-emerald-500">
+                <span>Ao clicar em <b>Abrir E-mail</b>, atualizar status da(s) multa(s) para <b class="text-sky-300">Em Desconto Folha</b></span>
+            </label>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-4 bg-slate-950 border-t border-slate-800" style="flex-shrink: 0;">
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="window.GestaoMultasCtrl.gerarPdfSinalizacaoRH('escopo')" class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white text-xs font-bold cursor-pointer transition">
+                    <i class="fas fa-file-pdf mr-1.5"></i> Gerar PDF do Escopo
+                </button>
+                <button type="button" onclick="window.GestaoMultasCtrl.gerarPdfSinalizacaoRH('todas')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition">
+                    <i class="fas fa-copy mr-1.5"></i> PDF de Todas em Cobrança
+                </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="window.GestaoMultasCtrl.copiarTextoRH()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition">
+                    <i class="fas fa-clipboard mr-1.5"></i> Copiar Texto
+                </button>
+                <button type="button" onclick="window.GestaoMultasCtrl.enviarEmailRH()" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer transition">
+                    <i class="fas fa-paper-plane mr-1.5"></i> Abrir E-mail
+                </button>
             </div>
         </div>
     </div>

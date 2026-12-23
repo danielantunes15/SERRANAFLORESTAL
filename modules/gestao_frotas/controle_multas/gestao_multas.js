@@ -2,12 +2,15 @@
 (function () {
     'use strict';
 
+    const LS_EMAIL_RH = 'sgc_multas_email_rh';
+
     const state = {
         multas: [],
         filtradas: [],
         filiais: [],
         mapaFiliais: {},
-        abaAtiva: 'pendentes_gestor'
+        abaAtiva: 'pendentes_gestor',
+        rhMultaRefId: null
     };
 
     const STATUS_COBRANCA_CFG = {
@@ -46,6 +49,13 @@
         if (P?.abrirVisualizadorPdf) return P.abrirVisualizadorPdf(url, titulo);
         if (!url) return notificar('Sem PDF', 'Esta multa não possui PDF anexado.', 'info');
         window.open(url, '_blank');
+    }
+
+    if (!window.__gmKeyBound) {
+        window.__gmKeyBound = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') fecharModalSinalizarRH();
+        });
     }
 
     // ==================== CARREGAMENTO ====================
@@ -319,8 +329,9 @@
                     </td>
                     <td class="p-3 align-top text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
+                            ${!peso && m.condutor_nome ? `<button type="button" onclick="window.GestaoMultasCtrl.abrirModalSinalizarRH(${m.id})" title="Sinalizar RH por E-mail / Gerar PDF" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-envelope"></i></button>` : ''}
                             ${!peso && m.condutor_nome ? `<button type="button" onclick="window.GestaoMultasCtrl.imprimirTermo(${m.id})" title="Emitir / Reimprimir Termo de Desconto" class="w-8 h-8 rounded-lg bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white cursor-pointer"><i class="fas fa-print"></i></button>` : ''}
-                            ${m.status_cobranca === 'TERMO_ENVIADO' ? `<button type="button" onclick="window.GestaoMultasCtrl.atualizarStatusCobranca(${m.id}, 'EM_DESCONTO_FOLHA')" title="Enviar para Desconto em Folha" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-file-invoice-dollar"></i></button>` : ''}
+                            ${m.status_cobranca === 'TERMO_ENVIADO' ? `<button type="button" onclick="window.GestaoMultasCtrl.atualizarStatusCobranca(${m.id}, 'EM_DESCONTO_FOLHA')" title="Enviar para Desconto em Folha" class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 cursor-pointer"><i class="fas fa-file-invoice-dollar"></i></button>` : ''}
                             ${(m.status_cobranca === 'TERMO_ENVIADO' || m.status_cobranca === 'EM_DESCONTO_FOLHA') ? `<button type="button" onclick="window.GestaoMultasCtrl.atualizarStatusCobranca(${m.id}, 'QUITADO')" title="Marcar como Quitado" class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-check-double"></i></button>` : ''}
                             ${m.pdf_url ? `<button type="button" onclick="window.GestaoMultasCtrl.abrirPdf(${m.id})" title="Ver PDF" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"><i class="fas fa-file-pdf"></i></button>` : ''}
                         </div>
@@ -386,6 +397,213 @@
                 <td class="py-2 text-center">${r.qtd}</td>
                 <td class="py-2 text-right font-bold text-rose-400">${P.fmtMoeda(r.total)}</td>
             </tr>`), 3);
+    }
+
+    // ==================== SINALIZAÇÃO PARA O RH (E-MAIL + PDF) ====================
+    function obterMultasEscopoRH(escopo) {
+        const ref = state.rhMultaRefId ? state.multas.find(x => Number(x.id) === Number(state.rhMultaRefId)) : null;
+        if (escopo === 'unica' && ref) return [ref];
+        if (escopo === 'condutor' && ref?.condutor_nome) {
+            return state.multas.filter(m =>
+                m.condutor_nome === ref.condutor_nome &&
+                (isEmCobranca(m) || Number(m.id) === Number(ref.id))
+            );
+        }
+        return state.multas.filter(isEmCobranca);
+    }
+
+    function abrirModalSinalizarRH(id = null) {
+        const modal = document.getElementById('modalSinalizarRH');
+        if (!modal) return;
+
+        state.rhMultaRefId = id;
+        const selEscopo = document.getElementById('gmRhEscopo');
+        const emailSalvo = localStorage.getItem(LS_EMAIL_RH) || '';
+        setVal('gmRhEmailDestino', emailSalvo);
+
+        if (selEscopo) {
+            const optUnica = selEscopo.querySelector('option[value="unica"]');
+            const optCond = selEscopo.querySelector('option[value="condutor"]');
+            if (id) {
+                if (optUnica) optUnica.disabled = false;
+                if (optCond) optCond.disabled = false;
+                selEscopo.value = 'unica';
+            } else {
+                if (optUnica) optUnica.disabled = true;
+                if (optCond) optCond.disabled = true;
+                selEscopo.value = 'todas_cobranca';
+            }
+        }
+
+        atualizarEscopoRH();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function fecharModalSinalizarRH() {
+        const modal = document.getElementById('modalSinalizarRH');
+        if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    }
+
+    function atualizarEscopoRH() {
+        const P = getP();
+        const escopo = getVal('gmRhEscopo') || 'todas_cobranca';
+        const lista = obterMultasEscopoRH(escopo);
+        const banner = document.getElementById('gmRhResumoBanner');
+
+        if (!lista.length) {
+            if (banner) banner.innerHTML = `<span class="text-amber-300 font-bold"><i class="fas fa-exclamation-triangle mr-1"></i> Nenhuma multa em cobrança encontrada para este escopo.</span>`;
+            setVal('gmRhAssunto', 'Sinalização de Desconto em Folha — Multas de Trânsito');
+            setVal('gmRhCorpo', 'Nenhuma multa selecionada no escopo atual.');
+            return;
+        }
+
+        const totalGeral = lista.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
+        const ref = lista[0];
+        const mesmoCondutor = lista.every(x => x.condutor_nome === ref.condutor_nome);
+
+        if (banner) {
+            banner.innerHTML = `
+                <div>
+                    <span class="text-slate-400">Escopo:</span>
+                    <b class="text-white ml-1">${lista.length} multa(s)</b>
+                    ${mesmoCondutor && ref.condutor_nome ? ` • <b class="text-sky-300">${P.escHtml(ref.condutor_nome)}</b>` : ' • <b class="text-sky-300">Múltiplos Condutores</b>'}
+                </div>
+                <div class="font-extrabold text-emerald-400 text-sm">Total: ${P.fmtMoeda(totalGeral)}</div>`;
+        }
+
+        let assunto = '';
+        if (lista.length === 1) {
+            assunto = `Desconto em Folha — Multa AIT ${ref.numero_ait} — ${ref.condutor_nome || 'Condutor'}`;
+        } else if (mesmoCondutor) {
+            assunto = `Desconto em Folha — ${lista.length} Multas — ${ref.condutor_nome || 'Condutor'}`;
+        } else {
+            assunto = `Sinalização de Desconto em Folha — Lote de ${lista.length} Multas (${new Date().toLocaleDateString('pt-BR')})`;
+        }
+
+        const linhasDetalhe = lista.map((m, idx) => {
+            const parc = Math.max(1, parseInt(m.parcelas_cobranca || 1, 10));
+            const valParc = Number(m.valor_multa || 0) / parc;
+            const filialNome = state.mapaFiliais[m.filial_id] || 'Não informada';
+            return [
+                `${idx + 1}. Condutor: ${m.condutor_nome || 'NÃO IDENTIFICADO'}${m.condutor_doc ? ' (CPF: ' + m.condutor_doc + ')' : ''}`,
+                `   AIT: ${m.numero_ait} | Placa: ${m.placa} | Filial: ${filialNome}`,
+                `   Data Ocorrido: ${P.fmtDataBR(m.data_infracao)} ${m.hora_infracao || ''}`,
+                `   Valor Cheio: ${P.fmtMoeda(m.valor_multa)} | Parcelamento: ${parc}x de ${P.fmtMoeda(valParc)}`,
+                `   Início Previsto do Desconto: ${m.mes_inicio_desconto || 'A definir'}`
+            ].join('\n');
+        }).join('\n\n');
+
+        const corpo = [
+            'Prezados (RH),',
+            '',
+            `Segue sinalização para lançamento de desconto em folha referente ${lista.length > 1 ? `às ${lista.length} multas de trânsito abaixo` : 'à multa de trânsito abaixo'}, já com termo de autorização emitido:`,
+            '',
+            linhasDetalhe,
+            '',
+            `VALOR TOTAL INTEGRAL A DESCONTAR: ${P.fmtMoeda(totalGeral)}`,
+            '',
+            'Obs.: O PDF resumo e a(s) autorização(ões) assinada(s) seguem em anexo.',
+            '',
+            'Atenciosamente,',
+            `${getUsuarioNome()} — Gestão de Frotas | Serranalog Florestal`
+        ].join('\n');
+
+        setVal('gmRhAssunto', assunto);
+        setVal('gmRhCorpo', corpo);
+    }
+
+    function gerarPdfSinalizacaoRH(modo = 'escopo') {
+        const P = getP();
+        const jsPDF = window.jspdf?.jsPDF;
+        if (!jsPDF) return notificar('Aviso', 'Biblioteca de PDF indisponível.', 'warning');
+
+        const escopo = modo === 'todas' ? 'todas_cobranca' : (getVal('gmRhEscopo') || 'todas_cobranca');
+        const lista = obterMultasEscopoRH(escopo);
+        if (!lista.length) return notificar('Aviso', 'Nenhuma multa disponível para gerar PDF.', 'info');
+
+        const totalGeral = lista.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+        doc.setFontSize(13);
+        doc.text('SERRANALOG FLORESTAL — SINALIZAÇÃO DE DESCONTO EM FOLHA (RH)', 14, 14);
+        doc.setFontSize(9);
+        doc.setTextColor(80);
+        doc.text(`Emitido em: ${new Date().toLocaleString('pt-BR')} | Responsável: ${getUsuarioNome()} | Qtd: ${lista.length} multa(s) | Total: ${P.fmtMoeda(totalGeral)}`, 14, 20);
+        doc.setTextColor(0);
+
+        doc.autoTable({
+            startY: 25,
+            head: [['Condutor', 'CPF', 'AIT', 'Placa', 'Filial', 'Ocorrido', 'Valor Cheio', 'Parcelas', 'Início Desconto']],
+            body: lista.map(m => {
+                const parc = Math.max(1, parseInt(m.parcelas_cobranca || 1, 10));
+                const valParc = Number(m.valor_multa || 0) / parc;
+                return [
+                    m.condutor_nome || '-',
+                    m.condutor_doc || '-',
+                    m.numero_ait,
+                    m.placa,
+                    state.mapaFiliais[m.filial_id] || '-',
+                    P.fmtDataBR(m.data_infracao),
+                    P.fmtMoeda(m.valor_multa),
+                    `${parc}x de ${P.fmtMoeda(valParc)}`,
+                    m.mes_inicio_desconto || '-'
+                ];
+            }),
+            foot: [[
+                { content: `TOTAL GERAL (${lista.length} multa(s))`, colSpan: 6, styles: { halign: 'right', fontStyle: 'bold' } },
+                { content: P.fmtMoeda(totalGeral), styles: { fontStyle: 'bold' } },
+                { content: '', colSpan: 2 }
+            ]],
+            styles: { fontSize: 8 }
+        });
+
+        const sufixo = lista.length === 1 ? `AIT_${lista[0].numero_ait}` : `Lote_${new Date().toISOString().slice(0, 10)}`;
+        doc.save(`Sinalizacao_RH_Multas_${sufixo}.pdf`);
+    }
+
+    async function copiarTextoRH() {
+        const assunto = getVal('gmRhAssunto');
+        const corpo = getVal('gmRhCorpo');
+        const completo = `Assunto: ${assunto}\n\n${corpo}`;
+        try {
+            await navigator.clipboard.writeText(completo);
+            if (window.Swal) {
+                window.Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Texto copiado para a área de transferência', showConfirmButton: false, timer: 1800, background: '#0f172a', color: '#f8fafc' });
+            } else {
+                alert('Texto copiado!');
+            }
+        } catch {
+            notificar('Aviso', 'Não foi possível copiar automaticamente. Selecione o texto manualmente.', 'info');
+        }
+    }
+
+    async function enviarEmailRH() {
+        const destino = getVal('gmRhEmailDestino');
+        const assunto = getVal('gmRhAssunto');
+        const corpo = getVal('gmRhCorpo');
+        const escopo = getVal('gmRhEscopo') || 'todas_cobranca';
+        const marcarFolha = Boolean(document.getElementById('gmRhMarcarFolha')?.checked);
+
+        if (destino) localStorage.setItem(LS_EMAIL_RH, destino);
+
+        const lista = obterMultasEscopoRH(escopo);
+        if (marcarFolha && lista.length) {
+            const idsAtualizar = lista
+                .filter(m => m.status_cobranca === 'TERMO_ENVIADO' || m.status_cobranca === 'NAO_COBRADO')
+                .map(m => m.id);
+            if (idsAtualizar.length) {
+                const { error } = await getSb().from('frotas_multas').update({
+                    status_cobranca: 'EM_DESCONTO_FOLHA',
+                    atualizado_por: getUsuarioNome()
+                }).in('id', idsAtualizar);
+                if (error) console.warn('[Gestão Multas] Aviso ao atualizar status para folha:', error.message);
+                else await carregarDados();
+            }
+        }
+
+        const mailto = `mailto:${encodeURIComponent(destino)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+        window.location.href = mailto;
     }
 
     // ==================== AÇÕES DE COBRANÇA E EMISSÃO ====================
@@ -600,6 +818,8 @@
     window.GestaoMultasCtrl = {
         carregarDados, mudarAba, aplicarFiltros, limparFiltros,
         aprovarLoteCondutor, aprovarIndividual, isentarEmpresa, atualizarStatusCobranca,
+        abrirModalSinalizarRH, fecharModalSinalizarRH, atualizarEscopoRH,
+        gerarPdfSinalizacaoRH, copiarTextoRH, enviarEmailRH,
         exportarExcel, exportarPDF,
         abrirPdf: (id) => {
             const m = state.multas.find(x => Number(x.id) === Number(id));
