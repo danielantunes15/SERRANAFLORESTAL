@@ -518,9 +518,108 @@
         win.document.close();
     }
 
+    // ==================== 5. VISUALIZADOR INTERNO DE PDF (MODAL COMPARTILHADO) ====================
+    let _pdfBlobUrlAtivo = null;
+
+    function garantirModalPdf() {
+        let modal = document.getElementById('modalVisualizadorPdfMultas');
+        if (modal) return modal;
+
+        const html = `
+            <div id="modalVisualizadorPdfMultas" onclick="if(event.target === this) window.MultasParser.fecharVisualizadorPdf()"
+                style="position:fixed; inset:0; z-index:99995; background:rgba(2,6,23,0.86); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:16px;">
+                <div style="background:#0f172a; border:1px solid #334155; border-radius:16px; width:100%; max-width:1100px; height:90vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.75);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; background:#020617; border-bottom:1px solid #1e293b; flex-shrink:0; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                            <span style="width:32px; height:32px; border-radius:8px; background:rgba(244,63,94,0.16); color:#fb7185; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                                <i class="fas fa-file-pdf"></i>
+                            </span>
+                            <strong id="modalPdfMultasTitulo" style="color:#f8fafc; font-size:0.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Visualizador de PDF</strong>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <a id="modalPdfMultasBaixar" href="#" download style="padding:7px 12px; border-radius:8px; background:#1e293b; color:#6ee7b7; font-size:0.74rem; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                                <i class="fas fa-download"></i> Baixar
+                            </a>
+                            <a id="modalPdfMultasNovaAba" href="#" target="_blank" rel="noopener" style="padding:7px 12px; border-radius:8px; background:#1e293b; color:#7dd3fc; font-size:0.74rem; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                                <i class="fas fa-external-link-alt"></i> Nova Aba
+                            </a>
+                            <button type="button" onclick="window.MultasParser.fecharVisualizadorPdf()" title="Fechar (Esc)"
+                                style="width:34px; height:34px; border-radius:8px; border:none; background:#1e293b; color:#cbd5e1; cursor:pointer; font-size:0.95rem; display:inline-flex; align-items:center; justify-content:center;">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div style="flex:1; background:#1e293b; position:relative; min-height:0;">
+                        <iframe id="modalPdfMultasIframe" src="about:blank" style="width:100%; height:100%; border:none; display:block; background:#fff;"></iframe>
+                    </div>
+                </div>
+            </div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+
+        if (!window.__multasPdfEscBound) {
+            window.__multasPdfEscBound = true;
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') fecharVisualizadorPdf();
+            });
+        }
+        return document.getElementById('modalVisualizadorPdfMultas');
+    }
+
+    function fecharVisualizadorPdf() {
+        const modal = document.getElementById('modalVisualizadorPdfMultas');
+        const iframe = document.getElementById('modalPdfMultasIframe');
+        if (iframe) iframe.src = 'about:blank';
+        if (modal) modal.style.display = 'none';
+        if (_pdfBlobUrlAtivo) {
+            URL.revokeObjectURL(_pdfBlobUrlAtivo);
+            _pdfBlobUrlAtivo = null;
+        }
+    }
+
+    async function abrirVisualizadorPdf(url, titulo = 'Notificação de Multa (PDF)') {
+        if (!url) {
+            if (window.Swal) window.Swal.fire({ title: 'Sem PDF', text: 'Esta multa não possui PDF anexado.', icon: 'info', background: '#0f172a', color: '#f8fafc' });
+            else alert('Esta multa não possui PDF anexado.');
+            return;
+        }
+
+        let finalUrl = url;
+        if (_pdfBlobUrlAtivo) {
+            URL.revokeObjectURL(_pdfBlobUrlAtivo);
+            _pdfBlobUrlAtivo = null;
+        }
+
+        if (url.startsWith('idb://') && typeof window.obterPDF === 'function') {
+            const reg = await window.obterPDF(url.replace('idb://', ''));
+            if (!reg?.blob) {
+                if (window.Swal) window.Swal.fire({ title: 'PDF não encontrado', text: 'Arquivo local indisponível.', icon: 'warning', background: '#0f172a', color: '#f8fafc' });
+                else alert('Arquivo local indisponível.');
+                return;
+            }
+            _pdfBlobUrlAtivo = URL.createObjectURL(reg.blob);
+            finalUrl = _pdfBlobUrlAtivo;
+        }
+
+        const modal = garantirModalPdf();
+        const iframe = document.getElementById('modalPdfMultasIframe');
+        const elTitulo = document.getElementById('modalPdfMultasTitulo');
+        const btnBaixar = document.getElementById('modalPdfMultasBaixar');
+        const btnNovaAba = document.getElementById('modalPdfMultasNovaAba');
+
+        if (elTitulo) elTitulo.textContent = titulo;
+        if (btnBaixar) {
+            btnBaixar.href = finalUrl;
+            btnBaixar.setAttribute('download', `${String(titulo).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+        }
+        if (btnNovaAba) btnNovaAba.href = finalUrl;
+        if (iframe) iframe.src = finalUrl;
+        if (modal) modal.style.display = 'flex';
+    }
+
     window.MultasParser = {
         normalizarPlaca, fmtMoeda, fmtDataBR, dataBRParaISO, escHtml,
         isInfracaoExcessoPeso, verificarVeiculoNaOperacao, sugerirCondutorPorHistorico,
-        extrairDadosMultaSENATRAN, imprimirAutorizacaoDescontoFolha, imprimirAutorizacaoLoteCondutor
+        extrairDadosMultaSENATRAN, imprimirAutorizacaoDescontoFolha, imprimirAutorizacaoLoteCondutor,
+        abrirVisualizadorPdf, fecharVisualizadorPdf
     };
 })();

@@ -1,0 +1,305 @@
+<style>
+    #moduloGestaoMultas { padding: 16px 20px 28px; color: #f1f5f9; display: flex; flex-direction: column; gap: 14px; font-family: inherit; }
+    #moduloGestaoMultas .gm-card { background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 28, 0.96)); border: 1px solid rgba(51, 65, 85, 0.65); border-radius: 14px; box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65); }
+    #moduloGestaoMultas .gm-header { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    #moduloGestaoMultas .gm-header-left { display: flex; align-items: center; gap: 12px; }
+    #moduloGestaoMultas .gm-icon-box { width: 42px; height: 42px; border-radius: 11px; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.42); color: #34d399; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
+    #moduloGestaoMultas .gm-title { margin: 0; font-size: 1.2rem; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #moduloGestaoMultas .gm-badge-pill { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7; }
+    #moduloGestaoMultas .gm-subtitle { margin-top: 4px; font-size: 0.72rem; color: #94a3b8; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #moduloGestaoMultas .gm-step-chip { background: rgba(30, 41, 59, 0.85); padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+    #moduloGestaoMultas .gm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #moduloGestaoMultas .gm-btn { border: none; border-radius: 9px; padding: 8px 14px; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; transition: all 0.15s ease; }
+    #moduloGestaoMultas .gm-btn-emerald { background: linear-gradient(135deg, #059669, #10b981); color: #fff; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25); }
+    #moduloGestaoMultas .gm-btn-emerald:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    #moduloGestaoMultas .gm-btn-amber { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); color: #fcd34d; }
+    #moduloGestaoMultas .gm-btn-amber:hover { background: #f59e0b; color: #0f172a; }
+    #moduloGestaoMultas .gm-btn-group { display: inline-flex; align-items: center; gap: 4px; background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 10px; padding: 3px; }
+    #moduloGestaoMultas .gm-btn-ghost { background: transparent; border: none; border-radius: 7px; padding: 6px 10px; font-size: 0.74rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s; }
+    #moduloGestaoMultas .gm-btn-ghost:hover { background: rgba(51, 65, 85, 0.65); }
+
+    #moduloGestaoMultas .gm-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 1100px) { #moduloGestaoMultas .gm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { #moduloGestaoMultas .gm-kpi-grid { grid-template-columns: 1fr; } }
+    #moduloGestaoMultas .gm-kpi { position: relative; overflow: hidden; padding: 14px 16px; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
+    #moduloGestaoMultas .gm-kpi:hover { transform: translateY(-2px); border-color: rgba(148, 163, 184, 0.5); }
+    #moduloGestaoMultas .gm-kpi::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    #moduloGestaoMultas .gm-kpi-orange::before { background: linear-gradient(90deg, #f97316, #fb923c); }
+    #moduloGestaoMultas .gm-kpi-sky::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    #moduloGestaoMultas .gm-kpi-emerald::before { background: linear-gradient(90deg, #059669, #34d399); }
+    #moduloGestaoMultas .gm-kpi-purple::before { background: linear-gradient(90deg, #9333ea, #c084fc); }
+    #moduloGestaoMultas .gm-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #moduloGestaoMultas .gm-kpi-label { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    #moduloGestaoMultas .gm-kpi-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+    #moduloGestaoMultas .gm-kpi-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    #moduloGestaoMultas .gm-kpi-val { font-size: 1.65rem; font-weight: 900; color: #fff; line-height: 1; }
+    #moduloGestaoMultas .gm-kpi-sub { font-size: 0.69rem; color: #94a3b8; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #moduloGestaoMultas .gm-tabs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(51, 65, 85, 0.65); border-radius: 12px; }
+    #moduloGestaoMultas .gm-aba-btn { border: none; border-radius: 9px; padding: 8px 13px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; cursor: pointer; background: rgba(30, 41, 59, 0.7); color: #cbd5e1; transition: all 0.15s; }
+    #moduloGestaoMultas .gm-aba-btn:hover { background: #1e293b; color: #fff; }
+    #moduloGestaoMultas .gm-aba-btn.gm-tab-active { background: #10b981; color: #052e16; font-weight: 800; }
+
+    #moduloGestaoMultas .gm-filters-card { padding: 12px 16px; }
+    #moduloGestaoMultas .gm-filters-row { display: grid; grid-template-columns: 2fr 1.1fr 1.1fr 1fr 1fr auto; gap: 10px; align-items: end; }
+    @media (max-width: 1100px) { #moduloGestaoMultas .gm-filters-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { #moduloGestaoMultas .gm-filters-row { grid-template-columns: 1fr; } }
+    #moduloGestaoMultas .gm-field-label { display: block; font-size: 0.64rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; margin-bottom: 4px; }
+    #moduloGestaoMultas .gm-input { width: 100%; height: 36px; padding: 0 11px; border-radius: 8px; background: #0b1220; border: 1px solid #334155; color: #f8fafc; font-size: 0.8rem; outline: none; box-sizing: border-box; transition: border-color 0.15s; }
+    #moduloGestaoMultas .gm-input:focus { border-color: #10b981; }
+
+    #moduloGestaoMultas .gm-table-wrap { overflow-x: auto; max-height: 62vh; overflow-y: auto; }
+    #moduloGestaoMultas .gm-table-wrap thead th { position: sticky; top: 0; z-index: 10; background: #020617; }
+    #moduloGestaoMultas .gm-table-wrap::-webkit-scrollbar { height: 7px; width: 7px; }
+    #moduloGestaoMultas .gm-table-wrap::-webkit-scrollbar-track { background: #0b1220; }
+    #moduloGestaoMultas .gm-table-wrap::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+
+    #moduloGestaoMultas .gm-ind-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { #moduloGestaoMultas .gm-ind-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div id="moduloGestaoMultas">
+
+    <!-- 1. CABEÇALHO -->
+    <div class="gm-card gm-header">
+        <div class="gm-header-left">
+            <div class="gm-icon-box"><i class="fas fa-hand-holding-usd"></i></div>
+            <div>
+                <h2 class="gm-title">Gestão de Multas <span class="gm-badge-pill">Cobrança & Indicadores</span></h2>
+                <div class="gm-subtitle">
+                    <span class="gm-step-chip" style="color:#7dd3fc;">1. Condutor Validado (Tráfego)</span>
+                    <i class="fas fa-chevron-right" style="font-size:9px; color:#475569;"></i>
+                    <span class="gm-step-chip" style="color:#fcd34d;">2. Solicitar Cobrança / Parcelas</span>
+                    <i class="fas fa-chevron-right" style="font-size:9px; color:#475569;"></i>
+                    <span class="gm-step-chip" style="color:#6ee7b7;">3. Emitir Termo & Desconto em Folha</span>
+                </div>
+            </div>
+        </div>
+        <div class="gm-actions">
+            <button type="button" onclick="window.navegarPara('frota_controle_multas')" class="gm-btn gm-btn-amber" title="Ir para Importação e Identificação de Condutor">
+                <i class="fas fa-file-invoice-dollar"></i> Ir para Controle de Multas
+            </button>
+            <div class="gm-btn-group">
+                <button type="button" onclick="window.GestaoMultasCtrl.exportarExcel()" class="gm-btn-ghost" style="color:#34d399;" title="Exportar Excel"><i class="fas fa-file-excel"></i> Excel</button>
+                <button type="button" onclick="window.GestaoMultasCtrl.exportarPDF()" class="gm-btn-ghost" style="color:#fb7185;" title="Exportar PDF"><i class="fas fa-file-pdf"></i> PDF</button>
+                <button type="button" onclick="window.GestaoMultasCtrl.carregarDados(true)" class="gm-btn-ghost" style="color:#cbd5e1;" title="Atualizar dados"><i class="fas fa-sync-alt"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. CARDS KPI FINANCEIROS -->
+    <div class="gm-kpi-grid">
+        <div onclick="window.GestaoMultasCtrl.mudarAba('pendentes_gestor')" class="gm-card gm-kpi gm-kpi-orange">
+            <div class="gm-kpi-top">
+                <span class="gm-kpi-label" style="color:#fb923c;">Aguard. Solicitar Cobrança</span>
+                <span class="gm-kpi-icon" style="background:rgba(249,115,22,0.14); color:#fb923c;"><i class="fas fa-user-tie"></i></span>
+            </div>
+            <div class="gm-kpi-main">
+                <span id="gmKpiAguardQtd" class="gm-kpi-val">0</span>
+                <span id="gmKpiAguardVal" style="font-size:0.8rem; font-weight:800; color:#fdba74; background:rgba(249,115,22,0.14); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
+            </div>
+            <div class="gm-kpi-sub">Condutor reconhecido • Falta aprovar parcelas</div>
+        </div>
+
+        <div onclick="window.GestaoMultasCtrl.mudarAba('em_cobranca')" class="gm-card gm-kpi gm-kpi-sky">
+            <div class="gm-kpi-top">
+                <span class="gm-kpi-label" style="color:#38bdf8;">Em Cobrança / Folha</span>
+                <span class="gm-kpi-icon" style="background:rgba(14,165,233,0.14); color:#38bdf8;"><i class="fas fa-file-signature"></i></span>
+            </div>
+            <div class="gm-kpi-main">
+                <span id="gmKpiCobrancaQtd" class="gm-kpi-val">0</span>
+                <span id="gmKpiCobrancaVal" style="font-size:0.8rem; font-weight:800; color:#7dd3fc; background:rgba(14,165,233,0.14); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
+            </div>
+            <div class="gm-kpi-sub">Termo emitido ou em desconto no holerite</div>
+        </div>
+
+        <div onclick="window.GestaoMultasCtrl.mudarAba('quitadas')" class="gm-card gm-kpi gm-kpi-emerald">
+            <div class="gm-kpi-top">
+                <span class="gm-kpi-label" style="color:#34d399;">Quitadas / Recuperado</span>
+                <span class="gm-kpi-icon" style="background:rgba(16,185,129,0.14); color:#34d399;"><i class="fas fa-check-double"></i></span>
+            </div>
+            <div class="gm-kpi-main">
+                <span id="gmKpiQuitadoQtd" class="gm-kpi-val">0</span>
+                <span id="gmKpiQuitadoVal" style="font-size:0.8rem; font-weight:800; color:#6ee7b7; background:rgba(16,185,129,0.14); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
+            </div>
+            <div class="gm-kpi-sub">Valor total já descontado / encerrado</div>
+        </div>
+
+        <div onclick="window.GestaoMultasCtrl.mudarAba('indicadores')" class="gm-card gm-kpi gm-kpi-purple">
+            <div class="gm-kpi-top">
+                <span class="gm-kpi-label" style="color:#c084fc;">Total Geral (Operação)</span>
+                <span class="gm-kpi-icon" style="background:rgba(168,85,247,0.14); color:#c084fc;"><i class="fas fa-chart-pie"></i></span>
+            </div>
+            <div class="gm-kpi-main">
+                <span id="gmKpiTotalQtd" class="gm-kpi-val">0</span>
+                <span id="gmKpiTotalVal" style="font-size:0.8rem; font-weight:900; color:#e9d5ff; background:rgba(168,85,247,0.16); padding:2px 8px; border-radius:6px;">R$ 0,00</span>
+            </div>
+            <div id="gmKpiTotalSub" class="gm-kpi-sub">Custo Empresa / Peso: R$ 0,00</div>
+        </div>
+    </div>
+
+    <!-- 3. ABAS -->
+    <div class="gm-tabs-bar" id="gmAbasContainer">
+        <button type="button" data-aba="pendentes_gestor" onclick="window.GestaoMultasCtrl.mudarAba('pendentes_gestor')" class="gm-aba-btn gm-tab-active">
+            <i class="fas fa-user-tie mr-1.5"></i> Solicitar Cobrança (Por Condutor) <span id="gmBadgePendentes" class="ml-1 px-1.5 py-0.5 rounded bg-black/20">0</span>
+        </button>
+        <button type="button" data-aba="em_cobranca" onclick="window.GestaoMultasCtrl.mudarAba('em_cobranca')" class="gm-aba-btn">
+            <i class="fas fa-money-bill-wave mr-1.5 text-sky-400"></i> Em Cobrança / Emitir Desconto <span id="gmBadgeCobranca" class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">0</span>
+        </button>
+        <button type="button" data-aba="quitadas" onclick="window.GestaoMultasCtrl.mudarAba('quitadas')" class="gm-aba-btn">
+            <i class="fas fa-check-circle mr-1.5 text-emerald-400"></i> Quitadas & Isentas <span id="gmBadgeQuitadas" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0</span>
+        </button>
+        <button type="button" data-aba="indicadores" onclick="window.GestaoMultasCtrl.mudarAba('indicadores')" class="gm-aba-btn" style="margin-left: auto;">
+            <i class="fas fa-chart-bar mr-1.5 text-amber-400"></i> Indicadores & Rankings
+        </button>
+    </div>
+
+    <!-- 4. FILTROS -->
+    <div class="gm-card gm-filters-card">
+        <div class="gm-filters-row">
+            <div>
+                <label class="gm-field-label">Busca Rápida</label>
+                <input type="text" id="gmFiltroBusca" oninput="window.GestaoMultasCtrl.aplicarFiltros()" placeholder="Motorista, CPF, AIT, placa, infração..." class="gm-input">
+            </div>
+            <div>
+                <label class="gm-field-label">Filial</label>
+                <select id="gmFiltroFilial" onchange="window.GestaoMultasCtrl.aplicarFiltros()" class="gm-input">
+                    <option value="">Todas as Filiais</option>
+                </select>
+            </div>
+            <div>
+                <label class="gm-field-label">Status Cobrança</label>
+                <select id="gmFiltroCobranca" onchange="window.GestaoMultasCtrl.aplicarFiltros()" class="gm-input">
+                    <option value="">Todos</option>
+                    <option value="NAO_COBRADO">Não Cobrado</option>
+                    <option value="TERMO_ENVIADO">Termo Enviado</option>
+                    <option value="EM_DESCONTO_FOLHA">Em Desconto em Folha</option>
+                    <option value="QUITADO">Quitado</option>
+                    <option value="ISENTO_EMPRESA">Isento / Custo Empresa</option>
+                </select>
+            </div>
+            <div>
+                <label class="gm-field-label">Ocorrido De</label>
+                <input type="date" id="gmFiltroDataInicio" onchange="window.GestaoMultasCtrl.aplicarFiltros()" class="gm-input">
+            </div>
+            <div>
+                <label class="gm-field-label">Ocorrido Até</label>
+                <input type="date" id="gmFiltroDataFim" onchange="window.GestaoMultasCtrl.aplicarFiltros()" class="gm-input">
+            </div>
+            <div>
+                <button type="button" onclick="window.GestaoMultasCtrl.limparFiltros()" class="gm-input" style="width:36px; padding:0; background:#1e293b; color:#94a3b8; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;" title="Limpar filtros">
+                    <i class="fas fa-eraser"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5A. SEÇÃO: SOLICITAR COBRANÇA (AGRUPADO POR CONDUTOR) -->
+    <div id="gmSecaoPendentes" class="space-y-4">
+        <div id="gmListaPendentes" class="space-y-4">
+            <div class="gm-card p-10 text-center text-slate-400">
+                <i class="fas fa-spinner fa-spin mr-2"></i> Carregando multas validadas...
+            </div>
+        </div>
+    </div>
+
+    <!-- 5B. SEÇÃO: TABELA DE COBRANÇA / QUITADAS -->
+    <div id="gmSecaoTabela" class="gm-card hidden" style="overflow:hidden;">
+        <div class="gm-table-wrap">
+            <table class="w-full text-left border-collapse text-xs" style="min-width: 1040px;">
+                <thead>
+                    <tr class="text-slate-400 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-800">
+                        <th class="py-3 px-3">Condutor / CPF</th>
+                        <th class="py-3 px-3">AIT / Placa / Filial</th>
+                        <th class="py-3 px-3">Data Ocorrido</th>
+                        <th class="py-3 px-3">Infração / Pontos</th>
+                        <th class="py-3 px-3 text-right">Valor Cheio / Parcelas</th>
+                        <th class="py-3 px-3">Início Desconto / Aprovador</th>
+                        <th class="py-3 px-3 text-center">Status Cobrança</th>
+                        <th class="py-3 px-3 text-center">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="gmTabelaBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 5C. SEÇÃO: INDICADORES & RANKINGS -->
+    <div id="gmSecaoIndicadores" class="hidden space-y-4">
+        <div class="gm-ind-grid">
+            <div class="gm-card p-5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-3 flex items-center gap-2">
+                    <i class="fas fa-users"></i> Ranking Financeiro por Motorista
+                </h3>
+                <div class="gm-table-wrap">
+                    <table class="w-full text-xs text-left">
+                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
+                            <tr>
+                                <th class="py-2">Condutor</th>
+                                <th class="py-2 text-center">Multas</th>
+                                <th class="py-2 text-center">Pts</th>
+                                <th class="py-2 text-right">Total R$</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gmIndMotoristas" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="gm-card p-5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-3 flex items-center gap-2">
+                    <i class="fas fa-wallet"></i> Resumo por Status de Cobrança
+                </h3>
+                <div class="gm-table-wrap">
+                    <table class="w-full text-xs text-left">
+                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
+                            <tr>
+                                <th class="py-2">Status / Categoria</th>
+                                <th class="py-2 text-center">Qtd</th>
+                                <th class="py-2 text-right">Valor Cheio</th>
+                                <th class="py-2 text-right">% do Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gmIndStatus" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="gm-card p-5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-2">
+                    <i class="fas fa-truck"></i> Ranking por Veículo (Placa)
+                </h3>
+                <div class="gm-table-wrap">
+                    <table class="w-full text-xs text-left">
+                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
+                            <tr>
+                                <th class="py-2">Placa / Modelo</th>
+                                <th class="py-2 text-center">Qtd</th>
+                                <th class="py-2 text-right">Total R$</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gmIndPlacas" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="gm-card p-5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-400 mb-3 flex items-center gap-2">
+                    <i class="fas fa-gavel"></i> Principais Infrações (Custo)
+                </h3>
+                <div class="gm-table-wrap">
+                    <table class="w-full text-xs text-left">
+                        <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px]">
+                            <tr>
+                                <th class="py-2">Código / Descrição</th>
+                                <th class="py-2 text-center">Qtd</th>
+                                <th class="py-2 text-right">Total R$</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gmIndInfracoes" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

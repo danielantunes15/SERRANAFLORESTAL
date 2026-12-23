@@ -42,7 +42,6 @@
     const getUsuarioNome = () => window.currentUser?.nome || window.currentUser?.username || 'Sistema';
     const isPeso = (m) => Boolean(m?.eh_excesso_peso || m?.status_tratativa === 'DESCONSIDERADA_PESO');
     const isStatusAberto = (m) => !isPeso(m) && m.status_tratativa !== 'PAGA' && m.status_tratativa !== 'CANCELADA_DEFERIDA';
-    const isAguardandoGestor = (m) => isStatusAberto(m) && Boolean(m.condutor_nome) && !m.aprovado_gestor_por;
 
     function setVal(id, val) { const el = document.getElementById(id); if (el) el.value = val ?? ''; }
     function getVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
@@ -143,13 +142,10 @@
         return { url: null, nome: file.name };
     }
 
-    async function abrirPdfUrl(url) {
+    async function abrirPdfUrl(url, titulo = 'Notificação de Multa (PDF)') {
+        const P = getP();
+        if (P?.abrirVisualizadorPdf) return P.abrirVisualizadorPdf(url, titulo);
         if (!url) return notificar('Sem PDF', 'Esta multa não possui PDF anexado.', 'info');
-        if (url.startsWith('idb://') && typeof window.obterPDF === 'function') {
-            const reg = await window.obterPDF(url.replace('idb://', ''));
-            if (!reg?.blob) return notificar('PDF não encontrado', 'Arquivo local indisponível.', 'warning');
-            return window.open(URL.createObjectURL(reg.blob), '_blank');
-        }
         window.open(url, '_blank');
     }
 
@@ -300,12 +296,10 @@
 
         const lista = base.filter(m => {
             if (state.abaAtiva === 'peso') return isPeso(m);
-            if (state.abaAtiva === 'sugestoes') return !isPeso(m) && !m.condutor_nome && Boolean(m.sugestao_condutor_nome);
-            if (state.abaAtiva === 'gestor') return isAguardandoGestor(m);
-            if (state.abaAtiva === 'pendentes') return isStatusAberto(m);
             if (state.abaAtiva === 'sem_condutor') return isStatusAberto(m) && !m.condutor_identificado && !m.condutor_nome;
+            if (state.abaAtiva === 'sugestoes') return !isPeso(m) && !m.condutor_nome && Boolean(m.sugestao_condutor_nome);
+            if (state.abaAtiva === 'identificadas') return !isPeso(m) && Boolean(m.condutor_nome);
             if (state.abaAtiva === 'prazos') { const d = getMenorPrazoDias(m); return d !== null && d <= 7; }
-            if (state.abaAtiva === 'cobranca') return !isPeso(m) && (Boolean(m.aprovado_gestor_por) || m.status_cobranca === 'EM_DESCONTO_FOLHA' || m.status_cobranca === 'TERMO_ENVIADO');
             return !isPeso(m);
         });
 
@@ -317,9 +311,7 @@
         });
 
         state.filtradas = lista;
-        if (state.abaAtiva === 'relatorios') renderizarRelatorios(base);
-        else if (state.abaAtiva === 'gestor') renderizarPainelGestor(lista);
-        else renderizarTabela();
+        renderizarTabela();
     }
 
     function atualizarKPIsEBadges(base) {
@@ -329,21 +321,8 @@
         const pendentes = operacionais.filter(m => isStatusAberto(m));
         const semCondutor = pendentes.filter(m => !m.condutor_identificado && !m.condutor_nome);
         const sugestoes = operacionais.filter(m => !m.condutor_nome && Boolean(m.sugestao_condutor_nome));
-        const gestor = operacionais.filter(m => isAguardandoGestor(m));
+        const identificadas = operacionais.filter(m => Boolean(m.condutor_nome));
         const prazosCriticos = pendentes.filter(m => { const d = getMenorPrazoDias(m); return d !== null && d <= 7; });
-        const aprovadasDesconto = operacionais.filter(m =>
-            Boolean(m.condutor_nome) &&
-            Boolean(m.aprovado_gestor_por) &&
-            m.responsavel_pagamento === 'MOTORISTA' &&
-            m.status_cobranca !== 'QUITADO' &&
-            m.status_cobranca !== 'ISENTO_EMPRESA' &&
-            m.status_tratativa !== 'CANCELADA_DEFERIDA'
-        );
-        const cobranca = operacionais.filter(m =>
-            Boolean(m.aprovado_gestor_por) ||
-            m.status_cobranca === 'EM_DESCONTO_FOLHA' ||
-            m.status_cobranca === 'TERMO_ENVIADO'
-        );
 
         const soma = (arr) => arr.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
         const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -355,30 +334,25 @@
         setTxt('kpiMultasSemCondutorQtd', semCondutor.length);
         setTxt('kpiMultasSemCondutorVal', P.fmtMoeda(soma(semCondutor)));
 
-        setTxt('kpiMultasGestorQtd', gestor.length);
-        setTxt('kpiMultasGestorVal', P.fmtMoeda(soma(gestor)));
+        setTxt('kpiMultasSugestoesQtd', sugestoes.length);
+        setTxt('kpiMultasSugestoesVal', P.fmtMoeda(soma(sugestoes)));
 
-        setTxt('kpiMultasAprovadasQtd', aprovadasDesconto.length);
-        setTxt('kpiMultasValorADescontar', P.fmtMoeda(soma(aprovadasDesconto)));
+        setTxt('kpiMultasIdentificadasQtd', identificadas.length);
+        setTxt('kpiMultasIdentificadasVal', P.fmtMoeda(soma(identificadas)));
 
         setTxt('badgeAbaTodas', operacionais.length);
-        setTxt('badgeAbaPendentes', pendentes.length);
         setTxt('badgeAbaSemCondutor', semCondutor.length);
         setTxt('badgeAbaSugestoes', sugestoes.length);
-        setTxt('badgeAbaGestor', gestor.length);
-        setTxt('badgeAbaPeso', peso.length);
+        setTxt('badgeAbaIdentificadas', identificadas.length);
         setTxt('badgeAbaPrazos', prazosCriticos.length);
-        setTxt('badgeAbaCobranca', cobranca.length);
+        setTxt('badgeAbaPeso', peso.length);
     }
 
     function mudarAba(aba) {
         state.abaAtiva = aba;
-        document.querySelectorAll('.multas-aba-btn').forEach(btn => {
+        document.querySelectorAll('#multasAbasContainer .multas-aba-btn').forEach(btn => {
             btn.classList.toggle('cm-tab-active', btn.dataset.aba === aba);
         });
-        document.getElementById('multasSecaoTabela')?.classList.toggle('hidden', aba === 'relatorios' || aba === 'gestor');
-        document.getElementById('multasSecaoGestor')?.classList.toggle('hidden', aba !== 'gestor');
-        document.getElementById('multasSecaoRelatorios')?.classList.toggle('hidden', aba !== 'relatorios');
         aplicarFiltros();
     }
 
@@ -388,136 +362,7 @@
         aplicarFiltros();
     }
 
-    // ==================== PAINEL APROVAÇÃO GESTOR (AGRUPADO POR CONDUTOR) ====================
-    function renderizarPainelGestor(listaAguardando) {
-        const container = document.getElementById('multasGestorLista');
-        const P = getP();
-        if (!container || !P) return;
-
-        if (!listaAguardando.length) {
-            container.innerHTML = `
-                <div class="cm-card p-10 text-center text-slate-400">
-                    <i class="fas fa-check-circle text-3xl text-emerald-500/60 mb-2 block"></i>
-                    <div class="text-sm font-bold text-slate-200">Nenhuma multa validada aguardando aprovação do gestor.</div>
-                    <p class="text-xs mt-1">Assim que o Controlador de Tráfego validar o condutor, as multas aparecerão agrupadas aqui por motorista.</p>
-                </div>`;
-            return;
-        }
-
-        const grupos = {};
-        listaAguardando.forEach(m => {
-            const k = m.condutor_nome || 'SEM NOME';
-            if (!grupos[k]) grupos[k] = { nome: k, cpf: m.condutor_doc || '', multas: [], total: 0, pontos: 0 };
-            grupos[k].multas.push(m);
-            grupos[k].total += Number(m.valor_multa || 0);
-            grupos[k].pontos += Number(m.pontos || 0);
-        });
-
-        const ordenados = Object.values(grupos).sort((a, b) => b.total - a.total);
-        container.innerHTML = ordenados.map(g => {
-            const nomeArg = P.escHtml(g.nome).replace(/'/g, "\\'");
-            const rows = g.multas.map(m => `
-                <tr class="hover:bg-slate-800/40">
-                    <td class="py-2 px-3 font-bold text-white">${P.escHtml(m.numero_ait)}</td>
-                    <td class="py-2 px-3 font-bold text-amber-300">${P.escHtml(m.placa)}</td>
-                    <td class="py-2 px-3 text-slate-300">${P.fmtDataBR(m.data_infracao)} ${P.escHtml(m.hora_infracao || '')}</td>
-                    <td class="py-2 px-3 text-slate-300">[${P.escHtml(m.codigo_infracao || '-')}] ${P.escHtml((m.descricao_infracao || '-').slice(0, 60))}</td>
-                    <td class="py-2 px-3 text-center text-amber-300 font-bold">${m.pontos || 0}</td>
-                    <td class="py-2 px-3 text-right font-extrabold text-white">${P.fmtMoeda(m.valor_multa)}</td>
-                </tr>`).join('');
-
-            return `
-                <div class="cm-card overflow-hidden">
-                    <div class="p-4 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <div class="text-base font-extrabold text-white flex items-center gap-2">
-                                <i class="fas fa-user-tie text-emerald-400"></i> ${P.escHtml(g.nome)}
-                                <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">${g.multas.length} multa(s)</span>
-                            </div>
-                            <div class="text-xs text-slate-400 mt-0.5">${g.cpf ? 'CPF: ' + P.escHtml(g.cpf) : 'CPF não informado'} • Total Pontos: <b class="text-amber-300">${g.pontos} pts</b></div>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <div class="text-right">
-                                <div class="text-[10px] uppercase text-slate-400 font-bold">Total Valor Cheio</div>
-                                <div class="text-xl font-black text-emerald-400">${P.fmtMoeda(g.total)}</div>
-                            </div>
-                            <button type="button" onclick="window.MultasCtrl.aprovarLoteCondutorGestor('${nomeArg}')" class="cm-btn cm-btn-green">
-                                <i class="fas fa-check-double"></i> Aprovar Todas (${g.multas.length}) & Gerar Termo
-                            </button>
-                        </div>
-                    </div>
-                    <div class="cm-table-wrap">
-                        <table class="w-full text-left border-collapse text-xs">
-                            <thead class="bg-slate-900/70 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                                <tr><th class="py-2 px-3">AIT</th><th class="py-2 px-3">Placa</th><th class="py-2 px-3">Data Ocorrido</th><th class="py-2 px-3">Infração</th><th class="py-2 px-3 text-center">Pts</th><th class="py-2 px-3 text-right">Valor Cheio</th></tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-800/70">${rows}</tbody>
-                        </table>
-                    </div>
-                </div>`;
-        }).join('');
-    }
-
-    async function aprovarLoteCondutorGestor(condutorNome) {
-        const P = getP();
-        const multasCondutor = state.multas.filter(m => isAguardandoGestor(m) && m.condutor_nome === condutorNome);
-        if (!multasCondutor.length || !window.Swal) return;
-
-        const totalCheio = multasCondutor.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
-        const mesPadrao = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-        const aitsResumo = multasCondutor.map(x => x.numero_ait).join(', ');
-
-        const { value: formVal } = await window.Swal.fire({
-            title: `Aprovar Lote — ${condutorNome}`,
-            width: 540,
-            html: `
-                <div style="text-align:left; font-size:13px; color:#cbd5e1;">
-                    <div style="background:#020617; border:1px solid #334155; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
-                        <div>Quantidade: <b style="color:#fff;">${multasCondutor.length} multa(s)</b> (${P.escHtml(aitsResumo)})</div>
-                        <div style="margin-top:4px;">Somatório (Valor Cheio): <b style="color:#34d399; font-size:16px;">${P.fmtMoeda(totalCheio)}</b></div>
-                    </div>
-                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Forma de Desconto (Parcelas) *</label>
-                    <input type="number" id="swLoteParcelas" min="1" max="24" value="1" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:6px; box-sizing:border-box;">
-                    <div id="swLotePreviewParcela" style="font-size:12px; color:#38bdf8; font-weight:bold; margin-bottom:10px;">1x de ${P.fmtMoeda(totalCheio)} (à vista em folha)</div>
-                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Mês/Ano de Início do Desconto *</label>
-                    <input type="text" id="swLoteMes" value="${P.escHtml(mesPadrao)}" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; box-sizing:border-box;">
-                </div>`,
-            showCancelButton: true, confirmButtonText: 'Aprovar Todas e Imprimir Termo', cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#059669', background: '#0f172a', color: '#f8fafc',
-            didOpen: () => {
-                const inp = document.getElementById('swLoteParcelas');
-                const prev = document.getElementById('swLotePreviewParcela');
-                inp.addEventListener('input', () => {
-                    const p = Math.max(1, parseInt(inp.value || '1', 10));
-                    prev.textContent = `${p}x de ${P.fmtMoeda(totalCheio / p)} ${p === 1 ? '(à vista em folha)' : '(parcelado em folha)'}`;
-                });
-            },
-            preConfirm: () => {
-                const parcelas = parseInt(document.getElementById('swLoteParcelas')?.value || '1', 10);
-                const mes = document.getElementById('swLoteMes')?.value.trim();
-                if (!parcelas || parcelas < 1) return window.Swal.showValidationMessage('Informe ao menos 1 parcela.');
-                return { parcelas, mes };
-            }
-        });
-
-        if (!formVal) return;
-
-        const ids = multasCondutor.map(m => m.id);
-        const payload = {
-            parcelas_cobranca: formVal.parcelas, mes_inicio_desconto: formVal.mes,
-            responsavel_pagamento: 'MOTORISTA', status_cobranca: 'TERMO_ENVIADO',
-            status_tratativa: 'AGUARDANDO_PAGAMENTO', aprovado_gestor_por: getUsuarioNome(),
-            aprovado_gestor_em: new Date().toISOString(), atualizado_por: getUsuarioNome()
-        };
-
-        const { error } = await getSb().from('frotas_multas').update(payload).in('id', ids);
-        if (error) return notificar('Erro ao aprovar lote', error.message, 'error');
-
-        await carregarDados();
-        P.imprimirAutorizacaoLoteCondutor(multasCondutor.map(m => ({ ...m, ...payload })), state.mapaFiliais[multasCondutor[0].filial_id] || '');
-    }
-
-    // ==================== SUGESTÕES (INDIVIDUAL E EM LOTE) + TRÁFEGO + GESTOR ====================
+    // ==================== SUGESTÕES (INDIVIDUAL E EM LOTE) + VALIDAÇÃO TRÁFEGO ====================
     async function rebuscarTodasSugestoes() {
         const P = getP();
         const sb = getSb();
@@ -593,7 +438,7 @@
 
         if (error) return notificar('Erro', error.message, 'error');
         await carregarDados();
-        notificar('Sugestão confirmada', `${colab?.nome || m.sugestao_condutor_nome} validado para o AIT ${m.numero_ait}.`, 'success');
+        notificar('Condutor validado', `${colab?.nome || m.sugestao_condutor_nome} vinculado ao AIT ${m.numero_ait}. Disponível em Gestão de Multas.`, 'success');
     }
 
     async function validarCondutorTrafego(id) {
@@ -688,67 +533,10 @@
 
         if (error) return notificar('Erro', error.message, 'error');
         await carregarDados();
-        notificar('Condutor validado', `${colab?.nome || formVal.nome} vinculado à multa ${m.numero_ait}.`, 'success');
+        notificar('Condutor validado', `${colab?.nome || formVal.nome} vinculado à multa ${m.numero_ait}. Disponível em Gestão de Multas.`, 'success');
     }
 
-    async function aprovarDescontoGestor(id) {
-        const m = state.multas.find(x => Number(x.id) === Number(id));
-        if (!m || !window.Swal) return abrirModalMulta(id);
-        const P = getP();
-
-        if (isPeso(m)) return notificar('Excesso de Peso', 'Multas de excesso de peso são registradas apenas para estatística.', 'info');
-        if (!m.condutor_nome) return notificar('Condutor não validado', 'Primeiro valide o condutor pelo Controlador de Tráfego.', 'warning');
-
-        const valorCheio = Number(m.valor_multa || 0);
-        const mesPadrao = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-        const { value: formVal } = await window.Swal.fire({
-            title: `Aprovar Desconto em Folha — ${m.numero_ait}`,
-            html: `
-                <div style="text-align:left; font-size:13px; color:#cbd5e1;">
-                    <p style="margin-bottom:10px;">Condutor: <b style="color:#fff;">${P.escHtml(m.condutor_nome)}</b><br>
-                    Valor Cheio a Descontar: <b style="color:#34d399; font-size:15px;">${P.fmtMoeda(valorCheio)}</b></p>
-                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Quantidade de Parcelas *</label>
-                    <input type="number" id="swGestorParcelas" min="1" max="12" value="${m.parcelas_cobranca || 1}" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:6px; box-sizing:border-box;">
-                    <div id="swGestorPreviewParcela" style="font-size:12px; color:#38bdf8; font-weight:bold; margin-bottom:10px;">${m.parcelas_cobranca || 1}x de ${P.fmtMoeda(valorCheio / (m.parcelas_cobranca || 1))}</div>
-                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Mês/Ano de Início do Desconto *</label>
-                    <input type="text" id="swGestorMes" value="${P.escHtml(m.mes_inicio_desconto || mesPadrao)}" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; box-sizing:border-box;">
-                </div>`,
-            showCancelButton: true, confirmButtonText: 'Aprovar e Gerar Termo', cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#059669', background: '#0f172a', color: '#f8fafc',
-            didOpen: () => {
-                const inp = document.getElementById('swGestorParcelas');
-                const prev = document.getElementById('swGestorPreviewParcela');
-                inp.addEventListener('input', () => {
-                    const p = Math.max(1, parseInt(inp.value || '1', 10));
-                    prev.textContent = `${p}x de ${P.fmtMoeda(valorCheio / p)}`;
-                });
-            },
-            preConfirm: () => {
-                const parcelas = parseInt(document.getElementById('swGestorParcelas')?.value || '1', 10);
-                const mes = document.getElementById('swGestorMes')?.value.trim();
-                if (!parcelas || parcelas < 1) return window.Swal.showValidationMessage('Informe ao menos 1 parcela.');
-                return { parcelas, mes };
-            }
-        });
-
-        if (!formVal) return;
-
-        const payload = {
-            parcelas_cobranca: formVal.parcelas, mes_inicio_desconto: formVal.mes,
-            responsavel_pagamento: 'MOTORISTA', status_cobranca: 'TERMO_ENVIADO',
-            status_tratativa: 'AGUARDANDO_PAGAMENTO', aprovado_gestor_por: getUsuarioNome(),
-            aprovado_gestor_em: new Date().toISOString(), atualizado_por: getUsuarioNome()
-        };
-
-        const { error } = await getSb().from('frotas_multas').update(payload).eq('id', m.id);
-        if (error) return notificar('Erro', error.message, 'error');
-
-        await carregarDados();
-        const atualizada = state.multas.find(x => Number(x.id) === Number(m.id)) || { ...m, ...payload };
-        P.imprimirAutorizacaoDescontoFolha(atualizada, state.mapaFiliais[atualizada.filial_id] || '');
-    }
-
-    // ==================== RENDERIZAÇÃO TABELA E RELATÓRIOS ====================
+    // ==================== RENDERIZAÇÃO DA TABELA ====================
     function renderizarBadgePrazo(label, isoDate, aberto) {
         if (!isoDate) return '';
         const P = getP();
@@ -791,7 +579,7 @@
                 condutorHtml = `
                     <div class="font-bold text-white">${P.escHtml(m.condutor_nome)}</div>
                     <div class="text-[10px] text-emerald-400"><i class="fas fa-user-check"></i> ${m.origem_identificacao === 'PDF_RH' ? 'Conectado do PDF (RH)' : ('Validado ' + (m.validado_trafego_por ? 'por ' + P.escHtml(m.validado_trafego_por) : ''))}</div>
-                    ${m.aprovado_gestor_por ? `<div class="text-[10px] text-sky-300">Aprovado: ${P.escHtml(m.aprovado_gestor_por)}</div>` : ''}`;
+                    ${m.aprovado_gestor_por ? `<div class="text-[10px] text-sky-300">Cobrança: ${P.escHtml(m.aprovado_gestor_por)}</div>` : `<div class="text-[10px] text-amber-300">Aguard. Gestão de Multas</div>`}`;
             } else if (m.sugestao_condutor_nome) {
                 condutorHtml = `
                     <div class="p-2 rounded-lg bg-sky-500/10 border border-sky-500/40 space-y-1">
@@ -818,11 +606,6 @@
                 renderizarBadgePrazo('Venc', m.data_vencimento, aberto)
             ].filter(Boolean).join('') || '<span class="text-slate-500">Sem prazos</span>';
 
-            const parc = Math.max(1, parseInt(m.parcelas_cobranca || 1, 10));
-            const parcInfo = m.aprovado_gestor_por
-                ? `<div class="text-[10px] text-sky-300 font-bold">${parc}x de ${P.fmtMoeda(Number(m.valor_multa || 0) / parc)}</div>`
-                : '';
-
             return `
                 <tr class="hover:bg-slate-800/50 transition">
                     <td class="p-3 align-top">
@@ -848,7 +631,6 @@
                     <td class="p-3 align-top space-y-0.5 whitespace-nowrap">${prazosHtml}</td>
                     <td class="p-3 align-top text-right whitespace-nowrap">
                         <div class="font-extrabold text-white text-sm">${P.fmtMoeda(m.valor_multa)}</div>
-                        ${parcInfo}
                         <div class="text-[11px] font-bold mt-0.5 ${cob.cls}">${cob.label}</div>
                     </td>
                     <td class="p-3 align-top text-center">
@@ -856,9 +638,8 @@
                     </td>
                     <td class="p-3 align-top text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            ${!peso ? `<button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" title="Validação Tráfego" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-user-check"></i></button>
-                            <button type="button" onclick="window.MultasCtrl.aprovarDescontoGestor(${m.id})" title="Aprovar Desconto em Folha (Valor Cheio)" class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
-                            ${!peso && m.condutor_nome ? `<button type="button" onclick="window.MultasCtrl.imprimirTermoPorId(${m.id})" title="Imprimir Termo de Desconto" class="w-8 h-8 rounded-lg bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white cursor-pointer"><i class="fas fa-print"></i></button>` : ''}
+                            ${!peso ? `<button type="button" onclick="window.MultasCtrl.validarCondutorTrafego(${m.id})" title="Identificar / Alterar Condutor" class="w-8 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-white cursor-pointer"><i class="fas fa-user-check"></i></button>` : ''}
+                            ${!peso && m.condutor_nome ? `<button type="button" onclick="window.navegarPara('frota_gestao_multas')" title="Ir para Gestão de Multas (Cobrança/Desconto)" class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white cursor-pointer"><i class="fas fa-hand-holding-usd"></i></button>` : ''}
                             <button type="button" onclick="window.MultasCtrl.abrirModalMulta(${m.id})" title="Editar Todos os Campos" class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 cursor-pointer"><i class="fas fa-edit"></i></button>
                             ${m.pdf_url ? `<button type="button" onclick="window.MultasCtrl.abrirPdfPorId(${m.id})" title="Ver PDF" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"><i class="fas fa-file-pdf"></i></button>` : ''}
                             <button type="button" onclick="window.MultasCtrl.excluirMulta(${m.id})" title="Excluir" class="w-8 h-8 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white cursor-pointer"><i class="fas fa-trash"></i></button>
@@ -866,32 +647,6 @@
                     </td>
                 </tr>`;
         }).join('');
-    }
-
-    function renderizarRelatorios(base) {
-        const P = getP();
-        const operacionais = base.filter(m => !isPeso(m));
-        const agrupar = (arr, chaveFn, extraFn) => {
-            const mapa = {};
-            arr.forEach(m => {
-                const k = chaveFn(m);
-                if (!mapa[k]) mapa[k] = { chave: k, qtd: 0, total: 0, totalDesc: 0, pts: 0, extra: extraFn ? extraFn(m) : '' };
-                mapa[k].qtd++;
-                mapa[k].total += Number(m.valor_multa || 0);
-                mapa[k].totalDesc += Number(m.valor_com_desconto || m.valor_multa || 0);
-                mapa[k].pts += Number(m.pontos || 0);
-            });
-            return Object.values(mapa).sort((a, b) => b.total - a.total);
-        };
-        const fill = (id, rows, cols) => { const el = document.getElementById(id); if (el) el.innerHTML = rows.length ? rows.join('') : `<tr><td colspan="${cols}" class="py-4 text-center text-slate-500">Sem dados</td></tr>`; };
-
-        fill('relRankingMotoristas', agrupar(operacionais, m => m.condutor_nome || 'NÃO IDENTIFICADO').map(r => `<tr><td class="py-2 font-bold ${r.chave === 'NÃO IDENTIFICADO' ? 'text-rose-400' : 'text-white'}">${P.escHtml(r.chave)}</td><td class="py-2 text-center">${r.qtd}</td><td class="py-2 text-center text-amber-300 font-bold">${r.pts}</td><td class="py-2 text-right font-bold text-emerald-400">${P.fmtMoeda(r.total)}</td></tr>`), 4);
-        fill('relRankingPlacas', agrupar(base, m => m.placa || 'SEM PLACA', m => m.marca_modelo || '').map(r => `<tr><td class="py-2"><b class="text-white">${P.escHtml(r.chave)}</b> <span class="text-slate-400 text-[11px]">${P.escHtml(r.extra)}</span></td><td class="py-2 text-center">${r.qtd}</td><td class="py-2 text-right font-bold text-sky-400">${P.fmtMoeda(r.total)}</td></tr>`), 3);
-        fill('relRankingInfracoes', agrupar(base, m => `${m.codigo_infracao || 'S/C'} - ${(m.descricao_infracao || 'Não informada').slice(0, 55)}`).map(r => `<tr><td class="py-2 text-slate-200">${P.escHtml(r.chave)}</td><td class="py-2 text-center">${r.qtd}</td><td class="py-2 text-right font-bold text-rose-400">${P.fmtMoeda(r.total)}</td></tr>`), 3);
-        fill('relResumoCobranca', agrupar(base, m => isPeso(m) ? 'EXCESSO_PESO' : (m.status_cobranca || 'NAO_COBRADO')).map(r => {
-            const cfg = r.chave === 'EXCESSO_PESO' ? { label: 'Excesso de Peso (Estatística)', cls: 'text-purple-400' } : (STATUS_COBRANCA_CFG[r.chave] || { label: r.chave, cls: 'text-slate-300' });
-            return `<tr><td class="py-2 font-bold ${cfg.cls}">${cfg.label}</td><td class="py-2 text-center">${r.qtd}</td><td class="py-2 text-right text-slate-200">${P.fmtMoeda(r.total)}</td><td class="py-2 text-right font-bold text-emerald-400">${P.fmtMoeda(r.totalDesc)}</td></tr>`;
-        }), 4);
     }
 
     // ==================== IMPORTAÇÃO EM LOTE ====================
@@ -1232,11 +987,10 @@
             'Sugestão Sistema': m.sugestao_condutor_nome || '',
             'Condutor Validado': m.condutor_nome || 'NÃO IDENTIFICADO', 'CPF': m.condutor_doc || '',
             'Vencimento': P.fmtDataBR(m.data_vencimento), 'Valor Cheio': Number(m.valor_multa || 0),
-            'Parcelas': m.parcelas_cobranca || 1,
             'Cobrança': STATUS_COBRANCA_CFG[m.status_cobranca]?.label || '', 'Tratativa': STATUS_TRATATIVA_CFG[m.status_tratativa]?.label || ''
         })));
         const wb = window.XLSX.utils.book_new();
-        window.XLSX.utils.book_append_sheet(wb, ws, 'Multas');
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Controle_Multas');
         window.XLSX.writeFile(wb, `Controle_Multas_${new Date().toISOString().slice(0, 10)}.xlsx`);
     }
 
@@ -1246,7 +1000,7 @@
         if (!jsPDF || !state.filtradas.length) return notificar('Aviso', 'Sem dados para gerar PDF.', 'info');
         const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
         doc.setFontSize(13);
-        doc.text('SERRANALOG FLORESTAL — CONTROLE DE MULTAS', 14, 14);
+        doc.text('SERRANALOG FLORESTAL — CONTROLE DE MULTAS (IMPORTAÇÃO & TRÁFEGO)', 14, 14);
         doc.autoTable({
             startY: 20,
             head: [['AIT', 'Placa', 'Data Ocorrido', 'Infração', 'Condutor', 'Vencimento', 'Valor Cheio', 'Tratativa']],
@@ -1258,7 +1012,7 @@
             ]),
             styles: { fontSize: 8 }
         });
-        doc.save(`Relatorio_Multas_${new Date().toISOString().slice(0, 10)}.pdf`);
+        doc.save(`Controle_Multas_${new Date().toISOString().slice(0, 10)}.pdf`);
     }
 
     // ==================== API PÚBLICA ====================
@@ -1270,7 +1024,6 @@
         abrirModalMulta, fecharModalMulta, salvarMultaForm, excluirMulta,
         filtrarDropdownCondutorForm, selecionarCondutorForm,
         rebuscarTodasSugestoes, rebuscarSugestao, confirmarSugestaoRapida, validarCondutorTrafego,
-        aprovarDescontoGestor, aprovarLoteCondutorGestor,
         exportarExcel, exportarRelatorioPDF,
         preencherFormularioComPDF: async (file) => {
             if (!file || typeof window.lerTextoPDF !== 'function') return;
@@ -1286,8 +1039,11 @@
         },
         autoPontosPorGravidade: () => setVal('fPontos', ({ LEVE: 3, MEDIA: 4, GRAVE: 5, GRAVISSIMA: 7 })[getVal('fGravidade')] ?? 4),
         recalcularDesconto: () => setVal('fValorComDesconto', ((parseFloat(getVal('fValorMulta')) || 0) * (1 - (parseFloat(getVal('fDescontoPct')) || 0) / 100)).toFixed(2)),
-        abrirPdfPorId: (id) => abrirPdfUrl(state.multas.find(x => Number(x.id) === Number(id))?.pdf_url),
-        abrirPdfAtual: () => abrirPdfUrl(getVal('multaPdfUrl')),
+        abrirPdfPorId: (id) => {
+            const m = state.multas.find(x => Number(x.id) === Number(id));
+            abrirPdfUrl(m?.pdf_url, m ? `AIT ${m.numero_ait} — ${m.placa}` : 'Notificação de Multa');
+        },
+        abrirPdfAtual: () => abrirPdfUrl(getVal('multaPdfUrl'), `AIT ${getVal('fNumeroAit') || 'Multa'}`),
         imprimirTermoPorId: (id) => {
             const m = state.multas.find(x => Number(x.id) === Number(id));
             if (m) getP().imprimirAutorizacaoDescontoFolha(m, state.mapaFiliais[m.filial_id] || '');

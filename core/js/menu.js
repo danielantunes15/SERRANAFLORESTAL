@@ -17,6 +17,7 @@ window.MAPA_MENUS = [
     { id: 'frota_combinacoes_aet', label: 'Combinações AET', setor: 'Gestão de Frotas', icon: 'fas fa-link' },
     { id: 'frota_engate_desengate', label: 'Engate e Desengates', setor: 'Gestão de Frotas', icon: 'fas fa-exchange-alt' },
     { id: 'frota_controle_multas', label: 'Controle de Multas', setor: 'Gestão de Frotas', icon: 'fas fa-file-invoice-dollar' },
+    { id: 'frota_gestao_multas', label: 'Gestão de Multas', setor: 'Gestão de Frotas', icon: 'fas fa-hand-holding-usd' },
     { id: 'frota_leves', label: 'Frotas Leves (Portaria/Bordo)', setor: 'Gestão de Frotas', icon: 'fas fa-car-side' },
 
     // --- MÓDULO: CAMPO ---
@@ -207,10 +208,11 @@ const ROTAS = {
     'frota_combinacoes_aet': 'modules/gestao_frotas/combinacoes_aet/combinacoes_aet.html',
     'frota_engate_desengate': 'modules/gestao_frotas/engate_desengate/engate_desengate.html',
     'frota_controle_multas': 'modules/gestao_frotas/controle_multas/controle_multas.html',
+    'frota_gestao_multas': 'modules/gestao_frotas/controle_multas/gestao_multas.html',
     'frota_leves': 'modules/gestao_frotas/frotas_leves/frotas_leves.html'
 };
 
-const VERSAO_SISTEMA = "1.0.46";
+const VERSAO_SISTEMA = "1.0.47";
 
 // =================================================================
 // CONTROLE DE INICIALIZAÇÃO ÚNICA DO RELATÓRIO GERENCIAL
@@ -1250,6 +1252,9 @@ window.navegarPara = async function(pagina, elementoClicado) {
         }
         if (pagina === 'frota_controle_multas') {
             if (typeof window.initFrotaControleMultas === 'function') window.initFrotaControleMultas();
+        }
+        if (pagina === 'frota_gestao_multas') {
+            if (typeof window.initFrotaGestaoMultas === 'function') window.initFrotaGestaoMultas();
         }
         if (pagina === 'frota_leves') {
             if (typeof window.initFrotaLeves === 'function') window.initFrotaLeves();
