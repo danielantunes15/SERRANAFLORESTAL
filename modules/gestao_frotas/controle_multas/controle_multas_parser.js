@@ -423,11 +423,182 @@
         };
     }
 
-    // ==================== 4. IMPRESSÃO INDIVIDUAL E EM LOTE (VALOR CHEIO) ====================
+    // ==================== 4. IMPRESSÃO INDIVIDUAL E EM LOTE (VALOR CHEIO + ANEXOS) ====================
     function formatarCpfTermo(cpf) {
         const d = String(cpf || '').replace(/\D/g, '');
         if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
         return cpf || '______________________';
+    }
+
+    async function garantirPdfJsParaImpressao() {
+        if (window.pdfjsLib) {
+            if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+            return window.pdfjsLib;
+        }
+        await new Promise((resolve, reject) => {
+            const existing = document.querySelector('script[data-pdfjs-multas="1"]');
+            if (existing) {
+                existing.addEventListener('load', resolve, { once: true });
+                existing.addEventListener('error', reject, { once: true });
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            s.dataset.pdfjsMultas = '1';
+            s.onload = resolve;
+            s.onerror = () => reject(new Error('Falha ao carregar biblioteca PDF.js'));
+            document.head.appendChild(s);
+        });
+        if (window.pdfjsLib && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        return window.pdfjsLib;
+    }
+
+    async function carregarBlobAnexoMulta(url) {
+        if (!url) throw new Error('URL do anexo vazia');
+        if (url.startsWith('idb://') && typeof window.obterPDF === 'function') {
+            const reg = await window.obterPDF(url.replace('idb://', ''));
+            if (!reg?.blob) throw new Error('Arquivo local (IndexedDB) não encontrado');
+            return reg.blob;
+        }
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`Falha ao baixar anexo (HTTP ${resp.status})`);
+        return await resp.blob();
+    }
+
+    function blobParaDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    async function renderizarPaginasAnexoMulta(multa) {
+        const blob = await carregarBlobAnexoMulta(multa.pdf_url);
+        const ehImagem = (blob.type && blob.type.startsWith('image/')) ||
+            /\.(png|jpe?g|webp)$/i.test(String(multa.pdf_url || '').split('?')[0]);
+
+        if (ehImagem) {
+            const dataUrl = await blobParaDataUrl(blob);
+            return [{ dataUrl, pagina: 1, totalPaginas: 1 }];
+        }
+
+        const pdfjsLib = await garantirPdfJsParaImpressao();
+        if (!pdfjsLib) throw new Error('PDF.js indisponível');
+
+        const buffer = await blob.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+        const paginas = [];
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            paginas.push({
+                dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+                pagina: p,
+                totalPaginas: pdf.numPages
+            });
+
+            canvas.width = 0;
+            canvas.height = 0;
+        }
+
+        return paginas;
+    }
+
+    async function anexarMultasNaJanelaImpressao(win, multasComPdf) {
+        if (!win || win.closed) return;
+        const container = win.document.getElementById('anexosContainer');
+        const statusEl = win.document.getElementById('anexosStatus');
+        const btnsPrint = win.document.querySelectorAll('.btn-print');
+
+        if (!container) return;
+
+        let totalPaginasRenderizadas = 0;
+        let erros = 0;
+
+        for (let i = 0; i < multasComPdf.length; i++) {
+            if (win.closed) return;
+            const m = multasComPdf[i];
+
+            if (statusEl) {
+                statusEl.textContent = `Carregando anexo ${i + 1} de ${multasComPdf.length} (AIT ${m.numero_ait || '-'})...`;
+            }
+
+            try {
+                const paginas = await renderizarPaginasAnexoMulta(m);
+                if (win.closed) return;
+
+                paginas.forEach((pg) => {
+                    totalPaginasRenderizadas++;
+                    const sec = win.document.createElement('div');
+                    sec.className = 'sheet anexo-page';
+                    sec.innerHTML = `
+                        <div class="anexo-header">
+                            <span><b>ANEXO ${i + 1}</b> — AIT <b>${escHtml(m.numero_ait || '-')}</b> • Placa <b>${escHtml(m.placa || '-')}</b> • Ocorrido: ${fmtDataBR(m.data_infracao)}</span>
+                            <span>Página ${pg.pagina} de ${pg.totalPaginas}</span>
+                        </div>
+                        <div class="anexo-img-wrap">
+                            <img src="${pg.dataUrl}" alt="Anexo AIT ${escHtml(m.numero_ait || '')}" class="anexo-img">
+                        </div>
+                    `;
+                    container.appendChild(sec);
+                });
+            } catch (err) {
+                erros++;
+                console.warn(`[MultasParser] Erro ao renderizar anexo da multa ${m.numero_ait}:`, err);
+                const aviso = win.document.createElement('div');
+                aviso.className = 'sheet anexo-page anexo-erro';
+                aviso.innerHTML = `
+                    <div class="anexo-header">
+                        <span><b>ANEXO ${i + 1}</b> — AIT <b>${escHtml(m.numero_ait || '-')}</b> • Placa <b>${escHtml(m.placa || '-')}</b></span>
+                        <span>Não carregado</span>
+                    </div>
+                    <div style="padding:24px; text-align:center; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; margin-top:16px;">
+                        <p style="margin:0 0 8px; font-weight:700;">Não foi possível incorporar automaticamente o PDF desta multa.</p>
+                        <p style="margin:0 0 12px; font-size:11px; color:#7f1d1d;">${escHtml(err?.message || 'Erro desconhecido')}</p>
+                        ${m.pdf_url && !m.pdf_url.startsWith('idb://') ? `<a href="${escHtml(m.pdf_url)}" target="_blank" rel="noopener" class="no-print" style="display:inline-block; padding:6px 14px; background:#0f172a; color:#fff; border-radius:6px; text-decoration:none; font-weight:700;">Abrir PDF Original em Nova Aba</a>` : ''}
+                    </div>
+                `;
+                container.appendChild(aviso);
+            }
+        }
+
+        if (win.closed) return;
+
+        if (statusEl) {
+            if (erros === 0) {
+                statusEl.style.color = '#065f46';
+                statusEl.style.background = '#ecfdf5';
+                statusEl.style.borderColor = '#a7f3d0';
+                statusEl.textContent = `Pronto! Termo + ${totalPaginasRenderizadas} página(s) de anexo (${multasComPdf.length} multa${multasComPdf.length > 1 ? 's' : ''}).`;
+            } else {
+                statusEl.style.color = '#92400e';
+                statusEl.style.background = '#fffbeb';
+                statusEl.style.borderColor = '#fde68a';
+                statusEl.textContent = `Carregado com ${erros} aviso(s): Termo + ${totalPaginasRenderizadas} página(s) de anexo.`;
+            }
+        }
+
+        btnsPrint.forEach((btn) => {
+            btn.disabled = false;
+            btn.textContent = 'Imprimir / Salvar Tudo em PDF';
+        });
     }
 
     function imprimirAutorizacaoDescontoFolha(m, nomeFilial = '') {
@@ -437,10 +608,11 @@
     function imprimirAutorizacaoLoteCondutor(multasLista, nomeFilial = '') {
         const lista = Array.isArray(multasLista) ? multasLista.filter(Boolean) : [];
         if (!lista.length) return;
-        const win = window.open('', '_blank', 'width=900,height=960');
+        const win = window.open('', '_blank', 'width=920,height=960');
         if (!win) { alert('Permita pop-ups para imprimir a autorização.'); return; }
 
         const ref = lista[0];
+        const multasComPdf = lista.filter(x => Boolean(x.pdf_url));
         const valorTotalCheio = lista.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
         const totalPontos = lista.reduce((acc, x) => acc + Number(x.pontos || 0), 0);
         const parcelas = Math.max(1, parseInt(ref.parcelas_cobranca || 1, 10));
@@ -477,9 +649,51 @@
                     color: #1e293b;
                     background: #f1f5f9;
                     margin: 0;
-                    padding: 20px;
+                    padding: 16px 20px 30px;
                     font-size: 12px;
                     line-height: 1.5;
+                }
+                .top-toolbar {
+                    max-width: 794px;
+                    margin: 0 auto 14px;
+                    background: #ffffff;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 10px;
+                    padding: 10px 14px;
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    position: sticky;
+                    top: 10px;
+                    z-index: 50;
+                    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+                }
+                .status-pill {
+                    font-size: 11px;
+                    font-weight: 700;
+                    padding: 5px 10px;
+                    border-radius: 999px;
+                    background: #eff6ff;
+                    color: #1d4ed8;
+                    border: 1px solid #bfdbfe;
+                }
+                .toolbar-right {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    flex-wrap: wrap;
+                }
+                .toggle-anexos {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    color: #334155;
+                    cursor: pointer;
+                    user-select: none;
                 }
                 .sheet {
                     max-width: 794px;
@@ -675,26 +889,83 @@
                     font-size: 9.5px;
                     color: #94a3b8;
                 }
+                .anexo-page {
+                    margin-top: 22px;
+                    padding: 18px 22px;
+                    page-break-before: always;
+                    break-before: page;
+                }
+                .anexo-header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 10px;
+                    font-size: 10px;
+                    color: #475569;
+                    border-bottom: 1.5px solid #cbd5e1;
+                    padding-bottom: 6px;
+                    margin-bottom: 10px;
+                }
+                .anexo-img-wrap {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .anexo-img {
+                    max-width: 100%;
+                    max-height: 252mm;
+                    width: auto;
+                    height: auto;
+                    object-fit: contain;
+                    display: block;
+                    margin: 0 auto;
+                    border: 1px solid #e2e8f0;
+                }
+                body.ocultar-anexos #anexosContainer {
+                    display: none !important;
+                }
                 .no-print { text-align: center; margin-top: 18px; }
                 .btn-print {
                     background: #065f46;
                     color: #fff;
                     border: none;
                     border-radius: 8px;
-                    padding: 10px 24px;
-                    font-size: 12px;
+                    padding: 9px 18px;
+                    font-size: 11.5px;
                     font-weight: 700;
                     cursor: pointer;
                     text-transform: uppercase;
                     letter-spacing: 0.4px;
                 }
-                .btn-print:hover { background: #047857; }
+                .btn-print:hover:not(:disabled) { background: #047857; }
+                .btn-print:disabled { opacity: 0.6; cursor: wait; }
                 @media print {
                     body { background: #fff; padding: 0; }
                     .sheet { border: none; border-radius: 0; box-shadow: none; padding: 0; max-width: 100%; }
-                    .no-print { display: none !important; }
+                    .anexo-page { margin-top: 0 !important; padding: 0 !important; }
+                    .anexo-img { border: none; max-height: 255mm; }
+                    .no-print, .top-toolbar { display: none !important; }
                 }
             </style></head><body>
+
+            <div class="top-toolbar no-print">
+                <span id="anexosStatus" class="status-pill">
+                    ${multasComPdf.length > 0
+                        ? `Carregando ${multasComPdf.length} anexo(s) das multas...`
+                        : 'Sem PDFs anexados para esta(s) multa(s).'}
+                </span>
+                <div class="toolbar-right">
+                    ${multasComPdf.length > 0 ? `
+                    <label class="toggle-anexos">
+                        <input type="checkbox" checked onchange="document.body.classList.toggle('ocultar-anexos', !this.checked)">
+                        Incluir anexos das multas
+                    </label>` : ''}
+                    <button class="btn-print" ${multasComPdf.length > 0 ? 'disabled' : ''} onclick="window.print()">
+                        ${multasComPdf.length > 0 ? 'Aguarde os anexos...' : 'Imprimir / Salvar em PDF'}
+                    </button>
+                </div>
+            </div>
+
             <div class="sheet">
                 <div class="doc-header">
                     <div class="doc-header-left">
@@ -803,11 +1074,19 @@
                 </div>
             </div>
 
+            <div id="anexosContainer"></div>
+
             <div class="no-print">
-                <button class="btn-print" onclick="window.print()">Imprimir / Salvar em PDF</button>
+                <button class="btn-print" ${multasComPdf.length > 0 ? 'disabled' : ''} onclick="window.print()">
+                    ${multasComPdf.length > 0 ? 'Aguarde os anexos...' : 'Imprimir / Salvar em PDF'}
+                </button>
             </div>
             </body></html>`);
         win.document.close();
+
+        if (multasComPdf.length > 0) {
+            anexarMultasNaJanelaImpressao(win, multasComPdf);
+        }
     }
 
     // ==================== 5. VISUALIZADOR INTERNO DE PDF (MODAL COMPARTILHADO) ====================
