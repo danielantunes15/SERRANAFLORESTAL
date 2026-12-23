@@ -153,7 +153,7 @@ window.renderizarMenu = async function() {
     }
 
     // =========================================================
-    // 2. BARRA HORIZONTAL SÓBRIA (SETORES REAIS + "MAIS")
+    // 2. BARRA HORIZONTAL SÓBRIA (ÍCONES SUTIS + MAIÚSCULAS)
     // =========================================================
     const todosSetores = [...new Set(window.MAPA_MENUS.map(m => m.setor))]
         .filter(s => s !== 'Configurações' && s !== 'Tecnologia')
@@ -167,7 +167,7 @@ window.renderizarMenu = async function() {
     const setoresPrincipais = todosSetores.slice(0, maxVisiveis);
     const setoresExtras = todosSetores.slice(maxVisiveis);
 
-    let navHtml = '<nav class="main-nav" aria-label="Navegação Principal">';
+    let navHtml = '<nav class="main-nav nav-compact-clean" aria-label="Navegação Principal">';
     navHtml += '<div class="nav-left-group">';
 
     setoresPrincipais.forEach(grupo => {
@@ -175,7 +175,7 @@ window.renderizarMenu = async function() {
         navHtml += `
             <div class="nav-dropdown">
                 <button class="nav-item dropdown-toggle" onclick="toggleDropdown(event)">
-                    <i class="${window.getIconSetor(grupo.setor)}"></i>
+                    <i class="${window.getIconSetor(grupo.setor)} nav-sector-icon"></i>
                     <span>${nomeCurto}</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
@@ -200,7 +200,7 @@ window.renderizarMenu = async function() {
         navHtml += `
             <div class="nav-dropdown nav-more-dropdown">
                 <button class="nav-item dropdown-toggle" onclick="toggleDropdown(event)">
-                    <i class="fas fa-ellipsis-h"></i>
+                    <i class="fas fa-ellipsis-h nav-sector-icon"></i>
                     <span>Mais</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
@@ -234,10 +234,8 @@ window.renderizarMenu = async function() {
 
     navHtml += `
         <div class="nav-right-group">
-            <button class="btn-quick-search" onclick="abrirBuscaRapida()" title="Buscar módulo ou tela (Ctrl + K)">
+            <button class="btn-quick-search btn-quick-search-compact" onclick="abrirBuscaRapida()" title="Buscar módulo ou tela (Ctrl + K)" aria-label="Buscar módulo ou tela">
                 <i class="fas fa-search"></i>
-                <span class="qs-text">Buscar...</span>
-                <kbd class="qs-kbd">Ctrl K</kbd>
             </button>
         </div>
     `;
