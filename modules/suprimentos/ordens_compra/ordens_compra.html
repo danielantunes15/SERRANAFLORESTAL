@@ -1,19 +1,991 @@
-<div class="p-4 md:p-6 space-y-6">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900/80 border border-slate-800 rounded-xl p-5">
-        <div>
-            <h2 class="text-xl font-bold text-slate-100 flex items-center gap-2">
-                <i class="fas fa-file-invoice-dollar text-slate-400"></i>
-                Ordens de Compra & Serviços Terceiros
-            </h2>
-            <p class="text-sm text-slate-400 mt-1">Emissão e acompanhamento de solicitações de compra e serviços com terceiros.</p>
+<style>
+    /* ==================== LAYOUT PRINCIPAL (ERP DARK MODERNO) ==================== */
+    .oc-page {
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        color: #f1f5f9;
+        font-family: inherit;
+    }
+
+    /* Cabeçalho */
+    .oc-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 18px 22px;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(11, 18, 33, 0.98) 100%);
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .oc-header-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .oc-header-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
+    .oc-header-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.01em;
+    }
+    .oc-header-sub {
+        margin: 3px 0 0 0;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+    .oc-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    /* Botões */
+    .oc-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+    .oc-btn-ghost {
+        background: #0f172a;
+        border-color: #334155;
+        color: #cbd5e1;
+    }
+    .oc-btn-ghost:hover {
+        background: #1e293b;
+        color: #f8fafc;
+        border-color: #475569;
+    }
+    .oc-btn-outline-sky {
+        background: rgba(14, 165, 233, 0.08);
+        border-color: rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .oc-btn-outline-sky:hover {
+        background: rgba(14, 165, 233, 0.16);
+        border-color: #38bdf8;
+    }
+    .oc-btn-primary {
+        background: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    }
+    .oc-btn-primary:hover {
+        background: #0ea5e9;
+    }
+    .oc-btn-save {
+        background: #0f766e;
+        color: #ffffff;
+    }
+    .oc-btn-save:hover {
+        background: #0d9488;
+    }
+
+    /* KPIs */
+    .oc-kpis-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+    .oc-kpi-card {
+        position: relative;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.18s ease;
+        overflow: hidden;
+    }
+    .oc-kpi-card::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 12px;
+        bottom: 12px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #334155;
+    }
+    .oc-kpi-card.kpi-amber::before { background: #fbbf24; }
+    .oc-kpi-card.kpi-sky::before { background: #38bdf8; }
+    .oc-kpi-card.kpi-indigo::before { background: #818cf8; }
+    .oc-kpi-card:hover {
+        border-color: #334155;
+        background: #131f36;
+        transform: translateY(-2px);
+    }
+    .oc-kpi-card.ativo {
+        border-color: #0ea5e9;
+        background: rgba(14, 165, 233, 0.1);
+        box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.35);
+    }
+    .oc-kpi-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+    }
+    .oc-kpi-val {
+        font-size: 24px;
+        font-weight: 800;
+        color: #f8fafc;
+        margin-top: 4px;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+    }
+    .oc-kpi-hint {
+        display: block;
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 5px;
+    }
+    .oc-kpi-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        flex-shrink: 0;
+    }
+
+    /* Barra de Filtros em Linha Única */
+    .oc-toolbar {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 12px 14px;
+        display: grid;
+        grid-template-columns: minmax(250px, 1.7fr) minmax(175px, 0.85fr) minmax(175px, 0.85fr) minmax(140px, 0.65fr) auto;
+        gap: 10px;
+        align-items: center;
+    }
+    .oc-search-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .oc-search-wrap i {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        font-size: 13px;
+        pointer-events: none;
+    }
+    .oc-input,
+    .oc-select {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        background: #020617;
+        border: 1px solid #293548;
+        border-radius: 9px;
+        color: #f1f5f9;
+        font-size: 13px;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    textarea.oc-input {
+        height: auto;
+        padding: 10px 12px;
+        resize: vertical;
+    }
+    .oc-select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 32px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        background-size: 14px;
+        cursor: pointer;
+    }
+    .oc-input:focus,
+    .oc-select:focus {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+    }
+    .oc-input::placeholder {
+        color: #475569;
+    }
+    .oc-search-input {
+        padding-left: 36px;
+    }
+    .oc-btn-clear {
+        display: none;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 9px;
+        background: rgba(244, 63, 94, 0.1);
+        border: 1px solid rgba(244, 63, 94, 0.3);
+        color: #fb7185;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    .oc-btn-clear.visivel {
+        display: inline-flex;
+    }
+
+    /* Tabela */
+    .oc-table-card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    }
+    .oc-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+    .oc-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+    }
+    .oc-table thead tr {
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+    }
+    .oc-table th {
+        padding: 13px 16px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+        white-space: nowrap;
+    }
+    .oc-table tbody tr {
+        border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+        transition: background 0.14s ease;
+    }
+    .oc-table tbody tr:last-child {
+        border-bottom: none;
+    }
+    .oc-table tbody tr:hover {
+        background: rgba(30, 41, 59, 0.45);
+    }
+    .oc-table td {
+        padding: 12px 16px;
+        font-size: 13px;
+        color: #e2e8f0;
+        vertical-align: middle;
+    }
+    .oc-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        background: #162033;
+        border: 1px solid #263449;
+        color: #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        margin-left: 4px;
+    }
+    .oc-action-btn:hover {
+        background: #1e293b;
+        border-color: #475569;
+        color: #f8fafc;
+    }
+    .oc-action-btn.sky { color: #38bdf8; }
+    .oc-action-btn.amber { color: #fbbf24; }
+    .oc-action-btn.rose { color: #fb7185; }
+    .oc-action-btn.rose:hover { background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.4); }
+
+    /* Paginação */
+    .oc-paginacao-bar {
+        display: none;
+        padding: 12px 18px;
+        background: #070d1a;
+        border-top: 1px solid #1e293b;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+
+    /* ==================== MODAIS ==================== */
+    .oc-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(2, 6, 23, 0.85);
+        backdrop-filter: blur(5px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+    .oc-modal-backdrop.aberto {
+        display: flex;
+    }
+    .oc-modal-box {
+        width: 100%;
+        max-width: 980px;
+        max-height: 93vh;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 16px;
+        box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .oc-modal-header {
+        padding: 16px 22px;
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .oc-modal-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        font-size: 22px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .oc-modal-close:hover {
+        background: #1e293b;
+        color: #f8fafc;
+    }
+    .oc-modal-footer {
+        padding: 14px 22px;
+        background: #070d1a;
+        border-top: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    /* Seções do Formulário */
+    .oc-section {
+        background: #0a1120;
+        border: 1px solid #1e293b;
+        border-radius: 11px;
+        padding: 15px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .oc-section-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .oc-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .oc-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .oc-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .oc-field label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #94a3b8;
+        margin-bottom: 5px;
+    }
+
+    /* Combobox Customizado de Parceiros */
+    .oc-combo-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .oc-combo-menu {
+        display: none;
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 5px);
+        z-index: 80;
+        background: #0b1220;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        box-shadow: 0 18px 36px rgba(0, 0, 0, 0.75);
+        max-height: 240px;
+        overflow-y: auto;
+        padding: 4px;
+    }
+    .oc-combo-menu.aberto {
+        display: block;
+    }
+    .oc-combo-item {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 10px;
+        border: none;
+        background: transparent;
+        color: #f1f5f9;
+        text-align: left;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+    }
+    .oc-combo-item:hover {
+        background: rgba(14, 165, 233, 0.14);
+    }
+
+    /* Tabela de Itens no Modal */
+    .oc-itens-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .oc-itens-table th {
+        padding: 8px 8px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #94a3b8;
+        border-bottom: 1px solid #1e293b;
+        text-align: left;
+    }
+    .oc-itens-table td {
+        padding: 6px 6px;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.5);
+        vertical-align: middle;
+    }
+    .oc-itens-table .oc-input,
+    .oc-itens-table .oc-select {
+        height: 34px;
+        font-size: 12.5px;
+        padding: 0 9px;
+    }
+
+    /* Resumo Financeiro */
+    .oc-resumo-box {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr 1.2fr;
+        gap: 12px;
+        align-items: end;
+        background: #070d1a;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 12px 14px;
+    }
+    .oc-total-destaque {
+        text-align: right;
+    }
+    .oc-total-destaque .lbl {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #94a3b8;
+    }
+    .oc-total-destaque .val {
+        font-size: 22px;
+        font-weight: 800;
+        color: #38bdf8;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Ficha de Visualização */
+    .oc-ficha-lbl {
+        font-size: 10.5px;
+        color: #64748b;
+        text-transform: uppercase;
+        font-weight: 700;
+        margin-bottom: 2px;
+    }
+    .oc-ficha-val {
+        font-size: 13px;
+        color: #f1f5f9;
+        font-weight: 500;
+        word-break: break-word;
+    }
+
+    /* Responsividade */
+    @media (max-width: 1100px) {
+        .oc-kpis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .oc-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .oc-search-wrap { grid-column: 1 / -1; }
+    }
+    @media (max-width: 720px) {
+        .oc-page { padding: 14px; }
+        .oc-kpis-grid, .oc-toolbar, .oc-grid-2, .oc-grid-3, .oc-grid-4, .oc-resumo-box {
+            grid-template-columns: 1fr;
+        }
+        .oc-total-destaque { text-align: left; }
+    }
+</style>
+
+<div class="oc-page">
+    <!-- Cabeçalho -->
+    <div class="oc-header">
+        <div class="oc-header-left">
+            <div class="oc-header-icon">
+                <i class="fas fa-file-invoice-dollar"></i>
+            </div>
+            <div>
+                <h2 class="oc-header-title">Ordens de Compra & Serviços</h2>
+                <p class="oc-header-sub">
+                    Solicitações de compra de materiais, serviços contratados de terceiros e serviços prestados externos.
+                </p>
+            </div>
         </div>
-        <button id="btnNovaOrdemCompra" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg text-sm font-semibold transition flex items-center gap-2">
-            <i class="fas fa-plus"></i> Nova Ordem
+        <div class="oc-header-actions">
+            <button type="button" onclick="carregarOrdensCompra()" class="oc-btn oc-btn-ghost" title="Atualizar lista">
+                <i class="fas fa-sync-alt"></i>
+                <span>Atualizar</span>
+            </button>
+            <button type="button" onclick="exportarOrdensCompraCSV()" class="oc-btn oc-btn-ghost" title="Exportar para Excel/CSV">
+                <i class="fas fa-file-csv" style="color: #38bdf8;"></i>
+                <span>Exportar CSV</span>
+            </button>
+            <button type="button" id="btnNovaOrdemCompra" onclick="abrirModalOrdemCompra()" class="oc-btn oc-btn-primary">
+                <i class="fas fa-plus"></i>
+                <span>Nova Ordem / Serviço</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs Clicáveis -->
+    <div class="oc-kpis-grid">
+        <button type="button" id="ocKpiTotalCard" onclick="filtrarPorKpiOc('')" class="oc-kpi-card">
+            <div>
+                <span class="oc-kpi-label">Total de Ordens</span>
+                <div id="ocKpiTotal" class="oc-kpi-val">0</div>
+                <span class="oc-kpi-hint">Clique para listar todas</span>
+            </div>
+            <div class="oc-kpi-icon" style="background: rgba(148, 163, 184, 0.12); color: #cbd5e1;">
+                <i class="fas fa-layer-group"></i>
+            </div>
+        </button>
+
+        <button type="button" id="ocKpiPendentesCard" onclick="filtrarPorKpiOc('Aguardando Aprovação')" class="oc-kpi-card kpi-amber">
+            <div>
+                <span class="oc-kpi-label">Aguardando Aprovação</span>
+                <div id="ocKpiPendentes" class="oc-kpi-val" style="color: #fbbf24;">0</div>
+                <span class="oc-kpi-hint">Filtrar pendentes</span>
+            </div>
+            <div class="oc-kpi-icon" style="background: rgba(251, 191, 36, 0.12); color: #fbbf24;">
+                <i class="fas fa-hourglass-half"></i>
+            </div>
+        </button>
+
+        <button type="button" id="ocKpiAndamentoCard" onclick="filtrarPorKpiOc('Em Execução')" class="oc-kpi-card kpi-sky">
+            <div>
+                <span class="oc-kpi-label">Aprovadas / Em Execução</span>
+                <div id="ocKpiAndamento" class="oc-kpi-val" style="color: #38bdf8;">0</div>
+                <span class="oc-kpi-hint">Filtrar em andamento</span>
+            </div>
+            <div class="oc-kpi-icon" style="background: rgba(56, 189, 248, 0.12); color: #38bdf8;">
+                <i class="fas fa-cogs"></i>
+            </div>
+        </button>
+
+        <div class="oc-kpi-card kpi-indigo" style="cursor: default;">
+            <div>
+                <span class="oc-kpi-label">Volume Total (Ativas)</span>
+                <div id="ocKpiValorTotal" class="oc-kpi-val" style="color: #818cf8; font-size: 20px;">R$ 0,00</div>
+                <span class="oc-kpi-hint">Exclui ordens canceladas</span>
+            </div>
+            <div class="oc-kpi-icon" style="background: rgba(129, 140, 248, 0.12); color: #818cf8;">
+                <i class="fas fa-wallet"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <div class="oc-toolbar">
+        <div class="oc-search-wrap">
+            <i class="fas fa-search"></i>
+            <input type="text" id="filtroOcBusca" oninput="filtrarOrdensCompra()" placeholder="Buscar por Nº ordem, fornecedor/cliente, placa, OS, centro de custo ou NF..." class="oc-input oc-search-input" autocomplete="off">
+        </div>
+
+        <select id="filtroOcTipo" onchange="filtrarOrdensCompra()" class="oc-select">
+            <option value="">Todos os Tipos</option>
+            <option value="Ordem de Compra">Ordem de Compra</option>
+            <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
+            <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
+        </select>
+
+        <select id="filtroOcStatus" onchange="filtrarOrdensCompra()" class="oc-select">
+            <option value="">Todos os Status</option>
+            <option value="Rascunho">Rascunho</option>
+            <option value="Aguardando Aprovação">Aguardando Aprovação</option>
+            <option value="Aprovada">Aprovada</option>
+            <option value="Em Execução">Em Execução</option>
+            <option value="Concluída">Concluída</option>
+            <option value="Cancelada">Cancelada</option>
+        </select>
+
+        <select id="filtroOcPrioridade" onchange="filtrarOrdensCompra()" class="oc-select">
+            <option value="">Todas Prioridades</option>
+            <option value="Baixa">Baixa</option>
+            <option value="Normal">Normal</option>
+            <option value="Alta">Alta</option>
+            <option value="Urgente">Urgente</option>
+        </select>
+
+        <button type="button" id="btnLimparFiltrosOc" onclick="limparFiltrosOrdensCompra()" class="oc-btn-clear">
+            <i class="fas fa-times"></i> Limpar
         </button>
     </div>
 
-    <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-8 text-center text-slate-400">
-        <i class="fas fa-file-signature text-3xl mb-3 text-slate-600"></i>
-        <p class="text-sm">Estrutura inicial do menu <strong class="text-slate-200">Ordens de Compra</strong> pronta para receber o fluxo e a impressão.</p>
+    <!-- Tabela -->
+    <div class="oc-table-card">
+        <div class="oc-table-wrap">
+            <table class="oc-table">
+                <thead>
+                    <tr>
+                        <th>Nº Ordem</th>
+                        <th>Tipo</th>
+                        <th>Fornecedor / Cliente</th>
+                        <th>Aplicação (CC / Placa / OS)</th>
+                        <th>Emissão / Previsão</th>
+                        <th style="text-align: right;">Valor Total</th>
+                        <th style="text-align: center;">Status</th>
+                        <th style="text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tabelaOrdensCompraBody">
+                    <tr>
+                        <td colspan="8" style="padding: 40px; text-align: center; color: #64748b;">
+                            <i class="fas fa-circle-notch fa-spin" style="margin-right: 8px;"></i> Carregando ordens...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="paginacaoOcBar" class="oc-paginacao-bar">
+            <div id="infoPagOc">Exibindo 0 de 0</div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" id="btnPagOcAnt" onclick="mudarPaginaOc(-1)" class="oc-btn oc-btn-ghost" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                    <i class="fas fa-chevron-left"></i> Anterior
+                </button>
+                <span id="numPagOc" style="font-weight: 600; color: #e2e8f0; padding: 0 6px;">Página 1</span>
+                <button type="button" id="btnPagOcProx" onclick="mudarPaginaOc(1)" class="oc-btn oc-btn-ghost" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                    Próxima <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cadastro / Edição de Ordem -->
+<div id="modalOrdemCompra" class="oc-modal-backdrop" onclick="if(event.target === this) fecharModalOrdemCompra()">
+    <div class="oc-modal-box">
+        <div class="oc-modal-header">
+            <h3 id="modalOcTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-file-invoice-dollar" style="color: #38bdf8;"></i>
+                Nova Ordem de Compra / Serviço
+            </h3>
+            <button type="button" onclick="fecharModalOrdemCompra()" class="oc-modal-close">&times;</button>
+        </div>
+
+        <form id="formOrdemCompra" onsubmit="salvarOrdemCompra(event)" autocomplete="off" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
+            <input type="hidden" id="ocId">
+            <input type="hidden" id="ocFornecedorId">
+
+            <div style="padding: 18px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
+
+                <!-- 1. DADOS GERAIS E PARCEIRO -->
+                <div class="oc-section">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-sliders-h" style="margin-right: 6px;"></i> 1. Classificação e Parceiro</span>
+                    </div>
+
+                    <div class="oc-grid-4">
+                        <div class="oc-field">
+                            <label>Nº da Ordem</label>
+                            <input type="text" id="ocNumero" readonly class="oc-input" style="color: #38bdf8; font-weight: 700; font-family: ui-monospace, monospace;">
+                        </div>
+                        <div class="oc-field">
+                            <label>Tipo de Operação *</label>
+                            <select id="ocTipo" class="oc-select" onchange="atualizarRotuloParceiroOc()">
+                                <option value="Ordem de Compra">Ordem de Compra (Materiais)</option>
+                                <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
+                                <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Prioridade</label>
+                            <select id="ocPrioridade" class="oc-select">
+                                <option value="Baixa">Baixa</option>
+                                <option value="Normal" selected>Normal</option>
+                                <option value="Alta">Alta</option>
+                                <option value="Urgente">Urgente</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Status</label>
+                            <select id="ocStatus" class="oc-select">
+                                <option value="Rascunho">Rascunho</option>
+                                <option value="Aguardando Aprovação" selected>Aguardando Aprovação</option>
+                                <option value="Aprovada">Aprovada</option>
+                                <option value="Em Execução">Em Execução</option>
+                                <option value="Concluída">Concluída</option>
+                                <option value="Cancelada">Cancelada</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="oc-grid-3">
+                        <div class="oc-field" style="grid-column: span 2;">
+                            <label id="lblOcParceiro">Fornecedor / Prestador *</label>
+                            <div class="oc-combo-wrap" id="comboParceiroWrap">
+                                <input type="text" id="ocParceiroNome" required onfocus="buscarParceirosOc(this.value)" oninput="buscarParceirosOc(this.value)" placeholder="Digite razão social, fantasia ou CNPJ/CPF para selecionar..." class="oc-input" autocomplete="new-password">
+                                <div id="menuParceirosOc" class="oc-combo-menu"></div>
+                            </div>
+                        </div>
+                        <div class="oc-field">
+                            <label>CNPJ / CPF do Parceiro</label>
+                            <input type="text" id="ocParceiroDoc" placeholder="Preenchido ao selecionar" class="oc-input">
+                        </div>
+                    </div>
+
+                    <div class="oc-grid-4">
+                        <div class="oc-field">
+                            <label>Contato / Telefone</label>
+                            <input type="text" id="ocParceiroContato" placeholder="Contato do parceiro" class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Solicitante</label>
+                            <input type="text" id="ocSolicitante" placeholder="Quem solicitou" class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Data de Emissão *</label>
+                            <input type="date" id="ocDataEmissao" required class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Previsão Entrega / Execução</label>
+                            <input type="date" id="ocDataPrevisao" class="oc-input">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. APLICAÇÃO / RASTREABILIDADE -->
+                <div class="oc-section">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-truck-moving" style="margin-right: 6px;"></i> 2. Aplicação e Rastreabilidade</span>
+                    </div>
+                    <div class="oc-grid-4">
+                        <div class="oc-field">
+                            <label>Centro de Custo / Setor</label>
+                            <input type="text" id="ocCentroCusto" placeholder="Ex: Manutenção, Frota, Adm..." class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Placa / Equipamento</label>
+                            <input type="text" id="ocPlaca" placeholder="Ex: ABC-1D23 / Grua 04" class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Nº OS Vinculada</label>
+                            <input type="text" id="ocNumeroOs" placeholder="Opcional (Ex: OS-1042)" class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Local de Entrega / Execução</label>
+                            <input type="text" id="ocLocalEntrega" placeholder="Ex: Oficina Eunápolis / Campo" class="oc-input">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. ITENS E SERVIÇOS -->
+                <div class="oc-section">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-list-ul" style="margin-right: 6px;"></i> 3. Itens / Serviços da Ordem</span>
+                        <button type="button" onclick="adicionarLinhaItemOc()" class="oc-btn oc-btn-outline-sky" style="height: 28px; padding: 0 10px; font-size: 11.5px;">
+                            <i class="fas fa-plus"></i> Adicionar Item
+                        </button>
+                    </div>
+
+                    <div style="overflow-x: auto;">
+                        <table class="oc-itens-table">
+                            <thead>
+                                <tr>
+                                    <th style="min-width: 240px;">Descrição do Produto / Serviço *</th>
+                                    <th style="width: 85px;">Unid.</th>
+                                    <th style="width: 95px;">Qtd.</th>
+                                    <th style="width: 130px;">Vlr. Unit. (R$)</th>
+                                    <th style="width: 125px; text-align: right;">Subtotal</th>
+                                    <th style="width: 42px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="ocItensBody">
+                                <!-- Linhas dinâmicas -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Resumo de Valores -->
+                    <div class="oc-resumo-box">
+                        <div class="oc-field">
+                            <label>Subtotal Itens (R$)</label>
+                            <input type="text" id="ocSubtotalExibir" readonly value="R$ 0,00" class="oc-input" style="color: #94a3b8;">
+                        </div>
+                        <div class="oc-field">
+                            <label>Desconto (R$)</label>
+                            <input type="number" step="0.01" min="0" id="ocDesconto" value="0" oninput="recalcularTotaisOc()" class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Frete / Outras Despesas (R$)</label>
+                            <input type="number" step="0.01" min="0" id="ocFrete" value="0" oninput="recalcularTotaisOc()" class="oc-input">
+                        </div>
+                        <div class="oc-total-destaque">
+                            <div class="lbl">Valor Total da Ordem</div>
+                            <div id="ocValorTotalExibir" class="val">R$ 0,00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. CONDIÇÕES FINANCEIRAS E OBSERVAÇÕES -->
+                <div class="oc-section">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-money-check-alt" style="margin-right: 6px;"></i> 4. Condições Financeiras & Escopo</span>
+                    </div>
+                    <div class="oc-grid-3">
+                        <div class="oc-field">
+                            <label>Forma de Pagamento</label>
+                            <select id="ocFormaPagamento" class="oc-select">
+                                <option value="Boleto Bancário">Boleto Bancário</option>
+                                <option value="PIX">PIX</option>
+                                <option value="Transferência Bancária (TED/DOC)">Transferência Bancária</option>
+                                <option value="Cartão Corporativo">Cartão Corporativo</option>
+                                <option value="Dinheiro / Caixa">Dinheiro / Caixa</option>
+                                <option value="Faturado em Conta">Faturado em Conta</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Condição / Prazo</label>
+                            <input type="text" id="ocCondicaoPagamento" placeholder="Ex: À vista, 15 dias, 30/60 dias..." class="oc-input">
+                        </div>
+                        <div class="oc-field">
+                            <label>Nº Nota Fiscal / Recibo</label>
+                            <input type="text" id="ocNumeroNf" placeholder="Opcional (preencher no faturamento)" class="oc-input">
+                        </div>
+                    </div>
+                    <div class="oc-field">
+                        <label>Observações / Escopo Técnico / Garantia</label>
+                        <textarea id="ocObservacoes" rows="3" placeholder="Detalhes do serviço, especificações técnicas, prazos, garantia ou instruções para entrega..." class="oc-input"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="oc-modal-footer">
+                <div style="font-size: 12px; color: #64748b;">
+                    Os parceiros são carregados da base unificada de Clientes e Fornecedores.
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" onclick="fecharModalOrdemCompra()" class="oc-btn oc-btn-ghost" style="height: 36px;">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btnSalvarOc" class="oc-btn oc-btn-save" style="height: 36px;">
+                        <i class="fas fa-save"></i> Salvar Ordem
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Visualização & Impressão da Ordem -->
+<div id="modalFichaOc" class="oc-modal-backdrop" onclick="if(event.target === this) fecharFichaOc()">
+    <div class="oc-modal-box">
+        <div class="oc-modal-header">
+            <div style="min-width: 0;">
+                <h3 id="fichaOcTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-file-invoice" style="color: #38bdf8;"></i>
+                    Detalhes da Ordem
+                </h3>
+                <p id="fichaOcSubtitulo" style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;"></p>
+            </div>
+            <button type="button" onclick="fecharFichaOc()" class="oc-modal-close">&times;</button>
+        </div>
+
+        <div id="fichaOcConteudo" style="padding: 20px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
+            <!-- Preenchido via JS -->
+        </div>
+
+        <div class="oc-modal-footer">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <select id="fichaOcStatusRapido" onchange="alterarStatusRapidoDaFicha(this.value)" class="oc-select" style="height: 34px; width: 195px; font-size: 12px;">
+                    <option value="Rascunho">Status: Rascunho</option>
+                    <option value="Aguardando Aprovação">Status: Aguardando Aprovação</option>
+                    <option value="Aprovada">Status: Aprovada</option>
+                    <option value="Em Execução">Status: Em Execução</option>
+                    <option value="Concluída">Status: Concluída</option>
+                    <option value="Cancelada">Status: Cancelada</option>
+                </select>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" onclick="fecharFichaOc()" class="oc-btn oc-btn-ghost" style="height: 34px; font-size: 12.5px;">
+                    Fechar
+                </button>
+                <button type="button" onclick="editarOrdemDaFicha()" class="oc-btn oc-btn-outline-sky" style="height: 34px; font-size: 12.5px;">
+                    <i class="fas fa-edit"></i> Editar
+                </button>
+                <button type="button" onclick="imprimirFichaOc()" class="oc-btn oc-btn-primary" style="height: 34px; font-size: 12.5px;">
+                    <i class="fas fa-print"></i> Imprimir / PDF
+                </button>
+            </div>
+        </div>
     </div>
 </div>

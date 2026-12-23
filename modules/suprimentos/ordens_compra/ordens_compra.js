@@ -1,5 +1,1032 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra.js ====================
 
-window.initSuprimentosOrdens = async function() {
-    console.log('[Suprimentos] Tela de Ordens de Compra inicializada.');
+let __listaOrdensCompra = [];
+let __paginaAtualOc = 1;
+let __totalFiltradosOc = 0;
+let __timerBuscaOc = null;
+let __timerBuscaParceiroOc = null;
+let __ordemFichaAtual = null;
+const ITENS_POR_PAGINA_OC = 40;
+
+function getSupabaseOc() {
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+    if (window.supabaseClient) return window.supabaseClient;
+    if (typeof db !== 'undefined' && db) {
+        if (db.supabase) return db.supabase;
+        if (db.client) return db.client;
+    }
+    return null;
+}
+
+function escaparHtmlOc(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatarMoedaOc(valor) {
+    return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function formatarDataBrOc(iso) {
+    if (!iso) return '—';
+    const partes = String(iso).slice(0, 10).split('-');
+    if (partes.length !== 3) return iso;
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function notificarOc(msg, tipo = 'info') {
+    if (typeof window.mostrarToast === 'function') {
+        window.mostrarToast(msg, tipo);
+    } else if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: tipo === 'error' ? 'error' : (tipo === 'success' ? 'success' : 'info'),
+            title: msg,
+            showConfirmButton: false,
+            timer: 3200,
+            background: '#0f172a',
+            color: '#f8fafc'
+        });
+    } else {
+        alert(msg);
+    }
+}
+
+// ==================== INICIALIZAÇÃO ====================
+window.initSuprimentosOrdens = async function () {
+    __paginaAtualOc = 1;
+    atualizarBotaoLimparOc();
+    await Promise.all([
+        carregarKPIsOc(),
+        executarConsultaOrdensCompra(1)
+    ]);
+};
+
+window.carregarOrdensCompra = async function () {
+    await Promise.all([
+        carregarKPIsOc(),
+        executarConsultaOrdensCompra(__paginaAtualOc)
+    ]);
+};
+
+// ==================== KPIs ====================
+async function carregarKPIsOc() {
+    const client = getSupabaseOc();
+    if (!client) return;
+
+    try {
+        const { data, error } = await client
+            .from('suprimentos_ordens_compra')
+            .select('status, valor_total');
+
+        if (error) throw error;
+        const rows = data || [];
+
+        const total = rows.length;
+        const pendentes = rows.filter(r => r.status === 'Aguardando Aprovação').length;
+        const andamento = rows.filter(r => r.status === 'Aprovada' || r.status === 'Em Execução').length;
+        const volumeAtivo = rows
+            .filter(r => r.status !== 'Cancelada')
+            .reduce((acc, r) => acc + Number(r.valor_total || 0), 0);
+
+        const elT = document.getElementById('ocKpiTotal');
+        const elP = document.getElementById('ocKpiPendentes');
+        const elA = document.getElementById('ocKpiAndamento');
+        const elV = document.getElementById('ocKpiValorTotal');
+
+        if (elT) elT.textContent = total.toLocaleString('pt-BR');
+        if (elP) elP.textContent = pendentes.toLocaleString('pt-BR');
+        if (elA) elA.textContent = andamento.toLocaleString('pt-BR');
+        if (elV) elV.textContent = formatarMoedaOc(volumeAtivo);
+    } catch (err) {
+        console.warn('[Ordens de Compra] Erro ao carregar KPIs:', err);
+    }
+}
+
+window.filtrarPorKpiOc = function (status) {
+    const sel = document.getElementById('filtroOcStatus');
+    if (sel) sel.value = status || '';
+
+    document.querySelectorAll('.oc-kpi-card').forEach(c => c.classList.remove('ativo'));
+    if (!status) document.getElementById('ocKpiTotalCard')?.classList.add('ativo');
+    else if (status === 'Aguardando Aprovação') document.getElementById('ocKpiPendentesCard')?.classList.add('ativo');
+    else if (status === 'Em Execução') document.getElementById('ocKpiAndamentoCard')?.classList.add('ativo');
+
+    atualizarBotaoLimparOc();
+    executarConsultaOrdensCompra(1);
+};
+
+// ==================== FILTROS E CONSULTA ====================
+function atualizarBotaoLimparOc() {
+    const b = (document.getElementById('filtroOcBusca')?.value || '').trim();
+    const t = document.getElementById('filtroOcTipo')?.value || '';
+    const s = document.getElementById('filtroOcStatus')?.value || '';
+    const p = document.getElementById('filtroOcPrioridade')?.value || '';
+    const btn = document.getElementById('btnLimparFiltrosOc');
+    if (btn) btn.classList.toggle('visivel', Boolean(b || t || s || p));
+}
+
+window.limparFiltrosOrdensCompra = function () {
+    ['filtroOcBusca', 'filtroOcTipo', 'filtroOcStatus', 'filtroOcPrioridade'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    document.querySelectorAll('.oc-kpi-card').forEach(c => c.classList.remove('ativo'));
+    atualizarBotaoLimparOc();
+    executarConsultaOrdensCompra(1);
+};
+
+window.filtrarOrdensCompra = function () {
+    clearTimeout(__timerBuscaOc);
+    atualizarBotaoLimparOc();
+    __timerBuscaOc = setTimeout(() => {
+        executarConsultaOrdensCompra(1);
+    }, 300);
+};
+
+async function executarConsultaOrdensCompra(pagina = 1) {
+    const tbody = document.getElementById('tabelaOrdensCompraBody');
+    const client = getSupabaseOc();
+    if (!client) return;
+
+    __paginaAtualOc = pagina;
+    const from = (pagina - 1) * ITENS_POR_PAGINA_OC;
+    const to = from + ITENS_POR_PAGINA_OC - 1;
+
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" style="padding: 36px; text-align: center; color: #94a3b8;">
+                    <i class="fas fa-circle-notch fa-spin" style="margin-right: 8px; color: #38bdf8;"></i> Carregando ordens...
+                </td>
+            </tr>
+        `;
+    }
+
+    try {
+        const termo = (document.getElementById('filtroOcBusca')?.value || '').trim();
+        const tipo = document.getElementById('filtroOcTipo')?.value || '';
+        const status = document.getElementById('filtroOcStatus')?.value || '';
+        const prioridade = document.getElementById('filtroOcPrioridade')?.value || '';
+
+        let query = client
+            .from('suprimentos_ordens_compra')
+            .select('*', { count: 'exact' });
+
+        if (termo) {
+            const seg = termo.replace(/[,()]/g, ' ').trim();
+            query = query.or([
+                `numero_ordem.ilike.%${seg}%`,
+                `parceiro_nome.ilike.%${seg}%`,
+                `parceiro_cpf_cnpj.ilike.%${seg}%`,
+                `placa_equipamento.ilike.%${seg}%`,
+                `numero_os.ilike.%${seg}%`,
+                `centro_custo.ilike.%${seg}%`,
+                `numero_nf.ilike.%${seg}%`
+            ].join(','));
+        }
+        if (tipo) query = query.eq('tipo_ordem', tipo);
+        if (status) query = query.eq('status', status);
+        if (prioridade) query = query.eq('prioridade', prioridade);
+
+        query = query.order('id', { ascending: false });
+
+        const { data, count, error } = await query.range(from, to);
+        if (error) throw error;
+
+        __listaOrdensCompra = data || [];
+        __totalFiltradosOc = count || 0;
+
+        renderizarTabelaOrdensCompra(__listaOrdensCompra);
+        atualizarPaginacaoOc();
+    } catch (err) {
+        console.error('[Ordens de Compra] Erro na consulta:', err);
+        if (tbody) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" style="padding: 36px; text-align: center; color: #fb7185;">
+                        Erro ao carregar ordens: ${escaparHtmlOc(err.message)}
+                    </td>
+                </tr>
+            `;
+        }
+    }
+}
+
+function atualizarPaginacaoOc() {
+    const bar = document.getElementById('paginacaoOcBar');
+    if (!bar) return;
+
+    if (__totalFiltradosOc === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    const totalPags = Math.max(1, Math.ceil(__totalFiltradosOc / ITENS_POR_PAGINA_OC));
+    const ini = ((__paginaAtualOc - 1) * ITENS_POR_PAGINA_OC) + 1;
+    const fim = Math.min(__paginaAtualOc * ITENS_POR_PAGINA_OC, __totalFiltradosOc);
+
+    bar.style.display = 'flex';
+    document.getElementById('infoPagOc').textContent = `Exibindo ${ini}–${fim} de ${__totalFiltradosOc} ordens`;
+    document.getElementById('numPagOc').textContent = `Página ${__paginaAtualOc} de ${totalPags}`;
+
+    const btnAnt = document.getElementById('btnPagOcAnt');
+    const btnProx = document.getElementById('btnPagOcProx');
+    if (btnAnt) { btnAnt.disabled = __paginaAtualOc <= 1; btnAnt.style.opacity = __paginaAtualOc <= 1 ? '0.45' : '1'; }
+    if (btnProx) { btnProx.disabled = __paginaAtualOc >= totalPags; btnProx.style.opacity = __paginaAtualOc >= totalPags ? '0.45' : '1'; }
+}
+
+window.mudarPaginaOc = function (delta) {
+    const totalPags = Math.max(1, Math.ceil(__totalFiltradosOc / ITENS_POR_PAGINA_OC));
+    const nova = __paginaAtualOc + delta;
+    if (nova < 1 || nova > totalPags) return;
+    executarConsultaOrdensCompra(nova);
+};
+
+function renderizarTabelaOrdensCompra(lista) {
+    const tbody = document.getElementById('tabelaOrdensCompraBody');
+    if (!tbody) return;
+
+    if (!lista || lista.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" style="padding: 46px 20px; text-align: center; color: #64748b;">
+                    <i class="fas fa-file-invoice" style="font-size: 28px; display: block; margin-bottom: 10px; color: #334155;"></i>
+                    <div style="font-size: 14px; font-weight: 600; color: #cbd5e1;">Nenhuma ordem de compra ou serviço encontrada</div>
+                    <p style="font-size: 12px; margin-top: 4px;">Clique em <strong>Nova Ordem / Serviço</strong> para emitir a primeira solicitação.</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = lista.map(oc => {
+        // Badge Tipo
+        let tBg = 'rgba(14, 165, 233, 0.12)', tCor = '#7dd3fc', tBd = 'rgba(56, 189, 248, 0.3)';
+        if (oc.tipo_ordem === 'Serviço Contratado') { tBg = 'rgba(245, 158, 11, 0.12)'; tCor = '#fcd34d'; tBd = 'rgba(251, 191, 36, 0.3)'; }
+        if (oc.tipo_ordem === 'Serviço Prestado') { tBg = 'rgba(99, 102, 241, 0.14)'; tCor = '#a5b4fc'; tBd = 'rgba(129, 140, 248, 0.3)'; }
+
+        // Badge Status
+        let sBg = 'rgba(148, 163, 184, 0.15)', sCor = '#cbd5e1', sBd = '#475569';
+        if (oc.status === 'Aguardando Aprovação') { sBg = 'rgba(245, 158, 11, 0.15)'; sCor = '#fcd34d'; sBd = 'rgba(251, 191, 36, 0.35)'; }
+        if (oc.status === 'Aprovada' || oc.status === 'Em Execução') { sBg = 'rgba(14, 165, 233, 0.15)'; sCor = '#38bdf8'; sBd = 'rgba(56, 189, 248, 0.35)'; }
+        if (oc.status === 'Concluída') { sBg = 'rgba(20, 184, 166, 0.16)'; sCor = '#5eead4'; sBd = 'rgba(45, 212, 191, 0.35)'; }
+        if (oc.status === 'Cancelada') { sBg = 'rgba(244, 63, 94, 0.15)'; sCor = '#fb7185'; sBd = 'rgba(244, 63, 94, 0.35)'; }
+
+        const prioBadge = oc.prioridade === 'Urgente'
+            ? `<span style="margin-left:6px; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; background:rgba(244,63,94,0.2); color:#fb7185;">URGENTE</span>`
+            : '';
+
+        const aplicacao = [
+            oc.centro_custo,
+            oc.placa_equipamento ? `Frota: ${oc.placa_equipamento}` : '',
+            oc.numero_os ? `OS: ${oc.numero_os}` : ''
+        ].filter(Boolean).join(' • ');
+
+        return `
+            <tr>
+                <td style="white-space: nowrap;">
+                    <button type="button" onclick="abrirFichaOc(${oc.id})" style="background:none; border:none; padding:0; cursor:pointer; font-family:ui-monospace, monospace; font-weight:700; color:#38bdf8; font-size:13px;">
+                        ${escaparHtmlOc(oc.numero_ordem)}
+                    </button>
+                    ${prioBadge}
+                </td>
+                <td>
+                    <span style="display:inline-block; padding:3px 9px; border-radius:6px; font-size:11px; font-weight:600; background:${tBg}; color:${tCor}; border:1px solid ${tBd}; white-space:nowrap;">
+                        ${escaparHtmlOc(oc.tipo_ordem)}
+                    </span>
+                </td>
+                <td>
+                    <div style="font-weight: 600; color: #f8fafc;">${escaparHtmlOc(oc.parceiro_nome)}</div>
+                    <div style="font-size: 11.5px; color: #94a3b8; font-family: ui-monospace, monospace;">${escaparHtmlOc(oc.parceiro_cpf_cnpj || '')}</div>
+                </td>
+                <td style="font-size: 12px; color: #cbd5e1;">
+                    ${aplicacao ? escaparHtmlOc(aplicacao) : '<span style="color:#475569;">—</span>'}
+                </td>
+                <td style="font-size: 12px; white-space: nowrap;">
+                    <div>${formatarDataBrOc(oc.data_emissao)}</div>
+                    <div style="font-size: 11px; color: #94a3b8;">Prev: ${formatarDataBrOc(oc.data_previsao)}</div>
+                </td>
+                <td style="text-align: right; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                    ${formatarMoedaOc(oc.valor_total)}
+                </td>
+                <td style="text-align: center;">
+                    <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; background:${sBg}; color:${sCor}; border:1px solid ${sBd}; white-space:nowrap;">
+                        ${escaparHtmlOc(oc.status)}
+                    </span>
+                </td>
+                <td style="text-align: right; white-space: nowrap;">
+                    <button type="button" onclick="abrirFichaOc(${oc.id})" class="oc-action-btn" title="Visualizar / Imprimir">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button type="button" onclick="editarOrdemCompra(${oc.id})" class="oc-action-btn sky" title="Editar">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button type="button" onclick="excluirOrdemCompra(${oc.id})" class="oc-action-btn rose" title="Excluir">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+// ==================== COMBOBOX DE PARCEIROS (INTEGRAÇÃO FORNECEDORES) ====================
+window.atualizarRotuloParceiroOc = function () {
+    const tipo = document.getElementById('ocTipo')?.value || '';
+    const lbl = document.getElementById('lblOcParceiro');
+    if (!lbl) return;
+    if (tipo === 'Serviço Prestado') lbl.textContent = 'Cliente (Tomador do Serviço) *';
+    else if (tipo === 'Serviço Contratado') lbl.textContent = 'Prestador / Oficina Terceira *';
+    else lbl.textContent = 'Fornecedor *';
+};
+
+window.buscarParceirosOc = function (termo) {
+    clearTimeout(__timerBuscaParceiroOc);
+    const menu = document.getElementById('menuParceirosOc');
+    if (!menu) return;
+
+    __timerBuscaParceiroOc = setTimeout(async () => {
+        const client = getSupabaseOc();
+        if (!client) return;
+
+        menu.innerHTML = `<div style="padding:10px; font-size:12px; color:#94a3b8; text-align:center;"><i class="fas fa-circle-notch fa-spin"></i> Buscando parceiros...</div>`;
+        menu.classList.add('aberto');
+
+        try {
+            const limpo = String(termo || '').replace(/[,()]/g, ' ').trim();
+            let q = client
+                .from('suprimentos_fornecedores')
+                .select('id, razao_social, nome_fantasia, cpf_cnpj, contato_nome, celular, telefone, modalidades, status')
+                .neq('status', 'Bloqueado')
+                .order('razao_social', { ascending: true })
+                .limit(20);
+
+            if (limpo) {
+                q = q.or(`razao_social.ilike.%${limpo}%,nome_fantasia.ilike.%${limpo}%,cpf_cnpj.ilike.%${limpo}%`);
+            }
+
+            const { data, error } = await q;
+            if (error) throw error;
+
+            if (!data || data.length === 0) {
+                menu.innerHTML = `<div style="padding:10px; font-size:12px; color:#64748b; text-align:center;">Nenhum parceiro encontrado na base. Você pode digitar o nome manualmente.</div>`;
+                return;
+            }
+
+            menu.innerHTML = data.map(p => {
+                const contato = [p.contato_nome, p.celular || p.telefone].filter(Boolean).join(' - ');
+                const payload = encodeURIComponent(JSON.stringify({
+                    id: p.id,
+                    nome: p.razao_social,
+                    doc: p.cpf_cnpj || '',
+                    contato
+                }));
+                return `
+                    <button type="button" class="oc-combo-item" onmousedown="selecionarParceiroOc('${payload}')">
+                        <div style="font-size:12.5px; font-weight:600; color:#f8fafc;">${escaparHtmlOc(p.razao_social)}</div>
+                        <div style="font-size:11px; color:#94a3b8;">
+                            ${p.cpf_cnpj ? escaparHtmlOc(p.cpf_cnpj) : 'Sem doc.'}
+                            ${p.nome_fantasia ? ' • ' + escaparHtmlOc(p.nome_fantasia) : ''}
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        } catch (err) {
+            menu.innerHTML = `<div style="padding:10px; font-size:12px; color:#fb7185; text-align:center;">Erro ao buscar parceiros.</div>`;
+        }
+    }, 220);
+};
+
+window.selecionarParceiroOc = function (encoded) {
+    try {
+        const p = JSON.parse(decodeURIComponent(encoded));
+        document.getElementById('ocFornecedorId').value = p.id || '';
+        document.getElementById('ocParceiroNome').value = p.nome || '';
+        document.getElementById('ocParceiroDoc').value = p.doc || '';
+        document.getElementById('ocParceiroContato').value = p.contato || '';
+    } catch (e) { /* silencioso */ }
+    document.getElementById('menuParceirosOc')?.classList.remove('aberto');
+};
+
+document.addEventListener('click', function (e) {
+    const wrap = document.getElementById('comboParceiroWrap');
+    if (wrap && !wrap.contains(e.target)) {
+        document.getElementById('menuParceirosOc')?.classList.remove('aberto');
+    }
+});
+
+// ==================== ITENS DINÂMICOS E CÁLCULO ====================
+window.adicionarLinhaItemOc = function (item = null) {
+    const tbody = document.getElementById('ocItensBody');
+    if (!tbody) return;
+
+    const desc = item?.descricao || '';
+    const unid = item?.unidade || 'UN';
+    const qtd = item?.quantidade ?? 1;
+    const vlr = item?.valor_unitario ?? 0;
+
+    const tr = document.createElement('tr');
+    tr.className = 'oc-item-row';
+    tr.innerHTML = `
+        <td>
+            <input type="text" class="oc-input oc-item-desc" required value="${escaparHtmlOc(desc)}" placeholder="Ex: Filtro de óleo / Mão de obra mecânica...">
+        </td>
+        <td>
+            <select class="oc-select oc-item-unid">
+                <option value="UN" ${unid === 'UN' ? 'selected' : ''}>UN</option>
+                <option value="SV" ${unid === 'SV' ? 'selected' : ''}>SV</option>
+                <option value="H" ${unid === 'H' ? 'selected' : ''}>H</option>
+                <option value="L" ${unid === 'L' ? 'selected' : ''}>L</option>
+                <option value="KG" ${unid === 'KG' ? 'selected' : ''}>KG</option>
+                <option value="M" ${unid === 'M' ? 'selected' : ''}>M</option>
+                <option value="CX" ${unid === 'CX' ? 'selected' : ''}>CX</option>
+                <option value="PAR" ${unid === 'PAR' ? 'selected' : ''}>PAR</option>
+                <option value="JG" ${unid === 'JG' ? 'selected' : ''}>JG</option>
+            </select>
+        </td>
+        <td>
+            <input type="number" step="0.01" min="0.01" class="oc-input oc-item-qtd" value="${qtd}" oninput="recalcularTotaisOc()">
+        </td>
+        <td>
+            <input type="number" step="0.01" min="0" class="oc-input oc-item-vlr" value="${vlr}" oninput="recalcularTotaisOc()">
+        </td>
+        <td style="text-align: right; font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums;" class="oc-item-sub">
+            R$ 0,00
+        </td>
+        <td style="text-align: center;">
+            <button type="button" onclick="removerLinhaItemOc(this)" class="oc-action-btn rose" style="margin:0; width:28px; height:28px;" title="Remover item">
+                <i class="fas fa-times"></i>
+            </button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+    window.recalcularTotaisOc();
+};
+
+window.removerLinhaItemOc = function (btn) {
+    const tbody = document.getElementById('ocItensBody');
+    if (!tbody) return;
+    if (tbody.querySelectorAll('.oc-item-row').length <= 1) {
+        notificarOc('A ordem precisa ter pelo menos 1 item ou serviço.', 'info');
+        return;
+    }
+    btn.closest('tr')?.remove();
+    window.recalcularTotaisOc();
+};
+
+window.recalcularTotaisOc = function () {
+    let subtotal = 0;
+    document.querySelectorAll('#ocItensBody .oc-item-row').forEach(tr => {
+        const qtd = parseFloat(tr.querySelector('.oc-item-qtd')?.value || 0);
+        const vlr = parseFloat(tr.querySelector('.oc-item-vlr')?.value || 0);
+        const sub = Math.max(0, qtd * vlr);
+        subtotal += sub;
+        const tdSub = tr.querySelector('.oc-item-sub');
+        if (tdSub) tdSub.textContent = formatarMoedaOc(sub);
+    });
+
+    const desconto = Math.max(0, parseFloat(document.getElementById('ocDesconto')?.value || 0));
+    const frete = Math.max(0, parseFloat(document.getElementById('ocFrete')?.value || 0));
+    const total = Math.max(0, subtotal - desconto + frete);
+
+    const elSub = document.getElementById('ocSubtotalExibir');
+    const elTot = document.getElementById('ocValorTotalExibir');
+    if (elSub) elSub.value = formatarMoedaOc(subtotal);
+    if (elTot) elTot.textContent = formatarMoedaOc(total);
+
+    return { subtotal, desconto, frete, total };
+};
+
+// ==================== GERADOR DE NÚMERO DA ORDEM ====================
+async function gerarProximoNumeroOc() {
+    const ano = new Date().getFullYear();
+    const client = getSupabaseOc();
+    if (!client) return `OC-${ano}-0001`;
+
+    try {
+        const { data } = await client
+            .from('suprimentos_ordens_compra')
+            .select('id')
+            .order('id', { ascending: false })
+            .limit(1);
+
+        const prox = ((data && data[0] && Number(data[0].id)) || 0) + 1;
+        return `OC-${ano}-${String(prox).padStart(4, '0')}`;
+    } catch (e) {
+        return `OC-${ano}-${String(Date.now()).slice(-4)}`;
+    }
+}
+
+// ==================== MODAL CADASTRO / EDIÇÃO ====================
+window.abrirModalOrdemCompra = async function (ordem = null) {
+    const modal = document.getElementById('modalOrdemCompra');
+    const form = document.getElementById('formOrdemCompra');
+    const titulo = document.getElementById('modalOcTitulo');
+    const tbody = document.getElementById('ocItensBody');
+    if (!modal || !form || !tbody) return;
+
+    form.reset();
+    tbody.innerHTML = '';
+    document.getElementById('ocId').value = '';
+    document.getElementById('ocFornecedorId').value = '';
+    document.getElementById('menuParceirosOc')?.classList.remove('aberto');
+
+    if (ordem) {
+        titulo.innerHTML = `<i class="fas fa-edit" style="color: #38bdf8;"></i> Editar ${escaparHtmlOc(ordem.numero_ordem)}`;
+        document.getElementById('ocId').value = ordem.id;
+        document.getElementById('ocNumero').value = ordem.numero_ordem || '';
+        document.getElementById('ocTipo').value = ordem.tipo_ordem || 'Ordem de Compra';
+        document.getElementById('ocPrioridade').value = ordem.prioridade || 'Normal';
+        document.getElementById('ocStatus').value = ordem.status || 'Aguardando Aprovação';
+
+        document.getElementById('ocFornecedorId').value = ordem.fornecedor_id || '';
+        document.getElementById('ocParceiroNome').value = ordem.parceiro_nome || '';
+        document.getElementById('ocParceiroDoc').value = ordem.parceiro_cpf_cnpj || '';
+        document.getElementById('ocParceiroContato').value = ordem.parceiro_contato || '';
+
+        document.getElementById('ocSolicitante').value = ordem.solicitante || '';
+        document.getElementById('ocDataEmissao').value = (ordem.data_emissao || '').slice(0, 10);
+        document.getElementById('ocDataPrevisao').value = (ordem.data_previsao || '').slice(0, 10);
+
+        document.getElementById('ocCentroCusto').value = ordem.centro_custo || '';
+        document.getElementById('ocPlaca').value = ordem.placa_equipamento || '';
+        document.getElementById('ocNumeroOs').value = ordem.numero_os || '';
+        document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
+
+        document.getElementById('ocDesconto').value = ordem.desconto || 0;
+        document.getElementById('ocFrete').value = ordem.frete_despesas || 0;
+        document.getElementById('ocFormaPagamento').value = ordem.forma_pagamento || 'Boleto Bancário';
+        document.getElementById('ocCondicaoPagamento').value = ordem.condicao_pagamento || '';
+        document.getElementById('ocNumeroNf').value = ordem.numero_nf || '';
+        document.getElementById('ocObservacoes').value = ordem.observacoes || '';
+
+        const itens = Array.isArray(ordem.itens) && ordem.itens.length > 0 ? ordem.itens : [null];
+        itens.forEach(it => window.adicionarLinhaItemOc(it));
+    } else {
+        titulo.innerHTML = `<i class="fas fa-file-invoice-dollar" style="color: #38bdf8;"></i> Nova Ordem de Compra / Serviço`;
+        document.getElementById('ocNumero').value = await gerarProximoNumeroOc();
+        document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
+        const usuarioLogado = (typeof currentUser !== 'undefined' && currentUser) ? (currentUser.nome || currentUser.username || '') : '';
+        document.getElementById('ocSolicitante').value = usuarioLogado;
+        window.adicionarLinhaItemOc();
+    }
+
+    window.atualizarRotuloParceiroOc();
+    window.recalcularTotaisOc();
+    modal.classList.add('aberto');
+};
+
+window.fecharModalOrdemCompra = function () {
+    document.getElementById('modalOrdemCompra')?.classList.remove('aberto');
+};
+
+window.editarOrdemCompra = function (id) {
+    const oc = __listaOrdensCompra.find(o => Number(o.id) === Number(id));
+    if (oc) window.abrirModalOrdemCompra(oc);
+};
+
+window.salvarOrdemCompra = async function (event) {
+    event.preventDefault();
+    const client = getSupabaseOc();
+    if (!client) {
+        notificarOc('Erro: conexão com o Supabase não disponível.', 'error');
+        return;
+    }
+
+    const parceiroNome = document.getElementById('ocParceiroNome').value.trim();
+    if (!parceiroNome) {
+        notificarOc('Informe ou selecione o Fornecedor / Cliente.', 'error');
+        return;
+    }
+
+    const itens = [];
+    document.querySelectorAll('#ocItensBody .oc-item-row').forEach(tr => {
+        const descricao = (tr.querySelector('.oc-item-desc')?.value || '').trim();
+        const unidade = tr.querySelector('.oc-item-unid')?.value || 'UN';
+        const quantidade = parseFloat(tr.querySelector('.oc-item-qtd')?.value || 0);
+        const valor_unitario = parseFloat(tr.querySelector('.oc-item-vlr')?.value || 0);
+        if (descricao) {
+            itens.push({
+                descricao,
+                unidade,
+                quantidade,
+                valor_unitario,
+                subtotal: Number((quantidade * valor_unitario).toFixed(2))
+            });
+        }
+    });
+
+    if (itens.length === 0) {
+        notificarOc('Adicione pelo menos um item ou serviço válido.', 'error');
+        return;
+    }
+
+    const calc = window.recalcularTotaisOc();
+    const id = document.getElementById('ocId').value;
+    const fornId = document.getElementById('ocFornecedorId').value;
+    const statusAtual = document.getElementById('ocStatus').value;
+    const btn = document.getElementById('btnSalvarOc');
+
+    const payload = {
+        numero_ordem: document.getElementById('ocNumero').value.trim(),
+        tipo_ordem: document.getElementById('ocTipo').value,
+        prioridade: document.getElementById('ocPrioridade').value,
+        status: statusAtual,
+
+        fornecedor_id: fornId ? Number(fornId) : null,
+        parceiro_nome: parceiroNome,
+        parceiro_cpf_cnpj: document.getElementById('ocParceiroDoc').value.trim() || null,
+        parceiro_contato: document.getElementById('ocParceiroContato').value.trim() || null,
+
+        solicitante: document.getElementById('ocSolicitante').value.trim() || null,
+        data_emissao: document.getElementById('ocDataEmissao').value,
+        data_previsao: document.getElementById('ocDataPrevisao').value || null,
+
+        centro_custo: document.getElementById('ocCentroCusto').value.trim() || null,
+        placa_equipamento: document.getElementById('ocPlaca').value.trim() || null,
+        numero_os: document.getElementById('ocNumeroOs').value.trim() || null,
+        local_entrega: document.getElementById('ocLocalEntrega').value.trim() || null,
+
+        itens,
+        subtotal: Number(calc.subtotal.toFixed(2)),
+        desconto: Number(calc.desconto.toFixed(2)),
+        frete_despesas: Number(calc.frete.toFixed(2)),
+        valor_total: Number(calc.total.toFixed(2)),
+
+        forma_pagamento: document.getElementById('ocFormaPagamento').value || null,
+        condicao_pagamento: document.getElementById('ocCondicaoPagamento').value.trim() || null,
+        numero_nf: document.getElementById('ocNumeroNf').value.trim() || null,
+        observacoes: document.getElementById('ocObservacoes').value.trim() || null,
+        updated_at: new Date().toISOString()
+    };
+
+    if (statusAtual === 'Aprovada') {
+        payload.aprovado_por = (typeof currentUser !== 'undefined' && currentUser) ? (currentUser.nome || currentUser.username) : 'Sistema';
+        payload.data_aprovacao = new Date().toISOString();
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Salvando...';
+    }
+
+    try {
+        if (id) {
+            const { error } = await client
+                .from('suprimentos_ordens_compra')
+                .update(payload)
+                .eq('id', id);
+            if (error) throw error;
+            notificarOc('Ordem atualizada com sucesso!', 'success');
+        } else {
+            payload.filial_id = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id) ? currentUser.filial_id : null;
+            payload.criado_por = (typeof currentUser !== 'undefined' && currentUser && currentUser.username) ? currentUser.username : 'Sistema';
+
+            const { error } = await client
+                .from('suprimentos_ordens_compra')
+                .insert([payload]);
+            if (error) throw error;
+            notificarOc('Ordem emitida com sucesso!', 'success');
+        }
+
+        window.fecharModalOrdemCompra();
+        await window.carregarOrdensCompra();
+    } catch (err) {
+        console.error('[Ordens de Compra] Erro ao salvar:', err);
+        notificarOc('Erro ao salvar ordem: ' + err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-save"></i> Salvar Ordem';
+        }
+    }
+};
+
+// ==================== MODAL FICHA & IMPRESSÃO ====================
+window.abrirFichaOc = function (id) {
+    const oc = __listaOrdensCompra.find(o => Number(o.id) === Number(id));
+    if (!oc) return;
+    __ordemFichaAtual = oc;
+
+    const modal = document.getElementById('modalFichaOc');
+    const titulo = document.getElementById('fichaOcTitulo');
+    const subtitulo = document.getElementById('fichaOcSubtitulo');
+    const conteudo = document.getElementById('fichaOcConteudo');
+    const selStatus = document.getElementById('fichaOcStatusRapido');
+    if (!modal || !conteudo) return;
+
+    titulo.innerHTML = `<i class="fas fa-file-invoice" style="color: #38bdf8;"></i> ${escaparHtmlOc(oc.numero_ordem)} — ${escaparHtmlOc(oc.tipo_ordem)}`;
+    subtitulo.textContent = `${oc.parceiro_nome}  •  Emissão: ${formatarDataBrOc(oc.data_emissao)}  •  Prioridade: ${oc.prioridade}`;
+    if (selStatus) selStatus.value = oc.status || 'Aguardando Aprovação';
+
+    const itens = Array.isArray(oc.itens) ? oc.itens : [];
+    const linhasItens = itens.map((it, idx) => `
+        <tr>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; color:#94a3b8;">${idx + 1}</td>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; color:#f8fafc; font-weight:500;">${escaparHtmlOc(it.descricao)}</td>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; text-align:center;">${escaparHtmlOc(it.unidade)}</td>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; text-align:right;">${Number(it.quantidade || 0).toLocaleString('pt-BR')}</td>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; text-align:right;">${formatarMoedaOc(it.valor_unitario)}</td>
+            <td style="padding:8px 10px; border-bottom:1px solid #1e293b; text-align:right; font-weight:600;">${formatarMoedaOc(it.subtotal)}</td>
+        </tr>
+    `).join('');
+
+    conteudo.innerHTML = `
+        <div class="oc-section">
+            <div class="oc-section-title"><span><i class="fas fa-building" style="margin-right:6px;"></i> Parceiro e Datas</span></div>
+            <div class="oc-grid-3">
+                <div><div class="oc-ficha-lbl">Fornecedor / Cliente</div><div class="oc-ficha-val">${escaparHtmlOc(oc.parceiro_nome)}</div></div>
+                <div><div class="oc-ficha-lbl">CNPJ / CPF</div><div class="oc-ficha-val">${escaparHtmlOc(oc.parceiro_cpf_cnpj || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Contato</div><div class="oc-ficha-val">${escaparHtmlOc(oc.parceiro_contato || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Solicitante</div><div class="oc-ficha-val">${escaparHtmlOc(oc.solicitante || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Emissão</div><div class="oc-ficha-val">${formatarDataBrOc(oc.data_emissao)}</div></div>
+                <div><div class="oc-ficha-lbl">Previsão Entrega / Execução</div><div class="oc-ficha-val">${formatarDataBrOc(oc.data_previsao)}</div></div>
+            </div>
+        </div>
+
+        <div class="oc-section">
+            <div class="oc-section-title"><span><i class="fas fa-truck" style="margin-right:6px;"></i> Aplicação & Financeiro</span></div>
+            <div class="oc-grid-4">
+                <div><div class="oc-ficha-lbl">Centro de Custo</div><div class="oc-ficha-val">${escaparHtmlOc(oc.centro_custo || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Placa / Equipamento</div><div class="oc-ficha-val">${escaparHtmlOc(oc.placa_equipamento || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Nº OS Vinculada</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_os || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Local Entrega / Execução</div><div class="oc-ficha-val">${escaparHtmlOc(oc.local_entrega || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Forma de Pagamento</div><div class="oc-ficha-val">${escaparHtmlOc(oc.forma_pagamento || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Condição</div><div class="oc-ficha-val">${escaparHtmlOc(oc.condicao_pagamento || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Nº Nota Fiscal</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_nf || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Aprovado Por</div><div class="oc-ficha-val">${escaparHtmlOc(oc.aprovado_por || '—')}</div></div>
+            </div>
+        </div>
+
+        <div class="oc-section">
+            <div class="oc-section-title"><span><i class="fas fa-list" style="margin-right:6px;"></i> Itens e Serviços (${itens.length})</span></div>
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+                    <thead>
+                        <tr style="background:#070d1a; color:#94a3b8; font-size:11px; text-transform:uppercase;">
+                            <th style="padding:8px 10px; text-align:left;">#</th>
+                            <th style="padding:8px 10px; text-align:left;">Descrição</th>
+                            <th style="padding:8px 10px; text-align:center;">Unid.</th>
+                            <th style="padding:8px 10px; text-align:right;">Qtd.</th>
+                            <th style="padding:8px 10px; text-align:right;">Vlr. Unit.</th>
+                            <th style="padding:8px 10px; text-align:right;">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>${linhasItens}</tbody>
+                </table>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:22px; flex-wrap:wrap; padding-top:8px; font-size:13px;">
+                <span style="color:#94a3b8;">Subtotal: <strong style="color:#e2e8f0;">${formatarMoedaOc(oc.subtotal)}</strong></span>
+                <span style="color:#94a3b8;">Desconto: <strong style="color:#fb7185;">- ${formatarMoedaOc(oc.desconto)}</strong></span>
+                <span style="color:#94a3b8;">Frete/Desp.: <strong style="color:#e2e8f0;">+ ${formatarMoedaOc(oc.frete_despesas)}</strong></span>
+                <span style="color:#38bdf8; font-size:15px; font-weight:800;">TOTAL: ${formatarMoedaOc(oc.valor_total)}</span>
+            </div>
+        </div>
+
+        ${oc.observacoes ? `
+        <div class="oc-section">
+            <div class="oc-section-title"><span><i class="fas fa-sticky-note" style="margin-right:6px;"></i> Observações / Escopo</span></div>
+            <div style="font-size:12.5px; color:#cbd5e1; white-space:pre-line; line-height:1.55;">${escaparHtmlOc(oc.observacoes)}</div>
+        </div>` : ''}
+    `;
+
+    modal.classList.add('aberto');
+};
+
+window.fecharFichaOc = function () {
+    document.getElementById('modalFichaOc')?.classList.remove('aberto');
+};
+
+window.editarOrdemDaFicha = function () {
+    const oc = __ordemFichaAtual;
+    window.fecharFichaOc();
+    if (oc) window.abrirModalOrdemCompra(oc);
+};
+
+window.alterarStatusRapidoDaFicha = async function (novoStatus) {
+    const oc = __ordemFichaAtual;
+    const client = getSupabaseOc();
+    if (!oc || !client) return;
+
+    const update = { status: novoStatus, updated_at: new Date().toISOString() };
+    if (novoStatus === 'Aprovada') {
+        update.aprovado_por = (typeof currentUser !== 'undefined' && currentUser) ? (currentUser.nome || currentUser.username) : 'Sistema';
+        update.data_aprovacao = new Date().toISOString();
+    }
+
+    try {
+        const { error } = await client
+            .from('suprimentos_ordens_compra')
+            .update(update)
+            .eq('id', oc.id);
+        if (error) throw error;
+
+        oc.status = novoStatus;
+        notificarOc(`Status alterado para "${novoStatus}".`, 'success');
+        await window.carregarOrdensCompra();
+    } catch (err) {
+        notificarOc('Erro ao atualizar status: ' + err.message, 'error');
+    }
+};
+
+window.imprimirFichaOc = function () {
+    const oc = __ordemFichaAtual;
+    if (!oc) return;
+
+    const itens = Array.isArray(oc.itens) ? oc.itens : [];
+    const val = (v) => (v && String(v).trim()) ? escaparHtmlOc(v) : '—';
+    const linhas = itens.map((it, i) => `
+        <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td>${escaparHtmlOc(it.descricao)}</td>
+            <td style="text-align:center;">${escaparHtmlOc(it.unidade)}</td>
+            <td style="text-align:right;">${Number(it.quantidade || 0).toLocaleString('pt-BR')}</td>
+            <td style="text-align:right;">${formatarMoedaOc(it.valor_unitario)}</td>
+            <td style="text-align:right; font-weight:700;">${formatarMoedaOc(it.subtotal)}</td>
+        </tr>
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>${escaparHtmlOc(oc.numero_ordem)} - ${escaparHtmlOc(oc.parceiro_nome)}</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; padding: 24px; font-size: 11.5px; line-height: 1.45; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+    .header h1 { font-size: 16px; font-weight: 700; text-transform: uppercase; }
+    .header .sub { font-size: 11px; color: #475569; margin-top: 2px; }
+    .header .meta { text-align: right; font-size: 11px; }
+    .box { border: 1px solid #cbd5e1; border-radius: 5px; margin-bottom: 12px; overflow: hidden; page-break-inside: avoid; }
+    .box-title { background: #f1f5f9; border-bottom: 1px solid #cbd5e1; padding: 5px 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; padding: 9px 10px; }
+    .lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #64748b; }
+    .val { font-size: 11.5px; font-weight: 500; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; font-size: 11px; }
+    th { background: #f8fafc; text-transform: uppercase; font-size: 10px; color: #334155; text-align: left; }
+    .totais { display: flex; justify-content: flex-end; gap: 20px; padding: 10px 12px; background: #f8fafc; font-size: 12px; }
+    .assinaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 42px; text-align: center; }
+    .ass-linha { border-top: 1px solid #0f172a; padding-top: 5px; font-size: 10.5px; color: #334155; }
+    @media print { body { padding: 0; } @page { margin: 12mm; } }
+</style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>${escaparHtmlOc(oc.tipo_ordem)} — ${escaparHtmlOc(oc.numero_ordem)}</h1>
+            <div class="sub">SERRANALOG FLORESTAL LTDA — CNPJ: 64.120.338/0001-60</div>
+        </div>
+        <div class="meta">
+            <div><strong>Status:</strong> ${val(oc.status)} &nbsp;|&nbsp; <strong>Prioridade:</strong> ${val(oc.prioridade)}</div>
+            <div>Emissão: ${formatarDataBrOc(oc.data_emissao)} &nbsp;|&nbsp; Previsão: ${formatarDataBrOc(oc.data_previsao)}</div>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="box-title">1. Dados do Parceiro</div>
+        <div class="grid">
+            <div><div class="lbl">Razão Social / Nome</div><div class="val">${val(oc.parceiro_nome)}</div></div>
+            <div><div class="lbl">CNPJ / CPF</div><div class="val">${val(oc.parceiro_cpf_cnpj)}</div></div>
+            <div><div class="lbl">Contato</div><div class="val">${val(oc.parceiro_contato)}</div></div>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="box-title">2. Aplicação e Condições</div>
+        <div class="grid">
+            <div><div class="lbl">Centro de Custo</div><div class="val">${val(oc.centro_custo)}</div></div>
+            <div><div class="lbl">Placa / Equipamento</div><div class="val">${val(oc.placa_equipamento)}</div></div>
+            <div><div class="lbl">Nº OS Vinculada</div><div class="val">${val(oc.numero_os)}</div></div>
+            <div><div class="lbl">Local Entrega / Execução</div><div class="val">${val(oc.local_entrega)}</div></div>
+            <div><div class="lbl">Forma / Condição Pagto.</div><div class="val">${val(oc.forma_pagamento)} ${oc.condicao_pagamento ? '(' + escaparHtmlOc(oc.condicao_pagamento) + ')' : ''}</div></div>
+            <div><div class="lbl">Nº Nota Fiscal</div><div class="val">${val(oc.numero_nf)}</div></div>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="box-title">3. Discriminação dos Itens / Serviços</div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:36px; text-align:center;">#</th>
+                    <th>Descrição</th>
+                    <th style="width:55px; text-align:center;">Unid.</th>
+                    <th style="width:65px; text-align:right;">Qtd.</th>
+                    <th style="width:95px; text-align:right;">Vlr. Unit.</th>
+                    <th style="width:105px; text-align:right;">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>${linhas}</tbody>
+        </table>
+        <div class="totais">
+            <span>Subtotal: <strong>${formatarMoedaOc(oc.subtotal)}</strong></span>
+            <span>Desconto: <strong>- ${formatarMoedaOc(oc.desconto)}</strong></span>
+            <span>Frete/Desp.: <strong>+ ${formatarMoedaOc(oc.frete_despesas)}</strong></span>
+            <span style="font-size:13.5px;">TOTAL: <strong>${formatarMoedaOc(oc.valor_total)}</strong></span>
+        </div>
+    </div>
+
+    ${oc.observacoes ? `
+    <div class="box">
+        <div class="box-title">4. Observações / Escopo Técnico</div>
+        <div style="padding:8px 10px; white-space:pre-line;">${escaparHtmlOc(oc.observacoes)}</div>
+    </div>` : ''}
+
+    <div class="assinaturas">
+        <div class="ass-linha">Solicitante (${val(oc.solicitante)})</div>
+        <div class="ass-linha">Aprovação / Gerência (${val(oc.aprovado_por)})</div>
+        <div class="ass-linha">Fornecedor / Cliente</div>
+    </div>
+
+    <script>window.onload = function() { window.print(); };<\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=920,height=740');
+    if (!win) {
+        notificarOc('Permita pop-ups no navegador para imprimir a ordem.', 'error');
+        return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+};
+
+// ==================== EXPORTAÇÃO CSV & EXCLUSÃO ====================
+window.exportarOrdensCompraCSV = function () {
+    if (!__listaOrdensCompra || __listaOrdensCompra.length === 0) {
+        notificarOc('Não há ordens carregadas para exportar.', 'info');
+        return;
+    }
+
+    const cab = ['Nº Ordem', 'Tipo', 'Status', 'Prioridade', 'Parceiro', 'CNPJ/CPF', 'Emissão', 'Previsão', 'Centro Custo', 'Placa', 'OS', 'Forma Pagto', 'NF', 'Valor Total'];
+    const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+
+    const rows = __listaOrdensCompra.map(o => [
+        o.numero_ordem, o.tipo_ordem, o.status, o.prioridade, o.parceiro_nome,
+        o.parceiro_cpf_cnpj, formatarDataBrOc(o.data_emissao), formatarDataBrOc(o.data_previsao),
+        o.centro_custo, o.placa_equipamento, o.numero_os, o.forma_pagamento, o.numero_nf,
+        Number(o.valor_total || 0).toFixed(2).replace('.', ',')
+    ].map(esc).join(';'));
+
+    const csv = '\uFEFF' + [cab.map(esc).join(';'), ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ordens_compra_servicos_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    notificarOc('Relatório CSV exportado com sucesso!', 'success');
+};
+
+window.excluirOrdemCompra = async function (id) {
+    const oc = __listaOrdensCompra.find(o => Number(o.id) === Number(id));
+    if (!oc) return;
+
+    let confirmado = false;
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: 'Excluir ordem?',
+            text: `Deseja remover "${oc.numero_ordem} - ${oc.parceiro_nome}"?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#e11d48',
+            cancelButtonColor: '#334155',
+            confirmButtonText: 'Sim, excluir',
+            cancelButtonText: 'Cancelar',
+            background: '#0f172a',
+            color: '#f8fafc'
+        });
+        confirmado = res.isConfirmed;
+    } else {
+        confirmado = confirm(`Deseja excluir "${oc.numero_ordem}"?`);
+    }
+
+    if (!confirmado) return;
+    const client = getSupabaseOc();
+    if (!client) return;
+
+    try {
+        const { error } = await client
+            .from('suprimentos_ordens_compra')
+            .delete()
+            .eq('id', id);
+        if (error) throw error;
+
+        notificarOc('Ordem excluída com sucesso.', 'success');
+        await window.carregarOrdensCompra();
+    } catch (err) {
+        notificarOc('Erro ao excluir: ' + err.message, 'error');
+    }
 };
