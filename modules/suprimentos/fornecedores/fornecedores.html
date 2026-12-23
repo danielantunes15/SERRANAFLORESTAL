@@ -1,10 +1,450 @@
 <style>
+    /* ==================== LAYOUT PRINCIPAL (ERP DARK MODERNO) ==================== */
+    .forn-page {
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        color: #f1f5f9;
+        font-family: inherit;
+    }
+
+    /* Cabeçalho */
+    .forn-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 18px 22px;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(11, 18, 33, 0.98) 100%);
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .forn-header-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .forn-header-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
+    .forn-header-title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .forn-header-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.01em;
+    }
+    .forn-badge-global {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(14, 165, 233, 0.1);
+        color: #38bdf8;
+        border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .forn-header-sub {
+        margin: 3px 0 0 0;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+    .forn-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    /* Botões */
+    .forn-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+    .forn-btn-ghost {
+        background: #0f172a;
+        border-color: #334155;
+        color: #cbd5e1;
+    }
+    .forn-btn-ghost:hover {
+        background: #1e293b;
+        color: #f8fafc;
+        border-color: #475569;
+    }
+    .forn-btn-outline-sky {
+        background: rgba(14, 165, 233, 0.08);
+        border-color: rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .forn-btn-outline-sky:hover {
+        background: rgba(14, 165, 233, 0.16);
+        border-color: #38bdf8;
+    }
+    .forn-btn-primary {
+        background: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    }
+    .forn-btn-primary:hover {
+        background: #0ea5e9;
+    }
+    .forn-btn-save {
+        background: #0f766e;
+        color: #ffffff;
+    }
+    .forn-btn-save:hover {
+        background: #0d9488;
+    }
+
+    /* KPIs (4 colunas fixas no desktop) */
+    .forn-kpis-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+    .forn-kpi-card {
+        position: relative;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.18s ease;
+        overflow: hidden;
+    }
+    .forn-kpi-card::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 12px;
+        bottom: 12px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #334155;
+        transition: background 0.18s ease;
+    }
+    .forn-kpi-card.kpi-sky::before { background: #38bdf8; }
+    .forn-kpi-card.kpi-indigo::before { background: #818cf8; }
+    .forn-kpi-card.kpi-amber::before { background: #fbbf24; }
+    .forn-kpi-card:hover {
+        border-color: #334155;
+        background: #131f36;
+        transform: translateY(-2px);
+    }
+    .forn-kpi-card.ativo {
+        border-color: #0ea5e9;
+        background: rgba(14, 165, 233, 0.1);
+        box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.35);
+    }
+    .forn-kpi-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+    }
+    .forn-kpi-val {
+        font-size: 26px;
+        font-weight: 800;
+        color: #f8fafc;
+        margin-top: 4px;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+    }
+    .forn-kpi-hint {
+        display: block;
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 5px;
+    }
+    .forn-kpi-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        flex-shrink: 0;
+    }
+
+    /* Barra de Filtros em Linha Única */
+    .forn-toolbar {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 12px 14px;
+        display: grid;
+        grid-template-columns: minmax(260px, 1.8fr) minmax(165px, 0.8fr) minmax(195px, 0.95fr) minmax(135px, 0.65fr) auto;
+        gap: 10px;
+        align-items: center;
+    }
+    .forn-search-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .forn-search-wrap i {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        font-size: 13px;
+        pointer-events: none;
+    }
+    .forn-input,
+    .forn-select {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        background: #020617;
+        border: 1px solid #293548;
+        border-radius: 9px;
+        color: #f1f5f9;
+        font-size: 13px;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    textarea.forn-input {
+        height: auto;
+        padding: 10px 12px;
+        resize: vertical;
+    }
+    .forn-select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 32px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        background-size: 14px;
+        cursor: pointer;
+    }
+    .forn-input:focus,
+    .forn-select:focus {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+    }
+    .forn-input::placeholder {
+        color: #475569;
+    }
+    .forn-search-input {
+        padding-left: 36px;
+    }
+    .forn-btn-clear {
+        display: none;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 9px;
+        background: rgba(244, 63, 94, 0.1);
+        border: 1px solid rgba(244, 63, 94, 0.3);
+        color: #fb7185;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    .forn-btn-clear.visivel {
+        display: inline-flex;
+    }
+    .forn-btn-clear:hover {
+        background: rgba(244, 63, 94, 0.18);
+    }
+
+    /* Card da Tabela */
+    .forn-table-card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    }
+    .forn-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+    .forn-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+    }
+    .forn-table thead tr {
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+    }
+    .forn-table th {
+        padding: 13px 16px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+        white-space: nowrap;
+    }
+    .forn-th-sort {
+        cursor: pointer;
+        user-select: none;
+        transition: color 0.15s ease;
+    }
+    .forn-th-sort:hover {
+        color: #f8fafc;
+    }
+    .forn-table tbody tr {
+        border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+        transition: background 0.14s ease;
+    }
+    .forn-table tbody tr:last-child {
+        border-bottom: none;
+    }
+    .forn-table tbody tr:hover {
+        background: rgba(30, 41, 59, 0.45);
+    }
+    .forn-table td {
+        padding: 12px 16px;
+        font-size: 13px;
+        color: #e2e8f0;
+        vertical-align: middle;
+    }
+    .forn-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        color: #38bdf8;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .forn-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        background: #162033;
+        border: 1px solid #263449;
+        color: #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        margin-left: 4px;
+    }
+    .forn-action-btn:hover {
+        background: #1e293b;
+        border-color: #475569;
+        color: #f8fafc;
+    }
+    .forn-action-btn.sky { color: #38bdf8; }
+    .forn-action-btn.amber { color: #fbbf24; }
+    .forn-action-btn.rose { color: #fb7185; }
+    .forn-action-btn.rose:hover { background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.4); }
+
+    /* Empty State Moderno */
+    .forn-empty {
+        padding: 46px 20px;
+        text-align: center;
+        max-width: 520px;
+        margin: 0 auto;
+    }
+    .forn-empty-icon {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background: rgba(14, 165, 233, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        color: #38bdf8;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        margin-bottom: 14px;
+    }
+    .forn-empty-title {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: #f1f5f9;
+    }
+    .forn-empty-desc {
+        font-size: 12.5px;
+        color: #94a3b8;
+        margin-top: 6px;
+        line-height: 1.55;
+    }
+    .forn-empty-chips {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+    }
+
+    /* Paginação */
+    .forn-paginacao-bar {
+        display: none;
+        padding: 12px 18px;
+        background: #070d1a;
+        border-top: 1px solid #1e293b;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+
+    /* ==================== MODAIS (WIZARD & FICHA) ==================== */
     .forn-modal-backdrop {
         position: fixed;
         inset: 0;
         z-index: 9999;
-        background: rgba(2, 6, 23, 0.82);
-        backdrop-filter: blur(4px);
+        background: rgba(2, 6, 23, 0.85);
+        backdrop-filter: blur(5px);
         display: none;
         align-items: center;
         justify-content: center;
@@ -15,22 +455,62 @@
     }
     .forn-modal-box {
         width: 100%;
-        max-width: 800px;
+        max-width: 840px;
         max-height: 92vh;
         background: #0f172a;
         border: 1px solid #1e293b;
-        border-radius: 14px;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+        border-radius: 16px;
+        box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
         display: flex;
         flex-direction: column;
         overflow: hidden;
+    }
+    .forn-modal-box.ficha-box {
+        max-width: 900px;
+    }
+    .forn-modal-header {
+        padding: 16px 22px;
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .forn-modal-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: transparent;
+        border: 1px solid transparent;
+        color: #94a3b8;
+        font-size: 20px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.15s ease;
+    }
+    .forn-modal-close:hover {
+        background: #1e293b;
+        color: #f8fafc;
+    }
+    .forn-modal-footer {
+        padding: 14px 22px;
+        background: #070d1a;
+        border-top: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
     }
     .forn-stepper {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 8px;
-        padding: 14px 20px;
-        background: #020617;
+        padding: 12px 22px;
+        background: #0a1120;
         border-bottom: 1px solid #1e293b;
     }
     .forn-step-btn {
@@ -38,7 +518,7 @@
         align-items: center;
         gap: 10px;
         padding: 8px 10px;
-        border-radius: 8px;
+        border-radius: 9px;
         border: 1px solid transparent;
         background: transparent;
         color: #64748b;
@@ -76,44 +556,23 @@
         color: #ffffff;
     }
     .forn-step-btn.concluido .forn-step-num {
-        background: rgba(16, 185, 129, 0.2);
-        color: #34d399;
+        background: rgba(56, 189, 248, 0.2);
+        color: #38bdf8;
     }
     .forn-step-label {
         font-size: 12px;
         font-weight: 600;
         line-height: 1.2;
     }
-    .forn-grid-2 {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-    }
-    .forn-grid-3 {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
-    }
-    .forn-grid-banco-1 {
-        display: grid;
-        grid-template-columns: 110px 1fr 165px;
-        gap: 12px;
-    }
-    .forn-grid-banco-2 {
-        display: grid;
-        grid-template-columns: 140px 180px 1fr;
-        gap: 12px;
-    }
-    .forn-grid-cep {
-        display: grid;
-        grid-template-columns: 165px 1fr 110px;
-        gap: 12px;
-    }
-    .forn-grid-doc {
-        display: grid;
-        grid-template-columns: 160px 1fr 140px;
-        gap: 12px;
-    }
+
+    /* Grids de Formulário */
+    .forn-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .forn-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .forn-grid-banco-1 { display: grid; grid-template-columns: 115px 1fr 165px; gap: 12px; }
+    .forn-grid-banco-2 { display: grid; grid-template-columns: 140px 180px 1fr; gap: 12px; }
+    .forn-grid-cep { display: grid; grid-template-columns: 170px 1fr 110px; gap: 12px; }
+    .forn-grid-doc { display: grid; grid-template-columns: 160px 1fr 140px; gap: 12px; }
+
     .forn-field label {
         display: block;
         font-size: 11px;
@@ -123,37 +582,184 @@
         color: #94a3b8;
         margin-bottom: 5px;
     }
-    .forn-input {
-        width: 100%;
-        padding: 8px 12px;
-        background: #020617;
-        border: 1px solid #334155;
-        border-radius: 8px;
-        color: #f1f5f9;
-        font-size: 13px;
-        outline: none;
-        transition: border-color 0.15s ease;
-    }
-    .forn-input:focus {
-        border-color: #0ea5e9;
-    }
-    .forn-input::placeholder {
-        color: #475569;
-    }
     .forn-import-banner {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 10px 14px;
-        background: rgba(14, 165, 233, 0.08);
-        border: 1px dashed rgba(56, 189, 248, 0.4);
+        padding: 11px 14px;
+        background: rgba(14, 165, 233, 0.07);
+        border: 1px dashed rgba(56, 189, 248, 0.38);
         border-radius: 10px;
     }
-    @media (max-width: 720px) {
-        .forn-stepper {
-            grid-template-columns: repeat(2, 1fr);
+    .forn-alerta-dup {
+        display: none;
+        padding: 10px 14px;
+        border-radius: 9px;
+        background: rgba(244, 63, 94, 0.12);
+        border: 1px solid rgba(244, 63, 94, 0.4);
+        color: #fecdd3;
+        font-size: 12px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .forn-alerta-dup.visivel {
+        display: flex;
+    }
+    .forn-shortcut-btn {
+        padding: 3px 9px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #38bdf8;
+        background: rgba(14, 165, 233, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .forn-shortcut-btn:hover {
+        background: rgba(14, 165, 233, 0.2);
+    }
+
+    /* ==================== COMBOBOX CUSTOMIZADO DE BANCOS ==================== */
+    .forn-combo-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .forn-combo-chevron {
+        position: absolute;
+        right: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        font-size: 11px;
+        pointer-events: none;
+    }
+    .forn-combo-menu {
+        display: none;
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 5px);
+        z-index: 60;
+        background: #0b1220;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        box-shadow: 0 16px 32px rgba(0, 0, 0, 0.65);
+        max-height: 215px;
+        overflow-y: auto;
+        padding: 4px;
+    }
+    .forn-combo-menu.aberto {
+        display: block;
+    }
+    .forn-combo-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border: none;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 12.5px;
+        text-align: left;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+    }
+    .forn-combo-item:hover {
+        background: rgba(14, 165, 233, 0.14);
+        color: #ffffff;
+    }
+    .forn-combo-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: #1e293b;
+        color: #38bdf8;
+        flex-shrink: 0;
+    }
+    .forn-combo-empty {
+        padding: 10px;
+        font-size: 12px;
+        color: #64748b;
+        text-align: center;
+    }
+
+    /* Ficha de Visualização */
+    .forn-ficha-secao {
+        background: #0a1120;
+        border: 1px solid #1e293b;
+        border-radius: 11px;
+        padding: 14px 16px;
+    }
+    .forn-ficha-titulo {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #38bdf8;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .forn-ficha-item {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+    .forn-ficha-label {
+        font-size: 10.5px;
+        color: #64748b;
+        text-transform: uppercase;
+        font-weight: 700;
+    }
+    .forn-ficha-valor {
+        font-size: 13px;
+        color: #f1f5f9;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        word-break: break-word;
+    }
+    .forn-copy-btn {
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        border-radius: 5px;
+        padding: 2px 6px;
+        font-size: 11px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        flex-shrink: 0;
+    }
+    .forn-copy-btn:hover {
+        color: #38bdf8;
+        border-color: #38bdf8;
+    }
+
+    /* Responsividade */
+    @media (max-width: 1100px) {
+        .forn-kpis-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+        .forn-toolbar {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .forn-search-wrap {
+            grid-column: 1 / -1;
+        }
+    }
+    @media (max-width: 720px) {
+        .forn-page { padding: 14px; }
+        .forn-kpis-grid,
+        .forn-toolbar,
         .forn-grid-2,
         .forn-grid-3,
         .forn-grid-cep,
@@ -162,162 +768,239 @@
         .forn-grid-banco-2 {
             grid-template-columns: 1fr;
         }
-        .forn-import-banner {
+        .forn-stepper {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .forn-import-banner,
+        .forn-alerta-dup {
             flex-direction: column;
             align-items: flex-start;
         }
     }
 </style>
 
-<div class="p-4 md:p-6 space-y-5">
+<div class="forn-page">
     <!-- Cabeçalho -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-5">
-        <div>
-            <h2 class="text-xl font-bold text-slate-100 flex items-center gap-2.5">
-                <i class="fas fa-address-book text-sky-400"></i>
-                Cadastro de Clientes e Fornecedores
-            </h2>
-            <p class="text-sm text-slate-400 mt-1">
-                Base unificada de clientes, fornecedores de peças, oficinas terceiras e transportadores/agregados.
-            </p>
+    <div class="forn-header">
+        <div class="forn-header-left">
+            <div class="forn-header-icon">
+                <i class="fas fa-address-book"></i>
+            </div>
+            <div>
+                <div class="forn-header-title-row">
+                    <h2 class="forn-header-title">Clientes e Fornecedores</h2>
+                    <span class="forn-badge-global">
+                        <i class="fas fa-globe-americas"></i> Base Unificada (Todas as Filiais)
+                    </span>
+                </div>
+                <p class="forn-header-sub">
+                    Cadastro corporativo compartilhado entre filiais para clientes, fornecedores, oficinas e transportadores.
+                </p>
+            </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="forn-header-actions">
             <input type="file" id="inputImportarCartaoCnpj" accept="application/pdf" style="display: none;" onchange="importarCartaoCnpjPDF(this)">
-            <button onclick="carregarFornecedores()" class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-sm font-medium transition flex items-center gap-2" title="Atualizar lista">
+            <button type="button" onclick="carregarFornecedores()" class="forn-btn forn-btn-ghost" title="Atualizar dados">
                 <i class="fas fa-sync-alt"></i>
-                <span class="hidden sm:inline">Atualizar</span>
+                <span>Atualizar</span>
             </button>
-            <button onclick="abrirImportacaoCartaoCnpj()" class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-sky-400 border border-sky-500/40 rounded-lg text-sm font-semibold transition flex items-center gap-2" title="Importar PDF do Cartão CNPJ (Redesim / Receita Federal)">
+            <button type="button" onclick="exportarFornecedoresCSV()" class="forn-btn forn-btn-ghost" title="Exportar listagem atual para CSV/Excel">
+                <i class="fas fa-file-csv" style="color: #38bdf8;"></i>
+                <span>Exportar CSV</span>
+            </button>
+            <button type="button" onclick="abrirImportacaoCartaoCnpj()" class="forn-btn forn-btn-outline-sky" title="Importar PDF do Cartão CNPJ">
                 <i class="fas fa-file-pdf"></i>
-                <span>Importar Cartão CNPJ</span>
+                <span>Importar CNPJ</span>
             </button>
-            <button onclick="abrirModalFornecedor()" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-semibold transition flex items-center gap-2 shadow-sm">
+            <button type="button" onclick="abrirModalFornecedor()" class="forn-btn forn-btn-primary">
                 <i class="fas fa-plus"></i>
-                Novo Cadastro
+                <span>Novo Cadastro</span>
             </button>
         </div>
     </div>
 
-    <!-- KPIs -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+    <!-- KPIs Clicáveis -->
+    <div class="forn-kpis-grid">
+        <button type="button" id="kpiCardTotal" onclick="filtrarPorKpiFornecedor('')" class="forn-kpi-card">
             <div>
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Cadastrados</span>
-                <div id="kpiFornTotal" class="text-2xl font-bold text-slate-100 mt-1">0</div>
+                <span class="forn-kpi-label">Total Cadastrados</span>
+                <div id="kpiFornTotal" class="forn-kpi-val">0</div>
+                <span class="forn-kpi-hint">Clique para ver recentes</span>
             </div>
-            <div class="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-300">
+            <div class="forn-kpi-icon" style="background: rgba(148, 163, 184, 0.12); color: #cbd5e1;">
                 <i class="fas fa-building"></i>
             </div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        </button>
+
+        <button type="button" id="kpiCardFornecedor" onclick="filtrarPorKpiFornecedor('Fornecedor')" class="forn-kpi-card kpi-sky">
             <div>
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Fornecedores</span>
-                <div id="kpiFornFornecedores" class="text-2xl font-bold text-sky-400 mt-1">0</div>
+                <span class="forn-kpi-label">Fornecedores</span>
+                <div id="kpiFornFornecedores" class="forn-kpi-val" style="color: #38bdf8;">0</div>
+                <span class="forn-kpi-hint">Filtrar fornecedores</span>
             </div>
-            <div class="w-10 h-10 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-400">
+            <div class="forn-kpi-icon" style="background: rgba(56, 189, 248, 0.12); color: #38bdf8;">
                 <i class="fas fa-truck-loading"></i>
             </div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        </button>
+
+        <button type="button" id="kpiCardCliente" onclick="filtrarPorKpiFornecedor('Cliente')" class="forn-kpi-card kpi-indigo">
             <div>
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Clientes</span>
-                <div id="kpiFornClientes" class="text-2xl font-bold text-indigo-400 mt-1">0</div>
+                <span class="forn-kpi-label">Clientes</span>
+                <div id="kpiFornClientes" class="forn-kpi-val" style="color: #818cf8;">0</div>
+                <span class="forn-kpi-hint">Filtrar clientes</span>
             </div>
-            <div class="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400">
+            <div class="forn-kpi-icon" style="background: rgba(129, 140, 248, 0.12); color: #818cf8;">
                 <i class="fas fa-handshake"></i>
             </div>
-        </div>
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+        </button>
+
+        <button type="button" id="kpiCardServicos" onclick="filtrarPorKpiFornecedor('Transportador')" class="forn-kpi-card kpi-amber">
             <div>
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Transportadores / Oficinas</span>
-                <div id="kpiFornServicos" class="text-2xl font-bold text-amber-400 mt-1">0</div>
+                <span class="forn-kpi-label">Transportadores / Oficinas</span>
+                <div id="kpiFornServicos" class="forn-kpi-val" style="color: #fbbf24;">0</div>
+                <span class="forn-kpi-hint">Filtrar transportadores</span>
             </div>
-            <div class="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
+            <div class="forn-kpi-icon" style="background: rgba(251, 191, 36, 0.12); color: #fbbf24;">
                 <i class="fas fa-wrench"></i>
             </div>
-        </div>
+        </button>
     </div>
 
-    <!-- Barra de Filtros -->
-    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
-        <div style="position: relative; grid-column: span 2 / span 2;">
-            <i class="fas fa-search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 13px;"></i>
-            <input type="text" id="filtroFornBusca" oninput="filtrarFornecedores()" placeholder="Buscar por código, razão social, fantasia, CNPJ/CPF ou cidade..." class="forn-input" style="padding-left: 34px;">
+    <!-- Barra de Filtros em Linha Única -->
+    <div class="forn-toolbar">
+        <div class="forn-search-wrap">
+            <i class="fas fa-search"></i>
+            <input type="text" id="filtroFornBusca" oninput="filtrarFornecedores()" placeholder="Buscar por código, razão social, fantasia, CNPJ/CPF ou cidade..." class="forn-input forn-search-input" autocomplete="off">
         </div>
-        <div>
-            <select id="filtroFornModalidade" onchange="filtrarFornecedores()" class="forn-input">
-                <option value="">Todas as Modalidades</option>
-                <option value="Fornecedor">Fornecedor</option>
-                <option value="Cliente">Cliente</option>
-                <option value="Transportador">Transportador / Agregado</option>
-                <option value="Oficina Terceira">Oficina Terceira</option>
-            </select>
-        </div>
-        <div>
-            <select id="filtroFornCategoria" onchange="filtrarFornecedores()" class="forn-input">
-                <option value="">Todas as Categorias</option>
-                <option value="Peças e Materiais">Peças e Materiais</option>
-                <option value="Oficina Terceira">Oficina Terceira</option>
-                <option value="Serviços Gerais">Serviços Gerais</option>
-                <option value="Borracharia / Pneus">Borracharia / Pneus</option>
-                <option value="Combustível / Lubrificantes">Combustível / Lubrificantes</option>
-                <option value="EPIs / SSMA">EPIs / SSMA</option>
-                <option value="Transportes / Frete">Transportes / Frete</option>
-                <option value="Cliente Florestal / Industrial">Cliente Florestal / Industrial</option>
-                <option value="Outros">Outros</option>
-            </select>
-        </div>
-        <div>
-            <select id="filtroFornStatus" onchange="filtrarFornecedores()" class="forn-input">
-                <option value="">Todos Status</option>
-                <option value="Ativo">Ativo</option>
-                <option value="Inativo">Inativo</option>
-                <option value="Bloqueado">Bloqueado</option>
-            </select>
-        </div>
+
+        <select id="filtroFornModalidade" onchange="filtrarFornecedores()" class="forn-select">
+            <option value="">Todas Modalidades</option>
+            <option value="Fornecedor">Fornecedor</option>
+            <option value="Cliente">Cliente</option>
+            <option value="Transportador">Transportador / Agregado</option>
+            <option value="Oficina Terceira">Oficina Terceira</option>
+        </select>
+
+        <select id="filtroFornCategoria" onchange="filtrarFornecedores()" class="forn-select">
+            <option value="">Todas Categorias</option>
+            <option value="Peças e Materiais">Peças e Materiais</option>
+            <option value="Oficina Terceira">Oficina Terceira</option>
+            <option value="Serviços Gerais">Serviços Gerais</option>
+            <option value="Borracharia / Pneus">Borracharia / Pneus</option>
+            <option value="Combustível / Lubrificantes">Combustível / Lubrificantes</option>
+            <option value="EPIs / SSMA">EPIs / SSMA</option>
+            <option value="Transportes / Frete">Transportes / Frete</option>
+            <option value="Cliente Florestal / Industrial">Cliente Florestal / Industrial</option>
+            <option value="Outros">Outros</option>
+        </select>
+
+        <select id="filtroFornStatus" onchange="filtrarFornecedores()" class="forn-select">
+            <option value="">Todos Status</option>
+            <option value="Ativo">Ativo</option>
+            <option value="Inativo">Inativo</option>
+            <option value="Bloqueado">Bloqueado</option>
+        </select>
+
+        <button type="button" id="btnLimparFiltrosForn" onclick="limparFiltrosFornecedores()" class="forn-btn-clear" title="Limpar filtros">
+            <i class="fas fa-times"></i> Limpar
+        </button>
     </div>
 
     <!-- Tabela -->
-    <div class="bg-slate-900/80 border border-slate-800 rounded-xl overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
+    <div class="forn-table-card">
+        <div class="forn-table-wrap">
+            <table class="forn-table">
                 <thead>
-                    <tr class="bg-slate-950/80 border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
-                        <th class="py-3.5 px-4 font-semibold">Cód.</th>
-                        <th class="py-3.5 px-4 font-semibold">Razão Social / Fantasia</th>
-                        <th class="py-3.5 px-4 font-semibold">CNPJ / CPF</th>
-                        <th class="py-3.5 px-4 font-semibold">Modalidades</th>
-                        <th class="py-3.5 px-4 font-semibold">Contato</th>
-                        <th class="py-3.5 px-4 font-semibold">Cidade / UF</th>
-                        <th class="py-3.5 px-4 font-semibold text-center">Status</th>
-                        <th class="py-3.5 px-4 font-semibold text-right">Ações</th>
+                    <tr>
+                        <th class="forn-th-sort" onclick="ordenarFornecedores('id')">
+                            Cód. <i id="sortIcon_id" class="fas fa-sort" style="color: #475569; margin-left: 4px;"></i>
+                        </th>
+                        <th class="forn-th-sort" onclick="ordenarFornecedores('razao_social')">
+                            Razão Social / Fantasia <i id="sortIcon_razao_social" class="fas fa-sort" style="color: #475569; margin-left: 4px;"></i>
+                        </th>
+                        <th>CNPJ / CPF</th>
+                        <th>Modalidades</th>
+                        <th>Contato</th>
+                        <th class="forn-th-sort" onclick="ordenarFornecedores('cidade_uf')">
+                            Cidade / UF <i id="sortIcon_cidade_uf" class="fas fa-sort" style="color: #475569; margin-left: 4px;"></i>
+                        </th>
+                        <th style="text-align: center;">Status</th>
+                        <th style="text-align: right;">Ações</th>
                     </tr>
                 </thead>
-                <tbody id="tabelaFornecedoresBody" class="divide-y divide-slate-800/80 text-sm text-slate-200">
+                <tbody id="tabelaFornecedoresBody">
                     <tr>
-                        <td colspan="8" class="py-10 text-center text-slate-500">
-                            <i class="fas fa-circle-notch fa-spin mr-2"></i> Carregando cadastros...
+                        <td colspan="8" style="padding: 40px; text-align: center; color: #64748b;">
+                            <i class="fas fa-circle-notch fa-spin" style="margin-right: 8px;"></i> Carregando cadastros...
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
+
+        <!-- Barra de Paginação -->
+        <div id="paginacaoFornecedoresBar" class="forn-paginacao-bar">
+            <div id="infoPagForn">Exibindo 0 de 0</div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" id="btnPagFornAnt" onclick="mudarPaginaFornecedores(-1)" class="forn-btn forn-btn-ghost" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                    <i class="fas fa-chevron-left"></i> Anterior
+                </button>
+                <span id="numPagForn" style="font-weight: 600; color: #e2e8f0; padding: 0 6px;">Página 1</span>
+                <button type="button" id="btnPagFornProx" onclick="mudarPaginaFornecedores(1)" class="forn-btn forn-btn-ghost" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                    Próxima <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
-<!-- Modal Wizard (Passo a Passo Compacto) -->
-<div id="modalFornecedor" class="forn-modal-backdrop" onclick="if(event.target === this) fecharModalFornecedor()">
-    <div class="forn-modal-box">
-        <!-- Cabeçalho Modal -->
-        <div style="padding: 16px 20px; background: #020617; border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between;">
-            <h3 id="modalFornecedorTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 10px;">
-                <i class="fas fa-address-book text-sky-400"></i>
-                Novo Cliente / Fornecedor
-            </h3>
-            <button type="button" onclick="fecharModalFornecedor()" style="background: transparent; border: none; color: #94a3b8; font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px;">&times;</button>
+<!-- Modal Ficha de Visualização e Impressão -->
+<div id="modalFichaFornecedor" class="forn-modal-backdrop" onclick="if(event.target === this) fecharFichaFornecedor()">
+    <div class="forn-modal-box ficha-box">
+        <div class="forn-modal-header">
+            <div style="min-width: 0;">
+                <h3 id="fichaFornTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-id-card" style="color: #38bdf8;"></i>
+                    Ficha Cadastral
+                </h3>
+                <p id="fichaFornSubtitulo" style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;"></p>
+            </div>
+            <button type="button" onclick="fecharFichaFornecedor()" class="forn-modal-close">&times;</button>
         </div>
 
-        <!-- Stepper (4 Etapas) -->
+        <div id="fichaFornecedorConteudo" style="padding: 20px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
+            <!-- Preenchido via JS -->
+        </div>
+
+        <div class="forn-modal-footer">
+            <div id="fichaFornMeta" style="font-size: 12px; color: #64748b;"></div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" onclick="fecharFichaFornecedor()" class="forn-btn forn-btn-ghost" style="height: 34px; font-size: 12.5px;">
+                    Fechar
+                </button>
+                <button type="button" id="btnFichaEditar" onclick="editarFornecedorDaFicha()" class="forn-btn forn-btn-outline-sky" style="height: 34px; font-size: 12.5px;">
+                    <i class="fas fa-edit"></i> Editar Cadastro
+                </button>
+                <button type="button" onclick="imprimirFichaFornecedor()" class="forn-btn forn-btn-primary" style="height: 34px; font-size: 12.5px;">
+                    <i class="fas fa-print"></i> Imprimir / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Wizard (Passo a Passo) -->
+<div id="modalFornecedor" class="forn-modal-backdrop" onclick="if(event.target === this) fecharModalFornecedor()">
+    <div class="forn-modal-box">
+        <div class="forn-modal-header">
+            <h3 id="modalFornecedorTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 10px;">
+                <i class="fas fa-address-book" style="color: #38bdf8;"></i>
+                Novo Cliente / Fornecedor
+            </h3>
+            <button type="button" onclick="fecharModalFornecedor()" class="forn-modal-close">&times;</button>
+        </div>
+
+        <!-- Stepper -->
         <div class="forn-stepper">
             <button type="button" class="forn-step-btn ativo" data-forn-step="1" onclick="irParaEtapaFornecedor(1)">
                 <span class="forn-step-num">1</span>
@@ -337,31 +1020,37 @@
             </button>
         </div>
 
-        <!-- Formulário -->
-        <form id="formFornecedor" onsubmit="salvarFornecedor(event)" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
+        <form id="formFornecedor" onsubmit="salvarFornecedor(event)" autocomplete="off" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
             <input type="hidden" id="fornId">
 
-            <div style="padding: 20px; overflow-y: auto; flex: 1;">
+            <div style="padding: 20px 22px; overflow-y: auto; flex: 1;">
                 <!-- ETAPA 1: IDENTIFICAÇÃO -->
                 <div id="fornStep1" class="forn-step-panel" style="display: flex; flex-direction: column; gap: 14px;">
-                    <!-- Banner de Importação de PDF -->
                     <div class="forn-import-banner">
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <i class="fas fa-file-pdf" style="color: #38bdf8; font-size: 18px;"></i>
                             <div>
-                                <div style="font-size: 12px; font-weight: 700; color: #e2e8f0;">Preenchimento automático via Cartão CNPJ (PDF)</div>
+                                <div style="font-size: 12.5px; font-weight: 700; color: #e2e8f0;">Preenchimento automático via Cartão CNPJ (PDF)</div>
                                 <div style="font-size: 11px; color: #94a3b8;">Importe o PDF da Redesim ou Receita Federal para preencher os campos automaticamente.</div>
                             </div>
                         </div>
-                        <button type="button" id="btnImportarPdfModal" onclick="document.getElementById('inputImportarCartaoCnpj').click()" style="padding: 7px 12px; background: #0284c7; border: none; border-radius: 7px; color: #ffffff; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">
-                            <i class="fas fa-upload mr-1"></i> Selecionar PDF
+                        <button type="button" id="btnImportarPdfModal" onclick="document.getElementById('inputImportarCartaoCnpj').click()" class="forn-btn forn-btn-primary" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                            <i class="fas fa-upload"></i> Selecionar PDF
+                        </button>
+                    </div>
+
+                    <!-- Alerta de Duplicidade Global -->
+                    <div id="alertaDuplicidadeForn" class="forn-alerta-dup">
+                        <div id="textoDuplicidadeForn" style="display: flex; align-items: center; gap: 8px;"></div>
+                        <button type="button" id="btnAbrirExistenteForn" class="forn-btn" style="height: 28px; padding: 0 10px; font-size: 11.5px; background: #e11d48; color: #fff;">
+                            Ver Cadastro Existente
                         </button>
                     </div>
 
                     <div class="forn-grid-doc">
                         <div class="forn-field">
                             <label>Tipo Pessoa</label>
-                            <select id="fornTipoPessoa" class="forn-input">
+                            <select id="fornTipoPessoa" class="forn-select">
                                 <option value="Jurídica">Pessoa Jurídica</option>
                                 <option value="Física">Pessoa Física</option>
                             </select>
@@ -369,15 +1058,15 @@
                         <div class="forn-field">
                             <label>CNPJ / CPF</label>
                             <div style="display: flex; gap: 6px;">
-                                <input type="text" id="fornCpfCnpj" oninput="aplicarMascaraCpfCnpj(this)" maxlength="18" placeholder="00.000.000/0000-00" class="forn-input">
-                                <button type="button" id="btnBuscarCnpj" onclick="consultarCnpjAutomatico()" style="padding: 0 12px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; color: #38bdf8; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap;" title="Buscar dados na Receita">
+                                <input type="text" id="fornCpfCnpj" oninput="aplicarMascaraCpfCnpj(this)" onblur="verificarDuplicidadeCpfCnpj()" maxlength="18" placeholder="00.000.000/0000-00" class="forn-input" autocomplete="off">
+                                <button type="button" id="btnBuscarCnpj" onclick="consultarCnpjAutomatico()" class="forn-btn forn-btn-outline-sky" style="height: 38px; padding: 0 12px; font-size: 12px;" title="Buscar dados na Receita">
                                     <i class="fas fa-search"></i> Buscar
                                 </button>
                             </div>
                         </div>
                         <div class="forn-field">
                             <label>Status</label>
-                            <select id="fornStatus" class="forn-input">
+                            <select id="fornStatus" class="forn-select">
                                 <option value="Ativo">Ativo</option>
                                 <option value="Inativo">Inativo</option>
                                 <option value="Bloqueado">Bloqueado</option>
@@ -388,39 +1077,39 @@
                     <div class="forn-grid-2">
                         <div class="forn-field">
                             <label>Razão Social / Nome Completo *</label>
-                            <input type="text" id="fornRazaoSocial" required placeholder="Ex: TRANSPORTUARIA TRANSPORTES LTDA" class="forn-input">
+                            <input type="text" id="fornRazaoSocial" required placeholder="Ex: TRANSPORTUARIA TRANSPORTES LTDA" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Nome Fantasia</label>
-                            <input type="text" id="fornNomeFantasia" placeholder="Ex: Transportuaria" class="forn-input">
+                            <input type="text" id="fornNomeFantasia" placeholder="Ex: Transportuaria" class="forn-input" autocomplete="off">
                         </div>
                     </div>
 
-                    <div style="background: rgba(2, 6, 23, 0.65); border: 1px solid #1e293b; border-radius: 10px; padding: 14px;" class="forn-grid-2">
+                    <div style="background: #0a1120; border: 1px solid #1e293b; border-radius: 10px; padding: 14px;" class="forn-grid-2">
                         <div class="forn-field">
                             <label>Modalidades *</label>
-                            <div style="display: flex; flex-wrap: wrap; gap: 12px; padding-top: 4px;">
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px;">
                                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #e2e8f0; text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
-                                    <input type="checkbox" name="fornModalidade" value="Fornecedor" checked>
+                                    <input type="checkbox" name="fornModalidade" value="Fornecedor" onchange="atualizarVisibilidadeRntrc()" checked>
                                     Fornecedor
                                 </label>
                                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #e2e8f0; text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
-                                    <input type="checkbox" name="fornModalidade" value="Cliente">
+                                    <input type="checkbox" name="fornModalidade" value="Cliente" onchange="atualizarVisibilidadeRntrc()">
                                     Cliente
                                 </label>
                                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #e2e8f0; text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
-                                    <input type="checkbox" name="fornModalidade" value="Transportador">
+                                    <input type="checkbox" name="fornModalidade" value="Transportador" onchange="atualizarVisibilidadeRntrc()">
                                     Transportador
                                 </label>
                                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #e2e8f0; text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
-                                    <input type="checkbox" name="fornModalidade" value="Oficina Terceira">
+                                    <input type="checkbox" name="fornModalidade" value="Oficina Terceira" onchange="atualizarVisibilidadeRntrc()">
                                     Oficina Terceira
                                 </label>
                             </div>
                         </div>
                         <div class="forn-field">
                             <label>Categoria Principal</label>
-                            <select id="fornCategoria" class="forn-input">
+                            <select id="fornCategoria" class="forn-select">
                                 <option value="Peças e Materiais">Peças e Materiais</option>
                                 <option value="Oficina Terceira">Oficina Terceira</option>
                                 <option value="Serviços Gerais">Serviços Gerais</option>
@@ -441,60 +1130,60 @@
                         <div class="forn-field">
                             <label>CEP</label>
                             <div style="display: flex; gap: 6px;">
-                                <input type="text" id="fornCep" oninput="aplicarMascaraCep(this)" maxlength="9" placeholder="00000-000" class="forn-input">
-                                <button type="button" id="btnBuscarCep" onclick="consultarCepAutomatico()" style="padding: 0 10px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; color: #38bdf8; cursor: pointer;" title="Buscar CEP">
+                                <input type="text" id="fornCep" oninput="aplicarMascaraCep(this)" maxlength="9" placeholder="00000-000" class="forn-input" autocomplete="off">
+                                <button type="button" id="btnBuscarCep" onclick="consultarCepAutomatico()" class="forn-btn forn-btn-outline-sky" style="height: 38px; padding: 0 11px;" title="Buscar CEP">
                                     <i class="fas fa-search"></i>
                                 </button>
                             </div>
                         </div>
                         <div class="forn-field">
                             <label>Endereço (Logradouro)</label>
-                            <input type="text" id="fornEndereco" placeholder="Rua, Avenida, Rodovia..." class="forn-input">
+                            <input type="text" id="fornEndereco" placeholder="Rua, Avenida, Rodovia..." class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Número</label>
-                            <input type="text" id="fornNumero" placeholder="S/N" class="forn-input">
+                            <input type="text" id="fornNumero" placeholder="S/N" class="forn-input" autocomplete="off">
                         </div>
                     </div>
 
                     <div class="forn-grid-3">
                         <div class="forn-field">
                             <label>Bairro</label>
-                            <input type="text" id="fornBairro" placeholder="Bairro" class="forn-input">
+                            <input type="text" id="fornBairro" placeholder="Bairro" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Cidade / UF</label>
-                            <input type="text" id="fornCidadeUf" placeholder="Ex: Teixeira de Freitas - BA" class="forn-input">
+                            <input type="text" id="fornCidadeUf" placeholder="Ex: Teixeira de Freitas - BA" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Complemento / Referência</label>
-                            <input type="text" id="fornComplemento" placeholder="Sala, Galpão..." class="forn-input">
+                            <input type="text" id="fornComplemento" placeholder="Sala, Galpão..." class="forn-input" autocomplete="off">
                         </div>
                     </div>
 
                     <div class="forn-grid-3">
                         <div class="forn-field">
                             <label>Pessoa de Contato</label>
-                            <input type="text" id="fornContatoNome" placeholder="Ex: Carlos (Vendas)" class="forn-input">
+                            <input type="text" id="fornContatoNome" placeholder="Ex: Carlos (Vendas)" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Telefone Fixo</label>
-                            <input type="text" id="fornTelefone" oninput="aplicarMascaraTelefone(this)" maxlength="15" placeholder="(73) 3291-0000" class="forn-input">
+                            <input type="text" id="fornTelefone" oninput="aplicarMascaraTelefone(this)" maxlength="15" placeholder="(73) 3291-0000" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Celular / WhatsApp</label>
-                            <input type="text" id="fornCelular" oninput="aplicarMascaraTelefone(this)" maxlength="15" placeholder="(73) 99999-9999" class="forn-input">
+                            <input type="text" id="fornCelular" oninput="aplicarMascaraTelefone(this)" maxlength="15" placeholder="(73) 99999-9999" class="forn-input" autocomplete="off">
                         </div>
                     </div>
 
                     <div class="forn-grid-2">
                         <div class="forn-field">
                             <label>E-mail Principal</label>
-                            <input type="email" id="fornEmail" placeholder="vendas@empresa.com.br" class="forn-input">
+                            <input type="email" id="fornEmail" placeholder="vendas@empresa.com.br" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>E-mail Secundário (Financeiro / NF-e)</label>
-                            <input type="email" id="fornEmailSecundario" placeholder="financeiro@empresa.com.br" class="forn-input">
+                            <input type="email" id="fornEmailSecundario" placeholder="financeiro@empresa.com.br" class="forn-input" autocomplete="off">
                         </div>
                     </div>
                 </div>
@@ -519,7 +1208,7 @@
                     <div class="forn-grid-2">
                         <div class="forn-field">
                             <label>Ind. Contribuição do ICMS</label>
-                            <select id="fornIndIcms" class="forn-input">
+                            <select id="fornIndIcms" class="forn-select">
                                 <option value="Contribuinte do ICMS">Contribuinte do ICMS</option>
                                 <option value="Contribuinte Isento">Contribuinte Isento</option>
                                 <option value="Não Contribuinte">Não Contribuinte</option>
@@ -532,88 +1221,108 @@
                     </div>
 
                     <div style="border-top: 1px solid #1e293b; padding-top: 12px; margin-top: 4px;">
-                        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8; margin-bottom: 10px;">
-                            <i class="fas fa-truck mr-1"></i> Dados de Transporte / Proprietário de Veículo (Opcional)
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8;">
+                                <i class="fas fa-truck" style="margin-right: 6px;"></i> Dados de Transporte / RNTRC
+                            </div>
+                            <button type="button" id="btnToggleRntrc" onclick="alternarSecaoRntrcManual()" class="forn-shortcut-btn">
+                                Mostrar campos
+                            </button>
                         </div>
-                        <div class="forn-grid-3" style="margin-bottom: 12px;">
-                            <div class="forn-field">
-                                <label>RNTRC (ANTT)</label>
-                                <input type="text" id="fornRntrc" placeholder="Número RNTRC" class="forn-input">
+                        <div id="blocoRntrcCampos" style="display: none; flex-direction: column; gap: 12px;">
+                            <div class="forn-grid-3">
+                                <div class="forn-field">
+                                    <label>RNTRC (ANTT)</label>
+                                    <input type="text" id="fornRntrc" placeholder="Número RNTRC" class="forn-input">
+                                </div>
+                                <div class="forn-field">
+                                    <label>Data Inscrição RNTRC</label>
+                                    <input type="date" id="fornRntrcData" class="forn-input">
+                                </div>
+                                <div class="forn-field">
+                                    <label>TAF</label>
+                                    <input type="text" id="fornTaf" placeholder="Opcional" class="forn-input">
+                                </div>
                             </div>
-                            <div class="forn-field">
-                                <label>Data Inscrição RNTRC</label>
-                                <input type="date" id="fornRntrcData" class="forn-input">
-                            </div>
-                            <div class="forn-field">
-                                <label>TAF</label>
-                                <input type="text" id="fornTaf" placeholder="Opcional" class="forn-input">
-                            </div>
-                        </div>
-                        <div class="forn-grid-3">
-                            <div class="forn-field">
-                                <label>Nº Registro Estadual</label>
-                                <input type="text" id="fornRegistroEstadual" placeholder="Opcional" class="forn-input">
-                            </div>
-                            <div class="forn-field">
-                                <label>PIS / NIT</label>
-                                <input type="text" id="fornPisNit" placeholder="Para autônomos / TAC" class="forn-input">
-                            </div>
-                            <div class="forn-field">
-                                <label>Nº INSS</label>
-                                <input type="text" id="fornNumeroInss" placeholder="Opcional" class="forn-input">
+                            <div class="forn-grid-3">
+                                <div class="forn-field">
+                                    <label>Nº Registro Estadual</label>
+                                    <input type="text" id="fornRegistroEstadual" placeholder="Opcional" class="forn-input">
+                                </div>
+                                <div class="forn-field">
+                                    <label>PIS / NIT</label>
+                                    <input type="text" id="fornPisNit" placeholder="Para autônomos / TAC" class="forn-input">
+                                </div>
+                                <div class="forn-field">
+                                    <label>Nº INSS</label>
+                                    <input type="text" id="fornNumeroInss" placeholder="Opcional" class="forn-input">
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- ETAPA 4: FINANCEIRO & OBS (DADOS BANCÁRIOS SEPARADOS) -->
+                <!-- ETAPA 4: FINANCEIRO & OBS (COMBOBOX CUSTOMIZADO DE BANCOS) -->
                 <div id="fornStep4" class="forn-step-panel" style="display: none; flex-direction: column; gap: 14px;">
                     <div class="forn-grid-2">
                         <div class="forn-field">
-                            <label>Chave PIX</label>
-                            <input type="text" id="fornChavePix" placeholder="CNPJ, e-mail, telefone ou chave aleatória" class="forn-input">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+                                <label style="margin: 0;">Chave PIX</label>
+                                <button type="button" onclick="usarDocComoPix()" class="forn-shortcut-btn">Usar CNPJ/CPF</button>
+                            </div>
+                            <input type="text" id="fornChavePix" placeholder="CNPJ, e-mail, telefone ou chave aleatória" class="forn-input" autocomplete="off">
                         </div>
                         <div class="forn-field">
                             <label>Representante Legal</label>
-                            <input type="text" id="fornRepresentanteLegal" placeholder="Nome do sócio ou responsável" class="forn-input">
+                            <input type="text" id="fornRepresentanteLegal" placeholder="Nome do sócio ou responsável" class="forn-input" autocomplete="off">
                         </div>
                     </div>
 
-                    <!-- Bloco Dados Bancários Estruturados -->
-                    <div style="background: rgba(2, 6, 23, 0.65); border: 1px solid #1e293b; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
-                        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8;">
-                            <i class="fas fa-university mr-1"></i> Dados Bancários
+                    <div style="background: #0a1120; border: 1px solid #1e293b; border-radius: 11px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8;">
+                                <i class="fas fa-university" style="margin-right: 6px;"></i> Dados Bancários
+                            </div>
+                            <button type="button" onclick="usarRazaoComoTitular()" class="forn-shortcut-btn">Usar Razão Social como Titular</button>
                         </div>
+
                         <div class="forn-grid-banco-1">
                             <div class="forn-field">
                                 <label>Cód. Banco</label>
-                                <input type="text" id="fornBancoCodigo" maxlength="6" placeholder="Ex: 001" class="forn-input">
+                                <input type="text" id="fornBancoCodigo" oninput="sincronizarBancoPorCodigo(this.value)" maxlength="6" placeholder="Ex: 001" class="forn-input" autocomplete="new-password">
                             </div>
+
                             <div class="forn-field">
                                 <label>Nome do Banco</label>
-                                <input type="text" id="fornBancoNome" placeholder="Ex: Banco do Brasil, Bradesco, Itaú, Sicoob..." class="forn-input">
+                                <div class="forn-combo-wrap" id="comboBancoWrap">
+                                    <input type="text" id="fornBancoNome" onfocus="abrirMenuBancos()" oninput="filtrarMenuBancos(this.value)" placeholder="Clique ou digite o banco..." class="forn-input" style="padding-right: 30px;" autocomplete="new-password">
+                                    <i class="fas fa-chevron-down forn-combo-chevron"></i>
+                                    <div id="menuBancosCustom" class="forn-combo-menu"></div>
+                                </div>
                             </div>
+
                             <div class="forn-field">
                                 <label>Tipo de Conta</label>
-                                <select id="fornBancoTipoConta" class="forn-input">
+                                <select id="fornBancoTipoConta" class="forn-select">
                                     <option value="Conta Corrente">Conta Corrente</option>
                                     <option value="Conta Poupança">Conta Poupança</option>
                                     <option value="Conta Pagamento">Conta Pagamento</option>
                                 </select>
                             </div>
                         </div>
+
                         <div class="forn-grid-banco-2">
                             <div class="forn-field">
                                 <label>Agência</label>
-                                <input type="text" id="fornBancoAgencia" placeholder="Ex: 1234-5" class="forn-input">
+                                <input type="text" id="fornBancoAgencia" placeholder="Ex: 1234-5" class="forn-input" autocomplete="off">
                             </div>
                             <div class="forn-field">
                                 <label>Conta</label>
-                                <input type="text" id="fornBancoConta" placeholder="Ex: 123456-7" class="forn-input">
+                                <input type="text" id="fornBancoConta" placeholder="Ex: 123456-7" class="forn-input" autocomplete="off">
                             </div>
                             <div class="forn-field">
                                 <label>Titular da Conta</label>
-                                <input type="text" id="fornBancoTitular" placeholder="Nome / Razão Social do titular" class="forn-input">
+                                <input type="text" id="fornBancoTitular" placeholder="Nome / Razão Social do titular" class="forn-input" autocomplete="off">
                             </div>
                         </div>
                     </div>
@@ -626,21 +1335,21 @@
             </div>
 
             <!-- Rodapé do Wizard -->
-            <div style="padding: 14px 20px; background: #020617; border-top: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+            <div class="forn-modal-footer">
                 <div>
-                    <button type="button" id="btnFornAnterior" onclick="etapaAnteriorFornecedor()" style="display: none; padding: 8px 16px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; font-size: 13px; font-weight: 600; cursor: pointer;">
-                        <i class="fas fa-arrow-left mr-1.5"></i> Anterior
+                    <button type="button" id="btnFornAnterior" onclick="etapaAnteriorFornecedor()" class="forn-btn forn-btn-ghost" style="display: none; height: 36px;">
+                        <i class="fas fa-arrow-left"></i> Anterior
                     </button>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <button type="button" onclick="fecharModalFornecedor()" style="padding: 8px 14px; background: transparent; border: 1px solid #334155; border-radius: 8px; color: #94a3b8; font-size: 13px; font-weight: 500; cursor: pointer;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" onclick="fecharModalFornecedor()" class="forn-btn forn-btn-ghost" style="height: 36px;">
                         Cancelar
                     </button>
-                    <button type="submit" id="btnSalvarFornecedor" style="padding: 8px 16px; background: #0f766e; border: none; border-radius: 8px; color: #ffffff; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                    <button type="submit" id="btnSalvarFornecedor" class="forn-btn forn-btn-save" style="height: 36px;">
                         <i class="fas fa-save"></i> Salvar
                     </button>
-                    <button type="button" id="btnFornProximo" onclick="proximaEtapaFornecedor()" style="padding: 8px 18px; background: #0284c7; border: none; border-radius: 8px; color: #ffffff; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                    <button type="button" id="btnFornProximo" onclick="proximaEtapaFornecedor()" class="forn-btn forn-btn-primary" style="height: 36px;">
                         Próximo <i class="fas fa-arrow-right"></i>
                     </button>
                 </div>

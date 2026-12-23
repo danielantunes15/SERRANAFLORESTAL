@@ -5,10 +5,32 @@ let __paginaAtualForn = 1;
 let __totalFiltradosForn = 0;
 let __modoExibicaoForn = 'aguardando'; // 'aguardando' | 'busca' | 'recentes'
 let __timerBuscaForn = null;
+let __ordenacaoForn = { campo: 'razao_social', asc: true };
+let __fornecedorFichaAtual = null;
+let __registroDuplicadoForn = null;
 const ITENS_POR_PAGINA_FORN = 50;
 
 let __etapaAtualForn = 1;
 const TOTAL_ETAPAS_FORN = 4;
+
+const BANCOS_BR_MAP = [
+    { codigo: '001', nome: 'Banco do Brasil' },
+    { codigo: '004', nome: 'Banco do Nordeste (BNB)' },
+    { codigo: '033', nome: 'Santander' },
+    { codigo: '077', nome: 'Banco Inter' },
+    { codigo: '104', nome: 'Caixa Econômica Federal' },
+    { codigo: '208', nome: 'BTG Pactual' },
+    { codigo: '237', nome: 'Bradesco' },
+    { codigo: '260', nome: 'Nubank (Nu Pagamentos)' },
+    { codigo: '290', nome: 'PagSeguro / PagBank' },
+    { codigo: '323', nome: 'Mercado Pago' },
+    { codigo: '336', nome: 'Banco C6' },
+    { codigo: '341', nome: 'Itaú Unibanco' },
+    { codigo: '403', nome: 'Cora SCD' },
+    { codigo: '422', nome: 'Banco Safra' },
+    { codigo: '748', nome: 'Sicredi' },
+    { codigo: '756', nome: 'Sicoob' }
+];
 
 function getSupabaseFornecedores() {
     if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
@@ -29,6 +51,13 @@ function escaparHtmlForn(str) {
         .replace(/'/g, '&#39;');
 }
 
+function obterIniciaisEmpresa(nome) {
+    const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (partes.length === 0) return '--';
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+    return (partes[0][0] + partes[1][0]).toUpperCase();
+}
+
 function notificarForn(msg, tipo = 'info') {
     if (typeof window.mostrarToast === 'function') {
         window.mostrarToast(msg, tipo);
@@ -47,6 +76,195 @@ function notificarForn(msg, tipo = 'info') {
         alert(msg);
     }
 }
+
+window.copiarTextoForn = async function (texto, rotulo = 'Valor') {
+    if (!texto) return;
+    try {
+        await navigator.clipboard.writeText(String(texto));
+        notificarForn(`${rotulo} copiado para a área de transferência!`, 'success');
+    } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = String(texto);
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        notificarForn(`${rotulo} copiado!`, 'success');
+    }
+};
+
+// ==================== COMBOBOX CUSTOMIZADO DE BANCOS ====================
+function renderizarMenuBancos(filtro = '') {
+    const menu = document.getElementById('menuBancosCustom');
+    if (!menu) return;
+
+    const termo = String(filtro || '').trim().toLowerCase();
+    const filtrados = BANCOS_BR_MAP.filter(b =>
+        !termo ||
+        b.codigo.includes(termo) ||
+        b.nome.toLowerCase().includes(termo)
+    );
+
+    if (filtrados.length === 0) {
+        menu.innerHTML = `<div class="forn-combo-empty">Nenhum banco encontrado. Você pode digitar livremente.</div>`;
+        return;
+    }
+
+    menu.innerHTML = filtrados.map(b => `
+        <button type="button" class="forn-combo-item" onmousedown="selecionarBancoCustom('${b.codigo}', '${escaparHtmlForn(b.nome).replace(/'/g, "\\'")}')">
+            <span class="forn-combo-code">${b.codigo}</span>
+            <span>${escaparHtmlForn(b.nome)}</span>
+        </button>
+    `).join('');
+}
+
+window.abrirMenuBancos = function () {
+    const input = document.getElementById('fornBancoNome');
+    const menu = document.getElementById('menuBancosCustom');
+    if (!menu) return;
+    renderizarMenuBancos(input ? input.value : '');
+    menu.classList.add('aberto');
+};
+
+window.fecharMenuBancos = function () {
+    document.getElementById('menuBancosCustom')?.classList.remove('aberto');
+};
+
+window.filtrarMenuBancos = function (valor) {
+    renderizarMenuBancos(valor);
+    document.getElementById('menuBancosCustom')?.classList.add('aberto');
+    const limpo = String(valor || '').trim().toLowerCase();
+    const exato = BANCOS_BR_MAP.find(b => b.nome.toLowerCase() === limpo);
+    if (exato) {
+        document.getElementById('fornBancoCodigo').value = exato.codigo;
+    }
+};
+
+window.selecionarBancoCustom = function (codigo, nome) {
+    document.getElementById('fornBancoCodigo').value = codigo;
+    document.getElementById('fornBancoNome').value = nome;
+    window.fecharMenuBancos();
+};
+
+window.sincronizarBancoPorCodigo = function (codigo) {
+    const limpo = String(codigo || '').trim();
+    const banco = BANCOS_BR_MAP.find(b => b.codigo === limpo);
+    if (banco) {
+        document.getElementById('fornBancoNome').value = banco.nome;
+    }
+};
+
+// Fecha o dropdown customizado ao clicar fora
+document.addEventListener('click', function (e) {
+    const wrap = document.getElementById('comboBancoWrap');
+    if (wrap && !wrap.contains(e.target)) {
+        window.fecharMenuBancos();
+    }
+});
+
+// ==================== VALIDAÇÃO REAL DE CPF / CNPJ ====================
+function validarCPF(cpf) {
+    const s = String(cpf || '').replace(/\D/g, '');
+    if (s.length !== 11 || /^(\d)\1{10}$/.test(s)) return false;
+    let soma = 0;
+    for (let i = 0; i < 9; i++) soma += parseInt(s[i], 10) * (10 - i);
+    let d1 = 11 - (soma % 11);
+    if (d1 >= 10) d1 = 0;
+    if (d1 !== parseInt(s[9], 10)) return false;
+
+    soma = 0;
+    for (let i = 0; i < 10; i++) soma += parseInt(s[i], 10) * (11 - i);
+    let d2 = 11 - (soma % 11);
+    if (d2 >= 10) d2 = 0;
+    return d2 === parseInt(s[10], 10);
+}
+
+function validarCNPJ(cnpj) {
+    const s = String(cnpj || '').replace(/\D/g, '');
+    if (s.length !== 14 || /^(\d)\1{13}$/.test(s)) return false;
+
+    const calcDigito = (base, pesos) => {
+        let soma = 0;
+        for (let i = 0; i < pesos.length; i++) soma += parseInt(base[i], 10) * pesos[i];
+        const resto = soma % 11;
+        return resto < 2 ? 0 : 11 - resto;
+    };
+
+    const d1 = calcDigito(s, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    if (d1 !== parseInt(s[12], 10)) return false;
+    const d2 = calcDigito(s, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return d2 === parseInt(s[13], 10);
+}
+
+function validarDocumentoCpfCnpj(valor) {
+    const limpo = String(valor || '').replace(/\D/g, '');
+    if (!limpo) return { valido: true, limpo: '' };
+    if (limpo.length === 11) return { valido: validarCPF(limpo), tipo: 'CPF', limpo };
+    if (limpo.length === 14) return { valido: validarCNPJ(limpo), tipo: 'CNPJ', limpo };
+    return { valido: false, tipo: 'Documento', limpo };
+}
+
+// ==================== VERIFICAÇÃO GLOBAL DE DUPLICIDADE (TODAS AS FILIAIS) ====================
+function limparAlertaDuplicidade() {
+    __registroDuplicadoForn = null;
+    const box = document.getElementById('alertaDuplicidadeForn');
+    if (box) box.classList.remove('visivel');
+}
+
+async function buscarDuplicidadeGlobalCpfCnpj(docFormatado, ignorarId = null) {
+    const client = getSupabaseFornecedores();
+    if (!client) return null;
+
+    const limpo = String(docFormatado || '').replace(/\D/g, '');
+    if (limpo.length !== 11 && limpo.length !== 14) return null;
+
+    const condicoes = [`cpf_cnpj.eq.${docFormatado}`, `cpf_cnpj.eq.${limpo}`];
+    const { data, error } = await client
+        .from('suprimentos_fornecedores')
+        .select('*')
+        .or(condicoes.join(','))
+        .limit(5);
+
+    if (error || !data || data.length === 0) return null;
+
+    const encontrado = data.find(item => {
+        if (ignorarId && Number(item.id) === Number(ignorarId)) return false;
+        const itemLimpo = String(item.cpf_cnpj || '').replace(/\D/g, '');
+        return itemLimpo === limpo;
+    });
+
+    return encontrado || null;
+}
+
+window.verificarDuplicidadeCpfCnpj = async function () {
+    const campo = document.getElementById('fornCpfCnpj');
+    const idAtual = document.getElementById('fornId')?.value || null;
+    const valor = (campo?.value || '').trim();
+
+    limparAlertaDuplicidade();
+    if (!valor) return null;
+
+    const duplicado = await buscarDuplicidadeGlobalCpfCnpj(valor, idAtual);
+    if (duplicado) {
+        __registroDuplicadoForn = duplicado;
+        const box = document.getElementById('alertaDuplicidadeForn');
+        const txt = document.getElementById('textoDuplicidadeForn');
+        const btn = document.getElementById('btnAbrirExistenteForn');
+        const cod = duplicado.codigo_legado || duplicado.id;
+
+        if (txt) {
+            txt.innerHTML = `<i class="fas fa-exclamation-triangle" style="color: #fb7185;"></i> <span>Documento já cadastrado na base unificada: <strong>#${cod} - ${escaparHtmlForn(duplicado.razao_social)}</strong> (${escaparHtmlForn(duplicado.status || 'Ativo')}).</span>`;
+        }
+        if (btn) {
+            btn.onclick = () => {
+                window.fecharModalFornecedor();
+                window.abrirFichaFornecedorObj(duplicado);
+            };
+        }
+        if (box) box.classList.add('visivel');
+    }
+    return duplicado;
+};
 
 // ==================== CONTROLE DO WIZARD (ETAPAS) ====================
 window.irParaEtapaFornecedor = function (etapa) {
@@ -88,6 +306,53 @@ window.etapaAnteriorFornecedor = function () {
     if (__etapaAtualForn > 1) {
         window.irParaEtapaFornecedor(__etapaAtualForn - 1);
     }
+};
+
+// ==================== ATALHOS DO WIZARD ====================
+window.atualizarVisibilidadeRntrc = function (forcarAbrir = false) {
+    const cbTransp = document.querySelector('input[name="fornModalidade"][value="Transportador"]');
+    const bloco = document.getElementById('blocoRntrcCampos');
+    const btn = document.getElementById('btnToggleRntrc');
+    if (!bloco) return;
+
+    const temDadosRntrc = Boolean(
+        document.getElementById('fornRntrc')?.value ||
+        document.getElementById('fornTaf')?.value ||
+        document.getElementById('fornPisNit')?.value
+    );
+
+    const mostrar = forcarAbrir || Boolean(cbTransp?.checked) || temDadosRntrc;
+    bloco.style.display = mostrar ? 'flex' : 'none';
+    if (btn) btn.textContent = mostrar ? 'Ocultar campos' : 'Mostrar campos';
+};
+
+window.alternarSecaoRntrcManual = function () {
+    const bloco = document.getElementById('blocoRntrcCampos');
+    const btn = document.getElementById('btnToggleRntrc');
+    if (!bloco) return;
+    const estaOculto = bloco.style.display === 'none';
+    bloco.style.display = estaOculto ? 'flex' : 'none';
+    if (btn) btn.textContent = estaOculto ? 'Ocultar campos' : 'Mostrar campos';
+};
+
+window.usarDocComoPix = function () {
+    const doc = (document.getElementById('fornCpfCnpj')?.value || '').trim();
+    if (!doc) {
+        notificarForn('Preencha o CNPJ/CPF na Etapa 1 primeiro.', 'info');
+        return;
+    }
+    document.getElementById('fornChavePix').value = doc;
+    notificarForn('CNPJ/CPF copiado para a Chave PIX.', 'success');
+};
+
+window.usarRazaoComoTitular = function () {
+    const razao = (document.getElementById('fornRazaoSocial')?.value || '').trim();
+    if (!razao) {
+        notificarForn('Preencha a Razão Social na Etapa 1 primeiro.', 'info');
+        return;
+    }
+    document.getElementById('fornBancoTitular').value = razao;
+    notificarForn('Razão Social copiada para o Titular da Conta.', 'success');
 };
 
 // ==================== MÁSCARAS ====================
@@ -181,17 +446,9 @@ async function extrairLinhasPDF(file) {
 function parsearCartaoCnpjTexto(linhas) {
     const textoCompleto = linhas.join('\n');
     const resultado = {
-        cnpj: '',
-        razao_social: '',
-        nome_fantasia: '',
-        cep: '',
-        endereco: '',
-        numero: '',
-        complemento: '',
-        bairro: '',
-        cidade_uf: '',
-        email: '',
-        telefone: ''
+        cnpj: '', razao_social: '', nome_fantasia: '', cep: '',
+        endereco: '', numero: '', complemento: '', bairro: '',
+        cidade_uf: '', email: '', telefone: ''
     };
 
     const matchCnpj = textoCompleto.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
@@ -241,9 +498,7 @@ function parsearCartaoCnpjTexto(linhas) {
                 resultado.numero = partesVirgula[1];
             }
         }
-        if (partesVirgula.length >= 3) {
-            resultado.bairro = partesVirgula.slice(2).join(', ');
-        }
+        if (partesVirgula.length >= 3) resultado.bairro = partesVirgula.slice(2).join(', ');
 
         const depoisCep = linhaEnd.split(/CEP\s+\d{2}\.?\d{3}-?\d{3}[,\s]*/i)[1] || '';
         if (depoisCep && !/^\d+\s*-\s*[A-Z]{2}$/.test(depoisCep.trim())) {
@@ -275,7 +530,7 @@ window.importarCartaoCnpjPDF = async function (input) {
     const btnModal = document.getElementById('btnImportarPdfModal');
     if (btnModal) {
         btnModal.disabled = true;
-        btnModal.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-1"></i> Lendo PDF...';
+        btnModal.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Lendo PDF...';
     }
 
     try {
@@ -316,6 +571,7 @@ window.importarCartaoCnpjPDF = async function (input) {
             } catch (e) { /* silencioso */ }
         }
 
+        await window.verificarDuplicidadeCpfCnpj();
         notificarForn('Cartão CNPJ importado! Confira os dados nas etapas 1 e 2.', 'success');
     } catch (err) {
         console.error('[Importar Cartão CNPJ] Erro:', err);
@@ -324,7 +580,7 @@ window.importarCartaoCnpjPDF = async function (input) {
         if (input) input.value = '';
         if (btnModal) {
             btnModal.disabled = false;
-            btnModal.innerHTML = '<i class="fas fa-upload mr-1"></i> Selecionar PDF';
+            btnModal.innerHTML = '<i class="fas fa-upload"></i> Selecionar PDF';
         }
     }
 };
@@ -376,6 +632,7 @@ window.consultarCnpjAutomatico = async function () {
         }
         if (dados.email) document.getElementById('fornEmail').value = dados.email.toLowerCase();
 
+        await window.verificarDuplicidadeCpfCnpj();
         notificarForn('Dados do CNPJ preenchidos nas etapas 1 e 2!', 'success');
     } catch (err) {
         console.warn('[CNPJ] Erro na consulta:', err);
@@ -430,7 +687,7 @@ window.consultarCepAutomatico = async function () {
     }
 };
 
-// ==================== KPIs REAIS (COUNT NO BANCO) ====================
+// ==================== KPIs REAIS (GLOBAL TODAS AS FILIAIS) ====================
 async function carregarKPIsFornecedoresBanco() {
     const client = getSupabaseFornecedores();
     if (!client) return;
@@ -458,33 +715,81 @@ async function carregarKPIsFornecedoresBanco() {
     }
 }
 
-// ==================== ESTADO INICIAL LEVE & PAGINAÇÃO ====================
-function garantirBarraPaginacaoFornecedores() {
-    let bar = document.getElementById('paginacaoFornecedoresBar');
-    if (bar) return bar;
-
-    const tbody = document.getElementById('tabelaFornecedoresBody');
-    const cardTabela = tbody?.closest('.overflow-x-auto')?.parentElement;
-    if (!cardTabela) return null;
-
-    bar = document.createElement('div');
-    bar.id = 'paginacaoFornecedoresBar';
-    bar.style.cssText = 'display:none; padding:12px 16px; background:#020617; border-top:1px solid #1e293b; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:13px; color:#94a3b8;';
-    bar.innerHTML = `
-        <div id="infoPagForn">Exibindo 0 de 0</div>
-        <div style="display:flex; align-items:center; gap:8px;">
-            <button type="button" id="btnPagFornAnt" onclick="mudarPaginaFornecedores(-1)" style="padding:6px 12px; background:#1e293b; border:1px solid #334155; border-radius:6px; color:#e2e8f0; cursor:pointer; font-size:12px;">
-                <i class="fas fa-chevron-left mr-1"></i> Anterior
-            </button>
-            <span id="numPagForn" style="font-weight:600; color:#e2e8f0; padding:0 6px;">Página 1</span>
-            <button type="button" id="btnPagFornProx" onclick="mudarPaginaFornecedores(1)" style="padding:6px 12px; background:#1e293b; border:1px solid #334155; border-radius:6px; color:#e2e8f0; cursor:pointer; font-size:12px;">
-                Próxima <i class="fas fa-chevron-right ml-1"></i>
-            </button>
-        </div>
-    `;
-    cardTabela.appendChild(bar);
-    return bar;
+function atualizarDestaqueKpi(modalidade = '') {
+    document.querySelectorAll('.forn-kpi-card').forEach(c => c.classList.remove('ativo'));
+    if (modalidade === 'Fornecedor') document.getElementById('kpiCardFornecedor')?.classList.add('ativo');
+    else if (modalidade === 'Cliente') document.getElementById('kpiCardCliente')?.classList.add('ativo');
+    else if (modalidade === 'Transportador') document.getElementById('kpiCardServicos')?.classList.add('ativo');
+    else if (__modoExibicaoForn === 'recentes') document.getElementById('kpiCardTotal')?.classList.add('ativo');
 }
+
+window.filtrarPorKpiFornecedor = function (modalidade) {
+    const selMod = document.getElementById('filtroFornModalidade');
+    if (selMod) selMod.value = modalidade || '';
+
+    if (!modalidade) {
+        window.verUltimosFornecedores();
+        return;
+    }
+
+    __modoExibicaoForn = 'busca';
+    atualizarBotaoLimparFiltros();
+    atualizarDestaqueKpi(modalidade);
+    executarConsultaFornecedores(1);
+};
+
+// ==================== ESTADO INICIAL, FILTROS, ORDENAÇÃO & PAGINAÇÃO ====================
+function atualizarBotaoLimparFiltros() {
+    const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
+    const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
+    const categoria = document.getElementById('filtroFornCategoria')?.value || '';
+    const status = document.getElementById('filtroFornStatus')?.value || '';
+    const btn = document.getElementById('btnLimparFiltrosForn');
+    if (!btn) return;
+
+    const temFiltro = Boolean(termo || modalidade || categoria || status);
+    btn.classList.toggle('visivel', temFiltro);
+}
+
+window.limparFiltrosFornecedores = function () {
+    const b = document.getElementById('filtroFornBusca');
+    const m = document.getElementById('filtroFornModalidade');
+    const c = document.getElementById('filtroFornCategoria');
+    const s = document.getElementById('filtroFornStatus');
+    if (b) b.value = '';
+    if (m) m.value = '';
+    if (c) c.value = '';
+    if (s) s.value = '';
+
+    __modoExibicaoForn = 'aguardando';
+    atualizarBotaoLimparFiltros();
+    atualizarDestaqueKpi('');
+    renderizarEstadoAguardandoBusca();
+};
+
+window.ordenarFornecedores = function (campo) {
+    if (__ordenacaoForn.campo === campo) {
+        __ordenacaoForn.asc = !__ordenacaoForn.asc;
+    } else {
+        __ordenacaoForn = { campo, asc: true };
+    }
+
+    ['id', 'razao_social', 'cidade_uf'].forEach(c => {
+        const icon = document.getElementById(`sortIcon_${c}`);
+        if (!icon) return;
+        if (c === __ordenacaoForn.campo) {
+            icon.className = `fas fa-sort-${__ordenacaoForn.asc ? 'up' : 'down'}`;
+            icon.style.color = '#38bdf8';
+        } else {
+            icon.className = 'fas fa-sort';
+            icon.style.color = '#475569';
+        }
+    });
+
+    if (__modoExibicaoForn !== 'aguardando') {
+        executarConsultaFornecedores(1);
+    }
+};
 
 function renderizarEstadoAguardandoBusca() {
     const tbody = document.getElementById('tabelaFornecedoresBody');
@@ -497,17 +802,24 @@ function renderizarEstadoAguardandoBusca() {
 
     tbody.innerHTML = `
         <tr>
-            <td colspan="8" class="py-12 px-4 text-center">
-                <div style="max-width: 480px; margin: 0 auto;">
-                    <i class="fas fa-search text-3xl text-sky-400/70 mb-3 block"></i>
-                    <div class="text-slate-200 font-semibold text-base">Pesquise ou filtre para visualizar os cadastros</div>
-                    <p class="text-slate-400 text-xs mt-1.5 leading-relaxed">
-                        Para manter o sistema leve e rápido, os registros são carregados sob demanda.
-                        Digite um nome, CNPJ/CPF, código ou cidade acima, ou clique abaixo para ver os mais recentes.
+            <td colspan="8" style="padding: 0;">
+                <div class="forn-empty">
+                    <div class="forn-empty-icon"><i class="fas fa-search"></i></div>
+                    <div class="forn-empty-title">Pesquise ou selecione um atalho para começar</div>
+                    <p class="forn-empty-desc">
+                        Base unificada entre todas as filiais. Digite razão social, nome fantasia, CNPJ/CPF ou cidade na barra acima, ou utilize um dos atalhos abaixo.
                     </p>
-                    <button type="button" onclick="verUltimosFornecedores()" class="mt-4 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 rounded-lg text-xs font-semibold transition inline-flex items-center gap-2">
-                        <i class="fas fa-list"></i> Ver últimos 50 cadastrados
-                    </button>
+                    <div class="forn-empty-chips">
+                        <button type="button" onclick="verUltimosFornecedores()" class="forn-btn forn-btn-outline-sky" style="height: 34px; font-size: 12px;">
+                            <i class="fas fa-clock"></i> Últimos 50 cadastrados
+                        </button>
+                        <button type="button" onclick="filtrarPorKpiFornecedor('Fornecedor')" class="forn-btn forn-btn-ghost" style="height: 34px; font-size: 12px;">
+                            <i class="fas fa-truck-loading"></i> Ver Fornecedores
+                        </button>
+                        <button type="button" onclick="filtrarPorKpiFornecedor('Cliente')" class="forn-btn forn-btn-ghost" style="height: 34px; font-size: 12px;">
+                            <i class="fas fa-handshake"></i> Ver Clientes
+                        </button>
+                    </div>
                 </div>
             </td>
         </tr>
@@ -515,7 +827,7 @@ function renderizarEstadoAguardandoBusca() {
 }
 
 function atualizarControlesPaginacao() {
-    const bar = garantirBarraPaginacaoFornecedores();
+    const bar = document.getElementById('paginacaoFornecedoresBar');
     if (!bar) return;
 
     if (__totalFiltradosForn === 0) {
@@ -552,10 +864,12 @@ window.mudarPaginaFornecedores = function (delta) {
     executarConsultaFornecedores(novaPag);
 };
 
-// ==================== INICIALIZAÇÃO E BUSCA NO BANCO ====================
+// ==================== INICIALIZAÇÃO E CONSULTA GLOBAL ====================
 window.initSuprimentosFornecedores = async function () {
     __modoExibicaoForn = 'aguardando';
     __paginaAtualForn = 1;
+    atualizarBotaoLimparFiltros();
+    atualizarDestaqueKpi('');
     renderizarEstadoAguardandoBusca();
     await carregarKPIsFornecedoresBanco();
 };
@@ -571,16 +885,22 @@ window.carregarFornecedores = async function () {
 
 window.verUltimosFornecedores = async function () {
     __modoExibicaoForn = 'recentes';
+    __ordenacaoForn = { campo: 'id', asc: false };
+    atualizarDestaqueKpi('');
     await executarConsultaFornecedores(1);
 };
 
 window.filtrarFornecedores = function () {
     clearTimeout(__timerBuscaForn);
+    atualizarBotaoLimparFiltros();
+
     __timerBuscaForn = setTimeout(() => {
         const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
         const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
         const categoria = document.getElementById('filtroFornCategoria')?.value || '';
         const status = document.getElementById('filtroFornStatus')?.value || '';
+
+        atualizarDestaqueKpi(modalidade);
 
         const temAlgumFiltro = Boolean(termo || modalidade || categoria || status);
         if (!temAlgumFiltro) {
@@ -606,8 +926,8 @@ async function executarConsultaFornecedores(pagina = 1) {
     if (tbody) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="8" class="py-10 text-center text-slate-400">
-                    <i class="fas fa-circle-notch fa-spin mr-2"></i> Buscando no banco de dados...
+                <td colspan="8" style="padding: 40px; text-align: center; color: #94a3b8;">
+                    <i class="fas fa-circle-notch fa-spin" style="margin-right: 8px; color: #38bdf8;"></i> Buscando na base unificada...
                 </td>
             </tr>
         `;
@@ -639,21 +959,11 @@ async function executarConsultaFornecedores(pagina = 1) {
             query = query.or(condicoes.join(','));
         }
 
-        if (modalidade) {
-            query = query.contains('modalidades', [modalidade]);
-        }
-        if (categoria) {
-            query = query.eq('categoria', categoria);
-        }
-        if (status) {
-            query = query.eq('status', status);
-        }
+        if (modalidade) query = query.contains('modalidades', [modalidade]);
+        if (categoria) query = query.eq('categoria', categoria);
+        if (status) query = query.eq('status', status);
 
-        if (__modoExibicaoForn === 'recentes' && !termo) {
-            query = query.order('id', { ascending: false });
-        } else {
-            query = query.order('razao_social', { ascending: true });
-        }
+        query = query.order(__ordenacaoForn.campo, { ascending: __ordenacaoForn.asc });
 
         const { data, count, error } = await query.range(from, to);
         if (error) throw error;
@@ -668,7 +978,7 @@ async function executarConsultaFornecedores(pagina = 1) {
         if (tbody) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="8" class="py-8 text-center text-rose-400">
+                    <td colspan="8" style="padding: 36px; text-align: center; color: #fb7185;">
                         Erro ao buscar dados: ${escaparHtmlForn(err.message)}
                     </td>
                 </tr>
@@ -691,8 +1001,8 @@ function renderizarTabelaFornecedores(lista) {
     if (!lista || lista.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="8" class="py-10 text-center text-slate-500">
-                    <i class="fas fa-inbox text-2xl mb-2 block text-slate-600"></i>
+                <td colspan="8" style="padding: 40px; text-align: center; color: #64748b;">
+                    <i class="fas fa-inbox" style="font-size: 24px; display: block; margin-bottom: 8px; color: #475569;"></i>
                     Nenhum cliente ou fornecedor encontrado para essa busca.
                 </td>
             </tr>
@@ -701,56 +1011,69 @@ function renderizarTabelaFornecedores(lista) {
     }
 
     tbody.innerHTML = lista.map(f => {
-        let badgeStatus = 'bg-sky-500/15 text-sky-300 border-sky-500/30';
-        if (f.status === 'Inativo') badgeStatus = 'bg-slate-700/50 text-slate-300 border-slate-600';
-        if (f.status === 'Bloqueado') badgeStatus = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+        let stBg = 'rgba(14, 165, 233, 0.14)', stColor = '#38bdf8', stBorder = 'rgba(56, 189, 248, 0.3)';
+        if (f.status === 'Inativo') { stBg = 'rgba(100, 116, 139, 0.2)'; stColor = '#cbd5e1'; stBorder = '#475569'; }
+        if (f.status === 'Bloqueado') { stBg = 'rgba(244, 63, 94, 0.15)'; stColor = '#fb7185'; stBorder = 'rgba(244, 63, 94, 0.35)'; }
 
         const modsHtml = obterModalidadesRegistro(f).map(m => {
-            let cor = 'bg-slate-800 text-slate-300 border-slate-700';
-            if (m === 'Fornecedor') cor = 'bg-sky-500/10 text-sky-300 border-sky-500/30';
-            if (m === 'Cliente') cor = 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30';
-            if (m === 'Transportador' || m === 'Proprietário/Arrendatário') cor = 'bg-amber-500/10 text-amber-300 border-amber-500/30';
-            if (m === 'Oficina Terceira') cor = 'bg-purple-500/10 text-purple-300 border-purple-500/30';
-            return `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium border ${cor} mr-1 mb-1">${escaparHtmlForn(m)}</span>`;
+            let bg = '#1e293b', cor = '#cbd5e1', bd = '#334155';
+            if (m === 'Fornecedor') { bg = 'rgba(14, 165, 233, 0.1)'; cor = '#7dd3fc'; bd = 'rgba(56, 189, 248, 0.3)'; }
+            if (m === 'Cliente') { bg = 'rgba(99, 102, 241, 0.12)'; cor = '#a5b4fc'; bd = 'rgba(129, 140, 248, 0.3)'; }
+            if (m === 'Transportador' || m === 'Proprietário/Arrendatário') { bg = 'rgba(245, 158, 11, 0.12)'; cor = '#fcd34d'; bd = 'rgba(251, 191, 36, 0.3)'; }
+            if (m === 'Oficina Terceira') { bg = 'rgba(168, 85, 247, 0.12)'; cor = '#d8b4fe'; bd = 'rgba(192, 132, 252, 0.3)'; }
+            return `<span style="display:inline-block; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:600; background:${bg}; color:${cor}; border:1px solid ${bd}; margin:0 4px 4px 0;">${escaparHtmlForn(m)}</span>`;
         }).join('');
 
         const subNome = f.nome_fantasia
-            ? `<div class="text-xs text-slate-400 mt-0.5">${escaparHtmlForn(f.nome_fantasia)}</div>`
+            ? `<div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">${escaparHtmlForn(f.nome_fantasia)}</div>`
             : '';
 
         const foneExibir = f.celular || f.telefone || '';
-        const contatoLinha1 = f.contato_nome ? escaparHtmlForn(f.contato_nome) : (foneExibir ? escaparHtmlForn(foneExibir) : '<span class="text-slate-500">—</span>');
-        const contatoLinha2 = (f.contato_nome && foneExibir) ? `<div class="text-xs text-slate-400 mt-0.5">${escaparHtmlForn(foneExibir)}</div>` : '';
+        const contatoLinha1 = f.contato_nome ? escaparHtmlForn(f.contato_nome) : (foneExibir ? escaparHtmlForn(foneExibir) : '<span style="color:#475569;">—</span>');
+        const contatoLinha2 = (f.contato_nome && foneExibir) ? `<div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">${escaparHtmlForn(foneExibir)}</div>` : '';
         const codExibir = f.codigo_legado ? f.codigo_legado : f.id;
+        const isAtivo = f.status === 'Ativo';
+        const iniciais = obterIniciaisEmpresa(f.razao_social);
 
         return `
-            <tr class="hover:bg-slate-800/40 transition">
-                <td class="py-3 px-4 font-mono text-xs text-slate-400">#${codExibir}</td>
-                <td class="py-3 px-4">
-                    <div class="font-semibold text-slate-100">${escaparHtmlForn(f.razao_social)}</div>
-                    ${subNome}
+            <tr>
+                <td style="font-family: ui-monospace, monospace; font-size: 12px; color: #94a3b8;">#${codExibir}</td>
+                <td>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <span class="forn-avatar">${iniciais}</span>
+                        <button type="button" onclick="abrirFichaFornecedor(${f.id})" style="background:none; border:none; padding:0; text-align:left; cursor:pointer;">
+                            <div style="font-weight:600; color:#f8fafc; font-size:13px;">${escaparHtmlForn(f.razao_social)}</div>
+                            ${subNome}
+                        </button>
+                    </div>
                 </td>
-                <td class="py-3 px-4 font-mono text-xs text-slate-300">
-                    ${f.cpf_cnpj ? escaparHtmlForn(f.cpf_cnpj) : '<span class="text-slate-500">—</span>'}
+                <td style="font-family: ui-monospace, monospace; font-size: 12px; color: #cbd5e1; white-space: nowrap;">
+                    ${f.cpf_cnpj ? escaparHtmlForn(f.cpf_cnpj) : '<span style="color:#475569;">—</span>'}
                 </td>
-                <td class="py-3 px-4">${modsHtml}</td>
-                <td class="py-3 px-4">
+                <td>${modsHtml}</td>
+                <td>
                     <div>${contatoLinha1}</div>
                     ${contatoLinha2}
                 </td>
-                <td class="py-3 px-4 text-slate-300">
-                    ${f.cidade_uf ? escaparHtmlForn(f.cidade_uf) : '<span class="text-slate-500">—</span>'}
+                <td style="color:#cbd5e1;">
+                    ${f.cidade_uf ? escaparHtmlForn(f.cidade_uf) : '<span style="color:#475569;">—</span>'}
                 </td>
-                <td class="py-3 px-4 text-center">
-                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${badgeStatus}">
+                <td style="text-align:center;">
+                    <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; background:${stBg}; color:${stColor}; border:1px solid ${stBorder};">
                         ${escaparHtmlForn(f.status)}
                     </span>
                 </td>
-                <td class="py-3 px-4 text-right whitespace-nowrap">
-                    <button onclick="editarFornecedor(${f.id})" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-sky-400 rounded-lg text-xs font-medium transition mr-1" title="Editar">
+                <td style="text-align:right; white-space:nowrap;">
+                    <button type="button" onclick="abrirFichaFornecedor(${f.id})" class="forn-action-btn" title="Visualizar Ficha / Imprimir">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button type="button" onclick="editarFornecedor(${f.id})" class="forn-action-btn sky" title="Editar">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button onclick="excluirFornecedor(${f.id})" class="px-2.5 py-1.5 bg-slate-800 hover:bg-rose-900/50 text-rose-400 rounded-lg text-xs font-medium transition" title="Excluir">
+                    <button type="button" onclick="alternarStatusFornecedor(${f.id})" class="forn-action-btn ${isAtivo ? 'amber' : 'sky'}" title="${isAtivo ? 'Inativar cadastro' : 'Reativar cadastro'}">
+                        <i class="fas ${isAtivo ? 'fa-ban' : 'fa-check-circle'}"></i>
+                    </button>
+                    <button type="button" onclick="excluirFornecedor(${f.id})" class="forn-action-btn rose" title="Excluir definitivamente">
                         <i class="fas fa-trash-alt"></i>
                     </button>
                 </td>
@@ -759,7 +1082,299 @@ function renderizarTabelaFornecedores(lista) {
     }).join('');
 }
 
-// ==================== MODAL E CRUD ====================
+// ==================== EXPORTAÇÃO CSV ====================
+window.exportarFornecedoresCSV = function () {
+    if (!__listaFornecedores || __listaFornecedores.length === 0) {
+        notificarForn('Carregue ou filtre algum cadastro antes de exportar.', 'info');
+        return;
+    }
+
+    const cabecalho = [
+        'Código', 'Tipo Pessoa', 'Razão Social', 'Nome Fantasia', 'CPF/CNPJ',
+        'Modalidades', 'Categoria', 'Status', 'Contato', 'Telefone', 'Celular',
+        'E-mail', 'E-mail Financeiro', 'CEP', 'Endereço', 'Número', 'Bairro',
+        'Cidade/UF', 'IE', 'IM', 'RNTRC', 'Chave PIX', 'Banco', 'Agência', 'Conta', 'Titular'
+    ];
+
+    const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
+
+    const linhas = __listaFornecedores.map(f => [
+        f.codigo_legado || f.id, f.tipo_pessoa, f.razao_social, f.nome_fantasia, f.cpf_cnpj,
+        obterModalidadesRegistro(f).join(' / '), f.categoria, f.status, f.contato_nome,
+        f.telefone, f.celular, f.email, f.email_secundario, f.cep, f.endereco, f.numero,
+        f.bairro, f.cidade_uf, f.inscricao_estadual, f.inscricao_municipal, f.rntrc,
+        f.chave_pix, [f.banco_codigo, f.banco_nome].filter(Boolean).join(' - '),
+        f.banco_agencia, f.banco_conta, f.banco_titular
+    ].map(escCsv).join(';'));
+
+    const csv = '\uFEFF' + [cabecalho.map(escCsv).join(';'), ...linhas].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `clientes_fornecedores_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    notificarForn(`${__listaFornecedores.length} registros exportados para CSV!`, 'success');
+};
+
+// ==================== MODAL FICHA DE VISUALIZAÇÃO & IMPRESSÃO ====================
+window.abrirFichaFornecedor = function (id) {
+    const forn = __listaFornecedores.find(f => Number(f.id) === Number(id));
+    if (forn) window.abrirFichaFornecedorObj(forn);
+};
+
+window.abrirFichaFornecedorObj = function (f) {
+    if (!f) return;
+    __fornecedorFichaAtual = f;
+
+    const modal = document.getElementById('modalFichaFornecedor');
+    const titulo = document.getElementById('fichaFornTitulo');
+    const subtitulo = document.getElementById('fichaFornSubtitulo');
+    const conteudo = document.getElementById('fichaFornecedorConteudo');
+    const meta = document.getElementById('fichaFornMeta');
+    if (!modal || !conteudo) return;
+
+    const cod = f.codigo_legado || f.id;
+    titulo.innerHTML = `<i class="fas fa-id-card" style="color: #38bdf8;"></i> #${cod} — ${escaparHtmlForn(f.razao_social)}`;
+    subtitulo.textContent = [f.nome_fantasia, f.cpf_cnpj, f.status].filter(Boolean).join('  •  ');
+
+    const itemHtml = (label, valor, copyLabel = null) => {
+        const v = String(valor || '').trim();
+        const btnCopy = (v && copyLabel)
+            ? `<button type="button" onclick="copiarTextoForn('${escaparHtmlForn(v).replace(/'/g, "\\'")}', '${copyLabel}')" class="forn-copy-btn" title="Copiar ${copyLabel}"><i class="fas fa-copy"></i></button>`
+            : '';
+        return `
+            <div class="forn-ficha-item">
+                <span class="forn-ficha-label">${label}</span>
+                <div class="forn-ficha-valor">
+                    <span>${v ? escaparHtmlForn(v) : '<span style="color:#475569;">—</span>'}</span>
+                    ${btnCopy}
+                </div>
+            </div>
+        `;
+    };
+
+    const whatsLimpo = String(f.celular || f.telefone || '').replace(/\D/g, '');
+    const linkWhats = whatsLimpo.length >= 10
+        ? `<a href="https://wa.me/55${whatsLimpo}" target="_blank" rel="noopener" style="padding:2px 8px; border-radius:6px; background:#1e293b; border:1px solid #334155; color:#38bdf8; font-size:11px; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; gap:4px;"><i class="fab fa-whatsapp"></i> WhatsApp</a>`
+        : '';
+
+    const enderecoCompleto = [
+        f.endereco, f.numero ? `Nº ${f.numero}` : '', f.complemento,
+        f.bairro, f.cidade_uf, f.cep ? `CEP ${f.cep}` : ''
+    ].filter(Boolean).join(', ');
+
+    const mods = obterModalidadesRegistro(f).join(' • ');
+    const bancoResumo = [f.banco_codigo ? `Cód. ${f.banco_codigo}` : '', f.banco_nome].filter(Boolean).join(' - ');
+    const agCcResumo = [f.banco_agencia ? `Ag: ${f.banco_agencia}` : '', f.banco_conta ? `Cc: ${f.banco_conta}` : ''].filter(Boolean).join(' / ');
+
+    conteudo.innerHTML = `
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><i class="fas fa-building"></i> Identificação</div>
+            <div class="forn-grid-3">
+                ${itemHtml('Razão Social / Nome', f.razao_social)}
+                ${itemHtml('Nome Fantasia', f.nome_fantasia)}
+                ${itemHtml('CNPJ / CPF', f.cpf_cnpj, 'CNPJ/CPF')}
+                ${itemHtml('Tipo Pessoa', f.tipo_pessoa)}
+                ${itemHtml('Modalidades', mods)}
+                ${itemHtml('Categoria Principal', f.categoria)}
+            </div>
+        </div>
+
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><i class="fas fa-map-marker-alt"></i> Endereço & Contato</div>
+            <div class="forn-grid-3" style="margin-bottom: 12px;">
+                ${itemHtml('Pessoa de Contato', f.contato_nome)}
+                ${itemHtml('Telefone Fixo', f.telefone, 'Telefone')}
+                <div class="forn-ficha-item">
+                    <span class="forn-ficha-label">Celular / WhatsApp</span>
+                    <div class="forn-ficha-valor">
+                        <span>${f.celular ? escaparHtmlForn(f.celular) : '<span style="color:#475569;">—</span>'}</span>
+                        ${linkWhats}
+                    </div>
+                </div>
+            </div>
+            <div class="forn-grid-2" style="margin-bottom: 12px;">
+                ${itemHtml('E-mail Principal', f.email, 'E-mail')}
+                ${itemHtml('E-mail Financeiro / NF-e', f.email_secundario, 'E-mail Financeiro')}
+            </div>
+            ${itemHtml('Endereço Completo', enderecoCompleto, 'Endereço')}
+        </div>
+
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><i class="fas fa-university"></i> Dados Bancários & Financeiro</div>
+            <div class="forn-grid-3" style="margin-bottom: 12px;">
+                ${itemHtml('Chave PIX', f.chave_pix, 'Chave PIX')}
+                ${itemHtml('Banco', bancoResumo)}
+                ${itemHtml('Tipo de Conta', f.banco_tipo_conta)}
+            </div>
+            <div class="forn-grid-3">
+                ${itemHtml('Agência / Conta', agCcResumo, 'Agência e Conta')}
+                ${itemHtml('Titular da Conta', f.banco_titular)}
+                ${itemHtml('Representante Legal', f.representante_legal)}
+            </div>
+        </div>
+
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><i class="fas fa-file-invoice"></i> Dados Fiscais & Transporte</div>
+            <div class="forn-grid-3">
+                ${itemHtml('Inscrição Estadual (IE)', f.inscricao_estadual, 'IE')}
+                ${itemHtml('Inscrição Municipal (IM)', f.inscricao_municipal)}
+                ${itemHtml('Ind. ICMS', f.ind_icms)}
+                ${itemHtml('Enquadramento CFOP', f.enquadramento_cfop)}
+                ${itemHtml('RNTRC (ANTT)', f.rntrc, 'RNTRC')}
+                ${itemHtml('PIS / NIT', f.pis_nit)}
+            </div>
+        </div>
+
+        ${f.observacoes ? `
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><i class="fas fa-sticky-note"></i> Observações Gerais</div>
+            <div style="font-size: 12.5px; color: #cbd5e1; white-space: pre-line; line-height: 1.55;">${escaparHtmlForn(f.observacoes)}</div>
+        </div>` : ''}
+    `;
+
+    meta.textContent = f.criado_por ? `Cadastrado por: ${f.criado_por}` : 'Base Corporativa Unificada';
+    modal.classList.add('aberto');
+};
+
+window.fecharFichaFornecedor = function () {
+    document.getElementById('modalFichaFornecedor')?.classList.remove('aberto');
+};
+
+window.editarFornecedorDaFicha = function () {
+    const f = __fornecedorFichaAtual;
+    window.fecharFichaFornecedor();
+    if (f) window.abrirModalFornecedor(f);
+};
+
+window.imprimirFichaFornecedor = function () {
+    const f = __fornecedorFichaAtual;
+    if (!f) return;
+
+    const cod = f.codigo_legado || f.id;
+    const mods = obterModalidadesRegistro(f).join(' / ');
+    const dataEmissao = new Date().toLocaleString('pt-BR');
+    const val = (v) => (v && String(v).trim()) ? escaparHtmlForn(v) : '—';
+    const end = [f.endereco, f.numero ? `Nº ${f.numero}` : '', f.complemento, f.bairro, f.cidade_uf, f.cep ? `CEP ${f.cep}` : ''].filter(Boolean).join(', ');
+    const banco = [f.banco_codigo ? `Cód. ${f.banco_codigo}` : '', f.banco_nome].filter(Boolean).join(' - ');
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Ficha Cadastral #${cod} - ${escaparHtmlForn(f.razao_social)}</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; padding: 24px; font-size: 12px; line-height: 1.45; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 18px; }
+    .header h1 { font-size: 17px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .header .sub { font-size: 11px; color: #475569; margin-top: 3px; }
+    .header .meta { text-align: right; font-size: 11px; color: #334155; }
+    .sec { border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 14px; overflow: hidden; page-break-inside: avoid; }
+    .sec-title { background: #f1f5f9; border-bottom: 1px solid #cbd5e1; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #0f172a; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; padding: 10px 12px; }
+    .col-full { grid-column: 1 / -1; }
+    .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 2px; }
+    .val { font-size: 12px; color: #0f172a; font-weight: 500; word-break: break-word; }
+    .footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; }
+    @media print { body { padding: 0; } @page { margin: 12mm; } }
+</style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>Ficha Cadastral de Cliente / Fornecedor</h1>
+            <div class="sub">SERRANALOG FLORESTAL LTDA — Base Corporativa Unificada</div>
+        </div>
+        <div class="meta">
+            <div><strong>Código:</strong> #${cod} &nbsp;|&nbsp; <strong>Status:</strong> ${val(f.status)}</div>
+            <div>Emitido em: ${dataEmissao}</div>
+        </div>
+    </div>
+
+    <div class="sec">
+        <div class="sec-title">1. Identificação</div>
+        <div class="grid">
+            <div class="col-full"><div class="lbl">Razão Social / Nome Completo</div><div class="val">${val(f.razao_social)}</div></div>
+            <div><div class="lbl">Nome Fantasia</div><div class="val">${val(f.nome_fantasia)}</div></div>
+            <div><div class="lbl">CNPJ / CPF</div><div class="val">${val(f.cpf_cnpj)}</div></div>
+            <div><div class="lbl">Tipo Pessoa</div><div class="val">${val(f.tipo_pessoa)}</div></div>
+            <div><div class="lbl">Modalidades</div><div class="val">${val(mods)}</div></div>
+            <div><div class="lbl">Categoria Principal</div><div class="val">${val(f.categoria)}</div></div>
+            <div><div class="lbl">Representante Legal</div><div class="val">${val(f.representante_legal)}</div></div>
+        </div>
+    </div>
+
+    <div class="sec">
+        <div class="sec-title">2. Endereço e Contato</div>
+        <div class="grid">
+            <div class="col-full"><div class="lbl">Endereço Completo</div><div class="val">${val(end)}</div></div>
+            <div><div class="lbl">Pessoa de Contato</div><div class="val">${val(f.contato_nome)}</div></div>
+            <div><div class="lbl">Telefone Fixo</div><div class="val">${val(f.telefone)}</div></div>
+            <div><div class="lbl">Celular / WhatsApp</div><div class="val">${val(f.celular)}</div></div>
+            <div><div class="lbl">E-mail Principal</div><div class="val">${val(f.email)}</div></div>
+            <div class="col-full"><div class="lbl">E-mail Financeiro / NF-e</div><div class="val">${val(f.email_secundario)}</div></div>
+        </div>
+    </div>
+
+    <div class="sec">
+        <div class="sec-title">3. Dados Fiscais e Transporte</div>
+        <div class="grid">
+            <div><div class="lbl">Inscrição Estadual (IE)</div><div class="val">${val(f.inscricao_estadual)}</div></div>
+            <div><div class="lbl">Inscrição Municipal (IM)</div><div class="val">${val(f.inscricao_municipal)}</div></div>
+            <div><div class="lbl">Inscrição SUFRAMA</div><div class="val">${val(f.inscricao_suframa)}</div></div>
+            <div><div class="lbl">Ind. ICMS</div><div class="val">${val(f.ind_icms)}</div></div>
+            <div><div class="lbl">Enquadramento CFOP</div><div class="val">${val(f.enquadramento_cfop)}</div></div>
+            <div><div class="lbl">RNTRC (ANTT)</div><div class="val">${val(f.rntrc)}</div></div>
+            <div><div class="lbl">TAF</div><div class="val">${val(f.taf)}</div></div>
+            <div><div class="lbl">PIS / NIT</div><div class="val">${val(f.pis_nit)}</div></div>
+            <div><div class="lbl">Nº INSS</div><div class="val">${val(f.numero_inss)}</div></div>
+        </div>
+    </div>
+
+    <div class="sec">
+        <div class="sec-title">4. Dados Bancários e Financeiro</div>
+        <div class="grid">
+            <div><div class="lbl">Chave PIX</div><div class="val">${val(f.chave_pix)}</div></div>
+            <div><div class="lbl">Banco</div><div class="val">${val(banco)}</div></div>
+            <div><div class="lbl">Tipo de Conta</div><div class="val">${val(f.banco_tipo_conta)}</div></div>
+            <div><div class="lbl">Agência</div><div class="val">${val(f.banco_agencia)}</div></div>
+            <div><div class="lbl">Conta</div><div class="val">${val(f.banco_conta)}</div></div>
+            <div><div class="lbl">Titular da Conta</div><div class="val">${val(f.banco_titular)}</div></div>
+        </div>
+    </div>
+
+    ${f.observacoes ? `
+    <div class="sec">
+        <div class="sec-title">5. Observações Gerais</div>
+        <div style="padding: 10px 12px; white-space: pre-line;">${escaparHtmlForn(f.observacoes)}</div>
+    </div>` : ''}
+
+    <div class="footer">
+        <span>Documento gerado eletronicamente pelo SGC — Serranalog Florestal</span>
+        <span>Cadastrado por: ${val(f.criado_por)}</span>
+    </div>
+
+    <script>window.onload = function() { window.print(); };<\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) {
+        notificarForn('Permita pop-ups no navegador para imprimir a ficha.', 'error');
+        return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+};
+
+// ==================== MODAL WIZARD E CRUD ====================
 window.abrirModalFornecedor = function (fornecedor = null) {
     const modal = document.getElementById('modalFornecedor');
     const titulo = document.getElementById('modalFornecedorTitulo');
@@ -767,6 +1382,8 @@ window.abrirModalFornecedor = function (fornecedor = null) {
     if (!modal || !form) return;
 
     form.reset();
+    limparAlertaDuplicidade();
+    window.fecharMenuBancos();
     document.getElementById('fornId').value = '';
     window.irParaEtapaFornecedor(1);
 
@@ -774,7 +1391,7 @@ window.abrirModalFornecedor = function (fornecedor = null) {
 
     if (fornecedor) {
         const cod = fornecedor.codigo_legado || fornecedor.id;
-        titulo.innerHTML = `<i class="fas fa-edit text-sky-400"></i> Editar Cadastro #${cod}`;
+        titulo.innerHTML = `<i class="fas fa-edit" style="color: #38bdf8;"></i> Editar Cadastro #${cod}`;
         document.getElementById('fornId').value = fornecedor.id;
         document.getElementById('fornTipoPessoa').value = fornecedor.tipo_pessoa || 'Jurídica';
         document.getElementById('fornCpfCnpj').value = fornecedor.cpf_cnpj || '';
@@ -821,7 +1438,7 @@ window.abrirModalFornecedor = function (fornecedor = null) {
         document.getElementById('fornBancoTitular').value = fornecedor.banco_titular || '';
         document.getElementById('fornObservacoes').value = fornecedor.observacoes || '';
     } else {
-        titulo.innerHTML = '<i class="fas fa-address-book text-sky-400"></i> Novo Cliente / Fornecedor';
+        titulo.innerHTML = '<i class="fas fa-address-book" style="color: #38bdf8;"></i> Novo Cliente / Fornecedor';
         document.getElementById('fornTipoPessoa').value = 'Jurídica';
         document.getElementById('fornStatus').value = 'Ativo';
         document.getElementById('fornIndIcms').value = 'Contribuinte do ICMS';
@@ -829,13 +1446,13 @@ window.abrirModalFornecedor = function (fornecedor = null) {
         checkboxes.forEach(cb => { cb.checked = (cb.value === 'Fornecedor'); });
     }
 
+    window.atualizarVisibilidadeRntrc();
     modal.classList.add('aberto');
 };
 
 window.fecharModalFornecedor = function () {
-    const modal = document.getElementById('modalFornecedor');
-    if (!modal) return;
-    modal.classList.remove('aberto');
+    window.fecharMenuBancos();
+    document.getElementById('modalFornecedor')?.classList.remove('aberto');
 };
 
 window.editarFornecedor = function (id) {
@@ -865,8 +1482,26 @@ window.salvarFornecedor = async function (event) {
         return;
     }
 
-    const btn = document.getElementById('btnSalvarFornecedor');
+    const cpfCnpj = document.getElementById('fornCpfCnpj').value.trim();
+    const checkDoc = validarDocumentoCpfCnpj(cpfCnpj);
+    if (!checkDoc.valido) {
+        window.irParaEtapaFornecedor(1);
+        notificarForn(`${checkDoc.tipo} inválido. Verifique os dígitos informados.`, 'error');
+        document.getElementById('fornCpfCnpj')?.focus();
+        return;
+    }
+
     const id = document.getElementById('fornId').value;
+    if (cpfCnpj) {
+        const duplicado = await window.verificarDuplicidadeCpfCnpj();
+        if (duplicado) {
+            window.irParaEtapaFornecedor(1);
+            notificarForn('Cadastro bloqueado: este CPF/CNPJ já existe na base unificada.', 'error');
+            return;
+        }
+    }
+
+    const btn = document.getElementById('btnSalvarFornecedor');
 
     const bancoCodigo = document.getElementById('fornBancoCodigo').value.trim() || null;
     const bancoNome = document.getElementById('fornBancoNome').value.trim() || null;
@@ -886,7 +1521,7 @@ window.salvarFornecedor = async function (event) {
         tipo_pessoa: document.getElementById('fornTipoPessoa').value,
         razao_social: razao,
         nome_fantasia: document.getElementById('fornNomeFantasia').value.trim() || null,
-        cpf_cnpj: document.getElementById('fornCpfCnpj').value.trim() || null,
+        cpf_cnpj: cpfCnpj || null,
         modalidades: modalidadesMarcadas,
         categoria: document.getElementById('fornCategoria').value,
         status: document.getElementById('fornStatus').value,
@@ -951,7 +1586,7 @@ window.salvarFornecedor = async function (event) {
                 .from('suprimentos_fornecedores')
                 .insert([payload]);
             if (error) throw error;
-            notificarForn('Cadastro realizado com sucesso!', 'success');
+            notificarForn('Cadastro realizado na base unificada!', 'success');
         }
 
         window.fecharModalFornecedor();
@@ -970,6 +1605,30 @@ window.salvarFornecedor = async function (event) {
     }
 };
 
+window.alternarStatusFornecedor = async function (id) {
+    const forn = __listaFornecedores.find(f => Number(f.id) === Number(id));
+    if (!forn) return;
+
+    const novoStatus = forn.status === 'Ativo' ? 'Inativo' : 'Ativo';
+    const client = getSupabaseFornecedores();
+    if (!client) return;
+
+    try {
+        const { error } = await client
+            .from('suprimentos_fornecedores')
+            .update({ status: novoStatus, updated_at: new Date().toISOString() })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        notificarForn(`Cadastro marcado como ${novoStatus}.`, 'success');
+        await executarConsultaFornecedores(__paginaAtualForn);
+    } catch (err) {
+        console.error('[Clientes/Fornecedores] Erro ao alterar status:', err);
+        notificarForn('Erro ao alterar status: ' + err.message, 'error');
+    }
+};
+
 window.excluirFornecedor = async function (id) {
     const forn = __listaFornecedores.find(f => Number(f.id) === Number(id));
     if (!forn) return;
@@ -977,8 +1636,8 @@ window.excluirFornecedor = async function (id) {
     let confirmado = false;
     if (typeof Swal !== 'undefined') {
         const res = await Swal.fire({
-            title: 'Excluir cadastro?',
-            text: `Deseja remover "${forn.razao_social}"?`,
+            title: 'Excluir definitivamente?',
+            text: `Deseja remover "${forn.razao_social}" de todas as filiais? Para preservar o histórico, prefira apenas inativar o cadastro.`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
@@ -990,7 +1649,7 @@ window.excluirFornecedor = async function (id) {
         });
         confirmado = res.isConfirmed;
     } else {
-        confirmado = confirm(`Deseja realmente excluir "${forn.razao_social}"?`);
+        confirmado = confirm(`Deseja realmente excluir "${forn.razao_social}" de todas as filiais?`);
     }
 
     if (!confirmado) return;
