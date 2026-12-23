@@ -9,6 +9,7 @@
         filtradas: [],
         filiais: [],
         mapaFiliais: {},
+        responsaveis: [],
         abaAtiva: 'pendentes_gestor',
         rhMultaRefId: null
     };
@@ -77,6 +78,67 @@
         } catch (err) {
             console.warn('[Gestão Multas] Aviso ao carregar filiais:', err);
         }
+    }
+
+    async function carregarResponsaveis() {
+        const sb = getSb();
+        if (!sb) return;
+        try {
+            let query = sb
+                .from('responsaveis_setor')
+                .select('id, nome_responsavel, cargo, filial_id, status, setores(nome)')
+                .eq('status', 'Ativo')
+                .order('nome_responsavel', { ascending: true });
+
+            const filialUser = getFilialUsuario();
+            if (filialUser) {
+                query = query.or(`filial_id.eq.${filialUser},filial_id.is.null`);
+            }
+
+            const { data, error } = await query;
+            if (error) throw error;
+            state.responsaveis = data || [];
+        } catch (err) {
+            console.warn('[Gestão Multas] Aviso ao carregar gestores e responsáveis:', err);
+            state.responsaveis = [];
+        }
+    }
+
+    function montarOptionsGestores(filialId = null, gestorAtual = '') {
+        const P = getP();
+        const lista = [...(state.responsaveis || [])];
+
+        lista.sort((a, b) => {
+            const aMesma = filialId && Number(a.filial_id) === Number(filialId) ? 0 : 1;
+            const bMesma = filialId && Number(b.filial_id) === Number(filialId) ? 0 : 1;
+            if (aMesma !== bMesma) return aMesma - bMesma;
+            return String(a.nome_responsavel || '').localeCompare(String(b.nome_responsavel || ''), 'pt-BR');
+        });
+
+        const alvo = String(gestorAtual || '').trim().toUpperCase();
+        const userAtual = String(getUsuarioNome() || '').trim();
+        let encontrouSelecionado = false;
+
+        let html = '<option value="">Selecione o Gestor do Setor...</option>';
+
+        lista.forEach(r => {
+            const nome = String(r.nome_responsavel || '').trim();
+            if (!nome) return;
+            const cargo = r.cargo ? ` — ${r.cargo}` : '';
+            const setor = r.setores?.nome ? ` (${r.setores.nome})` : '';
+            const filialTag = r.filial_id ? (state.mapaFiliais[r.filial_id] ? ` [${state.mapaFiliais[r.filial_id]}]` : '') : ' [Matriz]';
+            const sel = (alvo && nome.toUpperCase() === alvo) ? 'selected' : '';
+            if (sel) encontrouSelecionado = true;
+            html += `<option value="${P.escHtml(nome)}" ${sel}>${P.escHtml(nome + cargo + setor + filialTag)}</option>`;
+        });
+
+        if (!lista.length && userAtual) {
+            html += `<option value="${P.escHtml(userAtual)}" selected>${P.escHtml(userAtual)} (Usuário Logado)</option>`;
+        } else if (alvo && !encontrouSelecionado) {
+            html += `<option value="${P.escHtml(gestorAtual)}" selected>${P.escHtml(gestorAtual)}</option>`;
+        }
+
+        return html;
     }
 
     async function carregarDados(forcarToast = false) {
@@ -322,7 +384,7 @@
                     </td>
                     <td class="p-3 align-top">
                         <div class="text-xs text-slate-200 font-semibold">${P.escHtml(m.mes_inicio_desconto || '-')}</div>
-                        ${m.aprovado_gestor_por ? `<div class="text-[10px] text-emerald-400 mt-0.5">Por: ${P.escHtml(m.aprovado_gestor_por)}</div>` : ''}
+                        ${m.aprovado_gestor_por ? `<div class="text-[10px] text-emerald-400 mt-0.5">Gestor: ${P.escHtml(m.aprovado_gestor_por)}</div>` : ''}
                     </td>
                     <td class="p-3 align-top text-center">
                         <span class="inline-block px-2.5 py-1 rounded-full border text-[11px] font-bold ${cob.cls}">${cob.label}</span>
@@ -612,19 +674,26 @@
         const multasCondutor = state.multas.filter(m => isAguardandoCobranca(m) && m.condutor_nome === condutorNome);
         if (!multasCondutor.length || !window.Swal) return;
 
+        if (!state.responsaveis.length) await carregarResponsaveis();
+
         const totalCheio = multasCondutor.reduce((acc, x) => acc + Number(x.valor_multa || 0), 0);
         const mesPadrao = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
         const aitsResumo = multasCondutor.map(x => x.numero_ait).join(', ');
+        const optionsGestores = montarOptionsGestores(multasCondutor[0].filial_id, multasCondutor[0].aprovado_gestor_por || '');
 
         const { value: formVal } = await window.Swal.fire({
             title: `Solicitar Cobrança — ${condutorNome}`,
-            width: 540,
+            width: 560,
             html: `
                 <div style="text-align:left; font-size:13px; color:#cbd5e1;">
                     <div style="background:#020617; border:1px solid #334155; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
                         <div>Quantidade: <b style="color:#fff;">${multasCondutor.length} multa(s)</b> (${P.escHtml(aitsResumo)})</div>
                         <div style="margin-top:4px;">Total (Valor Cheio): <b style="color:#34d399; font-size:16px;">${P.fmtMoeda(totalCheio)}</b></div>
                     </div>
+                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Gestor do Setor (Assinatura no Termo) *</label>
+                    <select id="gmSwGestor" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:10px; box-sizing:border-box;">
+                        ${optionsGestores}
+                    </select>
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Quantidade de Parcelas *</label>
                     <input type="number" id="gmSwParcelas" min="1" max="24" value="1" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:6px; box-sizing:border-box;">
                     <div id="gmSwPreview" style="font-size:12px; color:#38bdf8; font-weight:bold; margin-bottom:10px;">1x de ${P.fmtMoeda(totalCheio)} (à vista em folha)</div>
@@ -642,10 +711,12 @@
                 });
             },
             preConfirm: () => {
+                const gestor = document.getElementById('gmSwGestor')?.value.trim();
                 const parcelas = parseInt(document.getElementById('gmSwParcelas')?.value || '1', 10);
                 const mes = document.getElementById('gmSwMes')?.value.trim();
+                if (!gestor) return window.Swal.showValidationMessage('Selecione o Gestor do Setor para constar no termo.');
                 if (!parcelas || parcelas < 1) return window.Swal.showValidationMessage('Informe ao menos 1 parcela.');
-                return { parcelas, mes };
+                return { gestor, parcelas, mes };
             }
         });
 
@@ -658,7 +729,7 @@
             responsavel_pagamento: 'MOTORISTA',
             status_cobranca: 'TERMO_ENVIADO',
             status_tratativa: 'AGUARDANDO_PAGAMENTO',
-            aprovado_gestor_por: getUsuarioNome(),
+            aprovado_gestor_por: formVal.gestor,
             aprovado_gestor_em: new Date().toISOString(),
             atualizado_por: getUsuarioNome()
         };
@@ -675,15 +746,23 @@
         const P = getP();
         if (!m || !P || !window.Swal) return;
 
+        if (!state.responsaveis.length) await carregarResponsaveis();
+
         const valorCheio = Number(m.valor_multa || 0);
         const mesPadrao = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        const optionsGestores = montarOptionsGestores(m.filial_id, m.aprovado_gestor_por || '');
 
         const { value: formVal } = await window.Swal.fire({
             title: `Solicitar Cobrança — ${m.numero_ait}`,
+            width: 520,
             html: `
                 <div style="text-align:left; font-size:13px; color:#cbd5e1;">
                     <p style="margin-bottom:10px;">Condutor: <b style="color:#fff;">${P.escHtml(m.condutor_nome)}</b><br>
                     Valor Cheio: <b style="color:#34d399; font-size:15px;">${P.fmtMoeda(valorCheio)}</b></p>
+                    <label style="display:block; margin-bottom:4px; font-weight:bold;">Gestor do Setor (Assinatura no Termo) *</label>
+                    <select id="gmIndGestor" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:10px; box-sizing:border-box;">
+                        ${optionsGestores}
+                    </select>
                     <label style="display:block; margin-bottom:4px; font-weight:bold;">Parcelas *</label>
                     <input type="number" id="gmIndParc" min="1" max="12" value="${m.parcelas_cobranca || 1}" style="width:100%; padding:9px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:6px; box-sizing:border-box;">
                     <div id="gmIndPrev" style="font-size:12px; color:#38bdf8; font-weight:bold; margin-bottom:10px;">${m.parcelas_cobranca || 1}x de ${P.fmtMoeda(valorCheio / (m.parcelas_cobranca || 1))}</div>
@@ -701,10 +780,12 @@
                 });
             },
             preConfirm: () => {
+                const gestor = document.getElementById('gmIndGestor')?.value.trim();
                 const parcelas = parseInt(document.getElementById('gmIndParc')?.value || '1', 10);
                 const mes = document.getElementById('gmIndMes')?.value.trim();
+                if (!gestor) return window.Swal.showValidationMessage('Selecione o Gestor do Setor para constar no termo.');
                 if (!parcelas || parcelas < 1) return window.Swal.showValidationMessage('Informe ao menos 1 parcela.');
-                return { parcelas, mes };
+                return { gestor, parcelas, mes };
             }
         });
 
@@ -716,7 +797,7 @@
             responsavel_pagamento: 'MOTORISTA',
             status_cobranca: 'TERMO_ENVIADO',
             status_tratativa: 'AGUARDANDO_PAGAMENTO',
-            aprovado_gestor_por: getUsuarioNome(),
+            aprovado_gestor_por: formVal.gestor,
             aprovado_gestor_em: new Date().toISOString(),
             atualizado_por: getUsuarioNome()
         };
@@ -786,7 +867,7 @@
             'Valor Cheio': Number(m.valor_multa || 0),
             'Parcelas': m.parcelas_cobranca || 1,
             'Início Desconto': m.mes_inicio_desconto || '',
-            'Aprovado Por': m.aprovado_gestor_por || '',
+            'Gestor do Setor': m.aprovado_gestor_por || '',
             'Status Cobrança': STATUS_COBRANCA_CFG[m.status_cobranca]?.label || m.status_cobranca || ''
         })));
         const wb = window.XLSX.utils.book_new();
@@ -833,6 +914,7 @@
 
     window.initFrotaGestaoMultas = async function () {
         await carregarFiliais();
+        await carregarResponsaveis();
         await carregarDados();
     };
 })();
