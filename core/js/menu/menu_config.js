@@ -1,6 +1,6 @@
 // ==================== core/js/menu/menu_config.js ====================
 
-window.VERSAO_SISTEMA = '1.0.48';
+window.VERSAO_SISTEMA = '1.0.49';
 window.MAX_SETORES_VISIVEIS = 13;
 window.ATALHOS_HOME_PREFERIDOS = ['escala', 'os', 'frota_cadastros', 'almoxarifado', 'rh_colaboradores', 'ssma_painel'];
 
@@ -96,7 +96,7 @@ window.MAPA_MENUS = [
     { id: 'almoxarifado_cadastros', label: 'Cadastros Almoxarifado', setor: 'Almoxarifado', icon: 'fas fa-list-alt', rota: 'modules/almoxarifado/cadastros/almoxarifado_cadastros.html', init: 'renderizarCadastrosAlmox' },
 
     // --- MÓDULO: SUPRIMENTOS ---
-    { id: 'suprimentos_fornecedores', label: 'Fornecedores', setor: 'Suprimentos', icon: 'fas fa-truck-loading', rota: 'modules/suprimentos/fornecedores/fornecedores.html', init: 'initSuprimentosFornecedores' },
+    { id: 'suprimentos_fornecedores', label: 'Clientes e Fornecedores', setor: 'Suprimentos', icon: 'fas fa-address-book', rota: 'modules/suprimentos/fornecedores/fornecedores.html', init: 'initSuprimentosFornecedores' },
     { id: 'suprimentos_ordens', label: 'Ordens de Compra', setor: 'Suprimentos', icon: 'fas fa-file-invoice-dollar', rota: 'modules/suprimentos/ordens_compra/ordens_compra.html', init: 'initSuprimentosOrdens' },
 
     // --- MÓDULO: RH ---
