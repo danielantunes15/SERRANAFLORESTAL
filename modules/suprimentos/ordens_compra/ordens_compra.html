@@ -291,7 +291,7 @@
         border-bottom: 1px solid #1e293b;
     }
     .oc-table th {
-        padding: 13px 16px;
+        padding: 13px 14px;
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
@@ -310,10 +310,29 @@
         background: rgba(30, 41, 59, 0.45);
     }
     .oc-table td {
-        padding: 12px 16px;
+        padding: 12px 14px;
         font-size: 13px;
         color: #e2e8f0;
         vertical-align: middle;
+    }
+    .oc-user-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .oc-user-avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        font-size: 10.5px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
     }
     .oc-action-btn {
         width: 30px;
@@ -418,7 +437,7 @@
         flex-wrap: wrap;
     }
 
-    /* Seções do Formulário */
+    /* Seções do Formulário e Ficha */
     .oc-section {
         background: #0a1120;
         border: 1px solid #1e293b;
@@ -450,6 +469,31 @@
         letter-spacing: 0.04em;
         color: #94a3b8;
         margin-bottom: 5px;
+    }
+
+    /* Faixa Executiva no Modal de Visualização */
+    .oc-ficha-hero {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr 1fr;
+        gap: 12px;
+        padding: 14px 16px;
+        background: linear-gradient(135deg, #0b1324 0%, #070d1a 100%);
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        align-items: center;
+    }
+    .oc-ficha-lbl {
+        font-size: 10.5px;
+        color: #64748b;
+        text-transform: uppercase;
+        font-weight: 700;
+        margin-bottom: 3px;
+    }
+    .oc-ficha-val {
+        font-size: 13px;
+        color: #f1f5f9;
+        font-weight: 500;
+        word-break: break-word;
     }
 
     /* Combobox Customizado de Parceiros */
@@ -546,30 +590,16 @@
         font-variant-numeric: tabular-nums;
     }
 
-    /* Ficha de Visualização */
-    .oc-ficha-lbl {
-        font-size: 10.5px;
-        color: #64748b;
-        text-transform: uppercase;
-        font-weight: 700;
-        margin-bottom: 2px;
-    }
-    .oc-ficha-val {
-        font-size: 13px;
-        color: #f1f5f9;
-        font-weight: 500;
-        word-break: break-word;
-    }
-
     /* Responsividade */
     @media (max-width: 1100px) {
         .oc-kpis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .oc-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .oc-search-wrap { grid-column: 1 / -1; }
+        .oc-ficha-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
         .oc-page { padding: 14px; }
-        .oc-kpis-grid, .oc-toolbar, .oc-grid-2, .oc-grid-3, .oc-grid-4, .oc-resumo-box {
+        .oc-kpis-grid, .oc-toolbar, .oc-grid-2, .oc-grid-3, .oc-grid-4, .oc-resumo-box, .oc-ficha-hero {
             grid-template-columns: 1fr;
         }
         .oc-total-destaque { text-align: left; }
@@ -657,7 +687,7 @@
     <div class="oc-toolbar">
         <div class="oc-search-wrap">
             <i class="fas fa-search"></i>
-            <input type="text" id="filtroOcBusca" oninput="filtrarOrdensCompra()" placeholder="Buscar por Nº ordem, fornecedor/cliente, placa, OS, centro de custo ou NF..." class="oc-input oc-search-input" autocomplete="off">
+            <input type="text" id="filtroOcBusca" oninput="filtrarOrdensCompra()" placeholder="Buscar por Nº ordem, fornecedor/cliente, solicitante, placa, OS, CC ou NF..." class="oc-input oc-search-input" autocomplete="off">
         </div>
 
         <select id="filtroOcTipo" onchange="filtrarOrdensCompra()" class="oc-select">
@@ -699,6 +729,7 @@
                         <th>Nº Ordem</th>
                         <th>Tipo</th>
                         <th>Fornecedor / Cliente</th>
+                        <th>Solicitante</th>
                         <th>Aplicação (CC / Placa / OS)</th>
                         <th>Emissão / Previsão</th>
                         <th style="text-align: right;">Valor Total</th>
@@ -708,7 +739,7 @@
                 </thead>
                 <tbody id="tabelaOrdensCompraBody">
                     <tr>
-                        <td colspan="8" style="padding: 40px; text-align: center; color: #64748b;">
+                        <td colspan="9" style="padding: 40px; text-align: center; color: #64748b;">
                             <i class="fas fa-circle-notch fa-spin" style="margin-right: 8px;"></i> Carregando ordens...
                         </td>
                     </tr>
@@ -809,8 +840,8 @@
                             <input type="text" id="ocParceiroContato" placeholder="Contato do parceiro" class="oc-input">
                         </div>
                         <div class="oc-field">
-                            <label>Solicitante</label>
-                            <input type="text" id="ocSolicitante" placeholder="Quem solicitou" class="oc-input">
+                            <label>Solicitante *</label>
+                            <input type="text" id="ocSolicitante" required placeholder="Quem está solicitando" class="oc-input">
                         </div>
                         <div class="oc-field">
                             <label>Data de Emissão *</label>
@@ -966,7 +997,7 @@
 
         <div class="oc-modal-footer">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <select id="fichaOcStatusRapido" onchange="alterarStatusRapidoDaFicha(this.value)" class="oc-select" style="height: 34px; width: 195px; font-size: 12px;">
+                <select id="fichaOcStatusRapido" onchange="alterarStatusRapidoDaFicha(this.value)" class="oc-select" style="height: 34px; width: 205px; font-size: 12px;">
                     <option value="Rascunho">Status: Rascunho</option>
                     <option value="Aguardando Aprovação">Status: Aguardando Aprovação</option>
                     <option value="Aprovada">Status: Aprovada</option>
