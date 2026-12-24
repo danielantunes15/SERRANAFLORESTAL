@@ -669,12 +669,34 @@
                 return;
             }
 
-            if (documentoTipo !== 'TESTE_VALIDACAO' && typeof window.podeAssinarModulo === 'function') {
-                const check = window.podeAssinarModulo(moduloId);
-                if (!check.permitido) {
-                    notificar(check.motivo, 'error');
-                    resolve(null);
-                    return;
+            if (documentoTipo !== 'TESTE_VALIDACAO') {
+                if (documentoTipo === 'ORDEM_COMPRA' && ['SOLICITANTE', 'SUPERVISOR', 'COORDENADOR', 'GERENTE'].includes(papelAssinante)) {
+                    const niveisOc = typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : null;
+                    let permitidoPapel = true;
+                    if (niveisOc) {
+                        if (papelAssinante === 'SOLICITANTE') permitidoPapel = niveisOc.assinarSolicitante;
+                        else if (papelAssinante === 'SUPERVISOR') permitidoPapel = niveisOc.assinarSupervisor;
+                        else if (papelAssinante === 'COORDENADOR') permitidoPapel = niveisOc.assinarCoordenador;
+                        else if (papelAssinante === 'GERENTE') permitidoPapel = niveisOc.assinarGerente;
+                    }
+                    if (!permitidoPapel) {
+                        notificar(`Seu cargo/perfil não possui permissão para assinar como ${papelAssinante} em Ordens de Compra.`, 'error');
+                        resolve(null);
+                        return;
+                    }
+                    const isSuper = !!(window.currentUser && window.currentUser.role === 'SuperAdmin');
+                    if (!isSuper && !window.currentUser.cadastro_validado) {
+                        notificar('Seu cadastro precisa estar validado (vínculo com RH + CPF válido) antes de assinar documentos digitais.', 'error');
+                        resolve(null);
+                        return;
+                    }
+                } else if (typeof window.podeAssinarModulo === 'function') {
+                    const check = window.podeAssinarModulo(moduloId);
+                    if (!check.permitido) {
+                        notificar(check.motivo, 'error');
+                        resolve(null);
+                        return;
+                    }
                 }
             }
 

@@ -360,11 +360,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (dbUser.cargo_id && window.supabaseClient) {
             const { data: cargoRow } = await window.supabaseClient
                 .from('cargos')
-                .select('nome')
+                .select('nome, nivel_hierarquico')
                 .eq('id', dbUser.cargo_id)
                 .maybeSingle();
-            if (cargoRow && cargoRow.nome) {
-                window.currentUser.cargo_nome = cargoRow.nome;
+            if (cargoRow) {
+                if (cargoRow.nome) window.currentUser.cargo_nome = cargoRow.nome;
+                if (cargoRow.nivel_hierarquico) window.currentUser.cargo_nivel_hierarquico = cargoRow.nivel_hierarquico;
             }
         }
 

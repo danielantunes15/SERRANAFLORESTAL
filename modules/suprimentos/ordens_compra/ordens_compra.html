@@ -604,6 +604,162 @@
         }
         .oc-total-destaque { text-align: left; }
     }
+    .oc-kpi-card.kpi-purple::before { background: #a855f7; }
+    .oc-kpis-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+    /* Workflow Stepper & Assinaturas na Ficha */
+    .oc-workflow-section {
+        border-color: rgba(56, 189, 248, 0.25);
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(10, 17, 32, 0.96) 100%);
+    }
+    .oc-stepper {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .oc-stepper.oc-stepper-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .oc-sig-grid-dynamic {
+        display: grid;
+        gap: 12px;
+    }
+    .oc-sig-grid-dynamic.cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .oc-sig-grid-dynamic.cols-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .oc-step {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid #1e293b;
+        opacity: 0.7;
+    }
+    .oc-step.active {
+        opacity: 1;
+        border-color: rgba(168, 85, 247, 0.55);
+        background: rgba(168, 85, 247, 0.1);
+    }
+    .oc-step.done {
+        opacity: 1;
+        border-color: rgba(16, 185, 129, 0.45);
+        background: rgba(16, 185, 129, 0.08);
+    }
+    .oc-step.erro {
+        opacity: 1;
+        border-color: rgba(244, 63, 94, 0.5);
+        background: rgba(244, 63, 94, 0.1);
+    }
+    .oc-step-num {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #1e293b;
+        color: #94a3b8;
+        font-size: 11px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .oc-step.active .oc-step-num { background: #7c3aed; color: #fff; }
+    .oc-step.done .oc-step-num { background: #059669; color: #fff; }
+    .oc-step.erro .oc-step-num { background: #e11d48; color: #fff; }
+    .oc-step-info {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .oc-step-info strong {
+        font-size: 11.5px;
+        color: #f8fafc;
+        line-height: 1.2;
+    }
+    .oc-step-info span {
+        font-size: 10.5px;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+    }
+    .oc-sig-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .oc-sig-box {
+        background: #070d1a;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 12px 14px;
+    }
+    .oc-sig-box.assinado {
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+    .oc-sig-box.pendente {
+        border-style: dashed;
+        border-color: rgba(148, 163, 184, 0.3);
+    }
+    .oc-sig-box-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #94a3b8;
+        margin-bottom: 6px;
+    }
+    .oc-sig-pill {
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+    .oc-sig-pill.ok { background: rgba(16,185,129,0.16); color: #34d399; }
+    .oc-sig-pill.pend { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .oc-sig-rubrica-mini {
+        background: #ffffff;
+        border-radius: 6px;
+        padding: 4px 8px;
+        margin-bottom: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        max-width: 220px;
+    }
+    .oc-sig-rubrica-mini img {
+        max-height: 40px;
+        max-width: 100%;
+        object-fit: contain;
+    }
+    .oc-workflow-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-top: 8px;
+        border-top: 1px solid #1e293b;
+    }
+    @media (max-width: 1100px) {
+        .oc-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 1100px) {
+        .oc-stepper.oc-stepper-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .oc-sig-grid-dynamic.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+        .oc-stepper, .oc-stepper.oc-stepper-5, .oc-sig-grid-2, .oc-sig-grid-dynamic.cols-3, .oc-sig-grid-dynamic.cols-4 { grid-template-columns: 1fr; }
+    }
 </style>
 
 <div class="oc-page">
@@ -629,7 +785,7 @@
                 <i class="fas fa-file-csv" style="color: #38bdf8;"></i>
                 <span>Exportar CSV</span>
             </button>
-            <button type="button" id="btnNovaOrdemCompra" onclick="abrirModalOrdemCompra()" class="oc-btn oc-btn-primary">
+            <button type="button" id="btnNovaOrdemCompra" data-permissao="suprimentos_ordens:criar" onclick="abrirModalOrdemCompra()" class="oc-btn oc-btn-primary">
                 <i class="fas fa-plus"></i>
                 <span>Nova Ordem / Serviço</span>
             </button>
@@ -653,14 +809,25 @@
             <div>
                 <span class="oc-kpi-label">Aguardando Aprovação</span>
                 <div id="ocKpiPendentes" class="oc-kpi-val" style="color: #fbbf24;">0</div>
-                <span class="oc-kpi-hint">Filtrar pendentes</span>
+                <span class="oc-kpi-hint">Análise do Gerente</span>
             </div>
             <div class="oc-kpi-icon" style="background: rgba(251, 191, 36, 0.12); color: #fbbf24;">
                 <i class="fas fa-hourglass-half"></i>
             </div>
         </button>
 
-        <button type="button" id="ocKpiAndamentoCard" onclick="filtrarPorKpiOc('Em Execução')" class="oc-kpi-card kpi-sky">
+        <button type="button" id="ocKpiAssinaturaCard" onclick="filtrarPorKpiOc('Aguardando Assinatura')" class="oc-kpi-card kpi-purple">
+            <div>
+                <span class="oc-kpi-label">Aguardando Assinatura</span>
+                <div id="ocKpiAssinatura" class="oc-kpi-val" style="color: #c084fc;">0</div>
+                <span class="oc-kpi-hint">Confirmação c/ PIN</span>
+            </div>
+            <div class="oc-kpi-icon" style="background: rgba(168, 85, 247, 0.14); color: #c084fc;">
+                <i class="fas fa-signature"></i>
+            </div>
+        </button>
+
+        <button type="button" id="ocKpiAndamentoCard" onclick="filtrarPorKpiOc('Aprovada')" class="oc-kpi-card kpi-sky">
             <div>
                 <span class="oc-kpi-label">Aprovadas / Em Execução</span>
                 <div id="ocKpiAndamento" class="oc-kpi-val" style="color: #38bdf8;">0</div>
@@ -700,10 +867,14 @@
         <select id="filtroOcStatus" onchange="filtrarOrdensCompra()" class="oc-select">
             <option value="">Todos os Status</option>
             <option value="Rascunho">Rascunho</option>
-            <option value="Aguardando Aprovação">Aguardando Aprovação</option>
+            <option value="Aguardando Supervisor">Aguardando Supervisor</option>
+            <option value="Aguardando Coordenador">Aguardando Coordenador</option>
+            <option value="Aguardando Aprovação">Aguardando Aprovação (Gerente)</option>
+            <option value="Aguardando Assinatura">Aguardando Assinatura (PIN Gerente)</option>
             <option value="Aprovada">Aprovada</option>
             <option value="Em Execução">Em Execução</option>
             <option value="Concluída">Concluída</option>
+            <option value="Reprovada">Reprovada / Devolvida</option>
             <option value="Cancelada">Cancelada</option>
         </select>
 
@@ -808,13 +979,17 @@
                             </select>
                         </div>
                         <div class="oc-field">
-                            <label>Status</label>
-                            <select id="ocStatus" class="oc-select">
-                                <option value="Rascunho">Rascunho</option>
-                                <option value="Aguardando Aprovação" selected>Aguardando Aprovação</option>
+                            <label>Status do Fluxo</label>
+                            <select id="ocStatus" class="oc-select" disabled title="O status avança automaticamente conforme as assinaturas digitais">
+                                <option value="Rascunho" selected>Rascunho (Aguard. Solicitante)</option>
+                                <option value="Aguardando Supervisor">Aguardando Supervisor</option>
+                                <option value="Aguardando Coordenador">Aguardando Coordenador</option>
+                                <option value="Aguardando Aprovação">Aguardando Aprovação</option>
+                                <option value="Aguardando Assinatura">Aguardando Assinatura</option>
                                 <option value="Aprovada">Aprovada</option>
                                 <option value="Em Execução">Em Execução</option>
                                 <option value="Concluída">Concluída</option>
+                                <option value="Reprovada">Reprovada</option>
                                 <option value="Cancelada">Cancelada</option>
                             </select>
                         </div>
@@ -840,8 +1015,8 @@
                             <input type="text" id="ocParceiroContato" placeholder="Contato do parceiro" class="oc-input">
                         </div>
                         <div class="oc-field">
-                            <label>Solicitante *</label>
-                            <input type="text" id="ocSolicitante" required placeholder="Quem está solicitando" class="oc-input">
+                            <label>Solicitante (Usuário Logado) *</label>
+                            <input type="text" id="ocSolicitante" required readonly class="oc-input" style="color: #7dd3fc; font-weight: 600; background: #070d1a;" title="Preenchido automaticamente com o usuário autenticado">
                         </div>
                         <div class="oc-field">
                             <label>Data de Emissão *</label>
@@ -851,6 +1026,32 @@
                             <label>Previsão Entrega / Execução</label>
                             <input type="date" id="ocDataPrevisao" class="oc-input">
                         </div>
+                    </div>
+
+                    <input type="hidden" id="ocExigeCoordenador" value="0">
+                    <div class="oc-grid-3">
+                        <div class="oc-field">
+                            <label>Supervisor Responsável</label>
+                            <select id="ocSupervisorDestino" class="oc-select">
+                                <option value="">Qualquer Supervisor da Filial</option>
+                            </select>
+                        </div>
+                        <div class="oc-field" id="ocCampoCoordenadorWrap" style="display:none;">
+                            <label>Coordenador da Filial</label>
+                            <select id="ocCoordenadorDestino" class="oc-select" onchange="atualizarResumoFluxoModalOc()">
+                                <option value="__SEM_COORD__">Sem Coordenador na filial</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Gerente / Aprovador Responsável</label>
+                            <select id="ocGerenteDestino" class="oc-select">
+                                <option value="">Qualquer Gerente / Aprovador</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="ocResumoFluxoModal" style="font-size:11.5px; color:#94a3b8; background:rgba(168,85,247,0.08); border:1px solid rgba(168,85,247,0.28); border-radius:9px; padding:8px 12px; line-height:1.35;">
+                        <i class="fas fa-shield-alt" style="color:#c084fc; margin-right:5px;"></i>
+                        <strong>Fluxo de Níveis:</strong> 1º Solicitante (PIN) → 2º Supervisor (PIN) → 3º Gerente (Aprovação + PIN).
                     </div>
                 </div>
 
@@ -964,12 +1165,15 @@
                 <div style="font-size: 12px; color: #64748b;">
                     Os parceiros são carregados da base unificada de Clientes e Fornecedores.
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <button type="button" onclick="fecharModalOrdemCompra()" class="oc-btn oc-btn-ghost" style="height: 36px;">
                         Cancelar
                     </button>
-                    <button type="submit" id="btnSalvarOc" class="oc-btn oc-btn-save" style="height: 36px;">
-                        <i class="fas fa-save"></i> Salvar Ordem
+                    <button type="submit" id="btnSalvarOc" class="oc-btn oc-btn-ghost" style="height: 36px; border-color: #334155;">
+                        <i class="fas fa-save"></i> Salvar Rascunho
+                    </button>
+                    <button type="button" id="btnSalvarEAssinarOc" onclick="salvarOrdemCompra(null, true)" class="oc-btn" style="height: 36px; background: #7c3aed; border-color: #8b5cf6; color: #fff;">
+                        <i class="fas fa-signature"></i> Salvar e Assinar (Solicitante)
                     </button>
                 </div>
             </div>
@@ -997,20 +1201,21 @@
 
         <div class="oc-modal-footer">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <select id="fichaOcStatusRapido" onchange="alterarStatusRapidoDaFicha(this.value)" class="oc-select" style="height: 34px; width: 205px; font-size: 12px;">
-                    <option value="Rascunho">Status: Rascunho</option>
-                    <option value="Aguardando Aprovação">Status: Aguardando Aprovação</option>
-                    <option value="Aprovada">Status: Aprovada</option>
-                    <option value="Em Execução">Status: Em Execução</option>
-                    <option value="Concluída">Status: Concluída</option>
-                    <option value="Cancelada">Status: Cancelada</option>
+                <select id="fichaOcStatusRapido" onchange="alterarStatusRapidoDaFicha(this.value)" class="oc-select" style="height: 34px; width: 225px; font-size: 12px; display: none;">
+                    <option value="Aprovada">Pós-Aprovação: Aprovada</option>
+                    <option value="Em Execução">Pós-Aprovação: Em Execução</option>
+                    <option value="Concluída">Pós-Aprovação: Concluída</option>
+                    <option value="Cancelada">Cancelar Ordem</option>
                 </select>
+                <button type="button" id="btnCancelarOcFicha" onclick="alterarStatusRapidoDaFicha('Cancelada')" class="oc-btn oc-btn-ghost" style="height: 34px; font-size: 12px; color: #fb7185; border-color: rgba(244,63,94,0.35); display: none;">
+                    <i class="fas fa-ban"></i> Cancelar Ordem
+                </button>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <button type="button" onclick="fecharFichaOc()" class="oc-btn oc-btn-ghost" style="height: 34px; font-size: 12.5px;">
                     Fechar
                 </button>
-                <button type="button" onclick="editarOrdemDaFicha()" class="oc-btn oc-btn-outline-sky" style="height: 34px; font-size: 12.5px;">
+                <button type="button" id="btnEditarOcFicha" onclick="editarOrdemDaFicha()" class="oc-btn oc-btn-outline-sky" style="height: 34px; font-size: 12.5px;">
                     <i class="fas fa-edit"></i> Editar
                 </button>
                 <button type="button" onclick="imprimirFichaOc()" class="oc-btn oc-btn-primary" style="height: 34px; font-size: 12.5px;">
