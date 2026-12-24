@@ -218,10 +218,13 @@ window.initHubUsuariosAcessos = async function(abaInicial = 'usuarios') {
 
     await window.renderizarUsuarios();
     window.alternarAbaConfig(abaInicial);
+    if (abaInicial !== 'adesao' && typeof window.renderizarAbaAdesaoAssinatura === 'function') {
+        window.renderizarAbaAdesaoAssinatura(true);
+    }
 };
 
 window.alternarAbaConfig = function(aba) {
-    ['usuarios', 'acessos', 'diagnostico', 'assinaturas'].forEach(nome => {
+    ['usuarios', 'acessos', 'diagnostico', 'assinaturas', 'adesao'].forEach(nome => {
         const btn = document.getElementById(`tabBtn-${nome}`);
         const pane = document.getElementById(`tabPane-${nome}`);
         if (btn) btn.classList.toggle('active', nome === aba);
@@ -234,6 +237,8 @@ window.alternarAbaConfig = function(aba) {
         window.renderizarDiagnosticoSeguranca();
     } else if (aba === 'assinaturas' && typeof window.renderizarAbaAssinaturas === 'function') {
         window.renderizarAbaAssinaturas();
+    } else if (aba === 'adesao' && typeof window.renderizarAbaAdesaoAssinatura === 'function') {
+        window.renderizarAbaAdesaoAssinatura();
     }
 };
 
@@ -244,6 +249,13 @@ window.recarregarHubUsuarios = async function() {
         if (typeof window.carregarCheckboxesPermissoes === 'function') {
             window.carregarCheckboxesPermissoes();
         }
+    }
+    if (document.getElementById('tabPane-assinaturas')?.classList.contains('active') && typeof window.renderizarAbaAssinaturas === 'function') {
+        await window.renderizarAbaAssinaturas();
+    }
+    if (typeof window.renderizarAbaAdesaoAssinatura === 'function') {
+        const abaAdesaoAtiva = document.getElementById('tabPane-adesao')?.classList.contains('active');
+        await window.renderizarAbaAdesaoAssinatura(!abaAdesaoAtiva);
     }
     window.notificarConfig('Dados sincronizados com sucesso.', 'info');
 };

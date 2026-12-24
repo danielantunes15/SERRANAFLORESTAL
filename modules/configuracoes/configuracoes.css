@@ -862,3 +862,199 @@
     cursor: not-allowed !important;
     pointer-events: none;
 }
+
+/* ==================== FASE 6: PAINEL DE ADESÃO À ASSINATURA ==================== */
+.cfg-adesao-hero {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.85) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cfg-kpi-clickable {
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+    font-family: inherit;
+    color: inherit;
+}
+
+.cfg-adesao-progress-track {
+    width: 100%;
+    height: 7px;
+    background: rgba(15, 23, 42, 0.9);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.cfg-adesao-progress-track.lg {
+    height: 10px;
+}
+
+.cfg-adesao-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+
+.cfg-adesao-branch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+}
+
+.cfg-adesao-branch-card {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    color: #f8fafc;
+    transition: all 0.18s ease;
+}
+
+.cfg-adesao-branch-card:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+    transform: translateY(-1px);
+    background: rgba(30, 41, 59, 0.96);
+}
+
+.cfg-adesao-branch-card.active {
+    border-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.12);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.cfg-adesao-branch-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.cfg-adesao-branch-name {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cfg-adesao-branch-pct {
+    font-size: 0.92rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.cfg-adesao-branch-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.71rem;
+    color: #94a3b8;
+}
+
+.cfg-adesao-checklist {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.cfg-adesao-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.67rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.cfg-adesao-chip.ok {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #34d399;
+}
+
+.cfg-adesao-chip.pend {
+    background: rgba(148, 163, 184, 0.1);
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #64748b;
+}
+
+.cfg-adesao-chip.err {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #f87171;
+}
+
+.cfg-adesao-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cfg-adesao-status.pronto {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    color: #34d399;
+}
+
+.cfg-adesao-status.parcial {
+    background: rgba(56, 189, 248, 0.15);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    color: #7dd3fc;
+}
+
+.cfg-adesao-status.pendente {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fcd34d;
+}
+
+.cfg-adesao-status.bloqueado {
+    background: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(239, 68, 68, 0.42);
+    color: #f87171;
+}
+
+.cfg-adesao-nivel {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.cfg-adesao-nivel.nivel-admin       { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+.cfg-adesao-nivel.nivel-gerente     { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.cfg-adesao-nivel.nivel-coordenador { background: rgba(99, 102, 241, 0.18); color: #a5b4fc; }
+.cfg-adesao-nivel.nivel-supervisor  { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; }
+.cfg-adesao-nivel.nivel-operacional { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
