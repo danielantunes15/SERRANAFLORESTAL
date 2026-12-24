@@ -8,14 +8,15 @@
     .btn-export { padding: 9px 14px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; color: #fff; font-size: 0.84rem; }
     .btn-export-excel { background: #10b981; } .btn-export-excel:hover { background: #059669; }
     .btn-export-excel-all { background: #0d9488; } .btn-export-excel-all:hover { background: #0f766e; }
-    .btn-export-pdf { background: #ef4444; } .btn-export-pdf:hover { background: #dc2626; }
+    .btn-export-pdf { background: #334155; border: 1px solid #475569; } .btn-export-pdf:hover { background: #475569; }
     .btn-refresh { background: #334155; color: #e2e8f0; } .btn-refresh:hover { background: #475569; }
     .btn-export:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    /* KPIs */
+    /* KPIs clicáveis */
     .audit-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 15px; display: flex; align-items: center; justify-content: space-between; transition: transform 0.2s, border-color 0.2s; }
-    .kpi-card:hover { transform: translateY(-2px); border-color: #475569; }
+    .kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 15px; display: flex; align-items: center; justify-content: space-between; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; cursor: pointer; text-align: left; width: 100%; font-family: inherit; }
+    .kpi-card:hover { transform: translateY(-2px); border-color: #64748b; }
+    .kpi-card.kpi-active { border-color: #a855f7; box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.08); }
     .kpi-info span { display: block; font-size: 0.74rem; color: #94a3b8; text-transform: uppercase; font-weight: 700; letter-spacing: 0.4px; }
     .kpi-info strong { display: block; font-size: 1.6rem; color: #fff; margin-top: 4px; line-height: 1; }
     .kpi-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
@@ -40,15 +41,17 @@
     .btn-close-timeline { background: #a855f7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
     .btn-close-timeline:hover { background: #9333ea; }
 
-    /* Períodos Rápidos e Atalhos de Módulos */
+    /* Períodos Rápidos e Atalhos de Governança/Módulos */
     .quick-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-    .quick-periods { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
-    .quick-periods span { font-size: 0.78rem; color: #94a3b8; font-weight: 700; margin-right: 4px; }
+    .quick-periods { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .quick-periods span { font-size: 0.76rem; color: #94a3b8; font-weight: 700; margin-right: 3px; }
     .chip-period { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 11px; border-radius: 20px; font-size: 0.77rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
     .chip-period:hover { border-color: #a855f7; color: #fff; }
     .chip-period.active { background: #a855f7; color: #fff; border-color: #a855f7; }
-    .chip-shortcut { background: rgba(56, 189, 248, 0.1); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 5px 11px; border-radius: 20px; font-size: 0.76rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .chip-shortcut { background: rgba(56, 189, 248, 0.1); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 5px 10px; border-radius: 20px; font-size: 0.74rem; font-weight: 700; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 5px; }
     .chip-shortcut:hover { background: rgba(56, 189, 248, 0.25); color: #fff; }
+    .chip-shortcut.gov { background: rgba(168, 85, 247, 0.12); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.35); }
+    .chip-shortcut.gov:hover { background: rgba(168, 85, 247, 0.28); color: #fff; }
 
     /* Filtros */
     .filter-panel { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 18px; border: 1px solid #334155; }
@@ -130,12 +133,34 @@
     .anomaly-card { background: #1e293b; border: 1px solid #334155; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
     .anomaly-card.critica { border-left-color: #ef4444; }
     .anomaly-card.geo { border-left-color: #22d3ee; }
+    .anomaly-card.pin { border-left-color: #a855f7; }
     .anomaly-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .anomaly-type { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #fbbf24; }
     .anomaly-card.critica .anomaly-type { color: #f87171; }
     .anomaly-card.geo .anomaly-type { color: #22d3ee; }
+    .anomaly-card.pin .anomaly-type { color: #d8b4fe; }
     .btn-investigar { align-self: flex-start; background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin-top: 4px; }
     .btn-investigar:hover { border-color: #a855f7; color: #fff; }
+
+    /* Aba 6: Saúde do Sistema */
+    .saude-grid-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .saude-stat { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 15px; display: flex; flex-direction: column; gap: 4px; }
+    .saude-stat .lbl { font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: #94a3b8; letter-spacing: 0.4px; }
+    .saude-stat .val { font-size: 1.45rem; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; }
+    .saude-stat .sub { font-size: 0.74rem; color: #64748b; }
+    .saude-panels { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 1024px) { .saude-panels { grid-template-columns: 1fr; } }
+    .saude-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .saude-card h4 { margin: 0; font-size: 0.94rem; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+    .saude-vol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .saude-vol-item { background: #0f172a; border: 1px solid #334155; border-radius: 9px; padding: 10px 12px; }
+    .saude-vol-item span { display: block; font-size: 0.72rem; color: #94a3b8; }
+    .saude-vol-item strong { display: block; font-size: 1.15rem; color: #f8fafc; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .saude-bar-split { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: #0f172a; border: 1px solid #334155; }
+    .saude-lock-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #0f172a; border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 10px 12px; }
+    .btn-purge { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); padding: 7px 12px; border-radius: 7px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; }
+    .btn-purge:hover { background: rgba(245, 158, 11, 0.28); color: #fff; }
+    .btn-purge:disabled { opacity: 0.45; cursor: not-allowed; }
 
     /* Modal Snapshot */
     .modal-snap-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; padding: 15px; }
@@ -161,43 +186,43 @@
 <div class="log-container">
     <div class="log-header">
         <div>
-            <h2><i class="fas fa-shield-alt"></i> Central de Auditoria e Rastreabilidade</h2>
-            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">Rastreamento unificado de acessos, O.S., cadastros de frotas, engates/desengates e mapa de localizações.</p>
+            <h2><i class="fas fa-shield-alt"></i> Central de Auditoria, Rastreabilidade &amp; Saúde</h2>
+            <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 0.9rem;">Rastreamento unificado de acessos, assinaturas digitais, O.C., advertências, O.S., frotas, anomalias e saúde do sistema.</p>
         </div>
         <div class="header-actions">
             <button class="btn-export btn-refresh" onclick="buscarLogsAvancados(1)"><i class="fas fa-sync-alt"></i> Atualizar</button>
             <button class="btn-export btn-export-excel" onclick="exportarAuditoriaExcel()"><i class="fas fa-file-excel"></i> Excel (Página)</button>
             <button class="btn-export btn-export-excel-all" id="btnExportarTudo" onclick="exportarAuditoriaExcelTudo()"><i class="fas fa-download"></i> Excel (Tudo)</button>
-            <button class="btn-export btn-export-pdf" onclick="exportarAuditoriaPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+            <button class="btn-export btn-export-pdf" onclick="exportarAuditoriaPDF()"><i class="fas fa-file-pdf"></i> PDF Corporativo</button>
         </div>
     </div>
 
-    <!-- KPIs -->
+    <!-- KPIs Clicáveis -->
     <div class="audit-kpis">
-        <div class="kpi-card kpi-total">
+        <button type="button" class="kpi-card kpi-total kpi-active" id="kpiCardTotal" onclick="filtrarPorKpiSeveridade('')" title="Mostrar todos os níveis">
             <div class="kpi-info"><span>Total de Eventos</span><strong id="kpiTotalEventos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-list-ul"></i></div>
-        </div>
-        <div class="kpi-card kpi-info-c">
+        </button>
+        <button type="button" class="kpi-card kpi-info-c" id="kpiCardInfo" onclick="filtrarPorKpiSeveridade('Info')" title="Filtrar apenas Acessos / Info">
             <div class="kpi-info"><span>Acessos / Info</span><strong id="kpiTotalInfo">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-info-circle"></i></div>
-        </div>
-        <div class="kpi-card kpi-alerta">
+        </button>
+        <button type="button" class="kpi-card kpi-alerta" id="kpiCardAlerta" onclick="filtrarPorKpiSeveridade('Alerta')" title="Filtrar apenas Edições / Alertas">
             <div class="kpi-info"><span>Edições / Alertas</span><strong id="kpiTotalAlertas">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-edit"></i></div>
-        </div>
-        <div class="kpi-card kpi-critico">
+        </button>
+        <button type="button" class="kpi-card kpi-critico" id="kpiCardCritico" onclick="filtrarPorKpiSeveridade('Crítico')" title="Filtrar apenas Exclusões / Críticos">
             <div class="kpi-info"><span>Exclusões / Críticos</span><strong id="kpiTotalCriticos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
-        </div>
-        <div class="kpi-card kpi-users">
+        </button>
+        <button type="button" class="kpi-card kpi-users" onclick="mudarAbaAuditoria('resumo')" title="Ver ranking de usuários ativos">
             <div class="kpi-info"><span>Usuários Ativos</span><strong id="kpiUsuariosAtivos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-users"></i></div>
-        </div>
-        <div class="kpi-card kpi-geo" style="cursor:pointer;" onclick="mudarAbaAuditoria('mapa')" title="Abrir Mapa e Relações de Localização">
+        </button>
+        <button type="button" class="kpi-card kpi-geo" onclick="mudarAbaAuditoria('mapa')" title="Abrir Mapa e Relações de Localização">
             <div class="kpi-info"><span>Origens / Cidades</span><strong id="kpiLocaisUnicos">0</strong></div>
             <div class="kpi-icon"><i class="fas fa-map-marker-alt"></i></div>
-        </div>
+        </button>
     </div>
 
     <!-- Abas -->
@@ -206,16 +231,19 @@
             <i class="fas fa-stream"></i> Feed de Atividades
         </button>
         <button class="audit-tab-btn" id="tabBtnMapa" onclick="mudarAbaAuditoria('mapa')">
-            <i class="fas fa-map-marked-alt"></i> Mapa & Indicadores Geo
+            <i class="fas fa-map-marked-alt"></i> Mapa &amp; Indicadores Geo
         </button>
         <button class="audit-tab-btn" id="tabBtnResumo" onclick="mudarAbaAuditoria('resumo')">
-            <i class="fas fa-chart-bar"></i> Resumo & Rankings
+            <i class="fas fa-chart-bar"></i> Resumo &amp; Rankings
         </button>
         <button class="audit-tab-btn" id="tabBtnAnomalias" onclick="mudarAbaAuditoria('anomalias')">
             <i class="fas fa-exclamation-circle"></i> Radar de Anomalias <span class="tab-badge-warn" id="badgeAnomaliasCount" style="display:none;">0</span>
         </button>
         <button class="audit-tab-btn" id="tabBtnLixeira" onclick="mudarAbaAuditoria('lixeira')">
-            <i class="fas fa-trash-restore"></i> Lixeira & Críticos <span class="tab-badge" id="badgeLixeiraCount" style="display:none;">0</span>
+            <i class="fas fa-trash-restore"></i> Lixeira &amp; Críticos <span class="tab-badge" id="badgeLixeiraCount" style="display:none;">0</span>
+        </button>
+        <button class="audit-tab-btn" id="tabBtnSaude" onclick="mudarAbaAuditoria('saude')">
+            <i class="fas fa-heartbeat" style="color:#34d399;"></i> Saúde do Sistema <span class="tab-badge" id="badgeBloqueiosSaude" style="display:none;">0</span>
         </button>
     </div>
 
@@ -228,8 +256,8 @@
         <button class="btn-close-timeline" onclick="limparLinhaTempoRegistro()"><i class="fas fa-times"></i> Sair da Linha do Tempo</button>
     </div>
 
-    <!-- Painel de Filtros -->
-    <div class="filter-panel">
+    <!-- Painel de Filtros (oculto apenas na aba Saúde) -->
+    <div class="filter-panel" id="painelFiltrosAuditoria">
         <div class="quick-row">
             <div class="quick-periods">
                 <span><i class="fas fa-clock"></i> Período:</span>
@@ -241,6 +269,10 @@
             </div>
             <div class="quick-periods">
                 <span><i class="fas fa-bolt"></i> Atalhos:</span>
+                <button class="chip-shortcut gov" onclick="filtrarAtalhoGovernanca('assinaturas')"><i class="fas fa-signature"></i> Assinaturas Digitais</button>
+                <button class="chip-shortcut gov" onclick="filtrarAtalhoGovernanca('ordens_compra')"><i class="fas fa-file-invoice-dollar"></i> Ordens de Compra</button>
+                <button class="chip-shortcut gov" onclick="filtrarAtalhoGovernanca('advertencias')"><i class="fas fa-gavel"></i> Advertências (RH)</button>
+                <button class="chip-shortcut gov" onclick="filtrarAtalhoGovernanca('seguranca')"><i class="fas fa-user-shield"></i> Segurança / Acessos</button>
                 <button class="chip-shortcut" onclick="filtrarAtalhoTabela('ordens_servico', 'Manutenção')"><i class="fas fa-tools"></i> O.S. Manutenção</button>
                 <button class="chip-shortcut" onclick="filtrarAtalhoTabela('frota_engates', 'Gestão de Frotas')"><i class="fas fa-exchange-alt"></i> Engates/Desengates</button>
                 <button class="chip-shortcut" onclick="filtrarAtalhoTabela('frotas_documentos', 'Gestão de Frotas')"><i class="fas fa-folder-open"></i> Cadastros Frotas</button>
@@ -270,9 +302,9 @@
                 <label>Severidade</label>
                 <select id="filtroLogSeveridade">
                     <option value="">Todos os Níveis</option>
-                    <option value="Info">🟢 Informação</option>
-                    <option value="Alerta">🟡 Alerta (Edições)</option>
-                    <option value="Crítico">🔴 Crítico (Exclusões)</option>
+                    <option value="Info">Informação</option>
+                    <option value="Alerta">Alerta (Edições)</option>
+                    <option value="Crítico">Crítico (Exclusões)</option>
                 </select>
             </div>
             <div class="filter-group">
@@ -285,8 +317,8 @@
                 <input type="text" id="filtroLogLocalizacao" placeholder="Ex: Itabatã, BA..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
             </div>
             <div class="filter-group">
-                <label>Termo / Placa / O.S.</label>
-                <input type="text" id="filtroLogDetalhe" placeholder="Placa, O.S., GO, IP..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
+                <label>Termo / Placa / O.S. / Cód.</label>
+                <input type="text" id="filtroLogDetalhe" placeholder="Placa, O.S., SGC-2026, IP..." onkeydown="if(event.key==='Enter') buscarLogsAvancados(1)">
             </div>
             <div class="filter-actions">
                 <button class="btn-search-logs" id="btnBuscarLogs" onclick="buscarLogsAvancados(1)"><i class="fas fa-search"></i> Filtrar</button>
@@ -302,7 +334,7 @@
                 <thead>
                     <tr>
                         <th style="width: 150px;">Data / Hora</th>
-                        <th style="width: 175px;">Localização & IP</th>
+                        <th style="width: 175px;">Localização &amp; IP</th>
                         <th style="width: 120px;">Filial</th>
                         <th style="width: 135px;">Usuário</th>
                         <th style="width: 95px;">Nível</th>
@@ -352,7 +384,7 @@
             <div class="relacoes-col">
                 <div class="relacao-card">
                     <h4>
-                        <span><i class="fas fa-map-pin" style="color:#22d3ee;"></i> Origens & Usuários (Números)</span>
+                        <span><i class="fas fa-map-pin" style="color:#22d3ee;"></i> Origens &amp; Usuários (Números)</span>
                         <small style="color:#94a3b8; font-weight:600;">Clique p/ filtrar</small>
                     </h4>
                     <div id="relacaoLocalUsuariosContainer">Carregando...</div>
@@ -360,7 +392,7 @@
 
                 <div class="relacao-card">
                     <h4>
-                        <span><i class="fas fa-project-diagram" style="color:#a855f7;"></i> Relação por Módulo & Nível</span>
+                        <span><i class="fas fa-project-diagram" style="color:#a855f7;"></i> Relação por Módulo &amp; Nível</span>
                     </h4>
                     <div id="relacaoModulosNumerosContainer">Carregando...</div>
                 </div>
@@ -390,10 +422,17 @@
     <div id="visaoAnomaliasAuditoria" style="display: none;">
         <div style="margin-bottom: 14px; color: #94a3b8; font-size: 0.88rem;">
             <i class="fas fa-info-circle" style="color:#fbbf24;"></i>
-            Alertas gerados automaticamente para o período filtrado: <strong>exclusões em volume (5+)</strong>, <strong>acessos de múltiplas cidades</strong> pelo mesmo usuário e <strong>movimentações de madrugada (00h às 05h)</strong>.
+            Alertas gerados automaticamente para o período filtrado: <strong>exclusões em volume (5+)</strong>, <strong>acessos de múltiplas cidades</strong>, <strong>madrugada (00h–05h BRT)</strong>, <strong>bloqueios/acessos negados</strong>, <strong>falhas ou bloqueios de PIN</strong> e <strong>revogações de assinatura digital</strong>.
         </div>
         <div id="listaAnomaliasContainer" class="anomaly-list">
             <p style="color:#94a3b8;">Analisando comportamento do período...</p>
+        </div>
+    </div>
+
+    <!-- ABA 6: Saúde do Sistema (Visão do Desenvolvedor) -->
+    <div id="visaoSaudeSistema" style="display: none;">
+        <div id="containerSaudeSistema">
+            <p style="color:#94a3b8;">Carregando diagnóstico de saúde do sistema...</p>
         </div>
     </div>
 </div>
