@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="core/css/responsividade.css">         
     <link rel="stylesheet" href="modules/executivo/reuniao_resultados/reuniao_resultados.css">
     <link rel="stylesheet" href="modules/configuracoes/configuracoes.css">
+    <link rel="stylesheet" href="core/css/assinatura_digital.css">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>          
@@ -135,6 +136,10 @@
                         <div id="loggedUserRole" class="branch-selector-wrapper">
                         </div>
                     </div>
+                    <button id="btnMinhaAssinaturaHeader" onclick="window.abrirModalMinhaAssinatura()" class="btn-minha-assinatura-header" title="Minha Assinatura Digital &amp; PIN">
+                        <i class="fas fa-signature"></i>
+                        <span id="sgcAssinaturaHeaderDot" class="sgc-assinatura-dot"></span>
+                    </button>
                     <button onclick="fazerLogout()" class="btn-logout-modern" title="Sair do Sistema">
                         <i class="fas fa-sign-out-alt"></i>
                     </button>
@@ -368,7 +373,8 @@
     
     <script src="core/js/database.js" defer></script>     
     <script src="core/js/auth.js" defer></script>
-    <script src="core/js/permissoes.js" defer></script>      
+    <script src="core/js/permissoes.js" defer></script>
+    <script src="core/js/assinatura_digital.js" defer></script>      
     <script src="core/js/estado.js" defer></script>     
 
     <!-- CORE MENU MODULAR -->

@@ -78,6 +78,10 @@
                 <i class="fas fa-shield-alt"></i> Diagnóstico &amp; Segurança
                 <span id="badgeTabDiagnostico" class="cfg-tab-badge">0</span>
             </button>
+            <button id="tabBtn-assinaturas" class="cfg-tab-btn" onclick="window.alternarAbaConfig('assinaturas')">
+                <i class="fas fa-file-signature"></i> Assinaturas &amp; Validador
+                <span id="badgeTabAssinaturas" class="cfg-tab-badge">0</span>
+            </button>
         </div>
     </div>
 
@@ -289,6 +293,62 @@
                 <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários com visualização liberada em mais de uma filial.</p>
                 <div id="diagListaMultiFilial" class="cfg-diag-list"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- ==================== ABA 4: ASSINATURAS DIGITAIS & VALIDADOR ==================== -->
+    <div id="tabPane-assinaturas" class="cfg-tab-pane">
+        <div class="cfg-toolbar" style="align-items: center; gap: 12px;">
+            <div class="cfg-toolbar-left" style="flex: 1;">
+                <div class="cfg-search-box" style="min-width: 280px; max-width: 420px;">
+                    <i class="fas fa-qrcode"></i>
+                    <input type="text" id="inputValidarCodigoAssinatura" placeholder="Digite o código de verificação (Ex: SGC-2026-A1B2C3D4)" onkeydown="if(event.key==='Enter'){ window.verificarAssinaturaPeloCodigoUI(); }">
+                </div>
+                <button type="button" class="btn-primary-blue" onclick="window.verificarAssinaturaPeloCodigoUI()" style="height: 38px; padding: 0 16px; font-size: 0.84rem; font-weight: 700;">
+                    <i class="fas fa-check-circle"></i> Validar Autenticidade
+                </button>
+            </div>
+            <div class="cfg-toolbar-right">
+                <button type="button" class="btn-secondary-dark" onclick="window.abrirModalMinhaAssinatura()" style="height: 38px; padding: 0 14px; font-size: 0.82rem; border-color: rgba(168,85,247,0.45); color:#d8b4fe;">
+                    <i class="fas fa-signature"></i> Minha Assinatura / PIN
+                </button>
+                <button type="button" class="btn-secondary-dark" onclick="window.renderizarAbaAssinaturas()" style="height: 38px; padding: 0 12px; font-size: 0.82rem;">
+                    <i class="fas fa-sync-alt"></i> Atualizar Trilha
+                </button>
+            </div>
+        </div>
+
+        <div id="resultadoValidacaoAssinatura" style="display: none;"></div>
+
+        <div class="cfg-toolbar" style="padding: 10px 14px;">
+            <div class="cfg-toolbar-left" style="flex: 1;">
+                <div class="cfg-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaTrilhaAssinaturas" placeholder="Filtrar trilha por assinante, documento ou código..." oninput="window.filtrarTrilhaAssinaturas()">
+                </div>
+                <select id="filtroStatusAssinatura" class="dark-select" style="height: 38px; min-width: 160px;" onchange="window.filtrarTrilhaAssinaturas()">
+                    <option value="TODAS">Todos os Status</option>
+                    <option value="VALIDAS">Apenas Válidas</option>
+                    <option value="REVOGADAS">Apenas Revogadas</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-modern-wrapper">
+            <table class="data-table-modern">
+                <thead>
+                    <tr>
+                        <th style="text-align: left; padding-left: 16px;">Código / Data</th>
+                        <th>Documento / Módulo</th>
+                        <th>Assinante &amp; Cargo</th>
+                        <th>Status / Hash</th>
+                        <th style="text-align: right; padding-right: 16px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyTrilhaAssinaturas">
+                    <tr><td colspan="5" style="text-align:center; padding:26px; color:#94a3b8;">Abra esta aba para carregar a trilha de assinaturas digitais...</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>

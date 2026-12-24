@@ -221,7 +221,7 @@ window.initHubUsuariosAcessos = async function(abaInicial = 'usuarios') {
 };
 
 window.alternarAbaConfig = function(aba) {
-    ['usuarios', 'acessos', 'diagnostico'].forEach(nome => {
+    ['usuarios', 'acessos', 'diagnostico', 'assinaturas'].forEach(nome => {
         const btn = document.getElementById(`tabBtn-${nome}`);
         const pane = document.getElementById(`tabPane-${nome}`);
         if (btn) btn.classList.toggle('active', nome === aba);
@@ -232,6 +232,8 @@ window.alternarAbaConfig = function(aba) {
         window.carregarCheckboxesPermissoes();
     } else if (aba === 'diagnostico') {
         window.renderizarDiagnosticoSeguranca();
+    } else if (aba === 'assinaturas' && typeof window.renderizarAbaAssinaturas === 'function') {
+        window.renderizarAbaAssinaturas();
     }
 };
 
@@ -1209,8 +1211,12 @@ window.aplicarFiltrosUsuarios = function() {
 
             let identidadeHtml = '';
             if (isAtivo) {
+                const temPinAssinatura = !!(u.pin_assinatura_hash && String(u.pin_assinatura_hash).trim() !== '');
+                const badgePinHtml = temPinAssinatura
+                    ? ` <span style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); padding: 1px 6px; border-radius: 5px; font-size: 0.63rem; font-weight: 700;" title="PIN de assinatura digital configurado"><i class="fas fa-signature"></i> PIN</span>`
+                    : '';
                 if (avId.validado) {
-                    identidadeHtml = `<div style="margin-top: 4px;"><span style="background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); padding: 1px 6px; border-radius: 5px; font-size: 0.65rem; font-weight: 700;" title="Vínculo RH + CPF válido + senha pessoal definida"><i class="fas fa-check-circle"></i> Validado</span></div>`;
+                    identidadeHtml = `<div style="margin-top: 4px;"><span style="background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); padding: 1px 6px; border-radius: 5px; font-size: 0.65rem; font-weight: 700;" title="Vínculo RH + CPF válido + senha pessoal definida"><i class="fas fa-check-circle"></i> Validado</span>${badgePinHtml}</div>`;
                 } else {
                     const faltas = avId.pendencias.filter(p => p !== '1º acesso pendente');
                     if (faltas.length > 0) {
@@ -1270,6 +1276,7 @@ window.aplicarFiltrosUsuarios = function() {
                         <button onclick="window.abrirWhatsAppPorIdUsuario(${u.id})" class="cfg-action-btn wpp" title="Enviar acesso no WhatsApp"><i class="fab fa-whatsapp"></i></button>
                         <button onclick="window.abrirModalEdicaoUsuario(${u.id})" class="cfg-action-btn edit" title="Editar cadastro"><i class="fas fa-edit"></i></button>
                         <button onclick="window.resetarSenhaUsuario(${u.id})" class="cfg-action-btn key" title="Gerar nova senha provisória segura"><i class="fas fa-key"></i></button>
+                        ${(u.pin_assinatura_hash || u.pin_bloqueado_ate) ? `<button onclick="window.resetarPinAssinaturaUsuario(${u.id})" class="cfg-action-btn shield" title="Resetar / Desbloquear PIN de Assinatura"><i class="fas fa-signature"></i></button>` : ''}
                         ${btnStatus}
                         <button onclick="window.excluirUsuario(${u.id})" class="cfg-action-btn danger" title="Excluir Permanentemente"><i class="fas fa-trash-alt"></i></button>
                     </div>
@@ -1949,4 +1956,237 @@ window.alternarStatusUsuario = async function(id, novoStatus) {
         console.error("Erro ao alterar status:", e);
         window.notificarConfig('Erro ao alterar status no banco de dados.', 'error');
     }
+};
+
+// ==================== ABA 4: ASSINATURAS DIGITAIS & VALIDADOR (FASE 3) ====================
+let cacheTrilhaAssinaturas = [];
+
+window.resetarPinAssinaturaUsuario = async function(userId) {
+    const u = todosUsuariosCache.find(item => item.id === userId);
+    if (!u || !window.verificarPermissaoAcao(u)) return;
+
+    const ok = await window.confirmarConfig(
+        'Resetar PIN de Assinatura',
+        `Deseja remover e desbloquear o PIN de assinatura digital de ${u.username}? Ele poderá criar um novo PIN de 6 dígitos em "Minha Assinatura".`,
+        'Resetar PIN',
+        '#7c3aed'
+    );
+    if (!ok) return;
+
+    try {
+        const { data, error } = await supabaseClient.rpc('sgc_resetar_pin_assinatura_admin', {
+            p_admin_id: Number(window.currentUser.id),
+            p_usuario_alvo_id: Number(userId)
+        });
+        if (error) throw error;
+        if (!data || !data.ok) {
+            window.notificarConfig((data && data.erro) || 'Não foi possível resetar o PIN.', 'error');
+            return;
+        }
+        window.notificarConfig(`PIN de assinatura de ${u.username} resetado com sucesso!`, 'success');
+        await window.renderizarUsuarios();
+    } catch (e) {
+        console.error('Erro ao resetar PIN de assinatura:', e);
+        window.notificarConfig(`Erro ao resetar PIN: ${e.message || 'verifique se o SQL da Fase 3 foi executado.'}`, 'error');
+    }
+};
+
+window.renderizarAbaAssinaturas = async function() {
+    const tbody = document.getElementById('tbodyTrilhaAssinaturas');
+    if (!tbody || !window.supabaseClient) return;
+
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:26px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Carregando trilha de assinaturas...</td></tr>';
+
+    try {
+        let query = supabaseClient
+            .from('assinaturas_digitais')
+            .select('id, codigo_verificacao, documento_tipo, documento_id, modulo_id, papel_assinante, filial_id, username, nome_assinante, cpf_assinante, cargo_na_data, hash_documento_sha256, assinado_em, revogada, motivo_revogacao, revogada_por, revogada_em')
+            .order('assinado_em', { ascending: false })
+            .limit(150);
+
+        if (!window.isUsuarioGlobal() && window.currentUser && window.currentUser.filial_id !== null) {
+            query = query.eq('filial_id', window.currentUser.filial_id);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        cacheTrilhaAssinaturas = data || [];
+        const badge = document.getElementById('badgeTabAssinaturas');
+        if (badge) badge.textContent = String(cacheTrilhaAssinaturas.length);
+
+        window.filtrarTrilhaAssinaturas();
+    } catch (e) {
+        console.error('Erro ao carregar trilha de assinaturas:', e);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:26px; color:#f87171;">Não foi possível carregar a trilha de assinaturas. Verifique se o SQL da Fase 3 foi executado no Supabase.</td></tr>`;
+    }
+};
+
+window.filtrarTrilhaAssinaturas = function() {
+    const tbody = document.getElementById('tbodyTrilhaAssinaturas');
+    if (!tbody) return;
+
+    const termo = (document.getElementById('buscaTrilhaAssinaturas')?.value || '').toLowerCase().trim();
+    const status = document.getElementById('filtroStatusAssinatura')?.value || 'TODAS';
+
+    let lista = [...cacheTrilhaAssinaturas];
+    if (status === 'VALIDAS') lista = lista.filter(a => !a.revogada);
+    else if (status === 'REVOGADAS') lista = lista.filter(a => !!a.revogada);
+
+    if (termo) {
+        lista = lista.filter(a => {
+            const txt = `${a.codigo_verificacao || ''} ${a.documento_tipo || ''} ${a.documento_id || ''} ${a.modulo_id || ''} ${a.nome_assinante || ''} ${a.username || ''} ${a.cargo_na_data || ''}`.toLowerCase();
+            return txt.includes(termo);
+        });
+    }
+
+    if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:28px; color:#94a3b8;">Nenhuma assinatura digital registrada para os filtros atuais.</td></tr>';
+        return;
+    }
+
+    const podeRevogar = window.isUsuarioGlobal();
+
+    tbody.innerHTML = lista.map(a => {
+        const dtFmt = a.assinado_em ? new Date(a.assinado_em).toLocaleString('pt-BR') : '-';
+        const cpfMasc = a.cpf_assinante ? window.mascararCPF(a.cpf_assinante) : '';
+        const statusBadge = a.revogada
+            ? `<span style="background: rgba(239,68,68,0.16); color:#f87171; border:1px solid rgba(239,68,68,0.35); padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:700;">Revogada</span>
+               <div style="font-size:0.67rem; color:#fca5a5; margin-top:3px;">${window.escHtmlConfig(a.motivo_revogacao || '')}</div>`
+            : `<span style="background: rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.35); padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:700;">Válida</span>`;
+
+        return `
+            <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+                <td style="padding:10px 16px; text-align:left;">
+                    <div style="font-family:monospace; font-weight:700; color:#38bdf8; font-size:0.82rem;">${window.escHtmlConfig(a.codigo_verificacao)}</div>
+                    <div style="font-size:0.72rem; color:#94a3b8;">${window.escHtmlConfig(dtFmt)}</div>
+                </td>
+                <td style="text-align:center; padding:10px;">
+                    <div style="font-weight:700; color:#f8fafc; font-size:0.8rem;">${window.escHtmlConfig(a.documento_tipo)} #${window.escHtmlConfig(a.documento_id)}</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">Módulo: ${window.escHtmlConfig(a.modulo_id)} • ${window.escHtmlConfig(a.papel_assinante || '')}</div>
+                </td>
+                <td style="text-align:center; padding:10px;">
+                    <div style="font-weight:600; color:#f8fafc; font-size:0.8rem;">${window.escHtmlConfig(a.nome_assinante)}</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">${window.escHtmlConfig(a.cargo_na_data || a.username)}${cpfMasc ? ` • ${window.escHtmlConfig(cpfMasc)}` : ''}</div>
+                </td>
+                <td style="text-align:center; padding:10px;">
+                    ${statusBadge}
+                    <div style="font-family:monospace; font-size:0.66rem; color:#64748b; margin-top:3px;" title="${window.escHtmlConfig(a.hash_documento_sha256 || '')}">SHA: ${window.escHtmlConfig(String(a.hash_documento_sha256 || '').slice(0, 14))}...</div>
+                </td>
+                <td style="text-align:right; padding:10px 16px;">
+                    <div style="display:flex; gap:5px; justify-content:flex-end;">
+                        <button class="cfg-action-btn edit" onclick="document.getElementById('inputValidarCodigoAssinatura').value='${window.escHtmlConfig(a.codigo_verificacao)}'; window.verificarAssinaturaPeloCodigoUI();" title="Inspecionar certificado completo"><i class="fas fa-search"></i></button>
+                        ${(!a.revogada && podeRevogar) ? `<button class="cfg-action-btn danger" onclick="window.revogarAssinaturaUI(${a.id}, '${window.escHtmlConfig(a.codigo_verificacao)}')" title="Revogar assinatura"><i class="fas fa-ban"></i></button>` : ''}
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+};
+
+window.verificarAssinaturaPeloCodigoUI = async function() {
+    const inp = document.getElementById('inputValidarCodigoAssinatura');
+    const box = document.getElementById('resultadoValidacaoAssinatura');
+    if (!inp || !box) return;
+
+    const codigo = inp.value.trim().toUpperCase();
+    if (!codigo) {
+        window.notificarConfig('Informe um código de verificação (Ex: SGC-2026-XXXXXXXX).', 'warning');
+        return;
+    }
+
+    box.style.display = 'block';
+    box.innerHTML = '<div class="sgc-cert-card" style="text-align:center; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Consultando autenticidade no servidor...</div>';
+
+    const res = typeof window.verificarCodigoAssinatura === 'function'
+        ? await window.verificarCodigoAssinatura(codigo)
+        : { ok: false, erro: 'Motor de assinatura não carregado.' };
+
+    if (!res || !res.ok || !res.encontrada) {
+        box.innerHTML = `
+            <div class="sgc-cert-card revogada">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong style="color:#f87171;"><i class="fas fa-times-circle"></i> Código não localizado: ${window.escHtmlConfig(codigo)}</strong>
+                    <button type="button" class="btn-secondary-dark" style="padding:3px 9px; font-size:0.75rem;" onclick="document.getElementById('resultadoValidacaoAssinatura').style.display='none';">Fechar</button>
+                </div>
+                <span style="font-size:0.8rem; color:#cbd5e1;">${window.escHtmlConfig((res && res.erro) || 'Verifique se o código foi digitado corretamente.')}</span>
+            </div>`;
+        return;
+    }
+
+    const a = res.assinatura;
+    const dtFmt = a.assinado_em ? new Date(a.assinado_em).toLocaleString('pt-BR') : '-';
+    box.innerHTML = `
+        <div class="sgc-cert-card ${a.revogada ? 'revogada' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fas ${a.revogada ? 'fa-ban' : 'fa-check-circle'}" style="font-size:1.3rem; color:${a.revogada ? '#f87171' : '#34d399'};"></i>
+                    <div>
+                        <strong style="color:${a.revogada ? '#f87171' : '#34d399'}; font-size:0.95rem;">
+                            ${a.revogada ? 'ASSINATURA REVOGADA' : 'ASSINATURA DIGITAL AUTÊNTICA'}
+                        </strong>
+                        <div style="font-size:0.75rem; color:#94a3b8; font-family:monospace;">${window.escHtmlConfig(a.codigo_verificacao)}</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-secondary-dark" style="padding:4px 10px; font-size:0.75rem;" onclick="document.getElementById('resultadoValidacaoAssinatura').style.display='none';">Fechar</button>
+            </div>
+
+            <div class="sgc-cert-grid">
+                <div class="sgc-cert-field"><span>Assinante</span><strong>${window.escHtmlConfig(a.nome_assinante)}</strong></div>
+                <div class="sgc-cert-field"><span>CPF</span><strong>${window.escHtmlConfig(a.cpf_mascarado || '-')}</strong></div>
+                <div class="sgc-cert-field"><span>Cargo na Data</span><strong>${window.escHtmlConfig(a.cargo_na_data || '-')} (${window.escHtmlConfig(a.papel_assinante || '')})</strong></div>
+                <div class="sgc-cert-field"><span>Filial</span><strong>${window.escHtmlConfig(a.filial_nome || 'Corporativo')}</strong></div>
+                <div class="sgc-cert-field"><span>Documento</span><strong>${window.escHtmlConfig(a.documento_tipo)} #${window.escHtmlConfig(a.documento_id)}</strong></div>
+                <div class="sgc-cert-field"><span>Data / Hora (Servidor)</span><strong>${window.escHtmlConfig(dtFmt)}</strong></div>
+            </div>
+
+            ${a.rubrica_url ? `
+                <div>
+                    <span style="font-size:0.68rem; color:#94a3b8; text-transform:uppercase; font-weight:600; display:block; margin-bottom:4px;">Rubrica Registrada</span>
+                    <div class="sgc-rubrica-preview-box" style="max-width:280px; min-height:58px;"><img src="${window.escHtmlConfig(a.rubrica_url)}" alt="Rubrica" style="max-height:52px;"></div>
+                </div>
+            ` : ''}
+
+            <div>
+                <span style="font-size:0.68rem; color:#94a3b8; text-transform:uppercase; font-weight:600; display:block; margin-bottom:3px;">Hash de Integridade do Documento (SHA-256)</span>
+                <div class="sgc-hash-mono">${window.escHtmlConfig(a.hash_documento_sha256 || '')}</div>
+            </div>
+
+            ${a.revogada ? `
+                <div style="background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); border-radius:8px; padding:8px 12px; font-size:0.78rem; color:#fca5a5;">
+                    <strong>Revogada por ${window.escHtmlConfig(a.revogada_por || '-')}</strong> em ${window.escHtmlConfig(a.revogada_em ? new Date(a.revogada_em).toLocaleString('pt-BR') : '-')} — Motivo: ${window.escHtmlConfig(a.motivo_revogacao || '-')}
+                </div>
+            ` : ''}
+        </div>`;
+};
+
+window.revogarAssinaturaUI = async function(assinaturaId, codigo) {
+    if (typeof Swal === 'undefined') return;
+    const { value: motivo } = await Swal.fire({
+        title: `Revogar Assinatura ${codigo}`,
+        text: 'A assinatura permanecerá gravada na trilha como REVOGADA (registro imutável). Informe o motivo obrigatório:',
+        input: 'textarea',
+        inputPlaceholder: 'Ex: Documento cancelado / erro de lançamento...',
+        showCancelButton: true,
+        confirmButtonText: 'Confirmar Revogação',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#ef4444',
+        background: '#1e293b',
+        color: '#f8fafc',
+        inputValidator: (v) => (!v || v.trim().length < 5) ? 'Informe um motivo com pelo menos 5 caracteres.' : null
+    });
+
+    if (!motivo) return;
+
+    const res = typeof window.revogarAssinaturaDigital === 'function'
+        ? await window.revogarAssinaturaDigital(assinaturaId, motivo)
+        : { ok: false, erro: 'Motor de assinatura não carregado.' };
+
+    if (!res || !res.ok) {
+        window.notificarConfig((res && res.erro) || 'Erro ao revogar assinatura.', 'error');
+        return;
+    }
+
+    window.notificarConfig(`Assinatura ${codigo} revogada e registrada na auditoria.`, 'success');
+    await window.renderizarAbaAssinaturas();
 };

@@ -185,6 +185,10 @@ async function iniciarSistemaAutorizado() {
         await window.carregarPermissoesUsuarioAtual();
     }
 
+    if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
+        window.atualizarIndicadorAssinaturaHeader();
+    }
+
     // Verifica se é usuário Global (SuperAdmin / Admin / Corporativo)
     const isGlobalUser = (
         window.currentUser.role === 'SuperAdmin' ||
@@ -339,6 +343,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.currentUser.cpf = dbUser.cpf || null;
         window.currentUser.email_corporativo = dbUser.email_corporativo || null;
         window.currentUser.cadastro_validado = !!dbUser.cadastro_validado;
+        window.currentUser.possui_pin_assinatura = !!(dbUser.pin_assinatura_hash && String(dbUser.pin_assinatura_hash).trim() !== '');
+        window.currentUser.assinatura_url = dbUser.assinatura_url || null;
         if (dbUser.cargo_id) window.currentUser.cargo_id = dbUser.cargo_id;
 
         if (dbUser.cargo_id && window.supabaseClient) {
