@@ -161,9 +161,9 @@
                                 ${status.possui_rubrica ? 'Salva' : 'Não cadastrada'}
                             </strong>
                         </button>
-                        <button type="button" class="sgc-sign-status-card" data-jump-tab="pendentes" title="Ver documentos aguardando assinatura">
+                        <button type="button" class="sgc-sign-status-card" data-jump-tab="pendentes" title="Ver documentos aguardando sua aprovação ou assinatura">
                             <span>Pendentes</span>
-                            <strong style="color:${pendentesCount > 0 ? '#fbbf24' : '#38bdf8'};">${pendentesCount} doc(s)</strong>
+                            <strong id="sgcCardCountPend" style="color:${pendentesCount > 0 ? '#fbbf24' : '#38bdf8'};">${pendentesCount} doc(s)</strong>
                         </button>
                     </div>
 
@@ -632,11 +632,31 @@
             }
         });
 
-        // ---- Aba Pendentes ----
+        // ---- Aba Pendentes (Tempo Real: Ordens de Compra + demais módulos) ----
+        const formatarMoedaPerfil = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+        const obterEstiloEtapaPend = (p) => {
+            const acao = String(p.acao_tipo || 'ASSINAR').toUpperCase();
+            const papel = String(p.papel_assinante || '').toUpperCase();
+            if (acao === 'APROVAR') {
+                return { cls: 'stage-aprovar', icon: 'fa-check-double', btnLabel: 'Aprovar Ordem', btnStyle: 'background:#0f766e; border-color:#14b8a6;' };
+            }
+            if (papel === 'SUPERVISOR') {
+                return { cls: 'stage-sup', icon: 'fa-signature', btnLabel: 'Assinar (Supervisor)', btnStyle: 'background:#0284c7; border-color:#38bdf8;' };
+            }
+            if (papel === 'COORDENADOR') {
+                return { cls: 'stage-coord', icon: 'fa-signature', btnLabel: 'Assinar (Coordenador)', btnStyle: 'background:#4f46e5; border-color:#818cf8;' };
+            }
+            if (papel === 'GERENTE') {
+                return { cls: 'stage-gerente', icon: 'fa-file-signature', btnLabel: 'Confirmar Assinatura', btnStyle: 'background:#7c3aed; border-color:#a855f7;' };
+            }
+            return { cls: 'stage-solic', icon: 'fa-signature', btnLabel: 'Assinar Agora', btnStyle: 'background:#7c3aed; border-color:#8b5cf6;' };
+        };
+
         const carregarAbaPendentes = async () => {
             const listaEl = document.getElementById('sgcListaPendentes');
             if (!listaEl) return;
-            listaEl.innerHTML = '<div style="color:#94a3b8; font-size:0.82rem; padding:14px; text-align:center;"><i class="fas fa-spinner fa-spin"></i> Buscando pendências...</div>';
+            listaEl.innerHTML = '<div style="color:#94a3b8; font-size:0.82rem; padding:14px; text-align:center;"><i class="fas fa-spinner fa-spin"></i> Buscando pendências em tempo real...</div>';
 
             const pends = await window.obterPendenciasAssinaturaUsuario(status.usuario_id);
             const pill = document.getElementById('sgcTabCountPend');
@@ -644,35 +664,103 @@
                 pill.textContent = String(pends.length);
                 pill.classList.toggle('alert', pends.length > 0);
             }
+            const cardPend = document.getElementById('sgcCardCountPend');
+            if (cardPend) {
+                cardPend.textContent = `${pends.length} doc(s)`;
+                cardPend.style.color = pends.length > 0 ? '#fbbf24' : '#38bdf8';
+            }
 
             if (pends.length === 0) {
                 listaEl.innerHTML = `
                     <div style="text-align:center; padding:26px 14px; color:#94a3b8; background:rgba(15,23,42,0.5); border-radius:10px; border:1px dashed rgba(148,163,184,0.2);">
                         <i class="fas fa-check-circle" style="font-size:1.6rem; color:#34d399; margin-bottom:8px; display:block;"></i>
                         <strong style="color:#e2e8f0; display:block; font-size:0.88rem;">Tudo em dia!</strong>
-                        <span style="font-size:0.78rem;">Você não possui documentos aguardando assinatura digital no momento.</span>
+                        <span style="font-size:0.78rem;">Você não possui documentos aguardando aprovação ou assinatura digital no momento.</span>
                     </div>`;
                 return;
             }
 
-            listaEl.innerHTML = pends.map((p, idx) => `
+            listaEl.innerHTML = pends.map((p, idx) => {
+                const st = obterEstiloEtapaPend(p);
+                const etapaTxt = p.etapa_label || `Assinar (${p.papel_assinante || 'Responsável'})`;
+                const valorHtml = (p.valor_total !== null && p.valor_total !== undefined)
+                    ? ` • <strong style="color:#38bdf8;">${formatarMoedaPerfil(p.valor_total)}</strong>`
+                    : '';
+                const urgHtml = p.prioridade === 'Urgente'
+                    ? ` <span class="sgc-pend-urgente">Urgente</span>`
+                    : '';
+                const dirHtml = p.direcionado_para
+                    ? `<div style="font-size:0.7rem; color:#fcd34d; margin-top:3px;"><i class="fas fa-user-tag"></i> Direcionado a: <strong>${esc(p.direcionado_para)}</strong></div>`
+                    : '';
+
+                return `
                 <div class="sgc-item-row pendente">
-                    <div style="flex:1; min-width:220px;">
-                        <div style="font-size:0.84rem; font-weight:700; color:#f8fafc;">${esc(p.titulo_documento)}</div>
-                        <div style="font-size:0.73rem; color:#94a3b8; margin-top:2px;">
-                            ${esc(p.documento_tipo)} #${esc(p.documento_id)} • Papel: <strong style="color:#fbbf24;">${esc(p.papel_assinante)}</strong> • Enviado em ${esc(fmtDataHora(p.criado_em))}
+                    <div style="flex:1; min-width:240px;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span class="sgc-pend-stage-pill ${st.cls}">
+                                <i class="fas ${st.icon}"></i> ${esc(etapaTxt)}
+                            </span>
+                            ${urgHtml}
                         </div>
+                        <div style="font-size:0.85rem; font-weight:700; color:#f8fafc;">${esc(p.titulo_documento)}</div>
+                        <div style="font-size:0.73rem; color:#94a3b8; margin-top:2px;">
+                            Solicitante: <strong style="color:#cbd5e1;">${esc(p.solicitante_nome || '—')}</strong>${valorHtml}
+                            ${p.filial_nome ? ` • ${esc(p.filial_nome)}` : ''} • ${esc(fmtDataHora(p.criado_em))}
+                        </div>
+                        ${dirHtml}
                     </div>
-                    <button type="button" class="btn-primary-green" data-assinar-pend="${idx}" style="padding:6px 13px; font-size:0.78rem; font-weight:700; background:#7c3aed; border-color:#8b5cf6;">
-                        <i class="fas fa-signature"></i> Assinar Agora
-                    </button>
-                </div>
-            `).join('');
+                    <div class="sgc-pend-actions">
+                        ${String(p.documento_tipo || '').toUpperCase() === 'ORDEM_COMPRA' ? `
+                            <button type="button" class="btn-secondary-dark" data-abrir-pend="${idx}" style="padding:6px 10px; font-size:0.76rem;" title="Abrir ficha completa da ordem">
+                                <i class="fas fa-eye"></i> Ver Ficha
+                            </button>
+                        ` : ''}
+                        <button type="button" class="btn-primary-green" data-assinar-pend="${idx}" style="padding:6px 13px; font-size:0.77rem; font-weight:700; ${st.btnStyle}">
+                            <i class="fas ${st.icon}"></i> ${esc(st.btnLabel)}
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            listaEl.querySelectorAll('[data-abrir-pend]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const p = pends[Number(btn.getAttribute('data-abrir-pend'))];
+                    if (p && typeof window.abrirDocumentoPendenteNoModulo === 'function') {
+                        await window.abrirDocumentoPendenteNoModulo(p);
+                    }
+                });
+            });
 
             listaEl.querySelectorAll('[data-assinar-pend]').forEach(btn => {
                 btn.addEventListener('click', async () => {
                     const p = pends[Number(btn.getAttribute('data-assinar-pend'))];
                     if (!p) return;
+
+                    const docTipo = String(p.documento_tipo || '').toUpperCase();
+                    const acaoTipo = String(p.acao_tipo || 'ASSINAR').toUpperCase();
+                    const papel = String(p.papel_assinante || '').toUpperCase();
+
+                    if (docTipo === 'ORDEM_COMPRA') {
+                        const ocId = Number(p.documento_id);
+                        if (acaoTipo === 'APROVAR' && typeof window.aprovarOcGerente === 'function') {
+                            await window.aprovarOcGerente(ocId);
+                        } else if (papel === 'SOLICITANTE' && typeof window.assinarOcComoSolicitante === 'function') {
+                            await window.assinarOcComoSolicitante(ocId);
+                        } else if (papel === 'SUPERVISOR' && typeof window.assinarOcComoSupervisor === 'function') {
+                            await window.assinarOcComoSupervisor(ocId);
+                        } else if (papel === 'COORDENADOR' && typeof window.assinarOcComoCoordenador === 'function') {
+                            await window.assinarOcComoCoordenador(ocId);
+                        } else if (papel === 'GERENTE' && typeof window.assinarOcComoGerente === 'function') {
+                            await window.assinarOcComoGerente(ocId);
+                        } else {
+                            notificar('Módulo de Ordens de Compra não carregado. Clique em "Ver Ficha".', 'warning');
+                            return;
+                        }
+                        await window.atualizarIndicadorAssinaturaHeader();
+                        await carregarAbaPendentes();
+                        return;
+                    }
+
                     const res = await window.solicitarAssinaturaDigital({
                         moduloId: p.modulo_id,
                         documentoTipo: p.documento_tipo,
@@ -684,6 +772,7 @@
                     });
                     if (res && res.codigo_verificacao) {
                         notificar(`Documento assinado! Código: ${res.codigo_verificacao}`, 'success');
+                        await window.atualizarIndicadorAssinaturaHeader();
                         await carregarAbaPendentes();
                     }
                 });
@@ -1010,8 +1099,8 @@
                     <div class="sgc-home-assinatura-banner-text">
                         <i class="fas fa-file-signature" style="font-size:1.25rem; color:#fbbf24;"></i>
                         <div>
-                            <strong>Você tem ${pendentes} documento(s) aguardando assinatura digital</strong>
-                            <span>Revise e assine com seu PIN pessoal diretamente na caixa de pendentes.</span>
+                            <strong>Você tem ${pendentes} documento(s) aguardando aprovação ou assinatura</strong>
+                            <span>Revise, aprove ou assine com seu PIN pessoal diretamente na caixa de pendentes.</span>
                         </div>
                     </div>
                     <button type="button" class="sgc-home-assinatura-btn" style="background:#d97706; border-color:#f59e0b;" onclick="window.abrirModalMinhaAssinatura('pendentes')">

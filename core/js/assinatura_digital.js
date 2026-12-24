@@ -285,14 +285,31 @@
     };
 
     // ==================== CONSULTAS DE STATUS, PENDÊNCIAS E VERIFICAÇÃO ====================
+    function obterFilialContextoAtivaAssinatura() {
+        if (!window.currentUser) return null;
+        const raw = window.currentUser.filial_id;
+        if (raw === null || raw === undefined || raw === '' || raw === 'CENTRAL') return null;
+        const n = parseInt(String(raw), 10);
+        return isNaN(n) ? null : n;
+    }
+
     window.obterStatusAssinaturaUsuario = async function(userId = null) {
         const uid = userId || (window.currentUser ? window.currentUser.id : null);
         if (!uid || !window.supabaseClient) return null;
+        const filialCtx = obterFilialContextoAtivaAssinatura();
         try {
             const { data, error } = await window.supabaseClient.rpc('sgc_status_assinatura_usuario', {
-                p_usuario_id: Number(uid)
+                p_usuario_id: Number(uid),
+                p_filial_contexto: filialCtx
             });
-            if (error) throw error;
+            if (error) {
+                // Fallback caso a RPC ainda esteja na assinatura antiga de 1 parâmetro
+                const fb = await window.supabaseClient.rpc('sgc_status_assinatura_usuario', {
+                    p_usuario_id: Number(uid)
+                });
+                if (fb.error) throw fb.error;
+                return fb.data || null;
+            }
             return data || null;
         } catch (e) {
             console.warn('[ASSINATURA] Erro ao consultar status:', e.message || e);
@@ -412,6 +429,19 @@
     window.obterPendenciasAssinaturaUsuario = async function(userId = null) {
         const uid = userId || (window.currentUser ? window.currentUser.id : null);
         if (!uid || !window.supabaseClient) return [];
+        const filialCtx = obterFilialContextoAtivaAssinatura();
+        try {
+            const { data, error } = await window.supabaseClient.rpc('sgc_listar_pendencias_usuario', {
+                p_usuario_id: Number(uid),
+                p_filial_contexto: filialCtx
+            });
+            if (!error && data && data.ok && Array.isArray(data.pendencias)) {
+                return data.pendencias;
+            }
+        } catch (eRpc) {
+            console.warn('[ASSINATURA] Fallback para tabela assinaturas_pendencias:', eRpc.message || eRpc);
+        }
+
         try {
             const { data, error } = await window.supabaseClient
                 .from('assinaturas_pendencias')
@@ -424,6 +454,23 @@
         } catch (e) {
             console.warn('[ASSINATURA] Erro ao buscar pendências:', e.message || e);
             return [];
+        }
+    };
+
+    window.abrirDocumentoPendenteNoModulo = async function(pend) {
+        if (!pend) return;
+        const modalPerfil = document.getElementById('sgcModalMinhaAssinatura');
+        if (modalPerfil) modalPerfil.remove();
+
+        const moduloAlvo = String(pend.modulo_id || '').trim();
+        if (moduloAlvo && window.__paginaAtualSGC !== moduloAlvo && typeof window.navegarPara === 'function') {
+            await window.navegarPara(moduloAlvo);
+        }
+
+        if (String(pend.documento_tipo || '').toUpperCase() === 'ORDEM_COMPRA' && typeof window.abrirFichaOc === 'function') {
+            setTimeout(() => {
+                window.abrirFichaOc(Number(pend.documento_id));
+            }, 220);
         }
     };
 

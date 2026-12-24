@@ -893,3 +893,44 @@ button.sgc-sign-status-card:hover {
     object-fit: contain;
     filter: grayscale(100%) contrast(120%);
 }
+
+/* ==================== FASE 4.6: PENDÊNCIAS EM TEMPO REAL ==================== */
+.swal2-container {
+    z-index: 10120 !important;
+}
+
+.sgc-pend-stage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+}
+
+.sgc-pend-stage-pill.stage-solic   { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4); }
+.sgc-pend-stage-pill.stage-sup     { background: rgba(14, 165, 233, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+.sgc-pend-stage-pill.stage-coord   { background: rgba(99, 102, 241, 0.16); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.4); }
+.sgc-pend-stage-pill.stage-aprovar { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+.sgc-pend-stage-pill.stage-gerente { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
+
+.sgc-pend-urgente {
+    background: rgba(244, 63, 94, 0.2);
+    color: #fb7185;
+    border: 1px solid rgba(244, 63, 94, 0.45);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.63rem;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.sgc-pend-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}

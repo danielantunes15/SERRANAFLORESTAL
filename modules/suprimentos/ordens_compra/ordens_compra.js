@@ -890,6 +890,9 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
 
         window.fecharModalOrdemCompra();
         await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
+            window.atualizarIndicadorAssinaturaHeader();
+        }
 
         if (assinarAposSalvar && ordemSalvaId && typeof window.assinarOcComoSolicitante === 'function') {
             await window.assinarOcComoSolicitante(ordemSalvaId);
@@ -1628,6 +1631,9 @@ window.excluirOrdemCompra = async function (id) {
 
         notificarOc('Ordem excluída com sucesso.', 'success');
         await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
+            window.atualizarIndicadorAssinaturaHeader();
+        }
     } catch (err) {
         notificarOc('Erro ao excluir: ' + err.message, 'error');
     }

@@ -701,7 +701,8 @@
                 : 'encaminhada para aprovação do Gerente');
 
         notificar(`Ordem ${oc.numero_ordem} assinada e ${msgDestino}!`, 'success');
-        await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') await window.atualizarIndicadorAssinaturaHeader();
+        if (window.__paginaAtualSGC === 'suprimentos_ordens' && typeof window.carregarOrdensCompra === 'function') await window.carregarOrdensCompra();
         if (document.getElementById('modalFichaOc')?.classList.contains('aberto')) {
             await window.abrirFichaOc(oc.id);
         }
@@ -774,7 +775,8 @@
             : 'encaminhada para aprovação do Gerente';
 
         notificar(`Ordem ${oc.numero_ordem} assinada pelo Supervisor e ${proxTxt}!`, 'success');
-        await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') await window.atualizarIndicadorAssinaturaHeader();
+        if (window.__paginaAtualSGC === 'suprimentos_ordens' && typeof window.carregarOrdensCompra === 'function') await window.carregarOrdensCompra();
         if (document.getElementById('modalFichaOc')?.classList.contains('aberto')) {
             await window.abrirFichaOc(oc.id);
         }
@@ -815,7 +817,8 @@
         if (!assinatura || !assinatura.codigo_verificacao) return;
 
         notificar(`Ordem ${oc.numero_ordem} assinada pelo Coordenador e enviada para aprovação do Gerente!`, 'success');
-        await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') await window.atualizarIndicadorAssinaturaHeader();
+        if (window.__paginaAtualSGC === 'suprimentos_ordens' && typeof window.carregarOrdensCompra === 'function') await window.carregarOrdensCompra();
         if (document.getElementById('modalFichaOc')?.classList.contains('aberto')) {
             await window.abrirFichaOc(oc.id);
         }
@@ -931,7 +934,9 @@
                 await window.atualizarIndicadorAssinaturaHeader();
             }
 
-            await window.carregarOrdensCompra();
+            if (window.__paginaAtualSGC === 'suprimentos_ordens' && typeof window.carregarOrdensCompra === 'function') {
+                await window.carregarOrdensCompra();
+            }
             if (document.getElementById('modalFichaOc')?.classList.contains('aberto')) {
                 await window.abrirFichaOc(oc.id);
             }
@@ -1001,7 +1006,8 @@
         if (!assinatura || !assinatura.codigo_verificacao) return;
 
         notificar(`Ordem ${oc.numero_ordem} confirmada e assinada digitalmente! Status atualizado para Aprovada.`, 'success');
-        await window.carregarOrdensCompra();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') await window.atualizarIndicadorAssinaturaHeader();
+        if (window.__paginaAtualSGC === 'suprimentos_ordens' && typeof window.carregarOrdensCompra === 'function') await window.carregarOrdensCompra();
         if (document.getElementById('modalFichaOc')?.classList.contains('aberto')) {
             await window.abrirFichaOc(oc.id);
         }
