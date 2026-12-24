@@ -128,6 +128,22 @@ function calcularIntervaloMensal(ano, mes, diaInicio, diaFim) {
     return { inicio, fim };
 }
 
+function obterIntervaloMensalVigente(dataBase, diaInicio, diaFim) {
+    const hojeTs = new Date(dataBase.getFullYear(), dataBase.getMonth(), dataBase.getDate()).getTime();
+    // Testa mês atual, próximo e anterior para cobrir ciclos que viram o mês (ex: 25 a 24) ou mês fechado (1 a 31)
+    const offsets = [0, 1, -1];
+    for (const offset of offsets) {
+        const ref = new Date(dataBase.getFullYear(), dataBase.getMonth() + offset, 1);
+        const intervalo = calcularIntervaloMensal(ref.getFullYear(), ref.getMonth(), diaInicio, diaFim);
+        const iniTs = new Date(intervalo.inicio.getFullYear(), intervalo.inicio.getMonth(), intervalo.inicio.getDate()).getTime();
+        const fimTs = new Date(intervalo.fim.getFullYear(), intervalo.fim.getMonth(), intervalo.fim.getDate(), 23, 59, 59, 999).getTime();
+        if (hojeTs >= iniTs && hojeTs <= fimTs) {
+            return intervalo;
+        }
+    }
+    return calcularIntervaloMensal(dataBase.getFullYear(), dataBase.getMonth(), diaInicio, diaFim);
+}
+
 function calcularIntervalosQuinzenais(ano, mes, diaQ1, diaQ2) {
     const d1 = parseInt(diaQ1, 10) || 5;
     const d2 = parseInt(diaQ2, 10) || 20;
@@ -398,6 +414,23 @@ window.initProducaoFrota = async function() {
         }
 
         aplicarDatasNosInputs(select.value);
+
+        // Se um modelo for quinzenal e o outro mensal, garante que o lado mensal respeite o ciclo vigente de HOJE
+        if (tipoPeriodoTransp !== tipoPeriodoCarreg) {
+            if (tipoPeriodoCarreg === 'mensal') {
+                const cicloAtualCarreg = obterIntervaloMensalVigente(hoje, diaCorteCarreg1, diaCorteCarreg2);
+                const elIniC = document.getElementById('dataInicioCarreg');
+                const elFimC = document.getElementById('dataFimCarreg');
+                if (elIniC) elIniC.value = formatarDataChave(cicloAtualCarreg.inicio);
+                if (elFimC) elFimC.value = formatarDataChave(cicloAtualCarreg.fim);
+            } else if (tipoPeriodoTransp === 'mensal') {
+                const cicloAtualTransp = obterIntervaloMensalVigente(hoje, diaCorte1, diaCorte2);
+                const elIniT = document.getElementById('dataInicioTransp');
+                const elFimT = document.getElementById('dataFimTransp');
+                if (elIniT) elIniT.value = formatarDataChave(cicloAtualTransp.inicio);
+                if (elFimT) elFimT.value = formatarDataChave(cicloAtualTransp.fim);
+            }
+        }
     }
 
     function aplicarDatasNosInputs(valorSelect) {
