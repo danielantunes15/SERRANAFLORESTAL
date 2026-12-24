@@ -13,7 +13,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <button onclick="abrirModalAdvertenciaRH()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+            <button id="btnNovaAdvertenciaRH" data-permissao="rh_advertencias:criar" onclick="abrirModalAdvertenciaRH()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
                 <i class="fas fa-plus-circle"></i> Nova Abordagem / Medida
             </button>
             <button onclick="exportarAdvertenciasRHExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
@@ -79,7 +79,7 @@
 
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
             <div>
-                <p class="text-[11px] uppercase tracking-wider text-fuchsia-400 font-bold">Pend. Assinatura</p>
+                <p class="text-[11px] uppercase tracking-wider text-fuchsia-400 font-bold">Pend. Aprov./Assin.</p>
                 <p id="rhAdvKpiPendentes" class="text-2xl font-extrabold text-white mt-1">0</p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-fuchsia-400">
@@ -105,7 +105,7 @@
     <!-- ABA 1: ABORDAGENS & MEDIDAS DISCIPLINARES                 -->
     <!-- ========================================================= -->
     <div id="abaAdvRegistrosRH" class="space-y-4">
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
             <div class="lg:col-span-2">
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador, Código ou Desvio</label>
                 <input type="text" id="rhAdvBusca" oninput="renderizarTabelaAdvertenciasRH()" placeholder="Nome, matrícula, DVS - 001, placa..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
@@ -121,7 +121,7 @@
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Nível de Aplicação</label>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Medida Aplicada</label>
                 <select id="rhAdvFiltroNivel" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                     <option value="">Todos os Níveis</option>
                     <option value="Orientação Educativa Notificada">Orientação Educativa Notificada</option>
@@ -132,7 +132,20 @@
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Status Assinatura</label>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Fluxo Aprovação</label>
+                <select id="rhAdvFiltroAprovacao" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todos os Status</option>
+                    <option value="Rascunho">Rascunho</option>
+                    <option value="Aguardando Supervisor">Aguardando Supervisor</option>
+                    <option value="Aguardando Coordenador">Aguardando Coordenador</option>
+                    <option value="Aguardando Aprovação">Aguardando Aprovação (Gerente)</option>
+                    <option value="Aguardando Assinatura">Aguardando Assinatura (PIN)</option>
+                    <option value="Aprovada">Aprovada / Liberada</option>
+                    <option value="Reprovada">Reprovada / Devolvida</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Ciência Colab.</label>
                 <select id="rhAdvFiltroAssinatura" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                     <option value="">Todos</option>
                     <option value="Pendente Assinatura">Pendente Assinatura</option>
@@ -157,13 +170,14 @@
                             <th class="px-4 py-3 text-center">Natureza</th>
                             <th class="px-4 py-3 text-center">Ocorr.</th>
                             <th class="px-4 py-3">Medida Aplicada</th>
-                            <th class="px-4 py-3 text-center">Assinatura / PDF</th>
+                            <th class="px-4 py-3 text-center">Aprovação / Fluxo</th>
+                            <th class="px-4 py-3 text-center">Ciência Colab. / PDF</th>
                             <th class="px-4 py-3 text-right">Ações</th>
                         </tr>
                     </thead>
                     <tbody id="rhAdvTbody" class="divide-y divide-slate-800">
                         <tr>
-                            <td colspan="8" class="p-8 text-center text-slate-400">Carregando registros disciplinares...</td>
+                            <td colspan="9" class="p-8 text-center text-slate-400">Carregando registros disciplinares...</td>
                         </tr>
                     </tbody>
                 </table>
@@ -194,7 +208,7 @@
                     <option value="Gravíssima|Nível 1">Gravíssima - Nível 1</option>
                     <option value="Gravíssima|Nível 2">Gravíssima - Nível 2</option>
                 </select>
-                <button onclick="abrirModalItemMatrizRH()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <button data-permissao="rh_advertencias:criar" onclick="abrirModalItemMatrizRH()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
                     <i class="fas fa-plus"></i> Novo Desvio
                 </button>
             </div>
@@ -346,8 +360,8 @@
             <!-- Responsáveis e Testemunhas -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Gestor / Aplicador</label>
-                    <input type="text" id="rhAdvAplicadoPor" placeholder="Nome do líder/RH" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Aplicador / Emissor (Usuário Logado) *</label>
+                    <input type="text" id="rhAdvAplicadoPor" readonly class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 font-semibold" title="Preenchido automaticamente com o usuário autenticado">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Testemunha 1 (Opcional)</label>
@@ -359,6 +373,37 @@
                 </div>
             </div>
 
+            <!-- Alçada de Aprovação e Assinaturas Digitais (4 Níveis) -->
+            <div class="bg-slate-950/70 border border-fuchsia-500/30 rounded-xl p-4 space-y-3">
+                <div class="text-xs font-bold text-fuchsia-300 uppercase tracking-wider">
+                    <i class="fas fa-signature mr-1"></i> Alçada de Aprovação &amp; Assinatura Digital
+                </div>
+                <input type="hidden" id="rhAdvExigeCoordenador" value="0">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Supervisor Responsável</label>
+                        <select id="rhAdvSupervisorDestino" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="">Qualquer Supervisor da Filial</option>
+                        </select>
+                    </div>
+                    <div id="rhAdvCampoCoordenadorWrap" class="hidden">
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Coordenador da Filial</label>
+                        <select id="rhAdvCoordenadorDestino" onchange="atualizarResumoFluxoModalAdv()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="__SEM_COORD__">Sem Coordenador na filial</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Gerente / Aprovador Responsável</label>
+                        <select id="rhAdvGerenteDestino" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                            <option value="">Qualquer Gerente / Aprovador</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="rhAdvResumoFluxoModal" class="text-[11.5px] text-slate-300 bg-fuchsia-500/10 border border-fuchsia-500/25 rounded-lg px-3 py-2">
+                    <i class="fas fa-shield-alt text-fuchsia-400 mr-1.5"></i><strong>Fluxo da Filial:</strong> 1º Aplicador (PIN) → 2º Supervisor (PIN) → 3º Gerente (Aprovação + PIN).
+                </div>
+            </div>
+
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Observações Internas (RH / Comitê)</label>
                 <input type="text" id="rhAdvObs" placeholder="Observações adicionais..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
@@ -367,12 +412,15 @@
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
                 <p class="text-[11px] text-slate-400">
                     <i class="fas fa-info-circle text-amber-400 mr-1"></i>
-                    Após salvar, será exibida a opção para imprimir a Carta e você poderá importar o PDF assinado diretamente na lista.
+                    Salve e assine com seu PIN para encaminhar na alçada hierárquica. Depois de aprovada, imprima a Carta e anexe o PDF assinado pelo colaborador.
                 </p>
-                <div class="flex items-center gap-2 ml-auto">
+                <div class="flex flex-wrap items-center gap-2 ml-auto">
                     <button type="button" onclick="fecharModalAdvertenciaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
-                    <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg">
-                        <i class="fas fa-save mr-1"></i> Salvar Registro
+                    <button type="submit" id="btnSalvarAdvRascunho" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-sm font-semibold rounded-lg">
+                        <i class="fas fa-save mr-1"></i> Salvar Rascunho
+                    </button>
+                    <button type="button" id="btnSalvarEAssinarAdv" onclick="salvarAdvertenciaRH(null, true)" class="px-5 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold rounded-lg">
+                        <i class="fas fa-signature mr-1"></i> Salvar e Assinar (Aplicador)
                     </button>
                 </div>
             </div>
@@ -454,5 +502,43 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: FICHA DA MEDIDA DISCIPLINAR, APROVAÇÃO & ASSINATURAS -->
+<!-- ========================================================= -->
+<div id="modalFichaAdvertenciaRH" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4" onclick="if(event.target === this) fecharFichaAdvertenciaRH()">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-4xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/70">
+            <div class="min-w-0">
+                <h3 id="fichaAdvTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-gavel text-amber-400"></i> Detalhes da Medida Disciplinar
+                </h3>
+                <p id="fichaAdvSubtitulo" class="text-xs text-slate-400 mt-0.5 truncate"></p>
+            </div>
+            <button type="button" onclick="fecharFichaAdvertenciaRH()" class="text-slate-400 hover:text-white text-xl px-2">&times;</button>
+        </div>
+
+        <div id="fichaAdvConteudo" class="p-5 space-y-4 overflow-y-auto flex-1">
+            <!-- Preenchido dinamicamente -->
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-950/70">
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnPdfAdvFicha" class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-upload"></i> Importar PDF Assinado
+                </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="fecharFichaAdvertenciaRH()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg">Fechar</button>
+                <button type="button" id="btnEditarAdvFicha" onclick="editarAdvDaFichaRH()" class="px-3.5 py-1.5 bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-edit"></i> Editar
+                </button>
+                <button type="button" onclick="imprimirAdvDaFichaRH()" class="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-print"></i> Imprimir Carta / PDF
+                </button>
+            </div>
+        </div>
     </div>
 </div>

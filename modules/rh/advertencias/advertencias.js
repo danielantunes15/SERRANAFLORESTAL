@@ -4,7 +4,7 @@ import {
     advState,
     escapeHtml,
     carregarDadosIniciaisDB
-} from './advertencias_core.js';
+} from './advertencias_core.js?v=4.0.0';
 
 import {
     preencherSelectColaboradores,
@@ -22,7 +22,7 @@ import {
     fecharModalAdvertenciaRH,
     salvarAdvertenciaRH,
     excluirAdvertenciaRH
-} from './advertencias_registros.js';
+} from './advertencias_registros.js?v=4.0.0';
 
 import {
     renderizarTabelaMatrizRH,
@@ -31,12 +31,28 @@ import {
     fecharModalItemMatrizRH,
     salvarItemMatrizRH,
     excluirItemMatrizRH
-} from './advertencias_matriz.js';
+} from './advertencias_matriz.js?v=4.0.0';
 
 import {
     imprimirTermoAdvertenciaRH,
     exportarAdvertenciasRHExcel
-} from './advertencias_carta.js';
+} from './advertencias_carta.js?v=4.0.0';
+
+import {
+    obterNiveisAdv,
+    carregarAlcadaAdv,
+    atualizarResumoFluxoModalAdv,
+    abrirFichaAdvertenciaRH,
+    fecharFichaAdvertenciaRH,
+    editarAdvDaFichaRH,
+    imprimirAdvDaFichaRH,
+    assinarAdvComoSolicitante,
+    assinarAdvComoSupervisor,
+    assinarAdvComoCoordenador,
+    aprovarAdvGerente,
+    assinarAdvComoGerente,
+    reprovarAdvWorkflow
+} from './advertencias_workflow.js?v=4.0.0';
 
 function mudarAbaAdvertenciasRH(aba) {
     const divReg = document.getElementById('abaAdvRegistrosRH');
@@ -61,7 +77,7 @@ function mudarAbaAdvertenciasRH(aba) {
 async function carregarAdvertenciasRH() {
     const tbody = document.getElementById('rhAdvTbody');
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando medidas disciplinares e matriz...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando medidas disciplinares e matriz...</td></tr>';
     }
 
     try {
@@ -78,7 +94,7 @@ async function carregarAdvertenciasRH() {
     } catch (err) {
         console.error('[RH Advertências] Erro ao carregar:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-red-400">Erro ao carregar dados: ${escapeHtml(err.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-red-400">Erro ao carregar dados: ${escapeHtml(err.message)}</td></tr>`;
         }
     }
 }
@@ -87,7 +103,7 @@ async function initRHAdvertencias() {
     await carregarAdvertenciasRH();
 }
 
-// Expõe estado e handlers globalmente para compatibilidade com o HTML e o roteador
+// Expõe estado e handlers globalmente para compatibilidade com o HTML, roteador e Central de Pendências
 Object.assign(window, {
     __rhAdvState: advState,
     initRHAdvertencias,
@@ -112,5 +128,18 @@ Object.assign(window, {
     salvarItemMatrizRH,
     excluirItemMatrizRH,
     imprimirTermoAdvertenciaRH,
-    exportarAdvertenciasRHExcel
+    exportarAdvertenciasRHExcel,
+    obterNiveisAdv,
+    carregarAlcadaAdv,
+    atualizarResumoFluxoModalAdv,
+    abrirFichaAdvertenciaRH,
+    fecharFichaAdvertenciaRH,
+    editarAdvDaFichaRH,
+    imprimirAdvDaFichaRH,
+    assinarAdvComoSolicitante,
+    assinarAdvComoSupervisor,
+    assinarAdvComoCoordenador,
+    aprovarAdvGerente,
+    assinarAdvComoGerente,
+    reprovarAdvWorkflow
 });

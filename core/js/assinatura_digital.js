@@ -467,10 +467,15 @@
             await window.navegarPara(moduloAlvo);
         }
 
-        if (String(pend.documento_tipo || '').toUpperCase() === 'ORDEM_COMPRA' && typeof window.abrirFichaOc === 'function') {
+        const docTipo = String(pend.documento_tipo || '').toUpperCase();
+        if (docTipo === 'ORDEM_COMPRA' && typeof window.abrirFichaOc === 'function') {
             setTimeout(() => {
                 window.abrirFichaOc(Number(pend.documento_id));
             }, 220);
+        } else if (docTipo === 'ADVERTENCIA' && typeof window.abrirFichaAdvertenciaRH === 'function') {
+            setTimeout(() => {
+                window.abrirFichaAdvertenciaRH(Number(pend.documento_id));
+            }, 240);
         }
     };
 
@@ -717,17 +722,19 @@
             }
 
             if (documentoTipo !== 'TESTE_VALIDACAO') {
-                if (documentoTipo === 'ORDEM_COMPRA' && ['SOLICITANTE', 'SUPERVISOR', 'COORDENADOR', 'GERENTE'].includes(papelAssinante)) {
-                    const niveisOc = typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : null;
+                if (['ORDEM_COMPRA', 'ADVERTENCIA'].includes(documentoTipo) && ['SOLICITANTE', 'SUPERVISOR', 'COORDENADOR', 'GERENTE'].includes(papelAssinante)) {
+                    const niveisDoc = documentoTipo === 'ORDEM_COMPRA'
+                        ? (typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : null)
+                        : (typeof window.obterNiveisAdv === 'function' ? window.obterNiveisAdv() : null);
                     let permitidoPapel = true;
-                    if (niveisOc) {
-                        if (papelAssinante === 'SOLICITANTE') permitidoPapel = niveisOc.assinarSolicitante;
-                        else if (papelAssinante === 'SUPERVISOR') permitidoPapel = niveisOc.assinarSupervisor;
-                        else if (papelAssinante === 'COORDENADOR') permitidoPapel = niveisOc.assinarCoordenador;
-                        else if (papelAssinante === 'GERENTE') permitidoPapel = niveisOc.assinarGerente;
+                    if (niveisDoc) {
+                        if (papelAssinante === 'SOLICITANTE') permitidoPapel = niveisDoc.assinarSolicitante;
+                        else if (papelAssinante === 'SUPERVISOR') permitidoPapel = niveisDoc.assinarSupervisor;
+                        else if (papelAssinante === 'COORDENADOR') permitidoPapel = niveisDoc.assinarCoordenador;
+                        else if (papelAssinante === 'GERENTE') permitidoPapel = niveisDoc.assinarGerente;
                     }
                     if (!permitidoPapel) {
-                        notificar(`Seu cargo/perfil não possui permissão para assinar como ${papelAssinante} em Ordens de Compra.`, 'error');
+                        notificar(`Seu cargo/perfil não possui permissão para assinar como ${papelAssinante} neste documento.`, 'error');
                         resolve(null);
                         return;
                     }

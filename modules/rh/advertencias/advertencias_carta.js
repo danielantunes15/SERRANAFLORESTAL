@@ -7,11 +7,19 @@ import {
     dataPorExtenso,
     escapeHtml,
     getAdvertenciasFiltradas
-} from './advertencias_core.js';
+} from './advertencias_core.js?v=4.0.0';
+import { renderizarBlocoAssinaturasEmpresaImpressaoAdv } from './advertencias_workflow.js?v=4.0.0';
 
-export function imprimirTermoAdvertenciaRH(id) {
+export async function imprimirTermoAdvertenciaRH(id) {
     const reg = advState.advertencias.find(a => String(a.id) === String(id));
     if (!reg) return;
+
+    const assinaturas = typeof window.obterAssinaturasDocumento === 'function'
+        ? await window.obterAssinaturasDocumento('ADVERTENCIA', String(reg.id), false)
+        : [];
+    const blocoDigitaisHtml = renderizarBlocoAssinaturasEmpresaImpressaoAdv(reg, assinaturas);
+    const isMinuta = Boolean(reg.status_aprovacao && reg.status_aprovacao !== 'Aprovada');
+    const logoUrl = new URL('assets/logo.png', window.location.href).href;
 
     const nivel = String(reg.nivel_aplicacao || '');
     const cidade = reg.cidade_emissao || 'Mucuri/BA';
@@ -78,9 +86,21 @@ export function imprimirTermoAdvertenciaRH(id) {
                 @page { size: A4; margin: 18mm 20mm; }
                 body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12.5px; line-height: 1.6; margin: 0; padding: 28px 42px; background: #fff; }
                 .no-print { text-align: right; margin-bottom: 16px; }
-                .no-print button { padding: 8px 16px; background: #059669; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
-                .topo-logo { text-align: left; margin-bottom: 10px; }
-                .topo-logo img { height: 44px; }
+                .no-print button { padding: 8px 16px; background: #1e293b; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+                .topo-logo { text-align: left; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+                .topo-logo img { height: 44px; filter: grayscale(100%) contrast(1.15); }
+                .minuta-banner { border: 1.5px dashed #334155; padding: 6px 10px; text-align: center; font-size: 10.5px; font-weight: bold; letter-spacing: 0.5px; color: #334155; margin-bottom: 14px; text-transform: uppercase; }
+                .bloco-assinaturas-digitais { margin-top: 24px; padding-top: 10px; border-top: 1.5px solid #111; page-break-inside: avoid; }
+                .bloco-dig-titulo { font-size: 9.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 10px; color: #111; }
+                .sigs-digitais-grid { display: grid; gap: 14px; text-align: center; }
+                .sig-digital-col { display: flex; flex-direction: column; justify-content: flex-end; }
+                .sig-rubrica-slot { height: 48px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+                .sig-rubrica-img { max-height: 46px; max-width: 100%; object-fit: contain; filter: grayscale(100%) contrast(125%); }
+                .sig-pending-txt { font-size: 8.5px; color: #555; font-style: italic; }
+                .sig-line-sm { border-top: 1px solid #111; padding-top: 4px; font-size: 10px; font-weight: bold; color: #111; }
+                .sig-sub-sm { font-size: 9px; color: #222; line-height: 1.3; }
+                .sig-code-sm { font-family: monospace; font-size: 8px; color: #444; margin-top: 3px; padding-top: 3px; border-top: 1px dashed #bbb; line-height: 1.25; }
+                .bloco-dig-rodape { margin-top: 8px; font-size: 8.5px; color: #444; text-align: center; }
                 .titulo { text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 0.6px; margin: 6px 0 22px 0; text-transform: uppercase; }
                 .data-local { margin: 0 0 20px 0; }
                 .destinatario { margin: 0 0 18px 0; line-height: 1.5; }
@@ -106,8 +126,11 @@ export function imprimirTermoAdvertenciaRH(id) {
             </div>
 
             <div class="topo-logo">
-                <img src="assets/logo.png" alt="Serranalog Florestal" onerror="this.style.display='none'">
+                <img src="${logoUrl}" alt="Serranalog Florestal" onerror="this.style.display='none'">
+                <span style="font-size:10px; color:#444; font-family:monospace;">Protocolo RH #${reg.id} • ${escapeHtml(reg.codigo_desvio || '')}</span>
             </div>
+
+            ${isMinuta ? `<div class="minuta-banner">MINUTA — AGUARDANDO CONCLUSÃO DA APROVAÇÃO E ASSINATURA DIGITAL GERENCIAL (${escapeHtml(reg.status_aprovacao)})</div>` : ''}
 
             <div class="titulo">${tituloCarta}</div>
 
@@ -139,16 +162,26 @@ export function imprimirTermoAdvertenciaRH(id) {
                 Segurança no trânsito é um direito de todos. Pratique uma direção segura!
             </p>
 
-            <div class="assinaturas-principais">
-                <div class="linha-ass">
-                    <strong>Serranalog Florestal LTDA</strong><br>
-                    CNPJ nº 64.120.338/0001-60
+            ${blocoDigitaisHtml ? `
+                ${blocoDigitaisHtml}
+                <div style="max-width: 340px; margin: 36px auto 0 auto; text-align: center;">
+                    <div class="linha-ass">
+                        <strong>${nomeColabNormal}</strong><br>
+                        CPF: ${cpfFormatado} — Ciência do(a) Colaborador(a)
+                    </div>
                 </div>
-                <div class="linha-ass">
-                    <strong>${nomeColabNormal}</strong><br>
-                    CPF: ${cpfFormatado}
+            ` : `
+                <div class="assinaturas-principais">
+                    <div class="linha-ass">
+                        <strong>Serranalog Florestal LTDA</strong><br>
+                        CNPJ nº 64.120.338/0001-60
+                    </div>
+                    <div class="linha-ass">
+                        <strong>${nomeColabNormal}</strong><br>
+                        CPF: ${cpfFormatado}
+                    </div>
                 </div>
-            </div>
+            `}
 
             <div class="bloco-testemunhas">
                 <h4>TESTEMUNHAS:</h4>

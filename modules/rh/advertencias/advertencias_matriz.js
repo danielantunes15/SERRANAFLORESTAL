@@ -6,7 +6,8 @@ import {
     getBadgeNatureza,
     salvarItemMatrizDB,
     excluirItemMatrizDB
-} from './advertencias_core.js';
+} from './advertencias_core.js?v=4.0.0';
+import { obterNiveisAdv } from './advertencias_workflow.js?v=4.0.0';
 
 export function renderizarTabelaMatrizRH() {
     const tbody = document.getElementById('rhMatrizTbody');
@@ -54,12 +55,8 @@ export function renderizarTabelaMatrizRH() {
             <td class="px-2 py-2.5 text-center">${celNivel(m.nivel_4_suspensao, 'bg-orange-500/20 text-orange-300 border border-orange-500/30')}</td>
             <td class="px-2 py-2.5 text-center">${celNivel(m.nivel_5_rescisao, 'bg-red-600/25 text-red-300 border border-red-500/40')}</td>
             <td class="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
-                <button onclick="abrirModalItemMatrizRH(${m.id})" class="px-2 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs" title="Editar desvio">
-                    <i class="fas fa-edit"></i>
-                </button>
-                <button onclick="excluirItemMatrizRH(${m.id})" class="px-2 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs" title="Excluir desvio">
-                    <i class="fas fa-trash"></i>
-                </button>
+                ${obterNiveisAdv().editar ? `<button onclick="abrirModalItemMatrizRH(${m.id})" class="px-2 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs" title="Editar desvio"><i class="fas fa-edit"></i></button>` : ''}
+                ${obterNiveisAdv().excluir ? `<button onclick="excluirItemMatrizRH(${m.id})" class="px-2 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs" title="Excluir desvio"><i class="fas fa-trash"></i></button>` : ''}
             </td>
         </tr>
     `).join('');

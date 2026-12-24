@@ -102,20 +102,35 @@ export function getBadgeNivelAplicacao(nivel) {
     return `<span class="text-slate-200 font-semibold">${escapeHtml(n)}</span>`;
 }
 
+export function getBadgeStatusAprovacao(status) {
+    const st = String(status || 'Aprovada');
+    if (st === 'Rascunho') return '<span class="px-2 py-0.5 rounded-full bg-slate-700/70 text-slate-300 border border-slate-600 font-bold text-[10px]">Rascunho</span>';
+    if (st === 'Aguardando Supervisor') return '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/40 font-bold text-[10px]">Aguard. Supervisor</span>';
+    if (st === 'Aguardando Coordenador') return '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/40 font-bold text-[10px]">Aguard. Coordenador</span>';
+    if (st === 'Aguardando Aprovação') return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 font-bold text-[10px]">Aguard. Gerente</span>';
+    if (st === 'Aguardando Assinatura') return '<span class="px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/45 font-bold text-[10px]">Aguard. PIN Gerente</span>';
+    if (st === 'Aprovada') return '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold text-[10px]">Aprovada</span>';
+    if (st === 'Reprovada') return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px]">Devolvida</span>';
+    if (st === 'Cancelada') return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px]">Cancelada</span>';
+    return `<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold">${escapeHtml(st)}</span>`;
+}
+
 export function getAdvertenciasFiltradas() {
     const busca = (document.getElementById('rhAdvBusca')?.value || '').trim().toLowerCase();
     const nat = document.getElementById('rhAdvFiltroNatureza')?.value || '';
     const nivel = document.getElementById('rhAdvFiltroNivel')?.value || '';
+    const aprov = document.getElementById('rhAdvFiltroAprovacao')?.value || '';
     const ass = document.getElementById('rhAdvFiltroAssinatura')?.value || '';
     const mes = document.getElementById('rhAdvFiltroMes')?.value || '';
 
     return (advState.advertencias || []).filter(a => {
         if (busca) {
-            const hay = `${a.colaborador_nome || ''} ${a.colaborador_matricula || ''} ${a.codigo_desvio || ''} ${a.descricao_desvio || ''} ${a.placa_equipamento || ''}`.toLowerCase();
+            const hay = `${a.colaborador_nome || ''} ${a.colaborador_matricula || ''} ${a.codigo_desvio || ''} ${a.descricao_desvio || ''} ${a.placa_equipamento || ''} ${a.aplicado_por || ''}`.toLowerCase();
             if (!hay.includes(busca)) return false;
         }
         if (nat && a.natureza_desvio !== nat) return false;
         if (nivel && a.nivel_aplicacao !== nivel) return false;
+        if (aprov && (a.status_aprovacao || 'Aprovada') !== aprov) return false;
         if (ass && a.status_assinatura !== ass) return false;
         if (mes && !String(a.data_ocorrencia || '').startsWith(mes)) return false;
         return true;

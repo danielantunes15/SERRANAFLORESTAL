@@ -9,14 +9,21 @@ import {
     escapeHtml,
     getBadgeNatureza,
     getBadgeNivelAplicacao,
+    getBadgeStatusAprovacao,
     getAdvertenciasFiltradas,
     salvarAdvertenciaDB,
     excluirAdvertenciaDB,
     uploadPdfAssinadoDB,
     obterUrlPdfAssinadoDB
-} from './advertencias_core.js';
+} from './advertencias_core.js?v=4.0.0';
 
-import { imprimirTermoAdvertenciaRH } from './advertencias_carta.js';
+import { imprimirTermoAdvertenciaRH } from './advertencias_carta.js?v=4.0.0';
+import {
+    obterNiveisAdv,
+    carregarAlcadaAdv,
+    renderizarSeloAssinaturasTabelaAdv,
+    assinarAdvComoSolicitante
+} from './advertencias_workflow.js?v=4.0.0';
 
 // -------------------- SELECTS DO MODAL --------------------
 export function preencherSelectColaboradores() {
@@ -69,7 +76,9 @@ export function atualizarKPIsAdvertencias() {
         else if (n.includes('Advertência')) advertencia++;
         else if (n.includes('Suspensão')) suspensao++;
         else if (n.includes('Rescisão')) rescisao++;
-        if (a.status_assinatura === 'Pendente Assinatura') pendentes++;
+        const stAprov = a.status_aprovacao || 'Aprovada';
+        const pendFluxo = ['Rascunho', 'Reprovada', 'Aguardando Supervisor', 'Aguardando Coordenador', 'Aguardando Aprovação', 'Aguardando Assinatura'].includes(stAprov);
+        if (pendFluxo || a.status_assinatura === 'Pendente Assinatura') pendentes++;
     });
 
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -87,11 +96,18 @@ export function renderizarTabelaAdvertenciasRH() {
 
     const filtradas = getAdvertenciasFiltradas();
     if (filtradas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="p-8 text-center text-slate-400">Nenhum registro encontrado. Clique em "Nova Abordagem / Medida" para lançar.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-slate-400">Nenhum registro encontrado. Clique em "Nova Abordagem / Medida" para lançar.</td></tr>';
         return;
     }
 
+    const niveis = obterNiveisAdv();
+
     tbody.innerHTML = filtradas.map(a => {
+        const stAprov = a.status_aprovacao || 'Aprovada';
+        const seloAssinaturas = renderizarSeloAssinaturasTabelaAdv(a);
+        const bloqueadaEdicao = !niveis.isAdmin && !niveis.aprovar && ['Aguardando Supervisor', 'Aguardando Coordenador', 'Aguardando Aprovação', 'Aguardando Assinatura', 'Aprovada'].includes(stAprov);
+        const podeEditarLinha = niveis.editar && !bloqueadaEdicao;
+        const podeExcluirLinha = niveis.excluir && (niveis.isSuper || (stAprov !== 'Aprovada' && a.status_assinatura !== 'Assinado'));
         const badgeAss = a.status_assinatura === 'Assinado'
             ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">Assinado</span>'
             : (a.status_assinatura === 'Recusou Assinar'
@@ -141,22 +157,44 @@ export function renderizarTabelaAdvertenciasRH() {
                 ${infoSusp}
             </td>
             <td class="px-4 py-3 text-center">
+                <div>${getBadgeStatusAprovacao(stAprov)}</div>
+                ${seloAssinaturas}
+            </td>
+            <td class="px-4 py-3 text-center">
                 <div>${badgeAss}</div>
                 ${blocoPdf}
             </td>
             <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                <button onclick="imprimirTermoAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 rounded text-xs font-semibold" title="Imprimir Carta de Advertência">
+                ${(stAprov === 'Aguardando Supervisor' && niveis.assinarSupervisor) ? `
+                    <button onclick="assinarAdvComoSupervisor(${a.id})" class="px-2 py-1 bg-sky-600/25 hover:bg-sky-600/45 border border-sky-500/40 text-sky-300 rounded text-xs font-semibold" title="Confirmar e Assinar (Supervisor)">
+                        <i class="fas fa-signature"></i>
+                    </button>` : ''}
+                ${(stAprov === 'Aguardando Coordenador' && niveis.assinarCoordenador) ? `
+                    <button onclick="assinarAdvComoCoordenador(${a.id})" class="px-2 py-1 bg-indigo-600/25 hover:bg-indigo-600/45 border border-indigo-500/40 text-indigo-300 rounded text-xs font-semibold" title="Confirmar e Assinar (Coordenador)">
+                        <i class="fas fa-signature"></i>
+                    </button>` : ''}
+                ${(stAprov === 'Aguardando Aprovação' && niveis.aprovar) ? `
+                    <button onclick="aprovarAdvGerente(${a.id})" class="px-2 py-1 bg-teal-600/25 hover:bg-teal-600/45 border border-teal-500/40 text-teal-300 rounded text-xs font-semibold" title="Aprovar Medida (Gerente)">
+                        <i class="fas fa-check-double"></i>
+                    </button>` : ''}
+                ${(stAprov === 'Aguardando Assinatura' && niveis.assinarGerente) ? `
+                    <button onclick="assinarAdvComoGerente(${a.id})" class="px-2 py-1 bg-violet-600/25 hover:bg-violet-600/45 border border-violet-500/40 text-violet-300 rounded text-xs font-semibold" title="Confirmar Assinatura (Gerente)">
+                        <i class="fas fa-file-signature"></i>
+                    </button>` : ''}
+                <button onclick="abrirFichaAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded text-xs font-semibold" title="Ver Ficha / Fluxo de Assinaturas">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button onclick="imprimirTermoAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 rounded text-xs font-semibold" title="Imprimir Carta de Advertência">
                     <i class="fas fa-print"></i>
                 </button>
-                <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 rounded text-xs font-semibold" title="${temPdf ? 'Substituir PDF Assinado' : 'Importar PDF Assinado'}">
-                    <i class="fas fa-file-upload"></i>
-                </button>
-                <button onclick="abrirModalAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs font-semibold" title="Editar">
-                    <i class="fas fa-edit"></i>
-                </button>
-                <button onclick="excluirAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs font-semibold" title="Excluir">
-                    <i class="fas fa-trash"></i>
-                </button>
+                ${podeEditarLinha ? `
+                    <button onclick="abrirModalAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs font-semibold" title="Editar">
+                        <i class="fas fa-edit"></i>
+                    </button>` : ''}
+                ${podeExcluirLinha ? `
+                    <button onclick="excluirAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs font-semibold" title="Excluir">
+                        <i class="fas fa-trash"></i>
+                    </button>` : ''}
             </td>
         </tr>`;
     }).join('');
@@ -319,7 +357,26 @@ export function calcularRetornoSuspensaoRH() {
 }
 
 // -------------------- MODAL CRUD --------------------
-export function abrirModalAdvertenciaRH(id = null) {
+export async function abrirModalAdvertenciaRH(id = null) {
+    const niveis = obterNiveisAdv();
+    if (!id && !niveis.criar) {
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Seu perfil não possui permissão para registrar novas abordagens/advertências.', 'error');
+        return;
+    }
+
+    const regExistente = id ? advState.advertencias.find(a => String(a.id) === String(id)) : null;
+    if (regExistente) {
+        if (!niveis.editar) {
+            if (typeof window.mostrarToast === 'function') window.mostrarToast('Seu perfil não possui permissão para editar advertências.', 'error');
+            return;
+        }
+        const stAprov = regExistente.status_aprovacao || 'Aprovada';
+        if (!niveis.isAdmin && !niveis.aprovar && ['Aguardando Supervisor', 'Aguardando Coordenador', 'Aguardando Aprovação', 'Aguardando Assinatura', 'Aprovada'].includes(stAprov)) {
+            if (typeof window.mostrarToast === 'function') window.mostrarToast('Medidas já assinadas ou em aprovação não podem ser editadas diretamente.', 'warning');
+            return;
+        }
+    }
+
     const form = document.getElementById('formAdvertenciaRH');
     if (form) form.reset();
 
@@ -335,34 +392,49 @@ export function abrirModalAdvertenciaRH(id = null) {
     document.getElementById('rhAdvBoxSugestaoMatriz')?.classList.add('hidden');
 
     const titulo = document.getElementById('rhAdvModalTitulo');
+    const btnAssinSolic = document.getElementById('btnSalvarEAssinarAdv');
 
-    if (id) {
-        const reg = advState.advertencias.find(a => String(a.id) === String(id));
-        if (reg) {
-            if (titulo) titulo.innerHTML = `<i class="fas fa-edit text-blue-400"></i> Editar Medida Disciplinar #${reg.id}`;
-            document.getElementById('rhAdvId').value = reg.id;
-            document.getElementById('rhAdvColaborador').value = reg.colaborador_id || '';
-            document.getElementById('rhAdvDataOcorrencia').value = reg.data_ocorrencia || hoje;
-            document.getElementById('rhAdvDataAplicacao').value = reg.data_aplicacao || hoje;
-            document.getElementById('rhAdvMatrizId').value = reg.matriz_id || '';
-            document.getElementById('rhAdvNivelAplicacao').value = reg.nivel_aplicacao || 'Orientação Educativa Notificada';
-            document.getElementById('rhAdvOcorrenciaNum').value = reg.ocorrencia_numero || 1;
-            document.getElementById('rhAdvDiasSuspensao').value = reg.dias_suspensao || 1;
-            document.getElementById('rhAdvDataInicioSusp').value = reg.data_inicio_suspensao || '';
-            document.getElementById('rhAdvDataRetornoSusp').value = reg.data_retorno_suspensao || '';
-            document.getElementById('rhAdvPlaca').value = reg.placa_equipamento || '';
-            document.getElementById('rhAdvLocal').value = reg.local_ocorrencia || '';
-            document.getElementById('rhAdvStatusAssinatura').value = reg.status_assinatura || 'Pendente Assinatura';
-            document.getElementById('rhAdvRelato').value = reg.relato_detalhado || '';
-            document.getElementById('rhAdvAplicadoPor').value = reg.aplicado_por || '';
-            document.getElementById('rhAdvTestemunha1').value = reg.testemunha_1 || '';
-            document.getElementById('rhAdvTestemunha2').value = reg.testemunha_2 || '';
-            document.getElementById('rhAdvObs').value = reg.observacoes || '';
-            document.getElementById('rhAdvCidadeEmissao').value = reg.cidade_emissao || 'Mucuri/BA';
-            calcularSugestaoMatrizAdvertenciaRH();
+    if (regExistente) {
+        const reg = regExistente;
+        if (titulo) titulo.innerHTML = `<i class="fas fa-edit text-blue-400"></i> Editar Medida Disciplinar #${reg.id}`;
+        document.getElementById('rhAdvId').value = reg.id;
+        document.getElementById('rhAdvColaborador').value = reg.colaborador_id || '';
+        document.getElementById('rhAdvDataOcorrencia').value = reg.data_ocorrencia || hoje;
+        document.getElementById('rhAdvDataAplicacao').value = reg.data_aplicacao || hoje;
+        document.getElementById('rhAdvMatrizId').value = reg.matriz_id || '';
+        document.getElementById('rhAdvNivelAplicacao').value = reg.nivel_aplicacao || 'Orientação Educativa Notificada';
+        document.getElementById('rhAdvOcorrenciaNum').value = reg.ocorrencia_numero || 1;
+        document.getElementById('rhAdvDiasSuspensao').value = reg.dias_suspensao || 1;
+        document.getElementById('rhAdvDataInicioSusp').value = reg.data_inicio_suspensao || '';
+        document.getElementById('rhAdvDataRetornoSusp').value = reg.data_retorno_suspensao || '';
+        document.getElementById('rhAdvPlaca').value = reg.placa_equipamento || '';
+        document.getElementById('rhAdvLocal').value = reg.local_ocorrencia || '';
+        document.getElementById('rhAdvStatusAssinatura').value = reg.status_assinatura || 'Pendente Assinatura';
+        document.getElementById('rhAdvRelato').value = reg.relato_detalhado || '';
+        document.getElementById('rhAdvAplicadoPor').value = reg.aplicado_por || reg.created_by || getUsuarioLogadoNome();
+        document.getElementById('rhAdvTestemunha1').value = reg.testemunha_1 || '';
+        document.getElementById('rhAdvTestemunha2').value = reg.testemunha_2 || '';
+        document.getElementById('rhAdvObs').value = reg.observacoes || '';
+        document.getElementById('rhAdvCidadeEmissao').value = reg.cidade_emissao || 'Mucuri/BA';
+        calcularSugestaoMatrizAdvertenciaRH();
+
+        await carregarAlcadaAdv({
+            filialId: reg.filial_id,
+            supervisorId: reg.supervisor_destino_id || '',
+            coordenadorId: reg.coordenador_destino_id || '',
+            gerenteId: reg.gerente_destino_id || '',
+            exigeCoordenador: Boolean(reg.exige_coordenador)
+        });
+
+        if (btnAssinSolic) {
+            const st = reg.status_aprovacao || 'Aprovada';
+            const precisaAssin = !reg.solicitante_assinado_em || st === 'Rascunho' || st === 'Reprovada';
+            btnAssinSolic.style.display = precisaAssin ? 'inline-flex' : 'none';
         }
-    } else if (titulo) {
-        titulo.innerHTML = '<i class="fas fa-gavel text-amber-400"></i> Nova Abordagem / Medida Disciplinar';
+    } else {
+        if (titulo) titulo.innerHTML = '<i class="fas fa-gavel text-amber-400"></i> Nova Abordagem / Medida Disciplinar';
+        await carregarAlcadaAdv({});
+        if (btnAssinSolic) btnAssinSolic.style.display = 'inline-flex';
     }
 
     aoMudarNivelAplicacaoModalRH();
@@ -378,10 +450,22 @@ export function fecharModalAdvertenciaRH() {
     modal.classList.remove('flex');
 }
 
-export async function salvarAdvertenciaRH(event) {
-    event.preventDefault();
+export async function salvarAdvertenciaRH(event, assinarAposSalvar = false) {
+    if (event) event.preventDefault();
+    const formEl = document.getElementById('formAdvertenciaRH');
+    if (formEl && !formEl.reportValidity()) return;
 
+    const niveis = obterNiveisAdv();
     const id = document.getElementById('rhAdvId').value;
+    if (!id && !niveis.criar) {
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Sem permissão para criar advertências.', 'error');
+        return;
+    }
+    if (id && !niveis.editar) {
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Sem permissão para editar advertências.', 'error');
+        return;
+    }
+
     const colabId = document.getElementById('rhAdvColaborador').value;
     const matrizId = document.getElementById('rhAdvMatrizId').value;
     const colab = advState.colaboradores.find(c => String(c.id) === String(colabId));
@@ -392,9 +476,54 @@ export async function salvarAdvertenciaRH(event) {
         return;
     }
 
+    const regAnterior = id ? advState.advertencias.find(a => String(a.id) === String(id)) : null;
+
+    const selSup = document.getElementById('rhAdvSupervisorDestino');
+    const supDestId = selSup && selSup.value ? Number(selSup.value) : null;
+    const supDestNome = (selSup && selSup.selectedIndex > 0)
+        ? (selSup.options[selSup.selectedIndex].getAttribute('data-nome') || selSup.options[selSup.selectedIndex].text.split('—')[0].trim())
+        : null;
+
+    const exigeCoord = document.getElementById('rhAdvExigeCoordenador')?.value === '1';
+    const selCoord = document.getElementById('rhAdvCoordenadorDestino');
+    const coordVal = selCoord ? selCoord.value : '';
+    const coordDestId = (exigeCoord && coordVal && /^\d+$/.test(coordVal)) ? Number(coordVal) : null;
+    const coordDestNome = (coordDestId && selCoord && selCoord.selectedIndex >= 0)
+        ? (selCoord.options[selCoord.selectedIndex].getAttribute('data-nome') || selCoord.options[selCoord.selectedIndex].text.split('—')[0].trim())
+        : null;
+
+    const selGer = document.getElementById('rhAdvGerenteDestino');
+    const gerDestId = selGer && selGer.value ? Number(selGer.value) : null;
+    const gerDestNome = (selGer && selGer.selectedIndex > 0)
+        ? (selGer.options[selGer.selectedIndex].getAttribute('data-nome') || selGer.options[selGer.selectedIndex].text.split('—')[0].trim())
+        : null;
+
     const nivel = document.getElementById('rhAdvNivelAplicacao').value;
     const isSusp = nivel.includes('Suspensão');
+    const diasSusp = isSusp ? (parseInt(document.getElementById('rhAdvDiasSuspensao').value, 10) || 1) : 0;
+    const relatoNovo = (document.getElementById('rhAdvRelato').value || '').trim();
     const usuario = getUsuarioLogadoNome();
+
+    let statusAprovFinal = 'Rascunho';
+    let invalidouAssinaturas = false;
+    if (regAnterior) {
+        const jaTinhaAssin = Boolean(regAnterior.solicitante_assinado_em || regAnterior.supervisor_assinado_em || regAnterior.coordenador_assinado_em || regAnterior.gerente_assinado_em);
+        const mudouCritico =
+            String(regAnterior.colaborador_id || '') !== String(colab.id) ||
+            String(regAnterior.matriz_id || '') !== String(itemMatriz.id) ||
+            String(regAnterior.nivel_aplicacao || '') !== String(nivel) ||
+            String(regAnterior.relato_detalhado || '').trim() !== relatoNovo ||
+            Number(regAnterior.dias_suspensao || 0) !== Number(diasSusp);
+
+        if (jaTinhaAssin && mudouCritico) {
+            invalidouAssinaturas = true;
+            statusAprovFinal = 'Rascunho';
+        } else if (regAnterior.status_aprovacao === 'Reprovada') {
+            statusAprovFinal = 'Rascunho';
+        } else {
+            statusAprovFinal = regAnterior.status_aprovacao || 'Aprovada';
+        }
+    }
 
     const payload = {
         filial_id: colab.filial_id || getFilialAtual(),
@@ -412,29 +541,62 @@ export async function salvarAdvertenciaRH(event) {
         descricao_desvio: itemMatriz.descricao,
         ocorrencia_numero: parseInt(document.getElementById('rhAdvOcorrenciaNum').value, 10) || 1,
         nivel_aplicacao: nivel,
-        dias_suspensao: isSusp ? (parseInt(document.getElementById('rhAdvDiasSuspensao').value, 10) || 1) : 0,
+        dias_suspensao: diasSusp,
         data_inicio_suspensao: isSusp ? (document.getElementById('rhAdvDataInicioSusp').value || null) : null,
         data_retorno_suspensao: isSusp ? (document.getElementById('rhAdvDataRetornoSusp').value || null) : null,
         placa_equipamento: (document.getElementById('rhAdvPlaca').value || '').trim() || null,
         local_ocorrencia: (document.getElementById('rhAdvLocal').value || '').trim() || null,
-        relato_detalhado: (document.getElementById('rhAdvRelato').value || '').trim(),
-        aplicado_por: (document.getElementById('rhAdvAplicadoPor').value || '').trim() || usuario,
+        relato_detalhado: relatoNovo,
+        aplicado_por: regAnterior ? (regAnterior.aplicado_por || usuario) : usuario,
         testemunha_1: (document.getElementById('rhAdvTestemunha1').value || '').trim() || null,
         testemunha_2: (document.getElementById('rhAdvTestemunha2').value || '').trim() || null,
         status_assinatura: document.getElementById('rhAdvStatusAssinatura').value || 'Pendente Assinatura',
+        status_aprovacao: statusAprovFinal,
+        supervisor_destino_id: supDestId,
+        supervisor_destino_nome: supDestNome,
+        exige_coordenador: exigeCoord,
+        coordenador_destino_id: coordDestId,
+        coordenador_destino_nome: coordDestNome,
+        gerente_destino_id: gerDestId,
+        gerente_destino_nome: gerDestNome,
         observacoes: (document.getElementById('rhAdvObs').value || '').trim() || null,
         cidade_emissao: (document.getElementById('rhAdvCidadeEmissao').value || 'Mucuri/BA').trim(),
         updated_by: usuario,
         updated_at: new Date().toISOString()
     };
 
-    if (!id) payload.created_by = usuario;
+    if (!id) {
+        payload.created_by = usuario;
+        payload.solicitante_usuario_id = window.currentUser ? Number(window.currentUser.id) : null;
+        payload.solicitante_username = window.currentUser ? window.currentUser.username : null;
+    }
+
+    if (invalidouAssinaturas) {
+        payload.solicitante_assinado_em = null;
+        payload.solicitante_assinatura_cod = null;
+        payload.supervisor_usuario_id = null;
+        payload.supervisor_nome = null;
+        payload.supervisor_assinado_em = null;
+        payload.supervisor_assinatura_cod = null;
+        payload.coordenador_usuario_id = null;
+        payload.coordenador_nome = null;
+        payload.coordenador_assinado_em = null;
+        payload.coordenador_assinatura_cod = null;
+        payload.aprovado_por = null;
+        payload.aprovado_por_id = null;
+        payload.data_aprovacao = null;
+        payload.gerente_assinado_em = null;
+        payload.gerente_assinatura_cod = null;
+    }
 
     try {
         let registroSalvoId = await salvarAdvertenciaDB(id, payload);
 
         fecharModalAdvertenciaRH();
         await window.carregarAdvertenciasRH?.();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
+            window.atualizarIndicadorAssinaturaHeader();
+        }
 
         if (!registroSalvoId) {
             const regMaisRecente = (advState.advertencias || [])
@@ -443,21 +605,17 @@ export async function salvarAdvertenciaRH(event) {
             registroSalvoId = regMaisRecente?.id || null;
         }
 
-        if (typeof Swal !== 'undefined' && registroSalvoId) {
-            const res = await Swal.fire({
-                title: id ? 'Registro atualizado!' : 'Registro criado com sucesso!',
-                html: `A medida disciplinar de <strong>${escapeHtml(colab.nome)}</strong> foi salva.<br><span style="font-size:12px; color:#94a3b8;">Após colher as assinaturas, importe o arquivo PDF diretamente na lista.</span>`,
-                icon: 'success',
-                showCancelButton: true,
-                confirmButtonText: '<i class="fas fa-print mr-1"></i> Imprimir Carta de Advertência',
-                cancelButtonText: 'Fechar',
-                confirmButtonColor: '#059669'
-            });
-            if (res.isConfirmed) {
-                imprimirTermoAdvertenciaRH(registroSalvoId);
-            }
-        } else if (typeof Swal !== 'undefined') {
-            Swal.fire('Salvo!', 'Medida disciplinar registrada com sucesso.', 'success');
+        if (invalidouAssinaturas && typeof window.mostrarToast === 'function') {
+            window.mostrarToast('Dados críticos alterados: a medida voltou para Rascunho e exigirá novas assinaturas digitais.', 'warning');
+        }
+
+        if (assinarAposSalvar && registroSalvoId) {
+            await assinarAdvComoSolicitante(registroSalvoId);
+            return;
+        }
+
+        if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(id ? 'Registro disciplinar atualizado!' : 'Rascunho salvo! Assine como Aplicador para enviar na alçada.', 'success');
         }
     } catch (err) {
         console.error('[RH Advertências] Erro ao salvar:', err);
@@ -466,7 +624,16 @@ export async function salvarAdvertenciaRH(event) {
 }
 
 export async function excluirAdvertenciaRH(id) {
+    const niveis = obterNiveisAdv();
+    if (!niveis.excluir) {
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Seu perfil não possui permissão para excluir registros disciplinares.', 'error');
+        return;
+    }
     const reg = advState.advertencias.find(a => String(a.id) === String(id));
+    if (reg && !niveis.isSuper && ((reg.status_aprovacao || 'Aprovada') === 'Aprovada' || reg.status_assinatura === 'Assinado')) {
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Medidas já aprovadas ou assinadas pelo colaborador só podem ser excluídas por SuperAdmin.', 'warning');
+        return;
+    }
 
     const confirmar = typeof Swal !== 'undefined'
         ? (await Swal.fire({
@@ -484,6 +651,9 @@ export async function excluirAdvertenciaRH(id) {
     try {
         await excluirAdvertenciaDB(id, reg?.arquivo_assinado_path || null);
         await window.carregarAdvertenciasRH?.();
+        if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
+            window.atualizarIndicadorAssinaturaHeader();
+        }
         if (typeof Swal !== 'undefined') Swal.fire('Excluído!', 'Registro removido com sucesso.', 'success');
     } catch (err) {
         if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Erro ao excluir: ' + err.message, 'error');

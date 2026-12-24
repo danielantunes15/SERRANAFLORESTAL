@@ -710,8 +710,8 @@
                         ${dirHtml}
                     </div>
                     <div class="sgc-pend-actions">
-                        ${String(p.documento_tipo || '').toUpperCase() === 'ORDEM_COMPRA' ? `
-                            <button type="button" class="btn-secondary-dark" data-abrir-pend="${idx}" style="padding:6px 10px; font-size:0.76rem;" title="Abrir ficha completa da ordem">
+                        ${['ORDEM_COMPRA', 'ADVERTENCIA'].includes(String(p.documento_tipo || '').toUpperCase()) ? `
+                            <button type="button" class="btn-secondary-dark" data-abrir-pend="${idx}" style="padding:6px 10px; font-size:0.76rem;" title="Abrir ficha completa do documento">
                                 <i class="fas fa-eye"></i> Ver Ficha
                             </button>
                         ` : ''}
@@ -754,6 +754,27 @@
                             await window.assinarOcComoGerente(ocId);
                         } else {
                             notificar('Módulo de Ordens de Compra não carregado. Clique em "Ver Ficha".', 'warning');
+                            return;
+                        }
+                        await window.atualizarIndicadorAssinaturaHeader();
+                        await carregarAbaPendentes();
+                        return;
+                    }
+
+                    if (docTipo === 'ADVERTENCIA') {
+                        const advId = Number(p.documento_id);
+                        if (acaoTipo === 'APROVAR' && typeof window.aprovarAdvGerente === 'function') {
+                            await window.aprovarAdvGerente(advId);
+                        } else if (papel === 'SOLICITANTE' && typeof window.assinarAdvComoSolicitante === 'function') {
+                            await window.assinarAdvComoSolicitante(advId);
+                        } else if (papel === 'SUPERVISOR' && typeof window.assinarAdvComoSupervisor === 'function') {
+                            await window.assinarAdvComoSupervisor(advId);
+                        } else if (papel === 'COORDENADOR' && typeof window.assinarAdvComoCoordenador === 'function') {
+                            await window.assinarAdvComoCoordenador(advId);
+                        } else if (papel === 'GERENTE' && typeof window.assinarAdvComoGerente === 'function') {
+                            await window.assinarAdvComoGerente(advId);
+                        } else {
+                            notificar('Módulo de Advertências não carregado. Clique em "Ver Ficha".', 'warning');
                             return;
                         }
                         await window.atualizarIndicadorAssinaturaHeader();
