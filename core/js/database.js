@@ -57,43 +57,127 @@ const db = {
     },
 
     // --- LOGIN E USUÁRIOS ---
+    ultimoErroUsuario: null,
     async getUsuarioByUsername(username) {
+        this.ultimoErroUsuario = null;
         try {
-            const { data, error } = await supabaseClient.from('usuarios').select('*, filiais(nome)').eq('username', username).maybeSingle();
-            if (error) throw error;
+            let { data, error } = await supabaseClient
+                .from('usuarios')
+                .select('*, filiais!usuarios_filial_id_fkey(nome)')
+                .eq('username', username)
+                .maybeSingle();
+
+            if (error) {
+                console.warn("Fallback getUsuarioByUsername (sem embed de filiais):", error.message || error);
+                const resSimples = await supabaseClient
+                    .from('usuarios')
+                    .select('*')
+                    .eq('username', username)
+                    .maybeSingle();
+                if (resSimples.error) throw resSimples.error;
+                data = resSimples.data;
+            }
             return data;
-        } catch(e) { console.error("Erro getUsuarioByUsername:", e); return null; }
+        } catch(e) {
+            this.ultimoErroUsuario = e;
+            console.error("Erro getUsuarioByUsername:", e);
+            return null;
+        }
     },
     async updateUsuarioSenha(id, senha_hash) {
         await supabaseClient.from('usuarios').update({ senha_hash: senha_hash, primeiro_acesso: false }).eq('id', id);
     },
     async getUsuarios(filialId = 'TODAS') {
         try {
-            let query = supabaseClient.from('usuarios').select('*, filiais(nome)').order('id', { ascending: true });
-            if (window.currentUser && ['SuperAdmin', 'Admin'].includes(window.currentUser.role)) {
-                if (filialId && filialId !== 'TODAS') {
-                    if (filialId === null || filialId === 'NULL' || filialId === 'CENTRAL') query = query.is('filial_id', null);
-                    else query = query.eq('filial_id', filialId);
+            const montarQuery = (selectStr) => {
+                let query = supabaseClient.from('usuarios').select(selectStr).order('id', { ascending: true });
+                if (window.currentUser && ['SuperAdmin', 'Admin'].includes(window.currentUser.role)) {
+                    if (filialId && filialId !== 'TODAS') {
+                        if (filialId === null || filialId === 'NULL' || filialId === 'CENTRAL') query = query.is('filial_id', null);
+                        else query = query.eq('filial_id', filialId);
+                    }
+                } else {
+                    query = aplicarFiltroFilial(query);
                 }
-            } else {
-                query = aplicarFiltroFilial(query);
+                return query;
+            };
+
+            let { data, error } = await montarQuery('*, filiais!usuarios_filial_id_fkey(nome)');
+            if (error) {
+                console.warn("Fallback getUsuarios (sem embed de filiais):", error.message || error);
+                const resSimples = await montarQuery('*');
+                if (resSimples.error) throw resSimples.error;
+                data = resSimples.data;
             }
-            const { data, error } = await query;
-            if (error) throw error;
             return data || [];
         } catch(e) { console.error("Erro getUsuarios:", e); return []; }
     },
     async addUsuario(usuario) {
-        await supabaseClient.from('usuarios').insert([injetarFilial(usuario)]);
+        const { data, error } = await supabaseClient.from('usuarios').insert([injetarFilial(usuario)]).select().maybeSingle();
+        if (error) throw error;
+        return data;
     },
     async updateUsuarioSenhaEReset(id, senha_hash) {
-        await supabaseClient.from('usuarios').update({ senha_hash: senha_hash, primeiro_acesso: true }).eq('id', id);
+        const { error } = await supabaseClient.from('usuarios').update({ senha_hash: senha_hash, primeiro_acesso: true }).eq('id', id);
+        if (error) throw error;
+        try {
+            await supabaseClient.from('usuarios').update({ tentativas_login_falhas: 0, bloqueado_ate: null }).eq('id', id);
+        } catch(e) {}
     },
     async deleteUsuario(id) {
-        await supabaseClient.from('usuarios').delete().eq('id', id);
+        const { error } = await supabaseClient.from('usuarios').delete().eq('id', id);
+        if (error) throw error;
     },
     async updateUsuarioStatus(id, status) {
-        await supabaseClient.from('usuarios').update({ status: status }).eq('id', id);
+        const { error } = await supabaseClient.from('usuarios').update({ status: status }).eq('id', id);
+        if (error) throw error;
+    },
+    async updateUsuarioDadosSeguranca(id, updates) {
+        try {
+            const { error } = await supabaseClient.from('usuarios').update(updates).eq('id', id);
+            if (error) throw error;
+        } catch(e) {
+            console.warn("Aviso updateUsuarioDadosSeguranca:", e.message || e);
+        }
+    },
+    async getUsuariosFiliaisMap() {
+        try {
+            const { data, error } = await supabaseClient.from('usuarios_filiais').select('usuario_id, filial_id');
+            if (error || !data) return null;
+            const mapa = {};
+            data.forEach(row => {
+                const key = String(row.usuario_id);
+                if (!mapa[key]) mapa[key] = [];
+                const fId = parseInt(row.filial_id, 10);
+                if (!isNaN(fId) && !mapa[key].includes(fId)) mapa[key].push(fId);
+            });
+            return mapa;
+        } catch(e) {
+            return null;
+        }
+    },
+    async getFiliaisExtrasUsuario(userId) {
+        try {
+            if (!userId) return null;
+            const { data, error } = await supabaseClient
+                .from('usuarios_filiais')
+                .select('filial_id')
+                .eq('usuario_id', userId);
+            if (error || !data) return null;
+            return data.map(r => parseInt(r.filial_id, 10)).filter(n => !isNaN(n) && n > 0);
+        } catch(e) {
+            return null;
+        }
+    },
+    async setFiliaisExtrasUsuario(userId, filiaisIds) {
+        const idsLimpos = [...new Set((filiaisIds || []).map(v => parseInt(v, 10)).filter(n => !isNaN(n) && n > 0))];
+        const { error: delErr } = await supabaseClient.from('usuarios_filiais').delete().eq('usuario_id', userId);
+        if (delErr) throw delErr;
+        if (idsLimpos.length > 0) {
+            const rows = idsLimpos.map(filial_id => ({ usuario_id: userId, filial_id }));
+            const { error: insErr } = await supabaseClient.from('usuarios_filiais').insert(rows);
+            if (insErr) throw insErr;
+        }
     },
 
     // --- LOGS DE SEGURANÇA E AUDITORIA ---

@@ -190,15 +190,19 @@ async function iniciarSistemaAutorizado() {
         window.currentUser.is_global_session === true
     );
 
-    // Extrai todas as filiais adicionais liberadas para este usuário
-    const extrasBanco = window.extrairFiliaisExtrasPermissoes(
+    // Extrai todas as filiais adicionais liberadas (prioridade: tabela relacional usuarios_filiais; fallback: legado permissoes_perfis)
+    let extrasRelacional = null;
+    if (typeof db !== 'undefined' && typeof db.getFiliaisExtrasUsuario === 'function') {
+        extrasRelacional = await db.getFiliaisExtrasUsuario(window.currentUser.id);
+    }
+    const extrasLegado = window.extrairFiliaisExtrasPermissoes(
         window.permissoesGlobais,
         window.currentUser.id,
         window.currentUser.username
     );
-    const extrasSessao = Array.isArray(window.currentUser.filiais_permitidas)
-        ? window.currentUser.filiais_permitidas.map(v => parseInt(v, 10)).filter(n => !isNaN(n))
-        : [];
+    const extrasBanco = Array.isArray(extrasRelacional)
+        ? [...new Set([...extrasRelacional, ...(extrasRelacional.length === 0 ? extrasLegado : [])])]
+        : extrasLegado;
 
     const filialBaseUsuario = (window.currentUser.filial_base_id !== undefined && window.currentUser.filial_base_id !== null)
         ? parseInt(window.currentUser.filial_base_id, 10)
@@ -206,11 +210,21 @@ async function iniciarSistemaAutorizado() {
 
     const todasFiliaisPermitidasUsuario = [...new Set([
         ...(filialBaseUsuario !== null && !isNaN(filialBaseUsuario) ? [filialBaseUsuario] : []),
-        ...extrasBanco,
-        ...extrasSessao
+        ...extrasBanco
     ])];
 
-    // Atualiza na sessão para manter sincronizado
+    // Proteção contra adulteração de localStorage: garante que a filial ativa é realmente permitida ao usuário
+    if (!isGlobalUser) {
+        const filialAtualNum = window.currentUser.filial_id !== null ? parseInt(window.currentUser.filial_id, 10) : null;
+        if (filialAtualNum === null || !todasFiliaisPermitidasUsuario.includes(filialAtualNum)) {
+            window.currentUser.filial_id = filialBaseUsuario;
+            if (typeof window.registrarLogAuditoria === 'function') {
+                window.registrarLogAuditoria('Segurança', 'Contexto Corrigido', `Sessão ajustada para filial base (${filialBaseUsuario}) por divergência de permissão.`, 'Alerta');
+            }
+        }
+    }
+
+    // Atualiza na sessão para manter sincronizado com o banco
     window.currentUser.filiais_permitidas = todasFiliaisPermitidasUsuario;
     localStorage.setItem('ccol_user_session', JSON.stringify(window.currentUser));
 
@@ -285,6 +299,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         const dbUser = await db.getUsuarioByUsername(window.currentUser.username);
 
+        if (!dbUser && db.ultimoErroUsuario) {
+            console.warn("Falha temporária ao revalidar sessão no banco; mantendo sessão local:", db.ultimoErroUsuario);
+            iniciarSistemaAutorizado();
+            return;
+        }
+
         if (!dbUser) {
             await window.alertaSGC('Acesso revogado', 'Sua conta foi excluída ou desativada pelo administrador.', 'error');
             if (typeof window.registrarLogAuditoria === 'function') {
@@ -310,6 +330,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.currentUser.id = dbUser.id;
         window.currentUser.role = dbUser.role;
         window.currentUser.filial_base_id = dbUser.filial_id;
+        window.currentUser.nome_completo = dbUser.nome_completo || window.currentUser.nome_completo || '';
+        window.currentUser.colaborador_id = dbUser.colaborador_id ?? null;
+        window.currentUser.cpf = dbUser.cpf || null;
+        window.currentUser.email_corporativo = dbUser.email_corporativo || null;
+        window.currentUser.cadastro_validado = !!dbUser.cadastro_validado;
         if (dbUser.cargo_id) window.currentUser.cargo_id = dbUser.cargo_id;
 
         if (dbUser.cargo_id && window.supabaseClient) {

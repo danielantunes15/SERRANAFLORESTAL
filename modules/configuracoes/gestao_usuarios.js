@@ -5,6 +5,7 @@ let listaUsuarios = [];
 let listaUsuariosFiltrados = [];
 let cacheFiliaisSistema = [];
 let cachePermissoesFiliais = {};
+let cacheUsuariosFiliais = null;
 let cacheColaboradoresRH = [];
 let cacheMapaCargos = {};
 let filiaisExtrasSelecionadasEdicao = [];
@@ -96,6 +97,94 @@ window.obterSaudacaoHorario = function() {
     if (hora < 12) return 'Bom dia';
     if (hora < 18) return 'Boa tarde';
     return 'Boa noite';
+};
+
+// ==================== SEGURANÇA, CPF E IDENTIDADE ====================
+window.limparCPF = function(cpf) {
+    return String(cpf || '').replace(/\D/g, '').slice(0, 11);
+};
+
+window.formatarCPF = function(cpf) {
+    const d = window.limparCPF(cpf);
+    if (d.length <= 3) return d;
+    if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+    if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9, 11)}`;
+};
+
+window.mascararCPF = function(cpf) {
+    const d = window.limparCPF(cpf);
+    if (d.length !== 11) return '';
+    return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+};
+
+window.validarCPF = function(cpf) {
+    const d = window.limparCPF(cpf);
+    if (d.length !== 11) return false;
+    if (/^(\d)\1{10}$/.test(d)) return false;
+
+    let soma = 0;
+    for (let i = 0; i < 9; i++) soma += parseInt(d.charAt(i), 10) * (10 - i);
+    let resto = (soma * 10) % 11;
+    if (resto === 10 || resto === 11) resto = 0;
+    if (resto !== parseInt(d.charAt(9), 10)) return false;
+
+    soma = 0;
+    for (let i = 0; i < 10; i++) soma += parseInt(d.charAt(i), 10) * (11 - i);
+    resto = (soma * 10) % 11;
+    if (resto === 10 || resto === 11) resto = 0;
+    return resto === parseInt(d.charAt(10), 10);
+};
+
+window.gerarSenhaProvisoriaSegura = function(tamanho = 8) {
+    const maiusculas = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const minusculas = 'abcdefghjkmnpqrstuvwxyz';
+    const numeros = '23456789';
+    const todos = maiusculas + minusculas + numeros;
+
+    const getRand = (max) => {
+        if (window.crypto && window.crypto.getRandomValues) {
+            const arr = new Uint32Array(1);
+            window.crypto.getRandomValues(arr);
+            return arr[0] % max;
+        }
+        return Math.floor(Math.random() * max);
+    };
+
+    const chars = [
+        maiusculas[getRand(maiusculas.length)],
+        minusculas[getRand(minusculas.length)],
+        numeros[getRand(numeros.length)],
+        numeros[getRand(numeros.length)]
+    ];
+    while (chars.length < tamanho) {
+        chars.push(todos[getRand(todos.length)]);
+    }
+    for (let i = chars.length - 1; i > 0; i--) {
+        const j = getRand(i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+};
+
+window.hashSenhaSHA256 = async function(senha) {
+    const msgBuffer = new TextEncoder().encode(String(senha || ''));
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+window.avaliarIdentidadeUsuario = function(u) {
+    const pendencias = [];
+    if (!u) return { validado: false, pendencias: ['Cadastro inválido'] };
+    const temVinculoRH = u.colaborador_id !== null && u.colaborador_id !== undefined && String(u.colaborador_id).trim() !== '';
+    const temCpfValido = window.validarCPF(u.cpf);
+
+    if (!temVinculoRH) pendencias.push('Sem vínculo RH');
+    if (!temCpfValido) pendencias.push('CPF ausente/inválido');
+    if (u.primeiro_acesso) pendencias.push('1º acesso pendente');
+
+    const validado = (u.status !== 'Inativo') && temVinculoRH && temCpfValido && !u.primeiro_acesso;
+    return { validado, temVinculoRH, temCpfValido, pendencias };
 };
 
 window.isUsuarioGlobal = function() {
@@ -208,7 +297,7 @@ window.carregarColaboradoresRHParaUsuarios = async function() {
         if (!window.supabaseClient) return [];
         const { data, error } = await supabaseClient
             .from('rh_colaboradores')
-            .select('id, nome, status, filial_id, funcao, telefone, data_desligamento')
+            .select('id, nome, cpf, email_corp, status, filial_id, funcao, telefone, data_desligamento')
             .order('nome', { ascending: true });
 
         if (error) throw error;
@@ -223,6 +312,21 @@ window.carregarColaboradoresRHParaUsuarios = async function() {
 
 window.encontrarColaboradorRHDoUsuario = function(userObj) {
     if (!userObj || !cacheColaboradoresRH || cacheColaboradoresRH.length === 0) return null;
+
+    // 1. Prioridade absoluta: vínculo relacional por colaborador_id
+    if (userObj.colaborador_id !== null && userObj.colaborador_id !== undefined && String(userObj.colaborador_id).trim() !== '') {
+        const porId = cacheColaboradoresRH.find(c => String(c.id) === String(userObj.colaborador_id));
+        if (porId) return porId;
+    }
+
+    // 2. Segunda prioridade: CPF limpo (11 dígitos)
+    const cpfUser = window.limparCPF(userObj.cpf);
+    if (cpfUser.length === 11) {
+        const porCpf = cacheColaboradoresRH.find(c => window.limparCPF(c.cpf) === cpfUser);
+        if (porCpf) return porCpf;
+    }
+
+    // 3. Fallback legado: nome completo normalizado
     const nomeNorm = window.normalizarNomeComparacao(userObj.nome_completo);
     if (!nomeNorm) return null;
 
@@ -301,11 +405,17 @@ window.popularSelectColaboradoresRH = function(filialId) {
         ativos = ativos.filter(c => String(c.filial_id) === String(filialId));
     }
 
+    const idsJaVinculados = new Set(
+        (todosUsuariosCache || []).filter(u => u.colaborador_id != null).map(u => String(u.colaborador_id))
+    );
     const nomesJaComUsuario = new Set(
         (todosUsuariosCache || []).map(u => window.normalizarNomeComparacao(u.nome_completo))
     );
 
-    const disponiveis = ativos.filter(c => !nomesJaComUsuario.has(window.normalizarNomeComparacao(c.nome)));
+    const disponiveis = ativos.filter(c =>
+        !idsJaVinculados.has(String(c.id)) &&
+        !nomesJaComUsuario.has(window.normalizarNomeComparacao(c.nome))
+    );
 
     if (disponiveis.length === 0) {
         selColab.innerHTML = '<option value="">Nenhum colaborador ativo sem usuário nesta filial</option>';
@@ -328,16 +438,25 @@ window.aoMudarFilialNovoUsuario = function(filialValue) {
 };
 
 window.selecionarColaboradorRHParaUsuario = function(colabId) {
-    if (!colabId) return;
+    const hiddenColab = document.getElementById('novoColaboradorId');
+    if (!colabId) {
+        if (hiddenColab) hiddenColab.value = '';
+        return;
+    }
     const colab = (cacheColaboradoresRH || []).find(c => String(c.id) === String(colabId));
     if (!colab) return;
 
     const inputNome = document.getElementById('novoNomeCompleto');
     const inputUser = document.getElementById('novoUsername');
+    const inputCpf = document.getElementById('novoCpf');
+    const inputEmail = document.getElementById('novoEmailCorporativo');
     const selectCargo = document.getElementById('novoUserCargo');
 
+    if (hiddenColab) hiddenColab.value = String(colab.id);
     if (inputNome) inputNome.value = (colab.nome || '').toUpperCase();
     if (inputUser) inputUser.value = window.gerarUsernamePrimeiroUltimo(colab.nome);
+    if (inputCpf) inputCpf.value = colab.cpf ? window.formatarCPF(colab.cpf) : '';
+    if (inputEmail) inputEmail.value = colab.email_corp ? String(colab.email_corp).trim().toLowerCase() : '';
 
     if (selectCargo && colab.funcao) {
         const funcaoNorm = window.normalizarNomeComparacao(colab.funcao);
@@ -351,7 +470,7 @@ window.selecionarColaboradorRHParaUsuario = function(colabId) {
 };
 
 window.limparSelecaoColaboradorRH = function() {
-    ['selectColaboradorRH', 'novoNomeCompleto', 'novoUsername', 'novoUserCargo'].forEach(id => {
+    ['selectColaboradorRH', 'novoColaboradorId', 'novoNomeCompleto', 'novoUsername', 'novoCpf', 'novoEmailCorporativo', 'novoUserCargo'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
@@ -363,7 +482,7 @@ window.sugerirUsernameAoDigitar = function(valor) {
 };
 
 // ==================== WHATSAPP: MENSAGEM PRONTA ====================
-window.abrirModalWhatsAppUsuario = function(username, nomeCompleto = '', telefone = '', isReset = false) {
+window.abrirModalWhatsAppUsuario = function(username, nomeCompleto = '', telefone = '', isReset = false, senhaProvisoria = null) {
     const saudacao = window.obterSaudacaoHorario();
     const primeiroNome = nomeCompleto ? String(nomeCompleto).trim().split(' ')[0] : '';
     const saudacaoCompleta = primeiroNome
@@ -374,6 +493,12 @@ window.abrirModalWhatsAppUsuario = function(username, nomeCompleto = '', telefon
         ? 'Estou enviando os seus novos dados de acesso (senha resetada) para o SGC - Sistema de Gestão Corporativo:'
         : 'Estou enviando os seus dados para acessar o SGC - Sistema de Gestão Corporativo:';
 
+    const linhaSenha = senhaProvisoria
+        ? `Senha provisória: ${senhaProvisoria}
+
+Assim que você fizer o primeiro login, o sistema pedirá para você definir uma senha pessoal segura (mínimo de 8 caracteres com letras e números).`
+        : `Use a senha cadastrada anteriormente. Caso não se lembre, solicite um novo reset de senha.`;
+
     const mensagem =
 `${saudacaoCompleta}
 
@@ -382,9 +507,7 @@ ${intro}
 Link de acesso: https://serranaflorestal.com
 
 Usuário: ${username}
-Senha provisória: 12345
-
-Assim que você fizer o primeiro login, o sistema pedirá para você alterar essa senha padrão para uma nova da sua escolha.
+${linhaSenha}
 
 Me avise se tiver algum problema para acessar!`;
 
@@ -448,36 +571,60 @@ window.abrirNoWhatsAppWeb = function() {
 
 // ==================== MULTI-FILIAL (SUPERADMIN) ====================
 window.salvarFiliaisExtrasNoBanco = async function(userId, username, arrayIdsExtras) {
-    const listaStrings = (arrayIdsExtras || []).map(x => String(x).trim()).filter(Boolean);
+    const idsLimpos = [...new Set((arrayIdsExtras || []).map(x => parseInt(String(x).trim(), 10)).filter(n => !isNaN(n) && n > 0))];
     const keyId = `filiais_user_${userId}`;
     const keyUser = username ? `filiais_username_${String(username).trim().toUpperCase()}` : null;
 
+    // 1. Gravação principal na tabela relacional usuarios_filiais
+    let gravouRelacional = false;
+    if (typeof db !== 'undefined' && typeof db.setFiliaisExtrasUsuario === 'function') {
+        try {
+            await db.setFiliaisExtrasUsuario(userId, idsLimpos);
+            if (!cacheUsuariosFiliais) cacheUsuariosFiliais = {};
+            cacheUsuariosFiliais[String(userId)] = idsLimpos;
+            gravouRelacional = true;
+        } catch (errRel) {
+            console.warn("Tabela usuarios_filiais indisponível; usando fallback legado:", errRel.message || errRel);
+        }
+    }
+
+    // 2. Se gravou no modelo relacional, limpa chaves legadas de permissoes_perfis; senão usa fallback legado
     const chaves = [keyId];
     if (keyUser) chaves.push(keyUser);
 
     for (const chave of chaves) {
         try {
             await supabaseClient.from('permissoes_perfis').delete().eq('perfil', chave);
-            if (listaStrings.length > 0) {
+            if (!gravouRelacional && idsLimpos.length > 0) {
+                const listaStrings = idsLimpos.map(String);
                 const { error: insErr } = await supabaseClient
                     .from('permissoes_perfis')
                     .insert([{ perfil: chave, menus: listaStrings }]);
                 if (insErr) {
                     await db.updatePermissoesDB(chave, listaStrings);
                 }
-            }
-            cachePermissoesFiliais[chave] = listaStrings;
-            if (window.permissoesGlobais) {
-                window.permissoesGlobais[chave] = listaStrings;
+                cachePermissoesFiliais[chave] = listaStrings;
+                if (window.permissoesGlobais) window.permissoesGlobais[chave] = listaStrings;
+            } else {
+                delete cachePermissoesFiliais[chave];
+                if (window.permissoesGlobais) delete window.permissoesGlobais[chave];
             }
         } catch (err) {
-            console.error("Erro ao gravar filiais extras na chave " + chave, err);
+            console.error("Erro ao sincronizar chave legada " + chave, err);
         }
     }
 };
 
 window.obterFiliaisExtrasDoUsuario = function(userObj) {
     if (!userObj) return [];
+    const uidKey = String(userObj.id);
+
+    // 1. Prioridade: tabela relacional usuarios_filiais
+    if (cacheUsuariosFiliais && Array.isArray(cacheUsuariosFiliais[uidKey])) {
+        return cacheUsuariosFiliais[uidKey].filter(v => !isNaN(v) && v > 0);
+    }
+
+    // 2. Fallback legado: permissoes_perfis
     const keyId = `filiais_user_${userObj.id}`;
     const keyUser = userObj.username ? `filiais_username_${String(userObj.username).trim().toUpperCase()}` : '';
     let raw = [];
@@ -708,6 +855,9 @@ window.renderizarUsuarios = async function() {
         if (typeof db !== 'undefined' && typeof db.getPermissoesDB === 'function') {
             cachePermissoesFiliais = await db.getPermissoesDB();
         }
+        if (typeof db !== 'undefined' && typeof db.getUsuariosFiliaisMap === 'function') {
+            cacheUsuariosFiliais = await db.getUsuariosFiliaisMap();
+        }
 
         cacheMapaCargos = {};
         try {
@@ -878,6 +1028,11 @@ window.atualizarKPIsUsuarios = function() {
     const inativos = listaUsuarios.filter(u => u.status === 'Inativo').length;
     const primeiroAcesso = listaUsuarios.filter(u => u.status !== 'Inativo' && u.primeiro_acesso).length;
     const excecoes = listaUsuarios.filter(u => window.usuarioTemExcecaoMenu(u.id)).length;
+    const pendIdentidade = listaUsuarios.filter(u => {
+        if (u.status === 'Inativo') return false;
+        const av = window.avaliarIdentidadeUsuario(u);
+        return !av.temVinculoRH || !av.temCpfValido;
+    }).length;
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
     setTxt('kpiTotalUsuarios', total);
@@ -886,7 +1041,7 @@ window.atualizarKPIsUsuarios = function() {
     setTxt('kpiInativosUsuarios', inativos);
     setTxt('kpiExcecoesUsuarios', excecoes);
     setTxt('badgeTabUsuarios', total);
-    setTxt('badgeTabDiagnostico', primeiroAcesso + excecoes);
+    setTxt('badgeTabDiagnostico', primeiroAcesso + excecoes + pendIdentidade);
 };
 
 window.aplicarFiltrosUsuarios = function() {
@@ -917,6 +1072,14 @@ window.aplicarFiltrosUsuarios = function() {
         filtrados = filtrados.filter(u => u.status === 'Inativo');
     } else if (statusFiltro === 'PrimeiroAcesso') {
         filtrados = filtrados.filter(u => u.status !== 'Inativo' && u.primeiro_acesso);
+    } else if (statusFiltro === 'Validado') {
+        filtrados = filtrados.filter(u => window.avaliarIdentidadeUsuario(u).validado);
+    } else if (statusFiltro === 'PendenciaIdentidade') {
+        filtrados = filtrados.filter(u => {
+            if (u.status === 'Inativo') return false;
+            const av = window.avaliarIdentidadeUsuario(u);
+            return !av.temVinculoRH || !av.temCpfValido;
+        });
     }
 
     if (termo) {
@@ -1035,6 +1198,19 @@ window.aplicarFiltrosUsuarios = function() {
             const colabInativoNoRH = colabRH && (colabRH.status === 'Inativo' || colabRH.status === 'Desligado');
             const isAtivo = u.status !== 'Inativo';
             const temExcecao = window.usuarioTemExcecaoMenu(u.id);
+            const avId = window.avaliarIdentidadeUsuario(u);
+
+            let identidadeHtml = '';
+            if (isAtivo) {
+                if (avId.validado) {
+                    identidadeHtml = `<div style="margin-top: 4px;"><span style="background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); padding: 1px 6px; border-radius: 5px; font-size: 0.65rem; font-weight: 700;" title="Vínculo RH + CPF válido + senha pessoal definida"><i class="fas fa-check-circle"></i> Validado</span></div>`;
+                } else {
+                    const faltas = avId.pendencias.filter(p => p !== '1º acesso pendente');
+                    if (faltas.length > 0) {
+                        identidadeHtml = `<div style="margin-top: 4px;"><span style="background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); padding: 1px 6px; border-radius: 5px; font-size: 0.64rem; font-weight: 600;" title="Pendências para assinatura digital: ${window.escHtmlConfig(faltas.join(', '))}"><i class="fas fa-exclamation-triangle"></i> ${window.escHtmlConfig(faltas[0])}</span></div>`;
+                    }
+                }
+            }
 
             let statusBadge = '';
             if (!isAtivo) {
@@ -1044,9 +1220,9 @@ window.aplicarFiltrosUsuarios = function() {
                     : `<div style="font-size: 0.67rem; color: #94a3b8; margin-top: 3px;">Inativado manualmente</div>`;
                 statusBadge = `<span style="background: rgba(239, 68, 68, 0.14); color: #f87171; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 700;">Inativo</span>${motivo}`;
             } else if (u.primeiro_acesso) {
-                statusBadge = `<span style="background: rgba(245, 158, 11, 0.14); color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(245, 158, 11, 0.35); font-weight: 600;">1º Acesso</span>`;
+                statusBadge = `<span style="background: rgba(245, 158, 11, 0.14); color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(245, 158, 11, 0.35); font-weight: 600;">1º Acesso</span>${identidadeHtml}`;
             } else {
-                statusBadge = `<span style="background: rgba(16, 185, 129, 0.14); color: #34d399; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 600;">Ativo</span>`;
+                statusBadge = `<span style="background: rgba(16, 185, 129, 0.14); color: #34d399; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 600;">Ativo</span>${identidadeHtml}`;
             }
 
             const filialBaseHtml = u.filial_id === null
@@ -1086,7 +1262,7 @@ window.aplicarFiltrosUsuarios = function() {
                         <button onclick="window.abrirAcessosDoUsuario(${u.id}, ${filialParam})" class="cfg-action-btn shield" title="Permissões de menu"><i class="fas fa-user-shield"></i></button>
                         <button onclick="window.abrirWhatsAppPorIdUsuario(${u.id})" class="cfg-action-btn wpp" title="Enviar acesso no WhatsApp"><i class="fab fa-whatsapp"></i></button>
                         <button onclick="window.abrirModalEdicaoUsuario(${u.id})" class="cfg-action-btn edit" title="Editar cadastro"><i class="fas fa-edit"></i></button>
-                        <button onclick="window.resetarSenhaUsuario(${u.id})" class="cfg-action-btn key" title="Resetar senha para 12345"><i class="fas fa-key"></i></button>
+                        <button onclick="window.resetarSenhaUsuario(${u.id})" class="cfg-action-btn key" title="Gerar nova senha provisória segura"><i class="fas fa-key"></i></button>
                         ${btnStatus}
                         <button onclick="window.excluirUsuario(${u.id})" class="cfg-action-btn danger" title="Excluir Permanentemente"><i class="fas fa-trash-alt"></i></button>
                     </div>
@@ -1103,8 +1279,9 @@ window.aplicarFiltrosUsuarios = function() {
                                 ${u.nome_completo ? window.escHtmlConfig(u.nome_completo) : '<span style="color:#94a3b8;font-style:italic;">Sem Nome Cadastrado</span>'}
                                 ${isCurrent ? '<span style="color:#38bdf8; font-size:0.72rem; margin-left:4px;">(Você)</span>' : ''}
                             </div>
-                            <div style="font-size: 0.74rem; color: #38bdf8;">
-                                <i class="fas fa-at" style="font-size:0.68rem;"></i> ${window.escHtmlConfig(u.username)}
+                            <div style="font-size: 0.74rem; color: #38bdf8; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <span><i class="fas fa-at" style="font-size:0.68rem;"></i> ${window.escHtmlConfig(u.username)}</span>
+                                ${u.cpf ? `<span style="color:#94a3b8; font-size:0.7rem;"><i class="fas fa-id-card" style="font-size:0.66rem;"></i> ${window.escHtmlConfig(window.mascararCPF(u.cpf))}</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -1178,15 +1355,41 @@ window.renderizarDiagnosticoSeguranca = function() {
     const elExc = document.getElementById('diagListaExcecoes');
     const elPrim = document.getElementById('diagListaPrimeiroAcesso');
     const elMulti = document.getElementById('diagListaMultiFilial');
+    const elPendId = document.getElementById('diagListaPendenciaIdentidade');
     if (!elExc || !elPrim || !elMulti) return;
 
     const comExcecao = listaUsuarios.filter(u => window.usuarioTemExcecaoMenu(u.id));
     const emPrimeiroAcesso = listaUsuarios.filter(u => u.status !== 'Inativo' && u.primeiro_acesso);
     const multiFilial = listaUsuarios.filter(u => u.filial_id !== null && window.obterFiliaisExtrasDoUsuario(u).length > 0);
+    const comPendIdentidade = listaUsuarios.filter(u => {
+        if (u.status === 'Inativo') return false;
+        const av = window.avaliarIdentidadeUsuario(u);
+        return !av.temVinculoRH || !av.temCpfValido;
+    });
 
     document.getElementById('diagCountExcecoes').textContent = comExcecao.length;
     document.getElementById('diagCountPrimeiroAcesso').textContent = emPrimeiroAcesso.length;
     document.getElementById('diagCountMultiFilial').textContent = multiFilial.length;
+    const elCountPend = document.getElementById('diagCountPendenciaIdentidade');
+    if (elCountPend) elCountPend.textContent = comPendIdentidade.length;
+
+    if (elPendId) {
+        elPendId.innerHTML = comPendIdentidade.length === 0
+            ? '<div style="color:#34d399; font-size:0.82rem; padding:10px;"><i class="fas fa-check-circle"></i> Todos os usuários ativos estão com vínculo RH e CPF validados!</div>'
+            : comPendIdentidade.map(u => {
+                const av = window.avaliarIdentidadeUsuario(u);
+                const faltas = av.pendencias.filter(p => p !== '1º acesso pendente').join(' • ');
+                return `
+                    <div class="cfg-diag-item">
+                        <div>
+                            <strong style="color:#f8fafc; display:block;">${window.escHtmlConfig(u.nome_completo || u.username)}</strong>
+                            <span style="font-size:0.74rem; color:#f87171;">${window.escHtmlConfig(u.username)} • ${window.escHtmlConfig(faltas)}</span>
+                        </div>
+                        <button class="cfg-action-btn edit" onclick="window.abrirModalEdicaoUsuario(${u.id})" title="Completar vínculo RH e CPF"><i class="fas fa-user-edit"></i></button>
+                    </div>
+                `;
+            }).join('');
+    }
 
     elExc.innerHTML = comExcecao.length === 0
         ? '<div style="color:#64748b; font-size:0.82rem; padding:10px;">Nenhum usuário com exceção individual.</div>'
@@ -1274,15 +1477,17 @@ window.exportarUsuariosCSV = function() {
     const mapaFiliais = {};
     cacheFiliaisSistema.forEach(f => { mapaFiliais[Number(f.id)] = f.nome; });
 
-    const linhas = [['Nome Completo', 'Username', 'Cargo', 'Filial Base', 'Filiais Extras', 'Status', 'Excecao Menu']];
+    const linhas = [['Nome Completo', 'Username', 'CPF', 'Vinculo RH', 'Identidade Validada', 'Cargo', 'Filial Base', 'Filiais Extras', 'Status', 'Excecao Menu']];
     baseExport.forEach(u => {
         const cargo = window.obterNomeCargoUsuario(u);
         const filialBase = u.filial_id === null ? 'Corporativo' : (mapaFiliais[Number(u.filial_id)] || `Filial ${u.filial_id}`);
         const extras = window.obterFiliaisExtrasDoUsuario(u).map(id => mapaFiliais[Number(id)] || `Filial ${id}`).join(' | ');
         const status = u.status === 'Inativo' ? 'Inativo' : (u.primeiro_acesso ? '1o Acesso' : 'Ativo');
         const exc = window.usuarioTemExcecaoMenu(u.id) ? 'Sim' : 'Nao';
+        const av = window.avaliarIdentidadeUsuario(u);
+        const cpfFmt = u.cpf ? window.formatarCPF(u.cpf) : '';
 
-        linhas.push([u.nome_completo || '', u.username || '', cargo, filialBase, extras, status, exc]);
+        linhas.push([u.nome_completo || '', u.username || '', cpfFmt, av.temVinculoRH ? 'Sim' : 'Nao', av.validado ? 'Sim' : 'Nao', cargo, filialBase, extras, status, exc]);
     });
 
     const csv = '\uFEFF' + linhas.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
@@ -1299,9 +1504,16 @@ window.exportarUsuariosCSV = function() {
 window.adicionarUsuario = async function() {
     const nomeCompleto = document.getElementById('novoNomeCompleto').value.trim().toUpperCase();
     const nome = document.getElementById('novoUsername').value.trim().toUpperCase();
+    const cpfRaw = document.getElementById('novoCpf')?.value || '';
+    const cpfLimpo = window.limparCPF(cpfRaw);
+    const emailCorp = (document.getElementById('novoEmailCorporativo')?.value || '').trim().toLowerCase() || null;
 
     if (!nomeCompleto) { window.notificarConfig('Preencha ou selecione o nome completo.', 'warning'); return; }
     if (!nome) { window.notificarConfig('Preencha o username (login).', 'warning'); return; }
+    if (cpfLimpo && !window.validarCPF(cpfLimpo)) {
+        window.notificarConfig('O CPF informado é inválido. Confira os dígitos.', 'warning');
+        return;
+    }
 
     const selectFilial = document.getElementById('novoUserFilial');
     const selectCargo = document.getElementById('novoUserCargo');
@@ -1328,6 +1540,10 @@ window.adicionarUsuario = async function() {
         window.notificarConfig('Este username já existe no sistema! Escolha outro nome de acesso.', 'warning');
         return;
     }
+    if (cpfLimpo && todosUsuariosCache.some(u => window.limparCPF(u.cpf) === cpfLimpo)) {
+        window.notificarConfig('Já existe um usuário cadastrado com este CPF!', 'warning');
+        return;
+    }
 
     let filiaisExtrasIds = [];
     if (window.isEstritamenteSuperAdmin()) {
@@ -1337,24 +1553,38 @@ window.adicionarUsuario = async function() {
             .filter(id => !isNaN(id) && id !== filialSelecionada);
     }
 
-    const selColabId = document.getElementById('selectColaboradorRH')?.value;
+    const selColabId = document.getElementById('novoColaboradorId')?.value || document.getElementById('selectColaboradorRH')?.value || '';
+    let colaboradorIdFinal = null;
     let telefoneColab = '';
     if (selColabId) {
         const colabObj = cacheColaboradoresRH.find(c => String(c.id) === String(selColabId));
-        if (colabObj && colabObj.telefone) telefoneColab = colabObj.telefone;
+        if (colabObj) {
+            colaboradorIdFinal = colabObj.id;
+            if (colabObj.telefone) telefoneColab = colabObj.telefone;
+        }
+        if (todosUsuariosCache.some(u => u.colaborador_id != null && String(u.colaborador_id) === String(selColabId))) {
+            window.notificarConfig('Este colaborador do RH já possui um usuário vinculado!', 'warning');
+            return;
+        }
     }
 
     try {
+        const senhaProvisoria = window.gerarSenhaProvisoriaSegura(8);
+        const senhaHash = await window.hashSenhaSHA256(senhaProvisoria);
+
         const novoUsuarioObj = {
             nome_completo: nomeCompleto,
             username: nome,
-            senha_hash: "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+            senha_hash: senhaHash,
             role: systemRole,
             primeiro_acesso: true,
             filial_id: filialSelecionada,
             cargo_id: cargoId,
             centro_custo_id: centroCustoId ? parseInt(centroCustoId, 10) : null,
-            status: 'Ativo'
+            status: 'Ativo',
+            colaborador_id: colaboradorIdFinal,
+            cpf: cpfLimpo || null,
+            email_corporativo: emailCorp
         };
 
         await db.addUsuario(novoUsuarioObj);
@@ -1367,7 +1597,7 @@ window.adicionarUsuario = async function() {
         }
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Gestão de Usuários', 'Criação de Usuário', `Novo usuário cadastrado: ${nomeCompleto} (${nome}) (Permissão Base: ${systemRole} | Filiais Extras: ${filiaisExtrasIds.join(',') || 'Nenhuma'})`);
+            window.registrarLogAuditoria('Gestão de Usuários', 'Criação de Usuário', `Novo usuário cadastrado: ${nomeCompleto} (${nome}) | Vínculo RH: ${colaboradorIdFinal || 'Manual'} | CPF: ${cpfLimpo ? window.mascararCPF(cpfLimpo) : 'Não informado'} | Permissão Base: ${systemRole} | Filiais Extras: ${filiaisExtrasIds.join(',') || 'Nenhuma'}`);
         }
 
         window.limparSelecaoColaboradorRH();
@@ -1375,11 +1605,11 @@ window.adicionarUsuario = async function() {
         window.fecharModalNovoUsuario();
 
         await window.renderizarUsuarios();
-        window.notificarConfig(`Usuário ${nome} criado com sucesso!`, 'success');
-        window.abrirModalWhatsAppUsuario(nome, nomeCompleto, telefoneColab, false);
+        window.notificarConfig(`Usuário ${nome} criado com senha provisória segura!`, 'success');
+        window.abrirModalWhatsAppUsuario(nome, nomeCompleto, telefoneColab, false, senhaProvisoria);
     } catch (e) {
         console.error(e);
-        window.notificarConfig('Erro ao registrar o usuário no banco de dados.', 'error');
+        window.notificarConfig(`Erro ao registrar o usuário: ${e.message || 'verifique os dados ou se o SQL da Fase 1 foi executado.'}`, 'error');
     }
 };
 
@@ -1388,26 +1618,29 @@ window.resetarSenhaUsuario = async function(id) {
     if (!u || !window.verificarPermissaoAcao(u)) return;
 
     const ok = await window.confirmarConfig(
-        'Resetar Senha',
-        `Deseja resetar a senha de ${u.username} para "12345"? Ele precisará criar uma nova senha no próximo login.`,
-        'Resetar Senha',
+        'Gerar Nova Senha Provisória',
+        `Deseja resetar o acesso de ${u.username} gerando uma nova senha provisória aleatória e desbloqueando a conta? Ele precisará criar uma senha forte no próximo login.`,
+        'Gerar Nova Senha',
         '#f59e0b'
     );
     if (!ok) return;
 
     try {
-        await db.updateUsuarioSenhaEReset(id, "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5");
+        const senhaProvisoria = window.gerarSenhaProvisoriaSegura(8);
+        const senhaHash = await window.hashSenhaSHA256(senhaProvisoria);
+
+        await db.updateUsuarioSenhaEReset(id, senhaHash);
 
         if (typeof window.registrarLogAuditoria === 'function') {
-            window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Segurança', `Senha do usuário ${u.username} foi resetada para a senha padrão.`);
+            window.registrarLogAuditoria('Gestão de Usuários', 'Edição de Segurança', `Senha provisória aleatória gerada para ${u.username} (conta desbloqueada para 1º acesso).`);
         }
 
         const colabRH = window.encontrarColaboradorRHDoUsuario(u);
         const telefone = colabRH && colabRH.telefone ? colabRH.telefone : '';
 
         await window.renderizarUsuarios();
-        window.notificarConfig(`Senha de ${u.username} resetada para 12345.`, 'success');
-        window.abrirModalWhatsAppUsuario(u.username, u.nome_completo || '', telefone, true);
+        window.notificarConfig(`Nova senha provisória gerada para ${u.username}.`, 'success');
+        window.abrirModalWhatsAppUsuario(u.username, u.nome_completo || '', telefone, true, senhaProvisoria);
     } catch (e) {
         console.error(e);
         window.notificarConfig('Erro ao resetar a senha do usuário.', 'error');
@@ -1440,6 +1673,54 @@ window.excluirUsuario = async function(id) {
     }
 };
 
+window.popularSelectColaboradorEdicao = function(filialId, editUserId, colaboradorIdAtual = null) {
+    const sel = document.getElementById('editSelectColaboradorRH');
+    if (!sel) return;
+
+    const idsOcupados = new Set(
+        (todosUsuariosCache || [])
+            .filter(u => String(u.id) !== String(editUserId) && u.colaborador_id != null)
+            .map(u => String(u.colaborador_id))
+    );
+
+    let candidatos = (cacheColaboradoresRH || []).filter(c => {
+        const ehAtual = colaboradorIdAtual != null && String(c.id) === String(colaboradorIdAtual);
+        if (ehAtual) return true;
+        if (idsOcupados.has(String(c.id))) return false;
+        const ativo = (c.status === 'Ativo' || !c.status);
+        if (!ativo) return false;
+        if (filialId && filialId !== 'CENTRAL') {
+            return String(c.filial_id) === String(filialId);
+        }
+        return true;
+    });
+
+    let html = '<option value="">-- Sem vínculo formal no RH --</option>';
+    candidatos.forEach(c => {
+        const cpfTag = c.cpf ? ` • ${window.mascararCPF(c.cpf)}` : '';
+        const selected = (colaboradorIdAtual != null && String(c.id) === String(colaboradorIdAtual)) ? 'selected' : '';
+        html += `<option value="${c.id}" ${selected}>${window.escHtmlConfig(c.nome + cpfTag)}</option>`;
+    });
+    sel.innerHTML = html;
+};
+
+window.aoSelecionarColaboradorEdicao = function(colabId) {
+    const hidden = document.getElementById('editColaboradorId');
+    if (hidden) hidden.value = colabId || '';
+    if (!colabId) return;
+
+    const colab = (cacheColaboradoresRH || []).find(c => String(c.id) === String(colabId));
+    if (!colab) return;
+
+    const elCpf = document.getElementById('editCpf');
+    const elEmail = document.getElementById('editEmailCorporativo');
+    const elNome = document.getElementById('editNomeCompleto');
+
+    if (elNome && !elNome.value.trim()) elNome.value = (colab.nome || '').toUpperCase();
+    if (elCpf && !window.limparCPF(elCpf.value) && colab.cpf) elCpf.value = window.formatarCPF(colab.cpf);
+    if (elEmail && !elEmail.value.trim() && colab.email_corp) elEmail.value = String(colab.email_corp).trim().toLowerCase();
+};
+
 window.abrirModalEdicaoUsuario = async function(id) {
     const u = todosUsuariosCache.find(user => user.id === id);
     if (!u || !window.verificarPermissaoAcao(u)) return;
@@ -1447,6 +1728,12 @@ window.abrirModalEdicaoUsuario = async function(id) {
     document.getElementById('editUserId').value = u.id;
     document.getElementById('editNomeCompleto').value = u.nome_completo || '';
     document.getElementById('editUsername').value = u.username;
+    const elEditColab = document.getElementById('editColaboradorId');
+    const elEditCpf = document.getElementById('editCpf');
+    const elEditEmail = document.getElementById('editEmailCorporativo');
+    if (elEditColab) elEditColab.value = u.colaborador_id != null ? String(u.colaborador_id) : '';
+    if (elEditCpf) elEditCpf.value = u.cpf ? window.formatarCPF(u.cpf) : '';
+    if (elEditEmail) elEditEmail.value = u.email_corporativo || '';
 
     const selectFilial = document.getElementById('editUserFilial');
     if (!selectFilial) return;
@@ -1473,6 +1760,7 @@ window.abrirModalEdicaoUsuario = async function(id) {
     const userFilialValue = u.filial_id === null ? 'CENTRAL' : u.filial_id.toString();
     selectFilial.value = userFilialValue;
 
+    window.popularSelectColaboradorEdicao(userFilialValue, u.id, u.colaborador_id);
     await window.carregarCargosParaFilialEdicao(userFilialValue, u.cargo_id);
 
     const boxExtras = document.getElementById('containerEditFiliaisExtras');
@@ -1533,17 +1821,37 @@ window.salvarEdicaoUsuario = async function() {
     const id = parseInt(document.getElementById('editUserId').value, 10);
     const nomeCompleto = document.getElementById('editNomeCompleto').value.trim().toUpperCase();
     const nome = document.getElementById('editUsername').value.trim().toUpperCase();
+    const cpfLimpo = window.limparCPF(document.getElementById('editCpf')?.value || '');
+    const emailCorp = (document.getElementById('editEmailCorporativo')?.value || '').trim().toLowerCase() || null;
+    const selColabEdit = document.getElementById('editSelectColaboradorRH')?.value || document.getElementById('editColaboradorId')?.value || '';
     const selectFilial = document.getElementById('editUserFilial');
     const selectCargo = document.getElementById('editUserCargo');
 
     if (!nomeCompleto) { window.notificarConfig('Preencha o nome completo.', 'warning'); return; }
     if (!nome) { window.notificarConfig('Preencha o username.', 'warning'); return; }
+    if (cpfLimpo && !window.validarCPF(cpfLimpo)) {
+        window.notificarConfig('O CPF informado é inválido. Confira os dígitos.', 'warning');
+        return;
+    }
     if (!selectFilial || selectFilial.value === '') { window.notificarConfig('Selecione a Filial.', 'warning'); return; }
     if (!selectCargo || selectCargo.value === '') { window.notificarConfig('Selecione o Cargo.', 'warning'); return; }
 
     if (todosUsuariosCache.some(u => u.id !== id && String(u.username || '').toUpperCase() === nome)) {
         window.notificarConfig('Já existe outro usuário com este username.', 'warning');
         return;
+    }
+    if (cpfLimpo && todosUsuariosCache.some(u => u.id !== id && window.limparCPF(u.cpf) === cpfLimpo)) {
+        window.notificarConfig('Já existe outro usuário cadastrado com este CPF.', 'warning');
+        return;
+    }
+    let colaboradorIdFinal = null;
+    if (selColabEdit) {
+        if (todosUsuariosCache.some(u => u.id !== id && u.colaborador_id != null && String(u.colaborador_id) === String(selColabEdit))) {
+            window.notificarConfig('Este colaborador do RH já está vinculado a outro usuário.', 'warning');
+            return;
+        }
+        const colabObj = cacheColaboradoresRH.find(c => String(c.id) === String(selColabEdit));
+        colaboradorIdFinal = colabObj ? colabObj.id : selColabEdit;
     }
 
     const filialSelecionada = selectFilial.value === 'CENTRAL' ? null : parseInt(selectFilial.value, 10);
@@ -1565,7 +1873,10 @@ window.salvarEdicaoUsuario = async function() {
             filial_id: filialSelecionada,
             cargo_id: cargoId,
             role: systemRole,
-            centro_custo_id: centroCustoId ? parseInt(centroCustoId, 10) : null
+            centro_custo_id: centroCustoId ? parseInt(centroCustoId, 10) : null,
+            colaborador_id: colaboradorIdFinal,
+            cpf: cpfLimpo || null,
+            email_corporativo: emailCorp
         }).eq('id', id);
 
         if (error) throw error;

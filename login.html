@@ -136,29 +136,41 @@
                 
                 <div id="section-primeiro-acesso" style="display: none;">
                     <div class="panel-header-badge" style="background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.35); color: #fbbf24;">
-                        <i class="fas fa-shield-alt"></i> Primeiro Acesso
+                        <i class="fas fa-shield-alt"></i> Primeiro Acesso • Senha Segura
                     </div>
-                    <h3>Definir Senha</h3>
-                    <p class="instruction">Por motivos de segurança, defina uma senha pessoal para sua conta.</p>
+                    <h3>Definir Senha Pessoal</h3>
+                    <p class="instruction">Crie uma senha forte e exclusiva. Ela protegerá seu acesso e suas futuras assinaturas digitais.</p>
                     
                     <div class="form-inputs">
                         <div class="input-group">
                             <label class="input-label" for="newPass1">Nova Senha</label>
                             <div class="input-wrapper">
                                 <i class="fas fa-key prefix-icon"></i>
-                                <input type="password" id="newPass1" placeholder="Mínimo 5 caracteres" required>
+                                <input type="password" id="newPass1" placeholder="Mínimo 8 caracteres (letras e números)" required autocomplete="new-password" oninput="atualizarRequisitosSenha()">
+                                <button type="button" class="input-action-btn" onclick="const i=document.getElementById('newPass1'); const ic=this.querySelector('i'); if(i.type==='password'){i.type='text'; ic.className='fas fa-eye-slash';}else{i.type='password'; ic.className='fas fa-eye';}" title="Mostrar/Ocultar senha">
+                                    <i class="fas fa-eye"></i>
+                                </button>
                             </div>
                         </div>
                         <div class="input-group">
                             <label class="input-label" for="newPass2">Confirmar Nova Senha</label>
                             <div class="input-wrapper">
                                 <i class="fas fa-check-circle prefix-icon"></i>
-                                <input type="password" id="newPass2" placeholder="Confirme a nova senha" required>
+                                <input type="password" id="newPass2" placeholder="Repita a nova senha" required autocomplete="new-password" oninput="atualizarRequisitosSenha()">
+                                <button type="button" class="input-action-btn" onclick="const i=document.getElementById('newPass2'); const ic=this.querySelector('i'); if(i.type==='password'){i.type='text'; ic.className='fas fa-eye-slash';}else{i.type='password'; ic.className='fas fa-eye';}" title="Mostrar/Ocultar senha">
+                                    <i class="fas fa-eye"></i>
+                                </button>
                             </div>
                         </div>
                     </div>
+
+                    <div id="boxRequisitosSenha" style="margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.18); font-size: 0.76rem; color: #94a3b8; display: flex; flex-direction: column; gap: 5px;">
+                        <span id="reqMin8"><i class="fas fa-circle" style="font-size: 0.5rem; margin-right: 6px;"></i>Mínimo de 8 caracteres</span>
+                        <span id="reqLetraNum"><i class="fas fa-circle" style="font-size: 0.5rem; margin-right: 6px;"></i>Pelo menos 1 letra e 1 número</span>
+                        <span id="reqIguais"><i class="fas fa-circle" style="font-size: 0.5rem; margin-right: 6px;"></i>Confirmação igual à nova senha</span>
+                    </div>
                     
-                    <button type="button" onclick="salvarNovaSenha()" id="btnSalvarSenha" class="btn-primary" style="margin-top: 18px;">
+                    <button type="button" onclick="salvarNovaSenha()" id="btnSalvarSenha" class="btn-primary" style="margin-top: 16px;">
                         Salvar e Acessar <i class="fas fa-check"></i>
                     </button>
                 </div>

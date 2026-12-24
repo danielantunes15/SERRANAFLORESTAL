@@ -98,9 +98,11 @@
                     <option value="TODOS">Todos os Cargos</option>
                 </select>
 
-                <select id="filtroUsuariosStatus" class="dark-select" style="min-width: 165px; height: 38px;" onchange="window.aoAlterarFiltroUsuarios()">
+                <select id="filtroUsuariosStatus" class="dark-select" style="min-width: 185px; height: 38px;" onchange="window.aoAlterarFiltroUsuarios()">
                     <option value="TODOS">Todos os Status</option>
                     <option value="Ativo">Apenas Ativos</option>
+                    <option value="Validado">Identidade Validada</option>
+                    <option value="PendenciaIdentidade">Pendência de Identidade</option>
                     <option value="PrimeiroAcesso">1º Acesso Pendente</option>
                     <option value="Inativo">Apenas Inativos</option>
                 </select>
@@ -239,10 +241,19 @@
 
             <div class="cfg-diag-card">
                 <h4>
+                    <span><i class="fas fa-id-card" style="color: #f87171; margin-right: 8px;"></i>Pendências de Identidade (Pré-Assinatura)</span>
+                    <span id="diagCountPendenciaIdentidade" class="cfg-tab-badge">0</span>
+                </h4>
+                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários ativos sem vínculo oficial ao RH ou sem CPF válido (necessário para assinaturas digitais).</p>
+                <div id="diagListaPendenciaIdentidade" class="cfg-diag-list"></div>
+            </div>
+
+            <div class="cfg-diag-card">
+                <h4>
                     <span><i class="fas fa-key" style="color: #38bdf8; margin-right: 8px;"></i>1º Acesso Pendente</span>
                     <span id="diagCountPrimeiroAcesso" class="cfg-tab-badge">0</span>
                 </h4>
-                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários ativos que ainda estão com a senha provisória (12345).</p>
+                <p style="margin: 0; font-size: 0.8rem; color: #94a3b8;">Usuários ativos que ainda não definiram sua senha pessoal definitiva.</p>
                 <div id="diagListaPrimeiroAcesso" class="cfg-diag-list"></div>
             </div>
 
@@ -292,6 +303,8 @@
                 </div>
             </div>
 
+            <input type="hidden" id="novoColaboradorId">
+
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
                 <div class="form-group-dark" style="margin: 0;">
                     <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome Completo</label>
@@ -301,6 +314,18 @@
                 <div class="form-group-dark" style="margin: 0;">
                     <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Username (Login)</label>
                     <input type="text" id="novoUsername" class="dark-select" style="width: 100%;" placeholder="Ex: TAINAN.SANTOS" autocomplete="off">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">CPF (Identidade / Assinatura Digital)</label>
+                    <input type="text" id="novoCpf" class="dark-select" style="width: 100%;" placeholder="000.000.000-00" maxlength="14" autocomplete="off" oninput="this.value = window.formatarCPF(this.value)">
+                </div>
+
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">E-mail Corporativo (Opcional)</label>
+                    <input type="email" id="novoEmailCorporativo" class="dark-select" style="width: 100%;" placeholder="nome@serranalog.com.br" autocomplete="off">
                 </div>
             </div>
 
@@ -318,9 +343,9 @@
                 <div id="listaCheckboxesNovoFiliaisExtras" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
             </div>
 
-            <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.22); border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; color: #cbd5e1; display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-info-circle" style="color: #60a5fa;"></i>
-                <span>A senha inicial padrão é <strong>12345</strong>. O usuário deverá trocá-la no primeiro login.</span>
+            <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; color: #cbd5e1; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-shield-alt" style="color: #34d399;"></i>
+                <span>Uma <strong>senha provisória aleatória</strong> será gerada automaticamente e exibida na mensagem do WhatsApp. No primeiro login, o usuário deverá definir uma senha forte (mín. 8 caracteres).</span>
             </div>
         </div>
 
@@ -345,20 +370,42 @@
 
         <div class="modal-body" style="padding: 0; display: flex; flex-direction: column; gap: 14px;">
             <input type="hidden" id="editUserId">
+            <input type="hidden" id="editColaboradorId">
+
+            <div class="form-group-dark" style="margin: 0;">
+                <label style="font-size: 0.82rem; color: #38bdf8; font-weight: 600; display: block; margin-bottom: 5px;">
+                    <i class="fas fa-id-badge"></i> Vínculo Oficial com Colaborador do RH
+                </label>
+                <select id="editSelectColaboradorRH" class="dark-select" style="width: 100%;" onchange="window.aoSelecionarColaboradorEdicao(this.value)">
+                    <option value="">-- Sem vínculo formal no RH --</option>
+                </select>
+            </div>
 
             <div class="form-group-dark" style="margin: 0;">
                 <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome Completo</label>
                 <input type="text" id="editNomeCompleto" class="dark-select" style="width: 100%;">
             </div>
 
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome de Acesso (Username)</label>
+                    <input type="text" id="editUsername" class="dark-select" style="width: 100%;">
+                </div>
+
+                <div class="form-group-dark" style="margin: 0;">
+                    <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">CPF (Identidade / Assinatura)</label>
+                    <input type="text" id="editCpf" class="dark-select" style="width: 100%;" placeholder="000.000.000-00" maxlength="14" oninput="this.value = window.formatarCPF(this.value)">
+                </div>
+            </div>
+
             <div class="form-group-dark" style="margin: 0;">
-                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Nome de Acesso (Username)</label>
-                <input type="text" id="editUsername" class="dark-select" style="width: 100%;">
+                <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">E-mail Corporativo</label>
+                <input type="email" id="editEmailCorporativo" class="dark-select" style="width: 100%;" placeholder="nome@serranalog.com.br">
             </div>
 
             <div class="form-group-dark" style="margin: 0;">
                 <label style="font-size: 0.82rem; color: #94a3b8; display: block; margin-bottom: 5px;">Filial Principal de Atuação</label>
-                <select id="editUserFilial" class="dark-select" style="width: 100%;" onchange="window.carregarCargosParaFilialEdicao(this.value); window.atualizarCheckboxesFiliaisExtrasEdicao();"></select>
+                <select id="editUserFilial" class="dark-select" style="width: 100%;" onchange="window.carregarCargosParaFilialEdicao(this.value); window.atualizarCheckboxesFiliaisExtrasEdicao(); window.popularSelectColaboradorEdicao(this.value, document.getElementById('editUserId').value, document.getElementById('editColaboradorId').value);"></select>
             </div>
 
             <div class="form-group-dark" style="margin: 0;">

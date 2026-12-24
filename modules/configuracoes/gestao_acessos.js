@@ -572,6 +572,12 @@ window.restaurarHeranca = async function() {
         await db.updatePermissoesDB(alvo, ['__RESET__']);
         if (window.permissoesGlobais) window.permissoesGlobais[alvo] = ['__RESET__'];
 
+        if (typeof window.registrarLogAuditoria === 'function') {
+            const selUser = document.getElementById('selectUsuarioPermissao');
+            const labelAlvo = selUser && selUser.selectedIndex >= 0 ? selUser.options[selUser.selectedIndex].text : alvo;
+            window.registrarLogAuditoria('Matriz de Acessos', 'Restauração de Herança', `Exceções individuais removidas para ${labelAlvo}.`, 'Alerta');
+        }
+
         if (typeof window.notificarConfig === 'function') {
             window.notificarConfig('Herança restaurada com sucesso!', 'success');
         }
@@ -643,17 +649,17 @@ window.salvarPermissoes = async function() {
         if (tipo === 'perfil') {
             const selectPerfil = document.getElementById('selectPerfilPermissao');
             const cargoOption = selectPerfil.options[selectPerfil.selectedIndex];
-            const roleString = cargoOption ? cargoOption.getAttribute('data-role') : null;
+            const nomeCargoLog = cargoOption ? cargoOption.text : alvo;
 
+            // Salva isoladamente apenas nos IDs do cargo desta filial (não sobrescreve role global entre filiais)
             const idsParaAtualizar = alvo.split(',').map(id => id.trim()).filter(Boolean);
             for (const id of idsParaAtualizar) {
                 await db.updatePermissoesDB(id, novasPermissoes);
                 if (window.permissoesGlobais) window.permissoesGlobais[id] = novasPermissoes;
             }
 
-            if (roleString) {
-                await db.updatePermissoesDB(roleString, novasPermissoes);
-                if (window.permissoesGlobais) window.permissoesGlobais[roleString] = novasPermissoes;
+            if (typeof window.registrarLogAuditoria === 'function') {
+                window.registrarLogAuditoria('Matriz de Acessos', 'Edição de Cargo', `Permissões atualizadas para o cargo "${nomeCargoLog}" (Filial contexto: ${window.filialContextoPermissao || 'N/A'} | ${novasPermissoes.length} telas).`, 'Alerta');
             }
 
             // Verifica usuários do cargo que têm exceções individuais
@@ -691,6 +697,12 @@ window.salvarPermissoes = async function() {
         } else {
             await db.updatePermissoesDB(alvo, novasPermissoes);
             if (window.permissoesGlobais) window.permissoesGlobais[alvo] = novasPermissoes;
+
+            if (typeof window.registrarLogAuditoria === 'function') {
+                const selUser = document.getElementById('selectUsuarioPermissao');
+                const labelUser = selUser && selUser.selectedIndex >= 0 ? selUser.options[selUser.selectedIndex].text : alvo;
+                window.registrarLogAuditoria('Matriz de Acessos', 'Exceção Individual', `Permissões individuais atualizadas para ${labelUser} (${novasPermissoes.length} telas).`, 'Alerta');
+            }
         }
 
         if (typeof window.notificarConfig === 'function') {
