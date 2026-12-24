@@ -357,6 +357,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.currentUser.assinatura_url = dbUser.assinatura_url || null;
         if (dbUser.cargo_id) window.currentUser.cargo_id = dbUser.cargo_id;
 
+        let cargoNomeResolvido = '';
         if (dbUser.cargo_id && window.supabaseClient) {
             const { data: cargoRow } = await window.supabaseClient
                 .from('cargos')
@@ -364,8 +365,30 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .eq('id', dbUser.cargo_id)
                 .maybeSingle();
             if (cargoRow) {
-                if (cargoRow.nome) window.currentUser.cargo_nome = cargoRow.nome;
-                if (cargoRow.nivel_hierarquico) window.currentUser.cargo_nivel_hierarquico = cargoRow.nivel_hierarquico;
+                if (cargoRow.nome) {
+                    cargoNomeResolvido = String(cargoRow.nome).trim();
+                    window.currentUser.cargo_nome = cargoNomeResolvido;
+                }
+                if (cargoRow.nivel_hierarquico) {
+                    window.currentUser.cargo_nivel_hierarquico = cargoRow.nivel_hierarquico;
+                }
+            }
+        }
+
+        // Para SuperAdmin/Admin sem cargo operacional específico, exibe a função real do RH (mantendo role intacto)
+        const precisaFuncaoRH = (!cargoNomeResolvido || ['SUPERADMIN', 'ADMIN', 'ADMINISTRADOR'].includes(cargoNomeResolvido.toUpperCase()));
+        if (precisaFuncaoRH && dbUser.colaborador_id && window.supabaseClient) {
+            try {
+                const { data: colabRow } = await window.supabaseClient
+                    .from('rh_colaboradores')
+                    .select('funcao')
+                    .eq('id', dbUser.colaborador_id)
+                    .maybeSingle();
+                if (colabRow && colabRow.funcao && String(colabRow.funcao).trim() !== '') {
+                    window.currentUser.cargo_nome = String(colabRow.funcao).trim();
+                }
+            } catch (eRh) {
+                console.warn('Aviso ao buscar função real no RH:', eRh);
             }
         }
 
