@@ -176,6 +176,16 @@ async function iniciarSistemaAutorizado() {
 
     document.getElementById('loggedUserName').innerHTML = `${window.currentUser.username} <span style="font-size:0.7rem; color:#94a3b8; font-weight:500;">(${cargoExibicao})</span>`;
 
+    const elInitial = document.getElementById('userInitial');
+    if (elInitial) {
+        const baseNome = String(window.currentUser.nome_completo || window.currentUser.username || 'U').trim();
+        const partes = baseNome.split(/[\s._-]+/).filter(Boolean);
+        const iniciais = partes.length >= 2
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : baseNome.slice(0, 2).toUpperCase();
+        elInitial.textContent = iniciais || 'U';
+    }
+
     const roleSpan = document.getElementById('loggedUserRole');
 
     const permissoesDoBanco = await db.getPermissoesDB();

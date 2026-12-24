@@ -1,9 +1,10 @@
 // ==================== core/js/assinatura_digital.js ====================
-// Motor Global de Assinatura Digital Auditável (Fase 3)
-// - Rubrica manuscrita (mouse + touch) com upload para Storage (bucket 'assinaturas')
-// - PIN individual de 6 dígitos (bcrypt no PostgreSQL, nunca exposto no navegador)
-// - Hash SHA-256 determinístico do documento + Código de Verificação único
-// - Componente reutilizável: window.solicitarAssinaturaDigital(...)
+// Motor Global de Assinatura Digital Auditável (Fase 3.5)
+// Responsabilidades:
+// - SHA-256 determinístico, Upload Storage, Carimbo Estilizado, Limpeza de Fundo PNG
+// - RPCs de Status, Pendências, Assinatura, Verificação e Revogação
+// - Modal reutilizável window.solicitarAssinaturaDigital(...)
+// - Impressão de comprovante e bloco corporativo monocromático (sem verde vibrante)
 
 (function() {
     let ipClienteCache = null;
@@ -39,7 +40,6 @@
         }
     }
 
-    // Serialização JSON canônica (chaves ordenadas recursivamente) para SHA-256 determinístico
     function canonicalizarObjeto(val) {
         if (val === null || val === undefined) return null;
         if (Array.isArray(val)) return val.map(canonicalizarObjeto);
@@ -53,6 +53,9 @@
         return val;
     }
 
+    window.sgcEscHtmlAssinatura = esc;
+    window.sgcFormatarDataHoraBR = formatarDataHoraBR;
+
     window.gerarHashDocumentoSHA256 = async function(payload) {
         const texto = typeof payload === 'string'
             ? payload
@@ -64,7 +67,7 @@
             .join('');
     };
 
-    async function obterIpClienteRapido() {
+    window.obterIpClienteAssinatura = async function() {
         if (ipClienteCache) return ipClienteCache;
         try {
             const ctrl = new AbortController();
@@ -75,7 +78,7 @@
             if (json && json.ip) ipClienteCache = json.ip;
         } catch (e) {}
         return ipClienteCache;
-    }
+    };
 
     function dataUrlParaBlob(dataUrl) {
         const partes = dataUrl.split(',');
@@ -86,7 +89,7 @@
         return new Blob([arr], { type: mime });
     }
 
-    async function enviarRubricaParaStorage(userId, dataUrlPng) {
+    window.enviarRubricaParaStorage = async function(userId, dataUrlPng) {
         try {
             if (!window.supabaseClient) return dataUrlPng;
             const blob = dataUrlParaBlob(dataUrlPng);
@@ -107,144 +110,106 @@
             console.warn('[ASSINATURA] Fallback DataURL:', e);
             return dataUrlPng;
         }
-    }
+    };
 
-    // ==================== CONSULTAS DE STATUS E VERIFICAÇÃO ====================
-    window.obterStatusAssinaturaUsuario = async function(userId = null) {
-        const uid = userId || (window.currentUser ? window.currentUser.id : null);
-        if (!uid || !window.supabaseClient) return null;
-        try {
-            const { data, error } = await window.supabaseClient.rpc('sgc_status_assinatura_usuario', {
-                p_usuario_id: Number(uid)
-            });
-            if (error) throw error;
-            return data || null;
-        } catch (e) {
-            console.warn('[ASSINATURA] Erro ao consultar status:', e.message || e);
-            return null;
+    // ==================== GERADOR DE CARIMBO ESTILIZADO + LIMPEZA DE IMAGEM UPLOAD ====================
+    window.ESTILOS_CARIMBO_ASSINATURA = [
+        { id: 'elegante',   label: 'Elegante',    font: 'italic 46px "Great Vibes", "Brush Script MT", cursive' },
+        { id: 'manuscrita', label: 'Manuscrita',  font: '600 42px "Dancing Script", "Segoe Script", cursive' },
+        { id: 'executiva',  label: 'Executiva',   font: '600 44px "Caveat", "Comic Sans MS", cursive' }
+    ];
+
+    window.gerarRubricaCarimboPNG = function(textoNome, estiloId = 'elegante') {
+        const estilos = window.ESTILOS_CARIMBO_ASSINATURA;
+        const estilo = estilos.find(e => e.id === estiloId) || estilos[0];
+        const textoLimpo = String(textoNome || 'Assinatura')
+            .trim()
+            .toLowerCase()
+            .replace(/\b\w/g, l => l.toUpperCase());
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 180;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        let fontSize = 50;
+        const buildFont = (sz) => estilo.font.replace(/\d+px/, `${sz}px`);
+        ctx.font = buildFont(fontSize);
+        while (ctx.measureText(textoLimpo).width > 580 && fontSize > 24) {
+            fontSize -= 2;
+            ctx.font = buildFont(fontSize);
         }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(textoLimpo, canvas.width / 2, 86);
+
+        // Traço sutil manuscrito abaixo do nome
+        const larguraTexto = Math.min(ctx.measureText(textoLimpo).width * 0.85, 420);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo((canvas.width - larguraTexto) / 2, 128);
+        ctx.quadraticCurveTo(canvas.width / 2, 120, (canvas.width + larguraTexto) / 2, 126);
+        ctx.stroke();
+
+        return canvas.toDataURL('image/png');
     };
 
-    window.atualizarIndicadorAssinaturaHeader = async function() {
-        const dot = document.getElementById('sgcAssinaturaHeaderDot');
-        const btn = document.getElementById('btnMinhaAssinaturaHeader');
-        if (!dot || !btn || !window.currentUser) return;
+    window.processarUploadRubricaParaPNG = function(file, removerFundoBranco = true) {
+        return new Promise((resolve, reject) => {
+            if (!file) { reject(new Error('Nenhum arquivo selecionado.')); return; }
+            if (!file.type.startsWith('image/')) { reject(new Error('Selecione uma imagem PNG ou JPG.')); return; }
+            if (file.size > 4 * 1024 * 1024) { reject(new Error('A imagem deve ter no máximo 4 MB.')); return; }
 
-        const status = await window.obterStatusAssinaturaUsuario(window.currentUser.id);
-        if (!status || !status.ok) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxW = 640, maxH = 200;
+                    const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+                    const w = Math.max(1, Math.round(img.width * ratio));
+                    const h = Math.max(1, Math.round(img.height * ratio));
 
-        const pronta = !!(status.possui_pin && (status.cadastro_validado || (status.is_superadmin && status.cpf_valido)));
-        dot.classList.toggle('pronta', pronta);
-        btn.title = pronta
-            ? 'Minha Assinatura Digital (Configurada e pronta)'
-            : 'Minha Assinatura Digital (Configure seu PIN e rubrica)';
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
 
-        window.currentUser.possui_pin_assinatura = !!status.possui_pin;
-        window.currentUser.assinatura_url = status.assinatura_url || null;
-        window.currentUser.cadastro_validado = !!status.cadastro_validado;
-        try { localStorage.setItem('ccol_user_session', JSON.stringify(window.currentUser)); } catch (e) {}
+                    if (removerFundoBranco) {
+                        const imgData = ctx.getImageData(0, 0, w, h);
+                        const d = imgData.data;
+                        for (let i = 0; i < d.length; i += 4) {
+                            const r = d[i], g = d[i + 1], b = d[i + 2];
+                            const lum = (r + g + b) / 3;
+                            if (lum > 228 && Math.abs(r - g) < 25 && Math.abs(g - b) < 25) {
+                                d[i + 3] = 0;
+                            } else if (lum > 185 && Math.abs(r - g) < 25 && Math.abs(g - b) < 25) {
+                                d[i + 3] = Math.round(((228 - lum) / 43) * d[i + 3]);
+                            }
+                        }
+                        ctx.putImageData(imgData, 0, 0);
+                    }
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+                img.src = reader.result;
+            };
+            reader.onerror = () => reject(new Error('Erro ao ler o arquivo.'));
+            reader.readAsDataURL(file);
+        });
     };
 
-    window.obterAssinaturasDocumento = async function(documentoTipo, documentoId, incluirRevogadas = false) {
-        if (!window.supabaseClient || !documentoTipo || !documentoId) return [];
-        try {
-            let q = window.supabaseClient
-                .from('assinaturas_digitais')
-                .select('id, codigo_verificacao, documento_tipo, documento_id, modulo_id, papel_assinante, usuario_id, username, nome_assinante, cpf_assinante, cargo_na_data, rubrica_url, hash_documento_sha256, assinado_em, revogada, motivo_revogacao, revogada_por, revogada_em')
-                .eq('documento_tipo', String(documentoTipo).toUpperCase())
-                .eq('documento_id', String(documentoId))
-                .order('assinado_em', { ascending: true });
-
-            if (!incluirRevogadas) q = q.eq('revogada', false);
-            const { data, error } = await q;
-            if (error) throw error;
-            return (data || []).map(a => ({
-                ...a,
-                cpf_mascarado: a.cpf_assinante && a.cpf_assinante.length === 11
-                    ? `***.${a.cpf_assinante.slice(3, 6)}.${a.cpf_assinante.slice(6, 9)}-**`
-                    : ''
-            }));
-        } catch (e) {
-            console.error('[ASSINATURA] Erro ao buscar assinaturas do documento:', e);
-            return [];
-        }
-    };
-
-    window.verificarCodigoAssinatura = async function(codigo) {
-        if (!window.supabaseClient) return { ok: false, encontrada: false, erro: 'Cliente Supabase indisponível.' };
-        try {
-            const { data, error } = await window.supabaseClient.rpc('sgc_verificar_assinatura', {
-                p_codigo: String(codigo || '').trim()
-            });
-            if (error) throw error;
-            return data;
-        } catch (e) {
-            console.error('[ASSINATURA] Erro ao verificar código:', e);
-            return { ok: false, encontrada: false, erro: e.message || 'Erro ao consultar código.' };
-        }
-    };
-
-    window.revogarAssinaturaDigital = async function(assinaturaId, motivo) {
-        if (!window.supabaseClient || !window.currentUser) return { ok: false, erro: 'Sessão inválida.' };
-        try {
-            const { data, error } = await window.supabaseClient.rpc('sgc_revogar_assinatura', {
-                p_admin_id: Number(window.currentUser.id),
-                p_assinatura_id: Number(assinaturaId),
-                p_motivo: String(motivo || '').trim()
-            });
-            if (error) throw error;
-            return data;
-        } catch (e) {
-            return { ok: false, erro: e.message || 'Erro ao revogar assinatura.' };
-        }
-    };
-
-    // ==================== BLOCO CORPORATIVO MONOCROMÁTICO PARA IMPRESSÃO/PDF ====================
-    window.renderizarBlocoAssinaturasImpressao = function(assinaturas, opcoes = {}) {
-        const lista = Array.isArray(assinaturas) ? assinaturas.filter(a => !a.revogada) : [];
-        if (lista.length === 0) return '';
-
-        const titulo = opcoes.titulo || 'ASSINATURAS DIGITAIS AUDITADAS (SGC SERRANALOG)';
-        const cards = lista.map(a => {
-            const cpfMasc = a.cpf_mascarado || (a.cpf_assinante && a.cpf_assinante.length === 11
-                ? `***.${a.cpf_assinante.slice(3, 6)}.${a.cpf_assinante.slice(6, 9)}-**`
-                : '');
-            const rubricaHtml = a.rubrica_url
-                ? `<img src="${esc(a.rubrica_url)}" alt="Assinatura">`
-                : `<span style="font-size:11px; color:#475569; font-style:italic;">Assinado eletronicamente via PIN pessoal</span>`;
-
-            return `
-                <div class="sgc-assinatura-print-card">
-                    <div class="sgc-assinatura-print-rubrica">${rubricaHtml}</div>
-                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">${esc(a.nome_assinante)}</div>
-                    <div style="font-size:10px; color:#334155;">${esc(a.cargo_na_data || '')}${a.papel_assinante ? ` • ${esc(a.papel_assinante)}` : ''}</div>
-                    <div style="font-size:9.5px; color:#475569; margin-top:2px;">CPF: ${esc(cpfMasc)} • Em: ${esc(formatarDataHoraBR(a.assinado_em))}</div>
-                    <div style="font-size:9px; color:#334155; font-family:monospace; margin-top:4px; padding-top:4px; border-top:1px dashed #cbd5e1;">
-                        Cód: <strong>${esc(a.codigo_verificacao)}</strong><br>
-                        SHA-256: ${esc(String(a.hash_documento_sha256 || '').slice(0, 24))}...
-                    </div>
-                </div>`;
-        }).join('');
-
-        return `
-            <div class="sgc-assinaturas-print-wrapper">
-                <div style="font-size:10.5px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; color:#0f172a;">
-                    ${esc(titulo)}
-                </div>
-                <div class="sgc-assinaturas-print-grid">${cards}</div>
-                <div style="margin-top:8px; font-size:9px; color:#475569;">
-                    Autenticidade verificável no SGC (Configurações → Usuários &amp; Acessos → Assinaturas &amp; Validador) mediante código acima. Assinatura eletrônica avançada (Lei nº 14.063/2020).
-                </div>
-            </div>`;
-    };
-
-    // ==================== CONTROLE DO CANVAS DE RUBRICA (MOUSE + TOUCH) ====================
-    function inicializarPadAssinatura(canvas) {
+    // ==================== PAD DE DESENHO REUTILIZÁVEL (MOUSE + TOUCH) ====================
+    window.criarPadAssinaturaCanvas = function(canvas) {
         const ctx = canvas.getContext('2d');
         const ratio = Math.max(window.devicePixelRatio || 1, 1);
         const rect = canvas.getBoundingClientRect();
-        const w = Math.max(rect.width || 560, 280);
-        const h = Math.max(rect.height || 165, 140);
+        const w = Math.max(rect.width || 560, 260);
+        const h = Math.max(rect.height || 160, 130);
 
         canvas.width = w * ratio;
         canvas.height = h * ratio;
@@ -317,315 +282,369 @@
                 window.removeEventListener('pointerup', parar);
             }
         };
-    }
-
-    // ==================== MODAL: MINHA ASSINATURA DIGITAL (AUTOATENDIMENTO) ====================
-    window.abrirModalMinhaAssinatura = async function() {
-        if (!window.currentUser) {
-            notificar('Faça login para configurar sua assinatura digital.', 'warning');
-            return;
-        }
-
-        const existente = document.getElementById('sgcModalMinhaAssinatura');
-        if (existente) existente.remove();
-
-        const status = await window.obterStatusAssinaturaUsuario(window.currentUser.id);
-        if (!status || !status.ok) {
-            notificar('Não foi possível carregar o perfil de assinatura. Verifique se o SQL da Fase 3 foi executado no Supabase.', 'error');
-            return;
-        }
-
-        const overlay = document.createElement('div');
-        overlay.id = 'sgcModalMinhaAssinatura';
-        overlay.className = 'sgc-sign-overlay';
-
-        const podeAssinarStatus = status.cadastro_validado || (status.is_superadmin && status.cpf_valido);
-        const corIdentidade = podeAssinarStatus ? '#34d399' : '#fbbf24';
-        const txtIdentidade = podeAssinarStatus
-            ? `Validada (${status.cpf_mascarado})`
-            : (!status.cpf_valido ? 'CPF pendente no cadastro' : 'Vínculo RH pendente');
-
-        overlay.innerHTML = `
-            <div class="sgc-sign-modal">
-                <div class="sgc-sign-header">
-                    <h3><i class="fas fa-signature" style="color:#c084fc;"></i> Minha Assinatura Digital</h3>
-                    <button type="button" class="sgc-sign-close" id="btnFecharMinhaAssinatura">&times;</button>
-                </div>
-
-                <div class="sgc-sign-body">
-                    <div class="sgc-sign-status-grid">
-                        <div class="sgc-sign-status-card">
-                            <span>Identidade Cadastral</span>
-                            <strong style="color:${corIdentidade};">${esc(txtIdentidade)}</strong>
-                        </div>
-                        <div class="sgc-sign-status-card">
-                            <span>PIN de 6 Dígitos</span>
-                            <strong style="color:${status.possui_pin ? '#34d399' : '#f87171'};">
-                                ${status.possui_pin ? 'Configurado' : 'Não configurado'}
-                            </strong>
-                        </div>
-                        <div class="sgc-sign-status-card">
-                            <span>Rubrica Manuscrita</span>
-                            <strong style="color:${status.possui_rubrica ? '#34d399' : '#fbbf24'};">
-                                ${status.possui_rubrica ? 'Salva' : 'Opcional / Pendente'}
-                            </strong>
-                        </div>
-                        <div class="sgc-sign-status-card">
-                            <span>Assinaturas Emitidas</span>
-                            <strong style="color:#38bdf8;">${Number(status.total_assinaturas || 0)}</strong>
-                        </div>
-                    </div>
-
-                    ${!podeAssinarStatus ? `
-                        <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; padding: 10px 12px; border-radius: 8px; font-size: 0.8rem;">
-                            <i class="fas fa-exclamation-triangle"></i> Você já pode desenhar sua rubrica e criar seu PIN, mas para assinar documentos oficiais seu cadastro precisa ter <strong>CPF válido e vínculo com o RH</strong> (peça ao administrador em Usuários &amp; Acessos).
-                        </div>
-                    ` : ''}
-
-                    <div class="sgc-sign-tabs">
-                        <button type="button" class="sgc-sign-tab active" data-signtab="config">
-                            <i class="fas fa-pen-nib"></i> Rubrica &amp; PIN
-                        </button>
-                        <button type="button" class="sgc-sign-tab" data-signtab="historico">
-                            <i class="fas fa-history"></i> Minhas Assinaturas (${Number(status.total_assinaturas || 0)})
-                        </button>
-                    </div>
-
-                    <div id="sgcSignPaneConfig" style="display:flex; flex-direction:column; gap:14px;">
-                        <div class="sgc-sign-section">
-                            <h4>
-                                <span><i class="fas fa-pen-fancy" style="color:#38bdf8; margin-right:6px;"></i>1. Rubrica / Assinatura Manuscrita</span>
-                                <div style="display:flex; gap:6px;">
-                                    <button type="button" class="btn-secondary-dark" id="btnDesfazerPad" style="padding:4px 10px; font-size:0.74rem;"><i class="fas fa-undo"></i> Desfazer</button>
-                                    <button type="button" class="btn-secondary-dark" id="btnLimparPad" style="padding:4px 10px; font-size:0.74rem;"><i class="fas fa-eraser"></i> Limpar</button>
-                                </div>
-                            </h4>
-                            ${status.assinatura_url ? `
-                                <div>
-                                    <span style="font-size:0.72rem; color:#94a3b8; display:block; margin-bottom:4px;">Rubrica atual salva (desenhe abaixo apenas se desejar substituir):</span>
-                                    <div class="sgc-rubrica-preview-box"><img src="${esc(status.assinatura_url)}" alt="Rubrica atual"></div>
-                                </div>
-                            ` : ''}
-                            <div class="sgc-canvas-box">
-                                <canvas id="sgcCanvasRubrica"></canvas>
-                                <span class="sgc-canvas-hint">Assine com o mouse ou dedo</span>
-                            </div>
-                        </div>
-
-                        <div class="sgc-sign-section">
-                            <h4>
-                                <span><i class="fas fa-lock" style="color:#c084fc; margin-right:6px;"></i>2. ${status.possui_pin ? 'Alterar PIN de Assinatura (Opcional)' : 'Criar PIN de Assinatura (6 dígitos)'}</span>
-                            </h4>
-                            <p style="margin:0; font-size:0.76rem; color:#94a3b8;">
-                                Este PIN pessoal e intransferível será solicitado sempre que você assinar documentos no SGC. Evite sequências simples (ex: 123456).
-                            </p>
-                            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
-                                ${status.possui_pin ? `
-                                    <div>
-                                        <label style="font-size:0.74rem; color:#94a3b8; display:block; margin-bottom:4px;">PIN Atual</label>
-                                        <input type="password" inputmode="numeric" maxlength="6" id="sgcPinAtual" class="sgc-pin-input" placeholder="••••••" autocomplete="off">
-                                    </div>
-                                ` : ''}
-                                <div>
-                                    <label style="font-size:0.74rem; color:#94a3b8; display:block; margin-bottom:4px;">${status.possui_pin ? 'Novo PIN (6 dígitos)' : 'PIN (6 dígitos)'}</label>
-                                    <input type="password" inputmode="numeric" maxlength="6" id="sgcPinNovo" class="sgc-pin-input" placeholder="••••••" autocomplete="new-password">
-                                </div>
-                                <div>
-                                    <label style="font-size:0.74rem; color:#94a3b8; display:block; margin-bottom:4px;">Confirmar PIN</label>
-                                    <input type="password" inputmode="numeric" maxlength="6" id="sgcPinConfirmar" class="sgc-pin-input" placeholder="••••••" autocomplete="new-password">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="sgcSignPaneHistorico" style="display:none; flex-direction:column; gap:10px;">
-                        <div id="sgcMinhasAssinaturasLista" style="max-height:340px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
-                            <div style="color:#94a3b8; font-size:0.82rem; padding:12px; text-align:center;">Carregando histórico...</div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="sgc-sign-footer">
-                    ${status.possui_pin && podeAssinarStatus ? `
-                        <button type="button" class="btn-secondary-dark" id="btnTestarAssinatura" style="margin-right:auto; padding:8px 14px; font-size:0.82rem; border-color: rgba(168,85,247,0.45); color:#d8b4fe;">
-                            <i class="fas fa-vial"></i> Testar Assinatura
-                        </button>
-                    ` : ''}
-                    <button type="button" class="btn-secondary-dark" id="btnCancelarMinhaAssinatura" style="padding:8px 16px;">Fechar</button>
-                    <button type="button" class="btn-primary-green" id="btnSalvarMinhaAssinatura" style="padding:8px 18px; font-weight:700;">
-                        <i class="fas fa-save"></i> Salvar Perfil de Assinatura
-                    </button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(overlay);
-
-        const canvas = document.getElementById('sgcCanvasRubrica');
-        const pad = inicializarPadAssinatura(canvas);
-
-        const fechar = () => {
-            pad.destruir();
-            overlay.remove();
-        };
-
-        document.getElementById('btnFecharMinhaAssinatura')?.addEventListener('click', fechar);
-        document.getElementById('btnCancelarMinhaAssinatura')?.addEventListener('click', fechar);
-        document.getElementById('btnLimparPad')?.addEventListener('click', () => pad.limpar());
-        document.getElementById('btnDesfazerPad')?.addEventListener('click', () => pad.desfazer());
-
-        // Só aceita dígitos nos inputs de PIN
-        overlay.querySelectorAll('.sgc-pin-input').forEach(inp => {
-            inp.addEventListener('input', () => {
-                inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
-            });
-        });
-
-        // Alternância de abas internas
-        overlay.querySelectorAll('.sgc-sign-tab').forEach(tabBtn => {
-            tabBtn.addEventListener('click', async () => {
-                const alvo = tabBtn.getAttribute('data-signtab');
-                overlay.querySelectorAll('.sgc-sign-tab').forEach(b => b.classList.toggle('active', b === tabBtn));
-                const pConf = document.getElementById('sgcSignPaneConfig');
-                const pHist = document.getElementById('sgcSignPaneHistorico');
-                if (pConf) pConf.style.display = alvo === 'config' ? 'flex' : 'none';
-                if (pHist) pHist.style.display = alvo === 'historico' ? 'flex' : 'none';
-
-                if (alvo === 'historico') {
-                    await carregarMinhasAssinaturasNoModal(status.usuario_id);
-                }
-            });
-        });
-
-        // Botão de teste ponta a ponta
-        document.getElementById('btnTestarAssinatura')?.addEventListener('click', async () => {
-            const docIdTeste = `TESTE-${Date.now()}`;
-            const res = await window.solicitarAssinaturaDigital({
-                moduloId: 'gestao_usuarios',
-                documentoTipo: 'TESTE_VALIDACAO',
-                documentoId: docIdTeste,
-                papelAssinante: 'TITULAR',
-                tituloDocumento: 'Teste de Validação da Assinatura Digital',
-                resumoDados: {
-                    Finalidade: 'Verificação técnica de PIN, Rubrica e SHA-256',
-                    Usuario: status.username,
-                    Data: new Date().toLocaleDateString('pt-BR')
-                },
-                payloadOficial: { tipo: 'TESTE_VALIDACAO', id: docIdTeste, usuario_id: status.usuario_id, ts: new Date().toISOString() }
-            });
-            if (res && res.codigo_verificacao) {
-                notificar(`Assinatura de teste emitida! Código: ${res.codigo_verificacao}`, 'success');
-                fechar();
-                window.abrirModalMinhaAssinatura();
-            }
-        });
-
-        // Salvar Rubrica + PIN
-        document.getElementById('btnSalvarMinhaAssinatura')?.addEventListener('click', async () => {
-            const pinAtual = document.getElementById('sgcPinAtual')?.value.trim() || '';
-            const pinNovo = document.getElementById('sgcPinNovo')?.value.trim() || '';
-            const pinConf = document.getElementById('sgcPinConfirmar')?.value.trim() || '';
-            const temDesenho = pad.temDesenho();
-
-            if (!temDesenho && !pinNovo) {
-                notificar('Desenhe sua rubrica ou preencha o PIN de 6 dígitos para salvar.', 'warning');
-                return;
-            }
-            if (pinNovo) {
-                if (!/^\d{6}$/.test(pinNovo)) {
-                    notificar('O PIN deve conter exatamente 6 números.', 'warning');
-                    return;
-                }
-                if (pinNovo !== pinConf) {
-                    notificar('A confirmação do PIN não coincide.', 'warning');
-                    return;
-                }
-                if (status.possui_pin && !/^\d{6}$/.test(pinAtual)) {
-                    notificar('Informe seu PIN atual de 6 dígitos para alterá-lo.', 'warning');
-                    return;
-                }
-            }
-
-            const btnSalvar = document.getElementById('btnSalvarMinhaAssinatura');
-            const prevTxt = btnSalvar.innerHTML;
-            btnSalvar.disabled = true;
-            btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
-
-            try {
-                let rubricaUrl = null;
-                if (temDesenho) {
-                    const dataUrl = pad.exportarPNG();
-                    rubricaUrl = await enviarRubricaParaStorage(status.usuario_id, dataUrl);
-                }
-
-                const { data, error } = await window.supabaseClient.rpc('sgc_salvar_perfil_assinatura', {
-                    p_usuario_id: Number(status.usuario_id),
-                    p_pin_novo: pinNovo || null,
-                    p_pin_atual: pinAtual || null,
-                    p_assinatura_url: rubricaUrl
-                });
-
-                if (error) throw error;
-                if (!data || !data.ok) {
-                    notificar((data && data.erro) || 'Não foi possível salvar o perfil de assinatura.', 'error');
-                    btnSalvar.disabled = false;
-                    btnSalvar.innerHTML = prevTxt;
-                    return;
-                }
-
-                await window.atualizarIndicadorAssinaturaHeader();
-                notificar('Perfil de assinatura digital salvo com sucesso!', 'success');
-                fechar();
-                window.abrirModalMinhaAssinatura();
-            } catch (e) {
-                console.error('[ASSINATURA] Erro ao salvar perfil:', e);
-                notificar(`Erro ao salvar perfil: ${e.message || e}`, 'error');
-                btnSalvar.disabled = false;
-                btnSalvar.innerHTML = prevTxt;
-            }
-        });
     };
 
-    async function carregarMinhasAssinaturasNoModal(userId) {
-        const cont = document.getElementById('sgcMinhasAssinaturasLista');
-        if (!cont || !window.supabaseClient) return;
+    // ==================== CONSULTAS DE STATUS, PENDÊNCIAS E VERIFICAÇÃO ====================
+    window.obterStatusAssinaturaUsuario = async function(userId = null) {
+        const uid = userId || (window.currentUser ? window.currentUser.id : null);
+        if (!uid || !window.supabaseClient) return null;
+        try {
+            const { data, error } = await window.supabaseClient.rpc('sgc_status_assinatura_usuario', {
+                p_usuario_id: Number(uid)
+            });
+            if (error) throw error;
+            return data || null;
+        } catch (e) {
+            console.warn('[ASSINATURA] Erro ao consultar status:', e.message || e);
+            return null;
+        }
+    };
 
+    window.usuarioPossuiPermissaoAssinarEmAlgumModulo = function() {
+        if (!window.currentUser) return false;
+        if (window.currentUser.role === 'SuperAdmin' || window.currentUser.role === 'Admin' || window.currentUser.filial_base_id === null) {
+            return true;
+        }
+        const mapa = window.__permissoesEfetivasUsuario || {};
+        return Object.values(mapa).some(regra => regra && regra.ver && regra.assinar);
+    };
+
+    window.atualizarIndicadorAssinaturaHeader = async function() {
+        const dot = document.getElementById('sgcAssinaturaHeaderDot');
+        const pendBadge = document.getElementById('sgcAssinaturaPendBadge');
+        const btn = document.getElementById('btnMinhaAssinaturaHeader');
+        if (!btn || !window.currentUser) return null;
+
+        const status = await window.obterStatusAssinaturaUsuario(window.currentUser.id);
+        if (!status || !status.ok) return null;
+
+        const pendentes = Number(status.pendentes_assinatura || 0);
+        const pronta = !!(status.possui_pin && (status.cadastro_validado || (status.is_superadmin && status.cpf_valido)));
+
+        if (pendBadge) {
+            if (pendentes > 0) {
+                pendBadge.textContent = pendentes > 9 ? '9+' : String(pendentes);
+                pendBadge.style.display = 'inline-flex';
+                if (dot) dot.style.display = 'none';
+            } else {
+                pendBadge.style.display = 'none';
+                if (dot) {
+                    dot.style.display = 'block';
+                    dot.classList.toggle('pronta', pronta);
+                }
+            }
+        } else if (dot) {
+            dot.classList.toggle('pronta', pronta);
+        }
+
+        const elInitial = document.getElementById('userInitial');
+        if (elInitial && elInitial.querySelector('i')) {
+            const baseNome = String(window.currentUser.nome_completo || window.currentUser.username || 'U').trim();
+            const partes = baseNome.split(/[\s._-]+/).filter(Boolean);
+            elInitial.textContent = partes.length >= 2
+                ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+                : baseNome.slice(0, 2).toUpperCase();
+        }
+
+        const tooltip = pendentes > 0
+            ? `Menu da conta (${pendentes} documento(s) pendente(s) de assinatura)`
+            : (pronta
+                ? 'Menu da conta — Assinatura digital pronta'
+                : 'Menu da conta — Perfil, senha e assinatura (PIN pendente)');
+        btn.title = tooltip;
+
+        const btnNome = document.getElementById('btnUserNamePerfil');
+        if (btnNome) btnNome.title = tooltip;
+
+        const elMenuNome = document.getElementById('sgcMenuUserNome');
+        if (elMenuNome) elMenuNome.textContent = status.nome_completo || status.username || 'Usuário';
+
+        const elMenuStatus = document.getElementById('sgcMenuUserStatus');
+        if (elMenuStatus) {
+            elMenuStatus.classList.remove('pronta', 'alerta');
+            if (pendentes > 0) {
+                elMenuStatus.classList.add('alerta');
+                elMenuStatus.textContent = `${pendentes} documento(s) aguardando assinatura`;
+            } else if (pronta) {
+                elMenuStatus.classList.add('pronta');
+                elMenuStatus.textContent = 'Assinatura digital configurada e pronta';
+            } else if (!status.possui_pin) {
+                elMenuStatus.textContent = 'PIN de 6 dígitos ainda não configurado';
+            } else {
+                elMenuStatus.textContent = 'Validação cadastral (RH/CPF) pendente';
+            }
+        }
+
+        const elMenuBadgePin = document.getElementById('sgcMenuBadgePin');
+        if (elMenuBadgePin) {
+            elMenuBadgePin.classList.remove('warn', 'ok');
+            if (pronta) {
+                elMenuBadgePin.classList.add('ok');
+                elMenuBadgePin.textContent = 'Pronta';
+            } else {
+                elMenuBadgePin.classList.add('warn');
+                elMenuBadgePin.textContent = status.possui_pin ? 'Validar RH' : 'Pendente';
+            }
+        }
+
+        const elMenuBadgePend = document.getElementById('sgcMenuBadgePend');
+        if (elMenuBadgePend) {
+            if (pendentes > 0) {
+                elMenuBadgePend.textContent = pendentes > 9 ? '9+' : String(pendentes);
+                elMenuBadgePend.style.display = 'inline-flex';
+            } else {
+                elMenuBadgePend.style.display = 'none';
+            }
+        }
+
+        window.currentUser.possui_pin_assinatura = !!status.possui_pin;
+        window.currentUser.assinatura_url = status.assinatura_url || null;
+        window.currentUser.cadastro_validado = !!status.cadastro_validado;
+        window.currentUser.pendentes_assinatura = pendentes;
+        try { localStorage.setItem('ccol_user_session', JSON.stringify(window.currentUser)); } catch (e) {}
+
+        if (window.__paginaAtualSGC === 'home' && typeof window.atualizarLembreteAssinaturaHome === 'function') {
+            window.atualizarLembreteAssinaturaHome(status);
+        }
+        return status;
+    };
+
+    window.obterPendenciasAssinaturaUsuario = async function(userId = null) {
+        const uid = userId || (window.currentUser ? window.currentUser.id : null);
+        if (!uid || !window.supabaseClient) return [];
         try {
             const { data, error } = await window.supabaseClient
-                .from('assinaturas_digitais')
-                .select('id, codigo_verificacao, documento_tipo, documento_id, papel_assinante, assinado_em, hash_documento_sha256, revogada')
-                .eq('usuario_id', Number(userId))
-                .order('assinado_em', { ascending: false })
-                .limit(40);
-
+                .from('assinaturas_pendencias')
+                .select('*')
+                .eq('usuario_id', Number(uid))
+                .eq('status', 'PENDENTE')
+                .order('criado_em', { ascending: false });
             if (error) throw error;
-            if (!data || data.length === 0) {
-                cont.innerHTML = '<div style="color:#64748b; font-size:0.82rem; padding:16px; text-align:center;">Você ainda não emitiu nenhuma assinatura digital.</div>';
-                return;
-            }
-
-            cont.innerHTML = data.map(a => `
-                <div style="background: rgba(15,23,42,0.7); border:1px solid ${a.revogada ? 'rgba(239,68,68,0.35)' : 'rgba(148,163,184,0.14)'}; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <div>
-                        <div style="font-size:0.82rem; font-weight:700; color:#f8fafc;">
-                            ${esc(a.documento_tipo)} #${esc(a.documento_id)}
-                            <span style="font-size:0.68rem; margin-left:6px; padding:1px 6px; border-radius:4px; background:${a.revogada ? 'rgba(239,68,68,0.18); color:#f87171;' : 'rgba(16,185,129,0.15); color:#34d399;'}">
-                                ${a.revogada ? 'Revogada' : 'Válida'}
-                            </span>
-                        </div>
-                        <div style="font-size:0.73rem; color:#94a3b8; margin-top:2px;">
-                            Cód: <strong style="color:#38bdf8; font-family:monospace;">${esc(a.codigo_verificacao)}</strong> • ${esc(formatarDataHoraBR(a.assinado_em))}
-                        </div>
-                    </div>
-                    <button type="button" class="btn-secondary-dark" style="padding:4px 9px; font-size:0.72rem;" onclick="navigator.clipboard?.writeText('${esc(a.codigo_verificacao)}'); window.mostrarToast?.('Código copiado!', 'info');">
-                        <i class="fas fa-copy"></i> Copiar Cód.
-                    </button>
-                </div>
-            `).join('');
+            return data || [];
         } catch (e) {
-            cont.innerHTML = `<div style="color:#f87171; font-size:0.8rem; padding:12px;">Erro ao carregar histórico: ${esc(e.message || e)}</div>`;
+            console.warn('[ASSINATURA] Erro ao buscar pendências:', e.message || e);
+            return [];
         }
-    }
+    };
+
+    // Helper para qualquer módulo enviar um documento para a caixa "Pendentes" de um usuário
+    window.criarPendenciaAssinatura = async function(opcoes = {}) {
+        if (!window.supabaseClient) return { ok: false, erro: 'Supabase indisponível.' };
+        try {
+            const payload = {
+                usuario_id: Number(opcoes.usuarioId),
+                filial_id: opcoes.filialId !== undefined ? opcoes.filialId : (window.currentUser ? window.currentUser.filial_id : null),
+                modulo_id: String(opcoes.moduloId || '').trim(),
+                documento_tipo: String(opcoes.documentoTipo || '').trim().toUpperCase(),
+                documento_id: String(opcoes.documentoId || '').trim(),
+                papel_assinante: String(opcoes.papelAssinante || 'RESPONSAVEL').trim().toUpperCase(),
+                titulo_documento: String(opcoes.tituloDocumento || `${opcoes.documentoTipo} #${opcoes.documentoId}`),
+                resumo_dados: opcoes.resumoDados || {},
+                payload_oficial: opcoes.payloadOficial || opcoes.resumoDados || {},
+                status: 'PENDENTE',
+                criado_por: window.currentUser ? window.currentUser.username : 'SISTEMA'
+            };
+            const { data, error } = await window.supabaseClient
+                .from('assinaturas_pendencias')
+                .insert([payload])
+                .select()
+                .maybeSingle();
+            if (error) throw error;
+            return { ok: true, pendencia: data };
+        } catch (e) {
+            console.error('[ASSINATURA] Erro ao criar pendência:', e);
+            return { ok: false, erro: e.message || e };
+        }
+    };
+
+    window.obterAssinaturasDocumento = async function(documentoTipo, documentoId, incluirRevogadas = false) {
+        if (!window.supabaseClient || !documentoTipo || !documentoId) return [];
+        try {
+            let q = window.supabaseClient
+                .from('assinaturas_digitais')
+                .select('id, codigo_verificacao, documento_tipo, documento_id, modulo_id, papel_assinante, usuario_id, username, nome_assinante, cpf_assinante, cargo_na_data, rubrica_url, hash_documento_sha256, assinado_em, revogada, motivo_revogacao, revogada_por, revogada_em')
+                .eq('documento_tipo', String(documentoTipo).toUpperCase())
+                .eq('documento_id', String(documentoId))
+                .order('assinado_em', { ascending: true });
+
+            if (!incluirRevogadas) q = q.eq('revogada', false);
+            const { data, error } = await q;
+            if (error) throw error;
+            return (data || []).map(a => ({
+                ...a,
+                cpf_mascarado: a.cpf_assinante && a.cpf_assinante.length === 11
+                    ? `***.${a.cpf_assinante.slice(3, 6)}.${a.cpf_assinante.slice(6, 9)}-**`
+                    : ''
+            }));
+        } catch (e) {
+            console.error('[ASSINATURA] Erro ao buscar assinaturas do documento:', e);
+            return [];
+        }
+    };
+
+    window.verificarCodigoAssinatura = async function(codigo) {
+        if (!window.supabaseClient) return { ok: false, encontrada: false, erro: 'Cliente Supabase indisponível.' };
+        try {
+            const { data, error } = await window.supabaseClient.rpc('sgc_verificar_assinatura', {
+                p_codigo: String(codigo || '').trim()
+            });
+            if (error) throw error;
+            return data;
+        } catch (e) {
+            console.error('[ASSINATURA] Erro ao verificar código:', e);
+            return { ok: false, encontrada: false, erro: e.message || 'Erro ao consultar código.' };
+        }
+    };
+
+    window.revogarAssinaturaDigital = async function(assinaturaId, motivo) {
+        if (!window.supabaseClient || !window.currentUser) return { ok: false, erro: 'Sessão inválida.' };
+        try {
+            const { data, error } = await window.supabaseClient.rpc('sgc_revogar_assinatura', {
+                p_admin_id: Number(window.currentUser.id),
+                p_assinatura_id: Number(assinaturaId),
+                p_motivo: String(motivo || '').trim()
+            });
+            if (error) throw error;
+            return data;
+        } catch (e) {
+            return { ok: false, erro: e.message || 'Erro ao revogar assinatura.' };
+        }
+    };
+
+    // ==================== IMPRESSÃO MONOCROMÁTICA CORPORATIVA (SEM VERDE VIBRANTE) ====================
+    window.renderizarBlocoAssinaturasImpressao = function(assinaturas, opcoes = {}) {
+        const lista = Array.isArray(assinaturas) ? assinaturas.filter(a => !a.revogada) : [];
+        if (lista.length === 0) return '';
+
+        const titulo = opcoes.titulo || 'ASSINATURAS DIGITAIS AUDITADAS (SGC SERRANALOG)';
+        const cards = lista.map(a => {
+            const cpfMasc = a.cpf_mascarado || (a.cpf_assinante && a.cpf_assinante.length === 11
+                ? `***.${a.cpf_assinante.slice(3, 6)}.${a.cpf_assinante.slice(6, 9)}-**`
+                : '');
+            const rubricaHtml = a.rubrica_url
+                ? `<img src="${esc(a.rubrica_url)}" alt="Assinatura">`
+                : `<span style="font-size:11px; color:#475569; font-style:italic;">Assinado eletronicamente via PIN pessoal</span>`;
+
+            return `
+                <div class="sgc-assinatura-print-card">
+                    <div class="sgc-assinatura-print-rubrica">${rubricaHtml}</div>
+                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#0f172a;">${esc(a.nome_assinante)}</div>
+                    <div style="font-size:10px; color:#334155;">${esc(a.cargo_na_data || '')}${a.papel_assinante ? ` • ${esc(a.papel_assinante)}` : ''}</div>
+                    <div style="font-size:9.5px; color:#475569; margin-top:2px;">CPF: ${esc(cpfMasc)} • Em: ${esc(formatarDataHoraBR(a.assinado_em))}</div>
+                    <div style="font-size:9px; color:#334155; font-family:monospace; margin-top:4px; padding-top:4px; border-top:1px dashed #cbd5e1;">
+                        Cód: <strong>${esc(a.codigo_verificacao)}</strong><br>
+                        SHA-256: ${esc(String(a.hash_documento_sha256 || '').slice(0, 24))}...
+                    </div>
+                </div>`;
+        }).join('');
+
+        return `
+            <div class="sgc-assinaturas-print-wrapper">
+                <div style="font-size:10.5px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; color:#0f172a;">
+                    ${esc(titulo)}
+                </div>
+                <div class="sgc-assinaturas-print-grid">${cards}</div>
+                <div style="margin-top:8px; font-size:9px; color:#475569;">
+                    Autenticidade verificável no SGC (Meu Perfil → Validar Documento) mediante código acima. Assinatura eletrônica avançada (Lei nº 14.063/2020).
+                </div>
+            </div>`;
+    };
+
+    window.imprimirComprovanteAssinaturaDigital = function(assinatura) {
+        if (!assinatura) return;
+        const win = window.open('', '_blank', 'width=820,height=680');
+        if (!win) {
+            notificar('Permita pop-ups no navegador para imprimir o comprovante.', 'warning');
+            return;
+        }
+
+        const cpfMasc = assinatura.cpf_mascarado || (assinatura.cpf_assinante && assinatura.cpf_assinante.length === 11
+            ? `***.${assinatura.cpf_assinante.slice(3, 6)}.${assinatura.cpf_assinante.slice(6, 9)}-**`
+            : '-');
+        const statusTxt = assinatura.revogada ? 'ASSINATURA REVOGADA' : 'ASSINATURA DIGITAL VÁLIDA E AUTÊNTICA';
+        const resumoEntries = assinatura.payload_resumo && typeof assinatura.payload_resumo === 'object'
+            ? Object.entries(assinatura.payload_resumo)
+            : [];
+
+        const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Comprovante de Assinatura - ${esc(assinatura.codigo_verificacao)}</title>
+<style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111827; background: #ffffff; margin: 28px; line-height: 1.45; }
+    .header { border-bottom: 2px solid #111827; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .header h1 { margin: 0; font-size: 16px; letter-spacing: 0.5px; text-transform: uppercase; }
+    .header p { margin: 3px 0 0; font-size: 11px; color: #4b5563; }
+    .status-bar { border: 1.5px solid #111827; padding: 10px 14px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .status-bar strong { font-size: 13px; letter-spacing: 0.4px; }
+    .code { font-family: monospace; font-size: 13px; font-weight: 700; }
+    .grid { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 12px; }
+    .grid td { border: 1px solid #9ca3af; padding: 8px 10px; vertical-align: top; }
+    .grid td.lbl { width: 26%; font-weight: 700; background: #f3f4f6; text-transform: uppercase; font-size: 10.5px; color: #374151; }
+    .rubrica-box { border: 1px solid #9ca3af; padding: 14px; text-align: center; margin-bottom: 16px; }
+    .rubrica-box img { max-height: 76px; max-width: 100%; object-fit: contain; filter: grayscale(100%) contrast(125%); }
+    .hash-box { border: 1px solid #9ca3af; background: #f9fafb; padding: 10px 12px; font-family: monospace; font-size: 11px; word-break: break-all; margin-bottom: 16px; }
+    .revog-box { border: 1.5px dashed #111827; padding: 10px 12px; margin-bottom: 16px; font-size: 11.5px; }
+    .footer { border-top: 1px solid #9ca3af; padding-top: 10px; font-size: 10px; color: #4b5563; }
+    @media print { body { margin: 14mm; } }
+</style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>Serranalog Florestal LTDA — Comprovante de Assinatura Digital</h1>
+            <p>Sistema de Gestão Corporativo (SGC) • Trilha Auditável Imutável</p>
+        </div>
+        <div style="font-size:10.5px; color:#374151;">Emitido em: ${esc(new Date().toLocaleString('pt-BR'))}</div>
+    </div>
+
+    <div class="status-bar">
+        <strong>${esc(statusTxt)}</strong>
+        <span class="code">${esc(assinatura.codigo_verificacao)}</span>
+    </div>
+
+    <table class="grid">
+        <tr><td class="lbl">Assinante</td><td><strong>${esc(assinatura.nome_assinante)}</strong> (${esc(assinatura.username || '-')})</td></tr>
+        <tr><td class="lbl">CPF (Mascarado)</td><td>${esc(cpfMasc)}</td></tr>
+        <tr><td class="lbl">Cargo / Papel na Data</td><td>${esc(assinatura.cargo_na_data || '-')} • ${esc(assinatura.papel_assinante || '-')}</td></tr>
+        <tr><td class="lbl">Filial</td><td>${esc(assinatura.filial_nome || 'Corporativo')}</td></tr>
+        <tr><td class="lbl">Documento / Módulo</td><td>${esc(assinatura.documento_tipo)} #${esc(assinatura.documento_id)} (${esc(assinatura.modulo_id || '-')})</td></tr>
+        <tr><td class="lbl">Data e Hora (Servidor)</td><td>${esc(formatarDataHoraBR(assinatura.assinado_em))}</td></tr>
+        ${resumoEntries.length > 0 ? `<tr><td class="lbl">Resumo do Documento</td><td>${resumoEntries.map(([k, v]) => `<strong>${esc(k)}:</strong> ${esc(v)}`).join(' &nbsp;|&nbsp; ')}</td></tr>` : ''}
+    </table>
+
+    ${assinatura.rubrica_url ? `
+        <div class="rubrica-box">
+            <div style="font-size:10px; text-transform:uppercase; color:#4b5563; margin-bottom:8px; font-weight:700;">Rubrica Manuscrita Registrada</div>
+            <img src="${esc(assinatura.rubrica_url)}" alt="Rubrica">
+        </div>
+    ` : ''}
+
+    <div class="hash-box">
+        <div style="font-family:Arial,sans-serif; font-size:10px; text-transform:uppercase; color:#374151; font-weight:700; margin-bottom:4px;">Hash Criptográfico de Integridade (SHA-256)</div>
+        ${esc(assinatura.hash_documento_sha256 || '-')}
+    </div>
+
+    ${assinatura.revogada ? `
+        <div class="revog-box">
+            <strong>REGISTRO DE REVOGAÇÃO:</strong> Revogada por ${esc(assinatura.revogada_por || '-')} em ${esc(formatarDataHoraBR(assinatura.revogada_em))}.<br>
+            <strong>Motivo:</strong> ${esc(assinatura.motivo_revogacao || '-')}
+        </div>
+    ` : ''}
+
+    <div class="footer">
+        Este comprovante atesta que o documento acima foi assinado eletronicamente no SGC mediante autenticação individual e PIN pessoal intransferível, em conformidade com a Lei nº 14.063/2020 (Assinatura Eletrônica Avançada). Para verificar a autenticidade, informe o código <strong>${esc(assinatura.codigo_verificacao)}</strong> no validador do SGC.
+    </div>
+    <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+    };
 
     // ==================== COMPONENTE REUTILIZÁVEL: ASSINAR DOCUMENTO ====================
     window.solicitarAssinaturaDigital = function(opcoes = {}) {
@@ -650,7 +669,6 @@
                 return;
             }
 
-            // Pré-checagem na matriz granular (exceto TESTE_VALIDACAO)
             if (documentoTipo !== 'TESTE_VALIDACAO' && typeof window.podeAssinarModulo === 'function') {
                 const check = window.podeAssinarModulo(moduloId);
                 if (!check.permitido) {
@@ -668,8 +686,8 @@
             }
 
             if (!status.possui_pin) {
-                notificar('Configure seu PIN de 6 dígitos em "Minha Assinatura" antes de assinar.', 'warning');
-                window.abrirModalMinhaAssinatura();
+                notificar('Configure seu PIN de 6 dígitos em "Meu Perfil & Assinatura" antes de assinar.', 'warning');
+                if (typeof window.abrirModalMinhaAssinatura === 'function') window.abrirModalMinhaAssinatura('assinatura');
                 resolve(null);
                 return;
             }
@@ -774,7 +792,7 @@
                 btnConf.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Validando PIN...';
 
                 try {
-                    const ip = await obterIpClienteRapido();
+                    const ip = await window.obterIpClienteAssinatura();
                     const { data, error } = await window.supabaseClient.rpc('sgc_assinar_documento_digital', {
                         p_usuario_id: Number(window.currentUser.id),
                         p_pin: pin,
@@ -798,6 +816,7 @@
                     }
 
                     overlay.remove();
+                    await window.atualizarIndicadorAssinaturaHeader();
                     const assinaturaEmitida = data.assinatura;
                     if (typeof opcoes.onAssinado === 'function') {
                         try { await opcoes.onAssinado(assinaturaEmitida); } catch (e) { console.error(e); }
@@ -820,4 +839,53 @@
             });
         });
     };
+
+    // ==================== MENU SUSPENSO DA CONTA NO CABEÇALHO ====================
+    window.fecharUserAccountMenu = function() {
+        const menu = document.getElementById('sgcUserMenuDropdown');
+        const box = document.getElementById('sgcUserMenuContainer');
+        const btnAv = document.getElementById('btnMinhaAssinaturaHeader');
+        if (menu) menu.classList.remove('show');
+        if (box) box.classList.remove('menu-open');
+        if (btnAv) btnAv.setAttribute('aria-expanded', 'false');
+    };
+
+    window.toggleUserAccountMenu = function(event) {
+        if (event) event.stopPropagation();
+        const menu = document.getElementById('sgcUserMenuDropdown');
+        const box = document.getElementById('sgcUserMenuContainer');
+        const btnAv = document.getElementById('btnMinhaAssinaturaHeader');
+        if (!menu) {
+            if (typeof window.abrirModalMinhaAssinatura === 'function') window.abrirModalMinhaAssinatura('perfil');
+            return;
+        }
+
+        const vaiAbrir = !menu.classList.contains('show');
+        if (typeof window.fecharTodosMenusAbertos === 'function') window.fecharTodosMenusAbertos();
+        if (typeof window.fecharTopSettings === 'function') window.fecharTopSettings();
+        if (typeof window.fecharTopAlerts === 'function') window.fecharTopAlerts();
+
+        menu.classList.toggle('show', vaiAbrir);
+        if (box) box.classList.toggle('menu-open', vaiAbrir);
+        if (btnAv) btnAv.setAttribute('aria-expanded', vaiAbrir ? 'true' : 'false');
+
+        if (vaiAbrir && window.currentUser) {
+            const elMenuNome = document.getElementById('sgcMenuUserNome');
+            if (elMenuNome && (!elMenuNome.textContent || elMenuNome.textContent === 'Usuário')) {
+                elMenuNome.textContent = window.currentUser.nome_completo || window.currentUser.username || 'Usuário';
+            }
+        }
+    };
+
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('#sgcUserMenuContainer')) {
+            window.fecharUserAccountMenu();
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.fecharUserAccountMenu();
+        }
+    });
 })();

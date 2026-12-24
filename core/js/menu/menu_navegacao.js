@@ -154,9 +154,15 @@ window.renderizarTelaInicial = function() {
                         </div>
                     </div>
                 ` : ''}
+
+                <div id="sgcHomeAssinaturaLembrete"></div>
             </div>
         </div>
     `;
+
+    if (typeof window.atualizarLembreteAssinaturaHome === 'function') {
+        window.atualizarLembreteAssinaturaHome();
+    }
 };
 
 // =================================================================

@@ -11,7 +11,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">     
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>     
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">     
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Dancing+Script:wght@600&family=Great+Vibes&family=Caveat:wght@600&display=swap" rel="stylesheet">     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">          
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />     
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="core/css/responsividade.css">         
     <link rel="stylesheet" href="modules/executivo/reuniao_resultados/reuniao_resultados.css">
     <link rel="stylesheet" href="modules/configuracoes/configuracoes.css">
-    <link rel="stylesheet" href="core/css/assinatura_digital.css">
+    <link rel="stylesheet" href="core/css/assinatura_digital.css?v=3.6.0">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>          
@@ -125,24 +125,76 @@
                     </div>
                 </div>
                                  
-                <div class="user-badge-modern">
-                    <div class="user-avatar">
-                        <span id="userInitial"><i class="fas fa-user"></i></span>
-                    </div>
-                    <div class="user-info-modern">
-                        <div class="user-name-wrapper">
-                            <strong id="loggedUserName">USUARIO</strong>
+                <div id="sgcUserMenuContainer" class="user-badge-modern sgc-user-badge-v3">
+                    <button type="button" id="btnMinhaAssinaturaHeader" class="sgc-user-avatar-btn" onclick="window.toggleUserAccountMenu(event)" title="Meu Perfil, Senha e Assinatura Digital" aria-haspopup="menu" aria-expanded="false">
+                        <div class="user-avatar sgc-avatar-interactive">
+                            <span id="userInitial"><i class="fas fa-user"></i></span>
                         </div>
-                        <div id="loggedUserRole" class="branch-selector-wrapper">
-                        </div>
-                    </div>
-                    <button id="btnMinhaAssinaturaHeader" onclick="window.abrirModalMinhaAssinatura()" class="btn-minha-assinatura-header" title="Minha Assinatura Digital &amp; PIN">
-                        <i class="fas fa-signature"></i>
                         <span id="sgcAssinaturaHeaderDot" class="sgc-assinatura-dot"></span>
+                        <span id="sgcAssinaturaPendBadge" class="sgc-assinatura-pend-badge">0</span>
                     </button>
-                    <button onclick="fazerLogout()" class="btn-logout-modern" title="Sair do Sistema">
+                    <div class="user-info-modern sgc-user-info-v3">
+                        <button type="button" id="btnUserNamePerfil" class="sgc-user-name-trigger" onclick="window.toggleUserAccountMenu(event)" title="Abrir menu da conta (Perfil, Senha e Assinatura)">
+                            <strong id="loggedUserName">USUARIO</strong>
+                            <i class="fas fa-chevron-down sgc-user-chevron" aria-hidden="true"></i>
+                        </button>
+                        <div id="loggedUserRole" class="branch-selector-wrapper"></div>
+                    </div>
+                    <div class="sgc-user-divider" aria-hidden="true"></div>
+                    <button type="button" onclick="fazerLogout()" class="btn-logout-modern" title="Sair do Sistema">
                         <i class="fas fa-sign-out-alt"></i>
                     </button>
+
+                    <div id="sgcUserMenuDropdown" class="sgc-user-menu-dropdown" role="menu">
+                        <div class="sgc-user-menu-header">
+                            <strong id="sgcMenuUserNome">Usuário</strong>
+                            <span id="sgcMenuUserStatus" class="sgc-menu-status-line">Verificando assinatura...</span>
+                        </div>
+                        <button type="button" class="sgc-user-menu-item" role="menuitem" onclick="window.fecharUserAccountMenu(); window.abrirModalMinhaAssinatura('perfil');">
+                            <i class="fas fa-id-card"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Meu Perfil &amp; Senha</strong>
+                                <small>Dados cadastrais e trocar senha</small>
+                            </span>
+                        </button>
+                        <button type="button" class="sgc-user-menu-item" role="menuitem" onclick="window.fecharUserAccountMenu(); window.abrirModalMinhaAssinatura('assinatura');">
+                            <i class="fas fa-signature"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Rubrica &amp; PIN</strong>
+                                <small>Configurar assinatura digital</small>
+                            </span>
+                            <span id="sgcMenuBadgePin" class="sgc-menu-badge warn">Pendente</span>
+                        </button>
+                        <button type="button" class="sgc-user-menu-item" role="menuitem" onclick="window.fecharUserAccountMenu(); window.abrirModalMinhaAssinatura('pendentes');">
+                            <i class="fas fa-inbox"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Pendentes de Assinatura</strong>
+                                <small>Documentos aguardando você</small>
+                            </span>
+                            <span id="sgcMenuBadgePend" class="sgc-menu-badge count" style="display:none;">0</span>
+                        </button>
+                        <button type="button" class="sgc-user-menu-item" role="menuitem" onclick="window.fecharUserAccountMenu(); window.abrirModalMinhaAssinatura('historico');">
+                            <i class="fas fa-history"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Minhas Assinaturas</strong>
+                                <small>Histórico e comprovantes</small>
+                            </span>
+                        </button>
+                        <button type="button" class="sgc-user-menu-item" role="menuitem" onclick="window.fecharUserAccountMenu(); window.abrirModalMinhaAssinatura('validar');">
+                            <i class="fas fa-qrcode"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Validar Documento</strong>
+                                <small>Conferir código de autenticidade</small>
+                            </span>
+                        </button>
+                        <div class="sgc-user-menu-sep"></div>
+                        <button type="button" class="sgc-user-menu-item danger" role="menuitem" onclick="window.fecharUserAccountMenu(); fazerLogout();">
+                            <i class="fas fa-sign-out-alt"></i>
+                            <span class="sgc-menu-item-text">
+                                <strong>Sair do Sistema</strong>
+                            </span>
+                        </button>
+                    </div>
                 </div>
             </div>         
         </header>         
@@ -372,9 +424,11 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>     
     
     <script src="core/js/database.js" defer></script>     
-    <script src="core/js/auth.js" defer></script>
+    <script src="core/js/auth.js?v=3.6.0" defer></script>
     <script src="core/js/permissoes.js" defer></script>
-    <script src="core/js/assinatura_digital.js" defer></script>      
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+    <script src="core/js/assinatura_digital.js?v=3.6.0" defer></script>
+    <script src="core/js/meu_perfil_modal.js?v=3.6.0" defer></script>      
     <script src="core/js/estado.js" defer></script>     
 
     <!-- CORE MENU MODULAR -->

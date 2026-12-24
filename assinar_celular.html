@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SGC - Capturar Rubrica pelo Celular</title>
+    <link rel="icon" href="assets/logo.png" type="image/png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .card {
+            width: 100%;
+            max-width: 560px;
+            background: #1e293b;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+            padding-bottom: 12px;
+        }
+        .header img { width: 38px; height: 38px; object-fit: contain; }
+        .header h1 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+        .header p { margin: 2px 0 0; font-size: 0.78rem; color: #94a3b8; }
+        .pad-wrap {
+            background: #ffffff;
+            border: 2px dashed #64748b;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 240px;
+            touch-action: none;
+            cursor: crosshair;
+        }
+        .hint {
+            position: absolute;
+            bottom: 8px;
+            right: 12px;
+            font-size: 0.72rem;
+            color: #64748b;
+            font-weight: 600;
+            pointer-events: none;
+        }
+        .actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            flex: 1;
+            min-width: 110px;
+            padding: 11px 14px;
+            border-radius: 9px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: #0f172a;
+            color: #e2e8f0;
+            font-weight: 700;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+        button.primary {
+            background: #7c3aed;
+            border-color: #8b5cf6;
+            color: #ffffff;
+            flex: 2;
+        }
+        button:disabled { opacity: 0.55; cursor: not-allowed; }
+        .status-box {
+            padding: 16px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .status-box.ok { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; }
+        .status-box.err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="header">
+            <img src="assets/logo.png" alt="SGC" onerror="this.style.display='none'">
+            <div>
+                <h1>Capturar Rubrica Digital</h1>
+                <p id="subtituloSessao">Validando sessão segura...</p>
+            </div>
+        </div>
+
+        <div id="areaStatus" class="status-box" style="color:#94a3b8;">
+            <i class="fas fa-spinner fa-spin"></i> Carregando...
+        </div>
+
+        <div id="areaDesenho" style="display:none; flex-direction:column; gap:12px;">
+            <div style="font-size:0.8rem; color:#cbd5e1;">
+                Assine no quadro branco abaixo usando o dedo (dica: girar o celular na horizontal facilita o traço).
+            </div>
+            <div class="pad-wrap">
+                <canvas id="canvasMobile"></canvas>
+                <span class="hint">Desenhe sua assinatura aqui</span>
+            </div>
+            <div class="actions">
+                <button type="button" id="btnDesfazer"><i class="fas fa-undo"></i> Desfazer</button>
+                <button type="button" id="btnLimpar"><i class="fas fa-eraser"></i> Limpar</button>
+                <button type="button" id="btnEnviar" class="primary"><i class="fas fa-check"></i> Salvar Assinatura</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="core/js/database.js"></script>
+    <script>
+        (async function() {
+            const params = new URLSearchParams(window.location.search);
+            const token = (params.get('token') || '').trim();
+            const areaStatus = document.getElementById('areaStatus');
+            const areaDesenho = document.getElementById('areaDesenho');
+            const subtitulo = document.getElementById('subtituloSessao');
+
+            const mostrarErro = (msg) => {
+                areaDesenho.style.display = 'none';
+                areaStatus.style.display = 'block';
+                areaStatus.className = 'status-box err';
+                areaStatus.innerHTML = '<i class="fas fa-exclamation-triangle" style="font-size:1.5rem; display:block; margin-bottom:8px;"></i>' + msg;
+            };
+
+            if (!token) {
+                mostrarErro('Link de assinatura inválido. Escaneie o QR Code novamente no computador.');
+                return;
+            }
+
+            try {
+                const { data, error } = await window.supabaseClient.rpc('sgc_validar_sessao_rubrica_mobile', { p_token: token });
+                if (error) throw error;
+                if (!data || !data.ok) {
+                    mostrarErro((data && data.erro) || 'Sessão inválida ou expirada.');
+                    return;
+                }
+
+                subtitulo.textContent = `Titular: ${data.nome_exibicao || data.username}`;
+                areaStatus.style.display = 'none';
+                areaDesenho.style.display = 'flex';
+
+                const canvas = document.getElementById('canvasMobile');
+                const ctx = canvas.getContext('2d');
+                let desenhando = false;
+                let temTraco = false;
+                const historico = [];
+
+                const configurarCanvas = () => {
+                    const ratio = Math.max(window.devicePixelRatio || 1, 1);
+                    const rect = canvas.getBoundingClientRect();
+                    canvas.width = Math.max(rect.width, 280) * ratio;
+                    canvas.height = Math.max(rect.height, 220) * ratio;
+                    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.lineWidth = 2.8;
+                    ctx.strokeStyle = '#0f172a';
+                };
+                configurarCanvas();
+
+                const getPos = (ev) => {
+                    const r = canvas.getBoundingClientRect();
+                    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+                };
+
+                canvas.addEventListener('pointerdown', (ev) => {
+                    ev.preventDefault();
+                    desenhando = true;
+                    historico.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+                    if (historico.length > 20) historico.shift();
+                    const p = getPos(ev);
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x + 0.1, p.y + 0.1);
+                    ctx.stroke();
+                    temTraco = true;
+                });
+
+                canvas.addEventListener('pointermove', (ev) => {
+                    if (!desenhando) return;
+                    ev.preventDefault();
+                    const p = getPos(ev);
+                    ctx.lineTo(p.x, p.y);
+                    ctx.stroke();
+                });
+
+                window.addEventListener('pointerup', () => {
+                    if (!desenhando) return;
+                    desenhando = false;
+                    ctx.closePath();
+                });
+
+                document.getElementById('btnLimpar').addEventListener('click', () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    historico.length = 0;
+                    temTraco = false;
+                });
+
+                document.getElementById('btnDesfazer').addEventListener('click', () => {
+                    if (historico.length === 0) return;
+                    ctx.putImageData(historico.pop(), 0, 0);
+                    if (historico.length === 0) temTraco = false;
+                });
+
+                document.getElementById('btnEnviar').addEventListener('click', async () => {
+                    if (!temTraco) {
+                        alert('Desenhe sua rubrica antes de salvar.');
+                        return;
+                    }
+                    const btn = document.getElementById('btnEnviar');
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
+
+                    try {
+                        const dataUrl = canvas.toDataURL('image/png');
+                        let urlFinal = dataUrl;
+
+                        try {
+                            const bin = atob(dataUrl.split(',')[1]);
+                            const arr = new Uint8Array(bin.length);
+                            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                            const blob = new Blob([arr], { type: 'image/png' });
+                            const path = `perfis/user_${data.usuario_id}_${Date.now()}.png`;
+                            const { error: upErr } = await window.supabaseClient.storage
+                                .from('assinaturas')
+                                .upload(path, blob, { contentType: 'image/png', upsert: true });
+                            if (!upErr) {
+                                const { data: pub } = window.supabaseClient.storage.from('assinaturas').getPublicUrl(path);
+                                if (pub && pub.publicUrl) urlFinal = pub.publicUrl;
+                            }
+                        } catch (eUp) {}
+
+                        const { data: resFim, error: errFim } = await window.supabaseClient.rpc('sgc_concluir_rubrica_mobile', {
+                            p_token: token,
+                            p_assinatura_url: urlFinal
+                        });
+                        if (errFim) throw errFim;
+                        if (!resFim || !resFim.ok) throw new Error((resFim && resFim.erro) || 'Falha ao salvar rubrica.');
+
+                        areaDesenho.style.display = 'none';
+                        areaStatus.style.display = 'block';
+                        areaStatus.className = 'status-box ok';
+                        areaStatus.innerHTML = '<i class="fas fa-check-circle" style="font-size:2rem; display:block; margin-bottom:8px;"></i><strong>Rubrica salva com sucesso!</strong><br>Você já pode fechar esta tela e voltar ao computador.';
+                    } catch (errEnv) {
+                        alert(errEnv.message || 'Erro ao enviar assinatura.');
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-check"></i> Salvar Assinatura';
+                    }
+                });
+            } catch (e) {
+                mostrarErro(e.message || 'Erro ao conectar com o servidor.');
+            }
+        })();
+    </script>
+</body>
+</html>
