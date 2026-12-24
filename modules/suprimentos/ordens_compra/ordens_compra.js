@@ -31,6 +31,28 @@ function formatarMoedaOc(valor) {
     return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+function obterRegimeOc(oc) {
+    return (oc && oc.regime_financeiro) ? oc.regime_financeiro : 'Com Custo';
+}
+
+function formatarValorRegimeTextoOc(oc) {
+    const regime = obterRegimeOc(oc);
+    if (regime === 'Garantia / Sem Custo') return 'GARANTIA / SEM CUSTO';
+    if (regime === 'Valor a Definir') return 'A DEFINIR (EXTERNO)';
+    return formatarMoedaOc(oc?.valor_total);
+}
+
+function renderizarValorTabelaOc(oc) {
+    const regime = obterRegimeOc(oc);
+    if (regime === 'Garantia / Sem Custo') {
+        return `<span style="display:inline-block; padding:2px 8px; border-radius:6px; font-size:10.5px; font-weight:700; background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.35);">SEM CUSTO / GARANTIA</span>`;
+    }
+    if (regime === 'Valor a Definir') {
+        return `<span style="display:inline-block; padding:2px 8px; border-radius:6px; font-size:10.5px; font-weight:700; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.35);">A DEFINIR (EXTERNO)</span>`;
+    }
+    return formatarMoedaOc(oc?.valor_total);
+}
+
 function formatarDataBrOc(iso) {
     if (!iso) return '—';
     const partes = String(iso).slice(0, 10).split('-');
@@ -352,7 +374,7 @@ function renderizarTabelaOrdensCompra(lista) {
                     <div style="font-size: 11px; color: #94a3b8;">Prev: ${formatarDataBrOc(oc.data_previsao)}</div>
                 </td>
                 <td style="text-align: right; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; white-space: nowrap;">
-                    ${formatarMoedaOc(oc.valor_total)}
+                    ${renderizarValorTabelaOc(oc)}
                 </td>
                 <td style="text-align: center;">
                     <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; background:${sBg}; color:${sCor}; border:1px solid ${sBd}; white-space:nowrap;">
@@ -524,7 +546,7 @@ window.adicionarLinhaItemOc = function (item = null) {
         </td>
     `;
     tbody.appendChild(tr);
-    window.recalcularTotaisOc();
+    window.atualizarRegimeFinanceiroOc(false);
 };
 
 window.removerLinhaItemOc = function (btn) {
@@ -538,7 +560,73 @@ window.removerLinhaItemOc = function (btn) {
     window.recalcularTotaisOc();
 };
 
+window.atualizarRegimeFinanceiroOc = function (alterouManual = false) {
+    const regime = document.getElementById('ocRegimeFinanceiro')?.value || 'Com Custo';
+    const semValor = regime === 'Garantia / Sem Custo' || regime === 'Valor a Definir';
+    const hint = document.getElementById('ocRegimeHint');
+    const elDesc = document.getElementById('ocDesconto');
+    const elFrete = document.getElementById('ocFrete');
+    const elPag = document.getElementById('ocFormaPagamento');
+
+    document.querySelectorAll('#ocItensBody .oc-item-vlr').forEach(inp => {
+        if (semValor) {
+            inp.value = 0;
+            inp.disabled = true;
+            inp.style.opacity = '0.45';
+        } else {
+            inp.disabled = false;
+            inp.style.opacity = '1';
+        }
+    });
+
+    [elDesc, elFrete].forEach(el => {
+        if (!el) return;
+        if (semValor) {
+            el.value = 0;
+            el.disabled = true;
+            el.style.opacity = '0.45';
+        } else {
+            el.disabled = false;
+            el.style.opacity = '1';
+        }
+    });
+
+    if (hint) {
+        if (regime === 'Garantia / Sem Custo') {
+            hint.innerHTML = `<i class="fas fa-shield-alt" style="color: #34d399; margin-right: 5px;"></i><strong style="color:#34d399;">Garantia / Sem Custo:</strong> Os valores ficam zerados e a ordem é emitida sem ônus financeiro.`;
+        } else if (regime === 'Valor a Definir') {
+            hint.innerHTML = `<i class="fas fa-search-dollar" style="color: #fbbf24; margin-right: 5px;"></i><strong style="color:#fbbf24;">Valor a Definir:</strong> Permite aprovar a saída/envio para análise externa. Ao lançar o orçamento depois, o fluxo de assinaturas será reiniciado.`;
+        } else {
+            hint.innerHTML = `<i class="fas fa-info-circle" style="color: #38bdf8; margin-right: 5px;"></i>Informe os valores unitários dos itens normalmente.`;
+        }
+    }
+
+    if (alterouManual && elPag) {
+        if (regime === 'Garantia / Sem Custo') elPag.value = 'Sem Custo (Garantia / Cortesia)';
+        else if (regime === 'Valor a Definir') elPag.value = 'A Definir (Após Orçamento)';
+        else if (elPag.value === 'Sem Custo (Garantia / Cortesia)' || elPag.value === 'A Definir (Após Orçamento)') {
+            elPag.value = 'Boleto Bancário';
+        }
+    }
+
+    window.recalcularTotaisOc();
+};
+
 window.recalcularTotaisOc = function () {
+    const regime = document.getElementById('ocRegimeFinanceiro')?.value || 'Com Custo';
+    const elSub = document.getElementById('ocSubtotalExibir');
+    const elTot = document.getElementById('ocValorTotalExibir');
+
+    if (regime === 'Garantia / Sem Custo' || regime === 'Valor a Definir') {
+        const rotuloItem = regime === 'Garantia / Sem Custo' ? 'Sem custo' : 'A definir';
+        document.querySelectorAll('#ocItensBody .oc-item-sub').forEach(td => {
+            td.textContent = rotuloItem;
+        });
+        if (elSub) elSub.value = regime === 'Garantia / Sem Custo' ? 'Sem custo (Garantia)' : 'Aguardando orçamento';
+        if (elTot) elTot.textContent = regime === 'Garantia / Sem Custo' ? 'SEM CUSTO' : 'A DEFINIR';
+        return { subtotal: 0, desconto: 0, frete: 0, total: 0 };
+    }
+
     let subtotal = 0;
     document.querySelectorAll('#ocItensBody .oc-item-row').forEach(tr => {
         const qtd = parseFloat(tr.querySelector('.oc-item-qtd')?.value || 0);
@@ -553,8 +641,6 @@ window.recalcularTotaisOc = function () {
     const frete = Math.max(0, parseFloat(document.getElementById('ocFrete')?.value || 0));
     const total = Math.max(0, subtotal - desconto + frete);
 
-    const elSub = document.getElementById('ocSubtotalExibir');
-    const elTot = document.getElementById('ocValorTotalExibir');
     if (elSub) elSub.value = formatarMoedaOc(subtotal);
     if (elTot) elTot.textContent = formatarMoedaOc(total);
 
@@ -636,6 +722,8 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
         document.getElementById('ocNumeroOs').value = ordem.numero_os || '';
         document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
 
+        const elRegEdit = document.getElementById('ocRegimeFinanceiro');
+        if (elRegEdit) elRegEdit.value = ordem.regime_financeiro || 'Com Custo';
         document.getElementById('ocDesconto').value = ordem.desconto || 0;
         document.getElementById('ocFrete').value = ordem.frete_despesas || 0;
         document.getElementById('ocFormaPagamento').value = ordem.forma_pagamento || 'Boleto Bancário';
@@ -662,6 +750,8 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
         titulo.innerHTML = `<i class="fas fa-file-invoice-dollar" style="color: #38bdf8;"></i> Nova Ordem de Compra / Serviço`;
         document.getElementById('ocNumero').value = await gerarProximoNumeroOc();
         document.getElementById('ocStatus').value = 'Rascunho';
+        const elRegNovo = document.getElementById('ocRegimeFinanceiro');
+        if (elRegNovo) elRegNovo.value = 'Com Custo';
         document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
         const usuarioLogado = typeof window.obterNomeSolicitanteLogadoOc === 'function'
             ? window.obterNomeSolicitanteLogadoOc()
@@ -675,7 +765,7 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
     }
 
     window.atualizarRotuloParceiroOc();
-    window.recalcularTotaisOc();
+    window.atualizarRegimeFinanceiroOc(false);
     modal.classList.add('aberto');
 };
 
@@ -716,19 +806,22 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         return;
     }
 
+    const regimeFinanceiro = document.getElementById('ocRegimeFinanceiro')?.value || 'Com Custo';
+    const semValorRegime = regimeFinanceiro === 'Garantia / Sem Custo' || regimeFinanceiro === 'Valor a Definir';
+
     const itens = [];
     document.querySelectorAll('#ocItensBody .oc-item-row').forEach(tr => {
         const descricao = (tr.querySelector('.oc-item-desc')?.value || '').trim();
         const unidade = tr.querySelector('.oc-item-unid')?.value || 'UN';
         const quantidade = parseFloat(tr.querySelector('.oc-item-qtd')?.value || 0);
-        const valor_unitario = parseFloat(tr.querySelector('.oc-item-vlr')?.value || 0);
+        const valor_unitario = semValorRegime ? 0 : parseFloat(tr.querySelector('.oc-item-vlr')?.value || 0);
         if (descricao) {
             itens.push({
                 descricao,
                 unidade,
                 quantidade,
                 valor_unitario,
-                subtotal: Number((quantidade * valor_unitario).toFixed(2))
+                subtotal: semValorRegime ? 0 : Number((quantidade * valor_unitario).toFixed(2))
             });
         }
     });
@@ -774,9 +867,10 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         const valorMudou = Number(ordemAnterior.valor_total || 0).toFixed(2) !== Number(calc.total || 0).toFixed(2);
         const itensMudaram = JSON.stringify(ordemAnterior.itens || []) !== JSON.stringify(itens);
         const parceiroMudou = String(ordemAnterior.parceiro_nome || '').trim() !== parceiroNome;
+        const regimeMudou = String(ordemAnterior.regime_financeiro || 'Com Custo') !== regimeFinanceiro;
         const jaTinhaAssinatura = Boolean(ordemAnterior.solicitante_assinado_em || ordemAnterior.supervisor_assinado_em || ordemAnterior.coordenador_assinado_em || ordemAnterior.gerente_assinado_em);
 
-        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou)) {
+        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou || regimeMudou)) {
             invalidouAssinaturas = true;
             statusFinal = 'Rascunho';
         } else if (ordemAnterior.status === 'Reprovada') {
@@ -817,6 +911,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         gerente_destino_id: gerenteDestinoId,
         gerente_destino_nome: gerenteDestinoNome,
 
+        regime_financeiro: regimeFinanceiro,
         itens,
         subtotal: Number(calc.subtotal.toFixed(2)),
         desconto: Number(calc.desconto.toFixed(2)),
@@ -956,6 +1051,10 @@ window.abrirFichaOc = async function (id) {
         btnEditar.style.display = podeEd ? 'inline-flex' : 'none';
     }
 
+    const regime = obterRegimeOc(oc);
+    const semValor = regime === 'Garantia / Sem Custo' || regime === 'Valor a Definir';
+    const txtSemValor = regime === 'Garantia / Sem Custo' ? 'Sem custo' : 'A definir';
+
     const itens = Array.isArray(oc.itens) ? oc.itens : [];
     const linhasItens = itens.map((it, idx) => `
         <tr style="${idx % 2 === 1 ? 'background: rgba(15, 23, 42, 0.55);' : ''}">
@@ -963,8 +1062,8 @@ window.abrirFichaOc = async function (id) {
             <td style="padding:9px 10px; border-bottom:1px solid #1e293b; color:#f8fafc; font-weight:500;">${escaparHtmlOc(it.descricao)}</td>
             <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:center; color:#cbd5e1;">${escaparHtmlOc(it.unidade)}</td>
             <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-variant-numeric:tabular-nums;">${Number(it.quantidade || 0).toLocaleString('pt-BR')}</td>
-            <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-variant-numeric:tabular-nums;">${formatarMoedaOc(it.valor_unitario)}</td>
-            <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-weight:700; color:#f8fafc; font-variant-numeric:tabular-nums;">${formatarMoedaOc(it.subtotal)}</td>
+            <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-variant-numeric:tabular-nums;">${semValor ? txtSemValor : formatarMoedaOc(it.valor_unitario)}</td>
+            <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-weight:700; color:#f8fafc; font-variant-numeric:tabular-nums;">${semValor ? txtSemValor : formatarMoedaOc(it.subtotal)}</td>
         </tr>
     `).join('');
 
@@ -974,8 +1073,8 @@ window.abrirFichaOc = async function (id) {
         <!-- Faixa Executiva -->
         <div class="oc-ficha-hero">
             <div>
-                <div class="oc-ficha-lbl">Valor Total da Ordem</div>
-                <div style="font-size: 22px; font-weight: 800; color: #38bdf8; font-variant-numeric: tabular-nums;">${formatarMoedaOc(oc.valor_total)}</div>
+                <div class="oc-ficha-lbl">Valor Total da Ordem (${escaparHtmlOc(regime)})</div>
+                <div style="font-size: ${semValor ? '16px' : '22px'}; font-weight: 800; color: ${regime === 'Garantia / Sem Custo' ? '#34d399' : (regime === 'Valor a Definir' ? '#fbbf24' : '#38bdf8')}; font-variant-numeric: tabular-nums;">${formatarValorRegimeTextoOc(oc)}</div>
             </div>
             <div>
                 <div class="oc-ficha-lbl">Solicitante</div>
@@ -1033,10 +1132,10 @@ window.abrirFichaOc = async function (id) {
             </div>
             <div style="display:flex; justify-content:flex-end; padding-top:6px;">
                 <div style="min-width: 280px; background:#070d1a; border:1px solid #1e293b; border-radius:9px; padding:10px 14px; display:flex; flex-direction:column; gap:5px; font-size:12.5px;">
-                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Subtotal:</span><strong style="color:#e2e8f0;">${formatarMoedaOc(oc.subtotal)}</strong></div>
-                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Desconto:</span><strong style="color:#fb7185;">- ${formatarMoedaOc(oc.desconto)}</strong></div>
-                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Frete / Despesas:</span><strong style="color:#e2e8f0;">+ ${formatarMoedaOc(oc.frete_despesas)}</strong></div>
-                    <div style="display:flex; justify-content:space-between; border-top:1px solid #1e293b; padding-top:6px; margin-top:2px; font-size:14.5px; color:#38bdf8; font-weight:800;"><span>TOTAL GERAL:</span><span>${formatarMoedaOc(oc.valor_total)}</span></div>
+                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Subtotal:</span><strong style="color:#e2e8f0;">${semValor ? txtSemValor : formatarMoedaOc(oc.subtotal)}</strong></div>
+                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Desconto:</span><strong style="color:#fb7185;">${semValor ? '—' : '- ' + formatarMoedaOc(oc.desconto)}</strong></div>
+                    <div style="display:flex; justify-content:space-between; color:#94a3b8;"><span>Frete / Despesas:</span><strong style="color:#e2e8f0;">${semValor ? '—' : '+ ' + formatarMoedaOc(oc.frete_despesas)}</strong></div>
+                    <div style="display:flex; justify-content:space-between; border-top:1px solid #1e293b; padding-top:6px; margin-top:2px; font-size:14.5px; color:#38bdf8; font-weight:800;"><span>TOTAL GERAL:</span><span>${formatarValorRegimeTextoOc(oc)}</span></div>
                 </div>
             </div>
         </div>
@@ -1122,6 +1221,10 @@ window.imprimirFichaOc = async function () {
         ? window.renderizarBlocoAssinaturasImpressaoOc(oc, assinaturas)
         : '';
 
+    const regime = obterRegimeOc(oc);
+    const semValor = regime === 'Garantia / Sem Custo' || regime === 'Valor a Definir';
+    const txtSemValor = regime === 'Garantia / Sem Custo' ? 'Sem custo' : 'A definir';
+
     const itens = Array.isArray(oc.itens) ? oc.itens : [];
     const val = (v) => (v && String(v).trim()) ? escaparHtmlOc(v) : '—';
     const dataGeracao = new Date().toLocaleString('pt-BR');
@@ -1133,8 +1236,8 @@ window.imprimirFichaOc = async function () {
             <td class="col-desc">${escaparHtmlOc(it.descricao)}</td>
             <td class="col-center">${escaparHtmlOc(it.unidade)}</td>
             <td class="col-right">${Number(it.quantidade || 0).toLocaleString('pt-BR')}</td>
-            <td class="col-right">${formatarMoedaOc(it.valor_unitario)}</td>
-            <td class="col-right col-bold">${formatarMoedaOc(it.subtotal)}</td>
+            <td class="col-right">${semValor ? txtSemValor : formatarMoedaOc(it.valor_unitario)}</td>
+            <td class="col-right col-bold">${semValor ? txtSemValor : formatarMoedaOc(it.subtotal)}</td>
         </tr>
     `).join('');
 
@@ -1524,11 +1627,11 @@ window.imprimirFichaOc = async function () {
             <div class="obs-body">${oc.observacoes ? escaparHtmlOc(oc.observacoes) : 'Sem observações adicionais. Favor mencionar o número desta ordem na Nota Fiscal.'}</div>
         </div>
         <div class="totals-box">
-            <div class="sec-head">Resumo Financeiro</div>
-            <div class="tot-line"><span>Subtotal dos Itens</span><strong>${formatarMoedaOc(oc.subtotal)}</strong></div>
-            <div class="tot-line"><span>Desconto</span><strong>- ${formatarMoedaOc(oc.desconto)}</strong></div>
-            <div class="tot-line"><span>Frete / Despesas</span><strong>+ ${formatarMoedaOc(oc.frete_despesas)}</strong></div>
-            <div class="tot-final"><span>TOTAL GERAL</span><span>${formatarMoedaOc(oc.valor_total)}</span></div>
+            <div class="sec-head">Resumo Financeiro (${escaparHtmlOc(regime)})</div>
+            <div class="tot-line"><span>Subtotal dos Itens</span><strong>${semValor ? txtSemValor : formatarMoedaOc(oc.subtotal)}</strong></div>
+            <div class="tot-line"><span>Desconto</span><strong>${semValor ? '—' : '- ' + formatarMoedaOc(oc.desconto)}</strong></div>
+            <div class="tot-line"><span>Frete / Despesas</span><strong>${semValor ? '—' : '+ ' + formatarMoedaOc(oc.frete_despesas)}</strong></div>
+            <div class="tot-final"><span>TOTAL GERAL</span><span>${formatarValorRegimeTextoOc(oc)}</span></div>
         </div>
     </div>
 
@@ -1561,14 +1664,14 @@ window.exportarOrdensCompraCSV = function () {
         return;
     }
 
-    const cab = ['Nº Ordem', 'Tipo', 'Status', 'Prioridade', 'Parceiro', 'CNPJ/CPF', 'Solicitante', 'Emissão', 'Previsão', 'Centro Custo', 'Placa', 'OS', 'Forma Pagto', 'NF', 'Valor Total'];
+    const cab = ['Nº Ordem', 'Tipo', 'Regime Financeiro', 'Status', 'Prioridade', 'Parceiro', 'CNPJ/CPF', 'Solicitante', 'Emissão', 'Previsão', 'Centro Custo', 'Placa', 'OS', 'Forma Pagto', 'NF', 'Valor Total'];
     const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
 
     const rows = __listaOrdensCompra.map(o => [
-        o.numero_ordem, o.tipo_ordem, o.status, o.prioridade, o.parceiro_nome,
+        o.numero_ordem, o.tipo_ordem, obterRegimeOc(o), o.status, o.prioridade, o.parceiro_nome,
         o.parceiro_cpf_cnpj, o.solicitante || o.criado_por, formatarDataBrOc(o.data_emissao), formatarDataBrOc(o.data_previsao),
         o.centro_custo, o.placa_equipamento, o.numero_os, o.forma_pagamento, o.numero_nf,
-        Number(o.valor_total || 0).toFixed(2).replace('.', ',')
+        obterRegimeOc(o) === 'Com Custo' ? Number(o.valor_total || 0).toFixed(2).replace('.', ',') : formatarValorRegimeTextoOc(o)
     ].map(esc).join(';'));
 
     const csv = '\uFEFF' + [cab.map(esc).join(';'), ...rows].join('\r\n');
