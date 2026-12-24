@@ -72,7 +72,7 @@ document.addEventListener('click', function(e) {
 // =================================================================
 // RENDERIZAÇÃO DO MENU HORIZONTAL (1 LINHA + BOTÃO "MAIS")
 // =================================================================
-window.renderizarMenu = async function() {
+window.renderizarMenu = async function(opcoes = {}) {
     const container = document.getElementById('menu-container');
     if (!container) return;
 
@@ -258,8 +258,27 @@ window.renderizarMenu = async function() {
         window.garantirModalBuscaRapida();
     }
 
+    const paginaAtual = window.__paginaAtualSGC || 'home';
+    const deveIrParaHome = opcoes.irParaHome === true || (!opcoes.manterPaginaAtual && paginaAtual === 'home');
+
+    if (!deveIrParaHome && paginaAtual && paginaAtual !== 'home') {
+        const alvoAtivo = document.querySelector(`[data-menu-id="${paginaAtual}"]`);
+        if (alvoAtivo) {
+            alvoAtivo.classList.add('active');
+            const dropdown = alvoAtivo.closest('.nav-dropdown');
+            if (dropdown) {
+                const toggle = dropdown.querySelector('.dropdown-toggle');
+                if (toggle) toggle.classList.add('active');
+            }
+        }
+    }
+
     setTimeout(() => {
-        if (typeof window.renderizarTelaInicial === 'function') window.renderizarTelaInicial();
-        if (typeof window.carregarAlertasSistema === 'function') window.carregarAlertasSistema(false);
+        if (deveIrParaHome && typeof window.renderizarTelaInicial === 'function') {
+            window.renderizarTelaInicial();
+        }
+        if (typeof window.carregarAlertasSistema === 'function') {
+            window.carregarAlertasSistema(false);
+        }
     }, 80);
 };

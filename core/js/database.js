@@ -320,6 +320,97 @@ const db = {
     async updatePermissoesDB(perfil, menus) {
         await supabaseClient.from('permissoes_perfis').upsert([{ perfil: perfil, menus: menus }]);
     },
+    async getPermissoesAcoesDoAlvo(alvoTipo, alvoId) {
+        try {
+            if (!alvoTipo || !alvoId) return {};
+            const { data, error } = await supabaseClient
+                .from('permissoes_acoes')
+                .select('modulo_id, pode_ver, pode_criar, pode_editar, pode_excluir, pode_aprovar, pode_assinar')
+                .eq('alvo_tipo', String(alvoTipo))
+                .eq('alvo_id', String(alvoId));
+            if (error || !data) return {};
+            const mapa = {};
+            data.forEach(row => {
+                mapa[row.modulo_id] = {
+                    ver: !!row.pode_ver,
+                    criar: !!row.pode_criar,
+                    editar: !!row.pode_editar,
+                    excluir: !!row.pode_excluir,
+                    aprovar: !!row.pode_aprovar,
+                    assinar: !!row.pode_assinar
+                };
+            });
+            return mapa;
+        } catch(e) {
+            console.warn("Aviso getPermissoesAcoesDoAlvo:", e.message || e);
+            return {};
+        }
+    },
+    async getTodosUsuariosComExcecaoAcoes() {
+        try {
+            const { data, error } = await supabaseClient
+                .from('permissoes_acoes')
+                .select('alvo_id, modulo_id')
+                .eq('alvo_tipo', 'usuario')
+                .eq('pode_ver', true);
+            if (error || !data) return {};
+            const mapa = {};
+            data.forEach(row => {
+                const k = String(row.alvo_id);
+                if (!mapa[k]) mapa[k] = [];
+                mapa[k].push(row.modulo_id);
+            });
+            return mapa;
+        } catch(e) {
+            return {};
+        }
+    },
+    async salvarPermissoesAcoesAlvo(alvoTipo, alvoId, mapaModulos, atualizadoPor = null) {
+        const tipo = String(alvoTipo);
+        const idStr = String(alvoId);
+        const { error: delErr } = await supabaseClient
+            .from('permissoes_acoes')
+            .delete()
+            .eq('alvo_tipo', tipo)
+            .eq('alvo_id', idStr);
+        if (delErr) throw delErr;
+
+        const linhas = [];
+        Object.entries(mapaModulos || {}).forEach(([moduloId, acoes]) => {
+            if (!acoes || !acoes.ver) return;
+            linhas.push({
+                alvo_tipo: tipo,
+                alvo_id: idStr,
+                modulo_id: String(moduloId),
+                pode_ver: true,
+                pode_criar: !!acoes.criar,
+                pode_editar: !!acoes.editar,
+                pode_excluir: !!acoes.excluir,
+                pode_aprovar: !!acoes.aprovar,
+                pode_assinar: !!acoes.assinar,
+                atualizado_por: atualizadoPor || (window.currentUser ? window.currentUser.username : 'SISTEMA')
+            });
+        });
+
+        if (linhas.length > 0) {
+            const { error: insErr } = await supabaseClient
+                .from('permissoes_acoes')
+                .upsert(linhas, { onConflict: 'alvo_tipo,alvo_id,modulo_id' });
+            if (insErr) throw insErr;
+        }
+    },
+    async limparPermissoesAcoesAlvo(alvoTipo, alvoId) {
+        try {
+            const { error } = await supabaseClient
+                .from('permissoes_acoes')
+                .delete()
+                .eq('alvo_tipo', String(alvoTipo))
+                .eq('alvo_id', String(alvoId));
+            if (error) throw error;
+        } catch(e) {
+            console.warn("Aviso limparPermissoesAcoesAlvo:", e.message || e);
+        }
+    },
 
     // --- ALMOXARIFADO E DOCUMENTOS ---
     async getPecas() {

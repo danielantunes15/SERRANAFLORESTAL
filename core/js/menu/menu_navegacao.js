@@ -195,6 +195,16 @@ window.navegarPara = async function(pagina, elementoClicado) {
         }
     }
 
+    // Trava granular de rota (Fase 2 - RBAC)
+    if (pagina !== 'home' && typeof window.podeExecutar === 'function' && !window.podeExecutar(pagina, 'ver')) {
+        if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast('Você não tem permissão para acessar este módulo.', 'error');
+        } else {
+            alert('Você não tem permissão para acessar este módulo.');
+        }
+        return;
+    }
+
     if (typeof window.destruirRelatorioGerencial === 'function') {
         window.destruirRelatorioGerencial();
     }
@@ -259,6 +269,11 @@ window.navegarPara = async function(pagina, elementoClicado) {
             } else if (typeof registroDestino.init === 'string' && typeof window[registroDestino.init] === 'function') {
                 await window[registroDestino.init]();
             }
+        }
+
+        // Aplica travas declarativas de botões/ações na tela carregada (data-permissao / data-permissao-acao)
+        if (typeof window.aplicarPermissoesDOM === 'function') {
+            window.aplicarPermissoesDOM(mainContent, pagina);
         }
     } catch (error) {
         console.error('Erro ao carregar página:', error);

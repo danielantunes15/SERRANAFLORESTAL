@@ -5,6 +5,7 @@ let listaUsuarios = [];
 let listaUsuariosFiltrados = [];
 let cacheFiliaisSistema = [];
 let cachePermissoesFiliais = {};
+let cacheExcecoesAcoesUsuarios = {};
 let cacheUsuariosFiliais = null;
 let cacheColaboradoresRH = [];
 let cacheMapaCargos = {};
@@ -842,7 +843,10 @@ window.carregarCargosParaFilial = async function(filialId) {
 // ==================== CARREGAMENTO, PÍLULAS, ACORDEÃO E PAGINAÇÃO ====================
 window.usuarioTemExcecaoMenu = function(userId) {
     const regras = cachePermissoesFiliais[`user_${userId}`];
-    return Array.isArray(regras) && regras.length > 0 && !regras.includes('__RESET__');
+    const temLegado = Array.isArray(regras) && regras.length > 0 && !regras.includes('__RESET__');
+    const acoesUser = cacheExcecoesAcoesUsuarios[String(userId)];
+    const temGranular = Array.isArray(acoesUser) && acoesUser.length > 0;
+    return temLegado || temGranular;
 };
 
 window.renderizarUsuarios = async function() {
@@ -857,6 +861,9 @@ window.renderizarUsuarios = async function() {
         }
         if (typeof db !== 'undefined' && typeof db.getUsuariosFiliaisMap === 'function') {
             cacheUsuariosFiliais = await db.getUsuariosFiliaisMap();
+        }
+        if (typeof db !== 'undefined' && typeof db.getTodosUsuariosComExcecaoAcoes === 'function') {
+            cacheExcecoesAcoesUsuarios = await db.getTodosUsuariosComExcecaoAcoes();
         }
 
         cacheMapaCargos = {};
@@ -1453,7 +1460,11 @@ window.resetarExcecaoRapida = async function(userId, username) {
     try {
         const chave = `user_${userId}`;
         await db.updatePermissoesDB(chave, ['__RESET__']);
+        if (typeof db.limparPermissoesAcoesAlvo === 'function') {
+            await db.limparPermissoesAcoesAlvo('usuario', String(userId));
+        }
         cachePermissoesFiliais[chave] = ['__RESET__'];
+        delete cacheExcecoesAcoesUsuarios[String(userId)];
         if (window.permissoesGlobais) window.permissoesGlobais[chave] = ['__RESET__'];
 
         window.notificarConfig(`Herança restaurada para ${username}.`, 'success');

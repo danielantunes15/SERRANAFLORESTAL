@@ -181,6 +181,10 @@ async function iniciarSistemaAutorizado() {
     const permissoesDoBanco = await db.getPermissoesDB();
     window.permissoesGlobais = { ...permissoesPadrao, ...permissoesDoBanco };
 
+    if (typeof window.carregarPermissoesUsuarioAtual === 'function') {
+        await window.carregarPermissoesUsuarioAtual();
+    }
+
     // Verifica se é usuário Global (SuperAdmin / Admin / Corporativo)
     const isGlobalUser = (
         window.currentUser.role === 'SuperAdmin' ||

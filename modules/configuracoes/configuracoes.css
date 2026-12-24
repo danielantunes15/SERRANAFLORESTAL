@@ -688,3 +688,177 @@
     .cfg-hub-wrapper { padding: 14px; }
     .cfg-search-box { min-width: 100%; }
 }
+
+/* ==================== FASE 2: MATRIZ GRANULAR DE AÇÕES ==================== */
+.cfg-presets-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 10px;
+    padding: 10px 14px;
+}
+
+.cfg-presets-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cfg-preset-btn {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.16s;
+}
+
+.cfg-preset-btn:hover {
+    border-color: #38bdf8;
+    color: #fff;
+    background: rgba(30, 41, 59, 0.95);
+}
+
+.cfg-preset-btn.active {
+    background: rgba(37, 99, 235, 0.22);
+    border-color: #3b82f6;
+    color: #93c5fd;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35);
+}
+
+.permissao-item-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.48);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    padding: 8px 10px;
+    transition: all 0.18s;
+}
+
+.permissao-item-wrap.is-checked {
+    border-color: rgba(56, 189, 248, 0.3);
+    background: rgba(15, 23, 42, 0.72);
+}
+
+.permissao-item-wrap.disabled-item {
+    opacity: 0.45;
+}
+
+.permissao-item-top {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    color: #cbd5e1;
+    font-size: 0.84rem;
+}
+
+.permissao-item-wrap.disabled-item .permissao-item-top {
+    cursor: not-allowed;
+}
+
+.permissao-acoes-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-left: 26px;
+    padding-top: 2px;
+}
+
+.permissao-acoes-bar.hidden-acoes {
+    display: none;
+}
+
+.acao-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    background: rgba(30, 41, 59, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    color: #64748b;
+    transition: all 0.15s;
+}
+
+.acao-chip input {
+    display: none;
+}
+
+.acao-chip:hover:not(.chip-disabled) {
+    border-color: rgba(148, 163, 184, 0.45);
+    color: #cbd5e1;
+}
+
+.acao-chip.chip-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.acao-chip.active.chip-criar {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #34d399;
+}
+
+.acao-chip.active.chip-editar {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #60a5fa;
+}
+
+.acao-chip.active.chip-excluir {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
+}
+
+.acao-chip.active.chip-aprovar {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+}
+
+.acao-chip.active.chip-assinar {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: rgba(168, 85, 247, 0.5);
+    color: #c084fc;
+}
+
+.badge-nivel-acesso {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.badge-nivel-acesso.nivel-leitura     { background: rgba(56, 189, 248, 0.14); color: #38bdf8; }
+.badge-nivel-acesso.nivel-operacional { background: rgba(16, 185, 129, 0.14); color: #34d399; }
+.badge-nivel-acesso.nivel-gestor      { background: rgba(168, 85, 247, 0.16); color: #c084fc; }
+.badge-nivel-acesso.nivel-total       { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+.badge-nivel-acesso.nivel-custom      { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+
+.sgc-perm-disabled {
+    opacity: 0.4 !important;
+    cursor: not-allowed !important;
+    pointer-events: none;
+}

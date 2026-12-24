@@ -72,7 +72,7 @@
                 <span id="badgeTabUsuarios" class="cfg-tab-badge">0</span>
             </button>
             <button id="tabBtn-acessos" class="cfg-tab-btn" onclick="window.alternarAbaConfig('acessos')">
-                <i class="fas fa-user-shield"></i> Matriz de Acessos (Menus)
+                <i class="fas fa-user-shield"></i> Matriz de Acessos (Menus &amp; Ações)
             </button>
             <button id="tabBtn-diagnostico" class="cfg-tab-btn" onclick="window.alternarAbaConfig('diagnostico')">
                 <i class="fas fa-shield-alt"></i> Diagnóstico &amp; Segurança
@@ -202,6 +202,30 @@
                     <i class="fas fa-times"></i> Limpar
                 </button>
             </div>
+        </div>
+
+        <!-- BARRA DE PRESETS GRANULARES (FASE 2) -->
+        <div class="cfg-presets-bar">
+            <div class="cfg-presets-group">
+                <span style="font-size: 0.76rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">
+                    <i class="fas fa-sliders-h" style="color: #38bdf8; margin-right: 4px;"></i> Perfil Rápido (telas marcadas):
+                </span>
+                <button type="button" class="cfg-preset-btn" data-preset="leitura" onclick="window.aplicarPresetMatriz('leitura')" title="Apenas visualização (Ver)">
+                    <i class="fas fa-eye" style="color:#38bdf8;"></i> Só Leitura
+                </button>
+                <button type="button" class="cfg-preset-btn active" data-preset="operacional" onclick="window.aplicarPresetMatriz('operacional')" title="Ver + Criar + Editar">
+                    <i class="fas fa-tools" style="color:#34d399;"></i> Operacional
+                </button>
+                <button type="button" class="cfg-preset-btn" data-preset="gestor" onclick="window.aplicarPresetMatriz('gestor')" title="Operacional + Aprovar + Assinar">
+                    <i class="fas fa-signature" style="color:#c084fc;"></i> Gestor (+Assinar)
+                </button>
+                <button type="button" class="cfg-preset-btn" data-preset="total" onclick="window.aplicarPresetMatriz('total')" title="Acesso total incluindo Excluir">
+                    <i class="fas fa-crown" style="color:#fbbf24;"></i> Total (+Excluir)
+                </button>
+            </div>
+            <span style="font-size: 0.74rem; color: #94a3b8;">
+                <i class="fas fa-info-circle" style="color:#60a5fa;"></i> Marque a tela e ajuste os chips <strong>Criar • Editar • Excluir • Aprovar • Assinar</strong>.
+            </span>
         </div>
 
         <div id="container-permissoes-menus" class="cfg-permissoes-grid"></div>
