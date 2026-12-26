@@ -1,78 +1,104 @@
-<div class="max-w-[96rem] mx-auto px-6 py-8">
-    <div class="flex justify-between items-center mb-8 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
+<div class="max-w-[96rem] mx-auto px-6 py-6">
+    <!-- CABEÇALHO -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
         <div>
-            <h1 class="text-2xl font-extrabold text-white">Configurações da Torre</h1>
-            <p class="text-sm text-slate-400 font-medium">Gerenciamento de Metas da Filial e Base de Dados</p>
+            <h1 class="text-2xl font-extrabold text-white flex items-center gap-2.5">
+                <i class="fas fa-sliders-h text-sky-400"></i> Configurações da Torre
+            </h1>
+            <p class="text-sm text-slate-400 font-medium mt-0.5">Gerenciamento de Metas da Filial, Frentes/Gruas, Importação e Base de Dados</p>
+        </div>
+        <div id="badgeModoLeituraTorre" class="hidden px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center gap-2">
+            <i class="fas fa-eye"></i> Modo Somente Leitura
         </div>
     </div>
-    
-    <section class="space-y-6 animate-fade-in">
-        
+
+    <!-- BARRA DE ABAS -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-700/60 pb-3">
+        <button type="button" id="tabTorreBtn-metas" onclick="window.alternarAbaConfigTorre('metas')" class="tab-torre-btn px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-sky-600 text-white shadow">
+            <i class="fas fa-bullseye"></i> Metas &amp; Parâmetros
+        </button>
+        <button type="button" id="tabTorreBtn-frentes" onclick="window.alternarAbaConfigTorre('frentes')" class="tab-torre-btn px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white">
+            <i class="fas fa-tractor"></i> Frentes &amp; Gruas
+        </button>
+        <button type="button" id="tabTorreBtn-importacao" onclick="window.alternarAbaConfigTorre('importacao')" class="tab-torre-btn px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white">
+            <i class="fas fa-file-import"></i> Importação de Dados
+        </button>
+        <button type="button" id="tabTorreBtn-logs" onclick="window.alternarAbaConfigTorre('logs')" class="tab-torre-btn px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white">
+            <i class="fas fa-history"></i> Logs &amp; Zona de Risco
+        </button>
+    </div>
+
+    <!-- ==================== ABA 1: METAS & PARÂMETROS ==================== -->
+    <section id="tabTorrePane-metas" class="tab-torre-pane space-y-6 animate-fade-in">
         <div class="glass-card rounded-2xl border border-slate-700/50 shadow-xl overflow-hidden">
-            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center">
+            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center flex-wrap gap-3">
                 <h3 class="font-bold text-white tracking-wide"><i class="fas fa-bullseye text-amber-500 mr-2"></i> Configurar Metas da Filial</h3>
-                <button id="btnSalvarMetasGlobais" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm"><i class="fas fa-save"></i> Salvar Metas da Filial</button>
+                <button id="btnSalvarMetasGlobais" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm">
+                    <i class="fas fa-save mr-1"></i> Salvar Metas da Filial
+                </button>
             </div>
             <div class="p-6 flex flex-col gap-6 bg-slate-900/50">
                 <h4 class="text-sky-400 font-bold text-xs uppercase border-b border-slate-700 pb-2">Metas de Produção e Base</h4>
                 <div class="grid grid-cols-1 md:grid-cols-5 gap-6">
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block" title="Usado para definir a frente Própria vs ASN">Transp. Própria</label><input type="text" id="cfg_transp_propria" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 uppercase font-bold text-sky-300" placeholder="Ex: SERRANALOG"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Tamanho da Frota</label><input type="number" step="0.01" id="cfg_tamanho_frota" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500" placeholder="Ex: 50"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Volume Diário Global</label><input type="number" step="0.01" id="cfg_vol_prog" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Caixa Média (m³)</label><input type="number" step="0.01" id="cfg_cx_prog" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">PBTC Médio (t)</label><input type="number" step="0.01" id="cfg_pbtc" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500"></div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block" title="Usado para definir a frente Própria vs ASN">Transp. Própria</label>
+                        <input type="text" id="cfg_transp_propria" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 uppercase font-bold text-sky-300" placeholder="Ex: SERRANALOG">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Tamanho da Frota</label>
+                        <input type="number" step="0.01" id="cfg_tamanho_frota" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500" placeholder="Ex: 50">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Volume Diário Global</label>
+                        <input type="number" step="0.01" id="cfg_vol_prog" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Caixa Média (m³)</label>
+                        <input type="number" step="0.01" id="cfg_cx_prog" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">PBTC Médio (t)</label>
+                        <input type="number" step="0.01" id="cfg_pbtc" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500">
+                    </div>
                 </div>
                 <h4 class="text-sky-400 font-bold text-xs uppercase border-b border-slate-700 pb-2 mt-2">Metas de Tempo Operacional (Formato HH:mm)</h4>
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Padrão Ciclo Total</label><input type="time" id="cfg_meta_ciclo" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Limite Fila no Campo</label><input type="time" id="cfg_meta_fila_campo" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Padrão Carregamento</label><input type="time" id="cfg_meta_carga" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer"></div>
-                    <div><label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Limite Fila na Fábrica</label><input type="time" id="cfg_meta_fila_fabrica" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Mapeamento Dinâmico de Frentes e Gruas -->
-        <div class="glass-card rounded-2xl border border-sky-700/50 shadow-xl overflow-hidden mt-6 mb-6">
-            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex flex-col md:flex-row justify-between items-center gap-4">
-                <h3 class="font-bold text-white tracking-wide text-[13px] uppercase">
-                    <i class="fas fa-tractor text-sky-400 mr-2"></i> Mapeamento Dinâmico de Frentes e Gruas
-                </h3>
-                <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-                    <input type="text" id="nova_frente_ordem" placeholder="Ordem (Ex: C1)" class="w-24 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono" maxlength="5">
-                    <input type="text" id="nova_frente_nome" placeholder="Nome da Frente (Ex: JSL)" class="w-full md:w-48 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono">
-                    <select id="nova_frente_tipo" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500">
-                        <option value="Propria">Própria</option>
-                        <option value="Outros">Outros</option>
-                    </select>
-                    <button onclick="window.criarFrente()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold py-1.5 px-4 rounded shadow transition-colors text-xs whitespace-nowrap">
-                        <i class="fas fa-plus mr-1"></i> Nova Frente
-                    </button>
-                </div>
-            </div>
-            <div class="p-6 bg-slate-900/50">
-                <div id="container_frentes_dinamico" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Padrão Ciclo Total</label>
+                        <input type="time" id="cfg_meta_ciclo" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer">
                     </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Limite Fila no Campo</label>
+                        <input type="time" id="cfg_meta_fila_campo" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Padrão Carregamento</label>
+                        <input type="time" id="cfg_meta_carga" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block"><i class="far fa-clock mr-1"></i> Limite Fila na Fábrica</label>
+                        <input type="time" id="cfg_meta_fila_fabrica" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white outline-none focus:border-sky-500 cursor-pointer">
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- NOVO CARD: Metas de Viagens por Período por Frente -->
-        <div class="glass-card rounded-2xl border border-amber-700/50 shadow-xl overflow-hidden mt-6">
-            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center">
+        <!-- METAS DE VIAGENS POR PERÍODO POR FRENTE -->
+        <div class="glass-card rounded-2xl border border-amber-700/50 shadow-xl overflow-hidden">
+            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center flex-wrap gap-3">
                 <h3 class="font-bold text-white tracking-wide text-[13px] uppercase">
                     <i class="fas fa-calendar-alt text-amber-400 mr-2"></i> Metas de Viagens por Frente e Período
                 </h3>
                 <div class="flex gap-2">
                     <button onclick="window.toggleFiltroMetas()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-1.5 px-3 rounded shadow transition-colors text-xs whitespace-nowrap" title="Filtrar Histórico">
-                        <i class="fas fa-filter"></i> Filtrar
+                        <i class="fas fa-filter mr-1"></i> Filtrar
                     </button>
-                    <button onclick="window.salvarMetaPeriodo()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-1.5 px-4 rounded shadow transition-colors text-xs whitespace-nowrap">
+                    <button id="btnSalvarMetaPeriodo" onclick="window.salvarMetaPeriodo()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-1.5 px-4 rounded shadow transition-colors text-xs whitespace-nowrap">
                         <i class="fas fa-save mr-1"></i> Salvar Meta
                     </button>
                 </div>
             </div>
 
-            <!-- PAINEL DE FILTRO OCULTO POR PADRÃO -->
             <div id="painel_filtro_metas" class="hidden bg-slate-800/50 px-6 py-4 border-b border-slate-700">
                 <div class="flex flex-wrap items-end gap-3">
                     <div class="text-[10px] text-amber-400 font-bold mb-1 w-full border-b border-slate-700 pb-1">
@@ -100,7 +126,7 @@
             <div class="p-6 bg-slate-900/50 flex flex-col">
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
                     <div>
-                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Frente</label>
+                        <label class="text-[11px] text-slate-400 uppercase font-bold mb-1 block">Frente (Apenas Ativas)</label>
                         <select id="nova_meta_frente" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-amber-500">
                             <option value="">Carregando frentes...</option>
                         </select>
@@ -118,8 +144,7 @@
                         <input type="number" step="0.01" id="nova_meta_viagens" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-amber-500">
                     </div>
                 </div>
-                <!-- Box com scroll para não poluir a tela se houver muitos registros -->
-                <div class="overflow-x-auto max-h-[300px] overflow-y-auto custom-scrollbar border border-slate-700/50 rounded-lg">
+                <div class="overflow-x-auto max-h-[320px] overflow-y-auto custom-scrollbar border border-slate-700/50 rounded-lg">
                     <table class="min-w-full text-xs text-left">
                         <thead class="bg-slate-900/95 text-slate-400 uppercase text-[10px] border-b border-slate-700 sticky top-0 z-10">
                             <tr>
@@ -130,13 +155,40 @@
                                 <th class="px-4 py-2 text-right">Ação</th>
                             </tr>
                         </thead>
-                        <tbody id="lista_metas_periodo" class="divide-y divide-slate-800/80 text-slate-300">
-                        </tbody>
+                        <tbody id="lista_metas_periodo" class="divide-y divide-slate-800/80 text-slate-300"></tbody>
                     </table>
                 </div>
             </div>
         </div>
+    </section>
 
+    <!-- ==================== ABA 2: FRENTES & GRUAS ==================== -->
+    <section id="tabTorrePane-frentes" class="tab-torre-pane hidden space-y-6 animate-fade-in">
+        <div class="glass-card rounded-2xl border border-sky-700/50 shadow-xl overflow-hidden">
+            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex flex-col md:flex-row justify-between items-center gap-4">
+                <h3 class="font-bold text-white tracking-wide text-[13px] uppercase">
+                    <i class="fas fa-tractor text-sky-400 mr-2"></i> Mapeamento Dinâmico de Frentes e Gruas
+                </h3>
+                <div id="formNovaFrenteTorre" class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                    <input type="text" id="nova_frente_ordem" placeholder="Ordem (Ex: C1)" class="w-24 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono" maxlength="5">
+                    <input type="text" id="nova_frente_nome" placeholder="Nome da Frente (Ex: JSL)" class="w-full md:w-48 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono">
+                    <select id="nova_frente_tipo" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500">
+                        <option value="Propria">Própria</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                    <button id="btnCriarFrenteTorre" onclick="window.criarFrente()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold py-1.5 px-4 rounded shadow transition-colors text-xs whitespace-nowrap">
+                        <i class="fas fa-plus mr-1"></i> Nova Frente
+                    </button>
+                </div>
+            </div>
+            <div class="p-6 bg-slate-900/50">
+                <div id="container_frentes_dinamico" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 3: IMPORTAÇÃO DE DADOS ==================== -->
+    <section id="tabTorrePane-importacao" class="tab-torre-pane hidden space-y-6 animate-fade-in">
         <!-- SESSÃO DE IMPORTAÇÃO: SUZANO -->
         <div id="secao-importacao-suzano" class="mb-8 hidden">
             <h2 class="text-xl font-bold text-emerald-400 mb-4 border-b border-slate-700 pb-2"><i class="fas fa-file-import mr-2"></i> IMPORTAÇÃO - SUZANO</h2>
@@ -186,7 +238,7 @@
         </div>
 
         <!-- SESSÃO DE IMPORTAÇÃO: BRACELL -->
-        <div id="secao-importacao-bracell" class="mb-10 hidden">
+        <div id="secao-importacao-bracell" class="mb-8 hidden">
             <h2 class="text-xl font-bold text-sky-400 mb-4 border-b border-slate-700 pb-2"><i class="fas fa-file-import mr-2"></i> IMPORTAÇÃO - BRACELL</h2>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div class="glass-card rounded-2xl border border-slate-700/50 shadow-xl overflow-hidden flex flex-col">
@@ -223,7 +275,7 @@
                         <div id="dropZoneEventosBracell" onclick="document.getElementById('fileInputEventosBracell').click()" class="upload-zone rounded-2xl p-6 text-center cursor-pointer transition-smooth bg-slate-800/50 border-2 border-dashed border-slate-600 hover:bg-slate-800">
                             <div class="w-12 h-12 mx-auto bg-slate-700 rounded-full flex items-center justify-center mb-3"><i class="fas fa-satellite-dish text-rose-500"></i></div>
                             <h3 class="text-slate-200 font-bold text-xs">Arraste o CSV ou Clique Aqui</h3>
-                            <input type="file" id="fileInputEventosBracell" accept=".csv" class="hidden" onchange="if(this.files.length) { if(window.processAndSaveEventosFileBracell) window.processAndSaveEventosFileBracell(this.files[0]); else alert('Importação de eventos Bracell em desenvolvimento'); this.value=''; }"/>
+                            <input type="file" id="fileInputEventosBracell" accept=".csv" class="hidden" onchange="if(this.files.length) { if(window.processAndSaveEventosFileBracell) window.processAndSaveEventosFileBracell(this.files[0]); else alert('Importação de eventos Bracell em desenvolvimento'); this.value=''; }" />
                             <button id="selectFileBtnEventosBracell" onclick="event.stopPropagation(); document.getElementById('fileInputEventosBracell').click()" class="mt-3 bg-rose-600 hover:bg-rose-500 text-white px-4 py-1.5 rounded font-bold transition-all shadow-lg text-[10px]">BUSCAR ARQUIVO</button>
                         </div>
                         <div id="loadingSpinnerEventosBracell" class="hidden flex-col items-center justify-center py-4"><div class="w-6 h-6 border-4 border-rose-400 border-t-transparent rounded-full animate-spin mb-2"></div><span class="text-rose-200 text-[10px] font-bold">Processando...</span></div>
@@ -234,7 +286,7 @@
         </div>
 
         <!-- SESSÃO DE IMPORTAÇÃO: VERACEL -->
-        <div id="secao-importacao-veracel" class="mb-10 hidden">
+        <div id="secao-importacao-veracel" class="mb-8 hidden">
             <h2 class="text-xl font-bold text-teal-400 mb-4 border-b border-slate-700 pb-2"><i class="fas fa-file-import mr-2"></i> IMPORTAÇÃO - VERACEL</h2>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div class="glass-card rounded-2xl border border-slate-700/50 shadow-xl overflow-hidden flex flex-col">
@@ -271,7 +323,7 @@
                         <div id="dropZoneEventosVeracel" onclick="document.getElementById('fileInputEventosVeracel').click()" class="upload-zone rounded-2xl p-6 text-center cursor-pointer transition-smooth bg-slate-800/50 border-2 border-dashed border-slate-600 hover:bg-slate-800">
                             <div class="w-12 h-12 mx-auto bg-slate-700 rounded-full flex items-center justify-center mb-3"><i class="fas fa-satellite-dish text-rose-500"></i></div>
                             <h3 class="text-slate-200 font-bold text-xs">Arraste o CSV ou Clique Aqui</h3>
-                            <input type="file" id="fileInputEventosVeracel" accept=".csv" class="hidden" onchange="if(this.files.length) { if(window.processAndSaveEventosFileVeracel) window.processAndSaveEventosFileVeracel(this.files[0]); else alert('Importação de eventos Veracel em desenvolvimento'); this.value=''; }"/>
+                            <input type="file" id="fileInputEventosVeracel" accept=".csv" class="hidden" onchange="if(this.files.length) { if(window.processAndSaveEventosFileVeracel) window.processAndSaveEventosFileVeracel(this.files[0]); else alert('Importação de eventos Veracel em desenvolvimento'); this.value=''; }" />
                             <button id="selectFileBtnEventosVeracel" onclick="event.stopPropagation(); document.getElementById('fileInputEventosVeracel').click()" class="mt-3 bg-rose-600 hover:bg-rose-500 text-white px-4 py-1.5 rounded font-bold transition-all shadow-lg text-[10px]">BUSCAR ARQUIVO</button>
                         </div>
                         <div id="loadingSpinnerEventosVeracel" class="hidden flex-col items-center justify-center py-4"><div class="w-6 h-6 border-4 border-rose-400 border-t-transparent rounded-full animate-spin mb-2"></div><span class="text-rose-200 text-[10px] font-bold">Processando...</span></div>
@@ -280,19 +332,33 @@
                 </div>
             </div>
         </div>
+    </section>
 
+    <!-- ==================== ABA 4: LOGS & ZONA DE RISCO ==================== -->
+    <section id="tabTorrePane-logs" class="tab-torre-pane hidden space-y-6 animate-fade-in">
         <div class="glass-card rounded-2xl border border-slate-700/50 shadow-xl overflow-hidden">
-            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex justify-between items-center">
-                <h3 class="font-bold text-white tracking-wide text-[13px] uppercase"><i class="fas fa-history text-emerald-400 mr-2"></i> Últimos Logs de Alterações</h3>
-                <button id="btnAtualizarHistorico" class="text-slate-400 hover:text-white transition-colors"><i class="fas fa-sync-alt"></i></button>
+            <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex flex-wrap justify-between items-center gap-3">
+                <h3 class="font-bold text-white tracking-wide text-[13px] uppercase">
+                    <i class="fas fa-history text-emerald-400 mr-2"></i> Últimos Logs de Alterações (30 recentes)
+                </h3>
+                <div class="flex items-center gap-2">
+                    <select id="filtroTipoLogTorre" onchange="window.carregarHistoricoImportacoes()" class="bg-slate-900 border border-slate-600 text-slate-200 text-xs rounded-lg px-3 py-1.5 outline-none focus:border-sky-500">
+                        <option value="TODOS">Todos os Logs</option>
+                        <option value="IMPORTACAO">Apenas Importações</option>
+                        <option value="EXCLUSAO">Apenas Exclusões</option>
+                    </select>
+                    <button id="btnAtualizarHistorico" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs transition-colors" title="Atualizar Logs">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
             </div>
-            <div class="overflow-x-auto max-h-[250px] overflow-y-auto custom-scrollbar">
+            <div class="overflow-x-auto max-h-[380px] overflow-y-auto custom-scrollbar">
                 <table class="min-w-full text-xs text-left">
                     <thead class="bg-slate-900/95 text-slate-400 uppercase text-[10px] border-b border-slate-700 sticky top-0">
                         <tr>
                             <th class="px-6 py-3">Data / Hora</th>
                             <th class="px-6 py-3">Usuário</th>
-                            <th class="px-6 py-3">Filial</th>
+                            <th class="px-6 py-3">Filial &amp; Operação</th>
                             <th class="px-6 py-3 text-center">Registros Afetados</th>
                         </tr>
                     </thead>
@@ -301,10 +367,12 @@
             </div>
         </div>
 
-        <div class="glass-card rounded-2xl border border-rose-900/30 shadow-xl bg-rose-950/20 p-6 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div id="zonaRiscoTorreContainer" class="glass-card rounded-2xl border border-rose-900/40 shadow-xl bg-rose-950/20 p-6 flex flex-col md:flex-row justify-between items-center gap-4">
             <div>
-                <h3 class="font-bold text-rose-400"><i class="fas fa-exclamation-triangle mr-2"></i> Zona de Risco</h3>
-                <p class="text-[10px] text-slate-400">Limpeza permanente de tabelas.</p>
+                <h3 class="font-bold text-rose-400 flex items-center gap-2">
+                    <i class="fas fa-exclamation-triangle"></i> Zona de Risco
+                </h3>
+                <p class="text-xs text-slate-400 mt-1">Limpeza permanente de tabelas da filial. Ação restrita a perfis com permissão <strong>Excluir</strong> na Matriz de Acessos.</p>
             </div>
             <div class="flex flex-col sm:flex-row items-center gap-3">
                 <select id="tipoExclusao" onchange="toggleMesExclusao()" class="bg-rose-950/80 border border-rose-800 text-rose-200 text-xs font-bold rounded px-4 py-2 outline-none">
@@ -316,36 +384,11 @@
                 </select>
                 <input type="month" id="mesExclusao" style="display: none;" class="bg-rose-950/80 border border-rose-800 text-rose-200 text-xs font-bold rounded px-4 py-2 outline-none cursor-pointer">
                 <input type="date" id="diaExclusao" style="display: none;" class="bg-rose-950/80 border border-rose-800 text-rose-200 text-xs font-bold rounded px-4 py-2 outline-none cursor-pointer">
-                
-                <button id="btnLimparBanco" class="bg-rose-900/80 hover:bg-rose-700 text-white font-bold py-2 px-6 rounded text-xs transition-all">EXECUTAR EXCLUSÃO</button>
+
+                <button id="btnLimparBanco" class="bg-rose-900/80 hover:bg-rose-700 text-white font-bold py-2 px-6 rounded text-xs transition-all whitespace-nowrap">
+                    <i class="fas fa-trash-alt mr-1"></i> EXECUTAR EXCLUSÃO
+                </button>
             </div>
         </div>
     </section>
 </div>
-
-<script>
-    // Filtro visual das abas de importação apenas
-    setTimeout(() => {
-        const user = window.currentUser || {};
-        const role = user.role || '';
-        const filialId = user.filial_id ? parseInt(user.filial_id) : null;
-        
-        const secaoSuzano = document.getElementById('secao-importacao-suzano');
-        const secaoBracell = document.getElementById('secao-importacao-bracell');
-        const secaoVeracel = document.getElementById('secao-importacao-veracel');
-        
-        if (role === 'SuperAdmin' || role === 'Admin') {
-            if(secaoSuzano) secaoSuzano.classList.remove('hidden');
-            if(secaoBracell) secaoBracell.classList.remove('hidden');
-            if(secaoVeracel) secaoVeracel.classList.remove('hidden');
-        } else {
-            if (filialId === 1 || filialId === 7) {
-                if(secaoSuzano) secaoSuzano.classList.remove('hidden');
-            } else if (filialId === 5) {
-                if(secaoBracell) secaoBracell.classList.remove('hidden');
-            } else if (filialId === 6) {
-                if(secaoVeracel) secaoVeracel.classList.remove('hidden');
-            }
-        }
-    }, 150);
-</script>
