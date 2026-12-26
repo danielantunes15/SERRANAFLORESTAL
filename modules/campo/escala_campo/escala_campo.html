@@ -1,0 +1,424 @@
+<!-- ==================== modules/campo/escala_campo/escala_campo.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-tractor text-emerald-400"></i>
+                Escala Operacional — Setor Campo
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Integrado em tempo real com a Escala Corporativa do RH (Férias, Atestados, Banco de Horas e Histórico).
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="abrirModalNovaEscalaCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-plus-circle"></i> Criar / Configurar Escala
+            </button>
+            <button onclick="copiarResumoWhatsAppCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fab fa-whatsapp"></i> Copiar Escala do Dia
+            </button>
+            <button onclick="carregarEscalaCampo()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Atualizar dados">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs Rápidos -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Efetivo Campo</p>
+                <p id="campoEscalaKpiTotal" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
+                <i class="fas fa-users"></i>
+            </div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Turno Dia / Adm</p>
+                <p id="campoEscalaKpiDia" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                <i class="fas fa-sun"></i>
+            </div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Turno Noite</p>
+                <p id="campoEscalaKpiNoite" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                <i class="fas fa-moon"></i>
+            </div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Folga / DSR</p>
+                <p id="campoEscalaKpiFolga" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                <i class="fas fa-couch"></i>
+            </div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Férias / Afast.</p>
+                <p id="campoEscalaKpiAusentes" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i class="fas fa-user-clock"></i>
+            </div>
+        </div>
+        <div class="bg-slate-900/90 border border-rose-500/30 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] uppercase tracking-wider text-rose-300 font-bold">Sem Escala</p>
+                <p id="campoEscalaKpiSemEscala" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Abas -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
+        <button id="tabBtnCampoHoje" onclick="mudarAbaEscalaCampo('hoje')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
+            <i class="fas fa-clipboard-check"></i> Hoje no Campo
+        </button>
+        <button id="tabBtnCampoSemanal" onclick="mudarAbaEscalaCampo('semanal')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-calendar-week"></i> Escala Semanal
+        </button>
+        <button id="tabBtnCampoGrade" onclick="mudarAbaEscalaCampo('grade')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-table"></i> Grade Mensal
+        </button>
+        <button id="tabBtnCampoHistorico" onclick="mudarAbaEscalaCampo('historico')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-history"></i> Alterações & Auditoria
+        </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 1: HOJE NO CAMPO                                      -->
+    <!-- ========================================================= -->
+    <div id="abaCampoEscalaHoje" class="space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data de Referência</label>
+                    <input type="date" id="campoEscalaDataRef" onchange="aoMudarDataRefCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Filtrar Função</label>
+                    <select id="campoEscalaFiltroFuncaoHoje" onchange="renderizarVisaoDiariaCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                        <option value="">Todas as Funções</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
+                    <input type="text" id="campoEscalaBuscaHoje" oninput="renderizarVisaoDiariaCampo()" placeholder="Nome..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                </div>
+            </div>
+            <div class="text-xs text-slate-400">
+                Clique no colaborador para ajustar o dia ou criar escala.
+            </div>
+        </div>
+
+        <div id="campoEscalaGridHoje" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 2: ESCALA SEMANAL (7 DIAS)                            -->
+    <!-- ========================================================= -->
+    <div id="abaCampoEscalaSemanal" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="navegarSemanaCampo(-7)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-lg">
+                    <i class="fas fa-chevron-left mr-1"></i> Semana Anterior
+                </button>
+                <button onclick="irParaSemanaAtualCampo()" class="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold rounded-lg">
+                    Semana Atual
+                </button>
+                <button onclick="navegarSemanaCampo(7)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-lg">
+                    Próxima Semana <i class="fas fa-chevron-right ml-1"></i>
+                </button>
+                <span id="campoSemanaPeriodoLabel" class="ml-2 text-sm font-extrabold text-white"></span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="campoBuscaSemanal" oninput="renderizarEscalaSemanalCampo()" placeholder="Buscar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-48">
+                <select id="campoFiltroFuncaoSemanal" onchange="renderizarEscalaSemanalCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todas as Funções</option>
+                </select>
+                <select id="campoFiltroStatusEscalaSemanal" onchange="renderizarEscalaSemanalCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todos (Com e Sem Escala)</option>
+                    <option value="SEM_ESCALA">Apenas Sem Escala</option>
+                    <option value="COM_ESCALA">Apenas Com Escala</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-xs">
+                    <thead id="campoSemanalThead" class="bg-slate-950 text-slate-300"></thead>
+                    <tbody id="campoSemanalTbody" class="divide-y divide-slate-800">
+                        <tr><td class="p-8 text-center text-slate-400">Carregando escala semanal...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 3: GRADE MENSAL                                       -->
+    <!-- ========================================================= -->
+    <div id="abaCampoEscalaGrade" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Mês / Ano</label>
+                <input type="month" id="campoEscalaMesAno" onchange="carregarEscalaCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
+                <input type="text" id="campoEscalaBuscaGrade" oninput="renderizarGradeMensalCampo()" placeholder="Nome ou matrícula..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Função</label>
+                <select id="campoEscalaFiltroFuncaoGrade" onchange="renderizarGradeMensalCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todas as Funções</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Letra / Situação</label>
+                <select id="campoEscalaFiltroLetraGrade" onchange="renderizarGradeMensalCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todas</option>
+                    <option value="SEM_ESCALA">Sem Escala Definida</option>
+                    <option value="A">Letra A</option>
+                    <option value="B">Letra B</option>
+                    <option value="C">Letra C</option>
+                    <option value="D">Letra D</option>
+                    <option value="E">Letra E</option>
+                    <option value="F">Letra F</option>
+                    <option value="ADM">ADM</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Ação ao Clicar no Dia</label>
+                <select id="campoEscalaPincel" class="w-full bg-slate-950 border border-emerald-600/60 rounded-lg px-3 py-2 text-sm text-emerald-300 font-semibold">
+                    <option value="MODAL">Abrir Modal (Editar)</option>
+                    <option value="D|12h|06:00-18:00">D - Turno Dia (06h-18h)</option>
+                    <option value="N|12h|18:00-06:00">N - Turno Noite (18h-06h)</option>
+                    <option value="T|8h|07:30-16:50">T - Adm (07:30-16:50)</option>
+                    <option value="EX|12h|06:00-18:00">EX - Extra 12h (Banco Horas)</option>
+                    <option value="F||">F - Folga</option>
+                    <option value="LIMPAR||">Voltar ao Automático (RH)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-xs">
+                    <thead id="campoEscalaThead" class="bg-slate-950 text-slate-300"></thead>
+                    <tbody id="campoEscalaTbody" class="divide-y divide-slate-800">
+                        <tr><td class="p-8 text-center text-slate-400">Carregando escala do Campo...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 4: HISTÓRICO DE ALTERAÇÕES                            -->
+    <!-- ========================================================= -->
+    <div id="abaCampoEscalaHistorico" class="hidden space-y-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <h4 class="text-sm font-bold text-white"><i class="fas fa-history text-blue-400 mr-2"></i>Histórico de Alterações (Sincronizado com RH)</h4>
+                <button onclick="carregarHistoricoCampo()" class="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                    <i class="fas fa-sync-alt mr-1"></i> Atualizar
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Data/Hora</th>
+                            <th class="px-4 py-3">Alterado Por</th>
+                            <th class="px-4 py-3">Colaborador</th>
+                            <th class="px-4 py-3">Dia Escala</th>
+                            <th class="px-4 py-3">Ação</th>
+                            <th class="px-4 py-3">De &rarr; Para</th>
+                            <th class="px-4 py-3">Observação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="campoEscalaHistTbody" class="divide-y divide-slate-800">
+                        <tr><td colspan="7" class="p-6 text-center text-slate-400">Carregando histórico...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 1: EDITAR DIA NA ESCALA                             -->
+<!-- ========================================================= -->
+<div id="modalDiaEscalaCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-calendar-day text-emerald-400"></i> Ajustar Dia na Escala (RH)
+            </h3>
+            <button onclick="fecharModalDiaCampo()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <input type="hidden" id="campoModalColabId">
+            <input type="hidden" id="campoModalData">
+
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+                <p id="campoModalColabNome" class="text-sm font-bold text-white"></p>
+                <p id="campoModalDataLabel" class="text-xs text-emerald-400 font-semibold mt-0.5"></p>
+                <p id="campoModalInfoOrigem" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+                    <select id="campoModalStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="D">D - Turno Dia</option>
+                        <option value="N">N - Turno Noite</option>
+                        <option value="T">T - Adm / Normal</option>
+                        <option value="EX">EX - Extra / Feriado (Banco Horas)</option>
+                        <option value="F">F - Folga</option>
+                        <option value="DSR">DSR - Descanso Semanal</option>
+                        <option value="TR">TR - Treinamento</option>
+                        <option value="LIMPAR">Remover Ajuste (Voltar ao RH)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Horário / Turno</label>
+                    <select id="campoModalTurno" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="06:00-18:00">06:00 às 18:00 (12h Dia)</option>
+                        <option value="18:00-06:00">18:00 às 06:00 (12h Noite)</option>
+                        <option value="07:30-16:50">07:30 às 16:50 (Adm EC 141)</option>
+                        <option value="07:00-17:00">07:00 às 17:00 (Adm)</option>
+                        <option value="">Não se aplica (Folga)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo / Observação (Fica no Histórico do RH)</label>
+                <textarea id="campoModalObs" rows="2" placeholder="Ex: Cobertura de turno / troca operacional..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" onclick="fecharModalDiaCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="button" onclick="salvarDiaEscalaCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">Salvar no RH</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 2: CRIAR / CONFIGURAR NOVA ESCALA (RH INTEGRADO)    -->
+<!-- ========================================================= -->
+<div id="modalNovaEscalaCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="campoNovaEscalaTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-plus-circle text-blue-400"></i> Criar / Configurar Escala (Sincronizado c/ RH)
+            </h3>
+            <button onclick="fecharModalNovaEscalaCampo()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Colaborador / Escopo *</label>
+                <select id="campoNovaEscalaAlvo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="SEM_ESCALA">Todos do Campo SEM ESCALA</option>
+                    <option value="TODOS_CAMPO">Todos os colaboradores do Campo</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-950/70 border border-blue-500/30 rounded-lg p-3">
+                <div>
+                    <label class="block text-xs font-bold text-blue-300 mb-1">Letra / Turma Base (RH)</label>
+                    <select id="campoNovaEscalaLetra" onchange="aoMudarLetraNovaEscalaCampo()" class="w-full bg-slate-900 border border-blue-500/40 rounded-lg px-3 py-2 text-sm text-white font-bold">
+                        <option value="">Sem Letra (Personalizado)</option>
+                        <option value="A">Letra A</option>
+                        <option value="B">Letra B</option>
+                        <option value="C">Letra C</option>
+                        <option value="D">Letra D</option>
+                        <option value="E">Letra E</option>
+                        <option value="F">Letra F</option>
+                        <option value="ADM">ADM (Administrativo)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-blue-300 mb-1">Data de Vigência *</label>
+                    <input type="date" id="campoNovaEscalaVigencia" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Modelo de Escala</label>
+                    <select id="campoNovaEscalaModelo" onchange="aoMudarModeloNovaEscalaCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="4x2">4x2 (4 Trab / 2 Folgas)</option>
+                        <option value="4x4">4x4 (4 Trab / 4 Folgas)</option>
+                        <option value="12x36">12x36 (1 Trab / 1 Folga)</option>
+                        <option value="5x2">5x2 (Seg a Sex)</option>
+                        <option value="6x1">6x1 (Seg a Sáb)</option>
+                        <option value="6x2">6x2 (6 Trab / 2 Folgas)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Jornada</label>
+                    <select id="campoNovaEscalaJornada" onchange="popularHorariosSelectRH('campoNovaEscalaJornada', 'campoNovaEscalaHorario')" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="12h">12 Horas</option>
+                        <option value="8h">8 Horas</option>
+                        <option value="6h">6 Horas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Horário Padrão</label>
+                    <select id="campoNovaEscalaHorario" class="w-full bg-slate-950 border border-emerald-600/60 rounded-lg px-3 py-2 text-sm text-emerald-300 font-semibold"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Almoço</label>
+                    <select id="campoNovaEscalaAlmoco" class="w-full bg-slate-950 border border-amber-500/50 rounded-lg px-3 py-2 text-sm text-amber-300 font-semibold">
+                        <option value="60" selected>1 Hora (60 min)</option>
+                        <option value="120">2 Horas (120 min)</option>
+                        <option value="90">1h30 (90 min)</option>
+                        <option value="0">Sem Intervalo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Data Âncora (Dia 1 do Ciclo Base) *</label>
+                <input type="date" id="campoNovaEscalaAncora" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Observação (Auditoria RH)</label>
+                <input type="text" id="campoNovaEscalaObs" placeholder="Ex: Escala inicial criada pelo supervisor de Campo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 px-5 py-3 bg-slate-950/60 border-t border-slate-800">
+            <button onclick="fecharModalNovaEscalaCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+            <button onclick="salvarNovaEscalaCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">
+                <i class="fas fa-save mr-1"></i> Salvar Escala no RH
+            </button>
+        </div>
+    </div>
+</div>

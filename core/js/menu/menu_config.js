@@ -30,6 +30,7 @@ window.MAPA_MENUS = [
 
     // --- MÓDULO: CAMPO ---
     { id: 'campo_controle_baterias', label: 'Controle de Baterias', setor: 'Campo', icon: 'fas fa-car-battery', rota: 'modules/campo/controle_baterias/controle_baterias.html', init: 'initCampoControleBaterias' },
+    { id: 'campo_escala', label: 'Escala do Campo', setor: 'Campo', icon: 'fas fa-calendar-alt', rota: 'modules/campo/escala_campo/escala_campo.html', init: 'initCampoEscala' },
 
     // --- MÓDULO: MANUTENÇÃO ---
     {
