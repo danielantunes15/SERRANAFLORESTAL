@@ -8,13 +8,16 @@
                 Escala Operacional — Setor Campo
             </h2>
             <p class="text-xs md:text-sm text-slate-400 mt-1">
-                Integrado ao RH (Escalas, Férias, Atestados, Banco de Horas), Frentes Próprias e Equipamentos (Gruas).
+                Integrado ao RH (Escalas, Férias, Atestados, Banco de Horas), Frentes Próprias, Equipamentos (Gruas) e Carros de Troca de Turno.
             </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
             <button onclick="abrirModalNovaEscalaCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
                 <i class="fas fa-plus-circle"></i> Criar / Configurar Escala
+            </button>
+            <button onclick="abrirModalTrocaTurnoCampo()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-shuttle-van"></i> Carros Troca de Turno
             </button>
             <button onclick="copiarResumoWhatsAppCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition flex items-center gap-2">
                 <i class="fab fa-whatsapp"></i> Copiar Escala do Dia
@@ -126,7 +129,7 @@
                 </div>
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
-                    <input type="text" id="campoEscalaBuscaHoje" oninput="renderizarVisaoDiariaCampo()" placeholder="Nome ou grua..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                    <input type="text" id="campoEscalaBuscaHoje" oninput="renderizarVisaoDiariaCampo()" placeholder="Nome, grua ou cidade..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
                 </div>
             </div>
             <div class="text-xs text-slate-400">
@@ -152,6 +155,9 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <input type="date" id="campoFrentesDataRef" onchange="aoMudarDataFrentesCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                <button onclick="abrirModalTrocaTurnoCampo()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-shuttle-van"></i> Enviar p/ Carros (WhatsApp)
+                </button>
                 <button onclick="abrirModalAlocacaoBaseCampo()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
                     <i class="fas fa-user-tag"></i> Configurar Fixo / Folguista
                 </button>
@@ -180,7 +186,7 @@
                 <h4 class="text-sm font-bold text-white flex items-center gap-2">
                     <i class="fas fa-id-badge text-blue-400"></i> Cadastro Base de Frentes & Gruas por Colaborador
                 </h4>
-                <input type="text" id="campoBuscaAlocacaoBase" oninput="renderizarTabelaAlocacaoBaseCampo()" placeholder="Filtrar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-56">
+                <input type="text" id="campoBuscaAlocacaoBase" oninput="renderizarTabelaAlocacaoBaseCampo()" placeholder="Filtrar colaborador ou cidade..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-56">
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left border-collapse">
@@ -188,6 +194,7 @@
                         <tr>
                             <th class="px-4 py-2.5">Colaborador</th>
                             <th class="px-4 py-2.5">Função</th>
+                            <th class="px-4 py-2.5">Cidade</th>
                             <th class="px-4 py-2.5">Perfil</th>
                             <th class="px-4 py-2.5">Frente Principal</th>
                             <th class="px-4 py-2.5">2ª Frente (Folguista)</th>
@@ -220,7 +227,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <input type="text" id="campoBuscaSemanal" oninput="renderizarEscalaSemanalCampo()" placeholder="Buscar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-44">
+                <input type="text" id="campoBuscaSemanal" oninput="renderizarEscalaSemanalCampo()" placeholder="Buscar nome, grua ou cidade..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-48">
                 <select id="campoFiltroFrenteSemanal" onchange="renderizarEscalaSemanalCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
                     <option value="">Todas as Frentes</option>
                 </select>
@@ -258,7 +265,7 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
-                <input type="text" id="campoEscalaBuscaGrade" oninput="renderizarGradeMensalCampo()" placeholder="Nome ou grua..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                <input type="text" id="campoEscalaBuscaGrade" oninput="renderizarGradeMensalCampo()" placeholder="Nome, grua ou cidade..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Frente Própria</label>
@@ -580,6 +587,78 @@
             <button onclick="fecharModalNovaEscalaCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
             <button onclick="salvarNovaEscalaCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">
                 <i class="fas fa-save mr-1"></i> Salvar Escala no RH
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 4: CARROS TROCA DE TURNO (ENVIO WHATSAPP POR FRENTE)-->
+<!-- ========================================================= -->
+<div id="modalTrocaTurnoCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 shrink-0">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-shuttle-van text-amber-400"></i> Escala para Carros — Troca de Turno (WhatsApp)
+            </h3>
+            <button onclick="fecharModalTrocaTurnoCampo()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4 overflow-y-auto">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data da Troca</label>
+                    <input type="date" id="campoTTData" onchange="atualizarPreviewTrocaTurnoCampo()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Turno</label>
+                    <select id="campoTTTurno" onchange="atualizarPreviewTrocaTurnoCampo()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-semibold">
+                        <option value="DIA">Turno Dia (06h - 18h)</option>
+                        <option value="NOITE">Turno Noite (18h - 06h)</option>
+                        <option value="AMBOS">Ambos (Dia e Noite)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Frente (1 Carro por Frente)</label>
+                    <select id="campoTTFrente" onchange="atualizarPreviewTrocaTurnoCampo()" class="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-1.5 text-xs text-emerald-300 font-semibold">
+                        <option value="TODAS">Todas as Frentes</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Carro / Placa (Opcional)</label>
+                    <input type="text" id="campoTTCarro" oninput="atualizarPreviewTrocaTurnoCampo()" placeholder="Ex: Van 01 / Hilux ABC-1234" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Horário Saída / Ponto (Opcional)</label>
+                    <input type="text" id="campoTTHorarioSaida" oninput="atualizarPreviewTrocaTurnoCampo()" placeholder="Ex: Saída 04:40 de Itabatã" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Observação / Aviso (Opcional)</label>
+                    <input type="text" id="campoTTObs" oninput="atualizarPreviewTrocaTurnoCampo()" placeholder="Ex: Levar água / EPIs" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                </div>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                        <i class="fab fa-whatsapp"></i> Mensagem Pronta (Você pode editar antes de enviar)
+                    </label>
+                    <span id="campoTTContador" class="text-[11px] text-slate-400 font-semibold">0 colaboradores</span>
+                </div>
+                <textarea id="campoTTMensagem" rows="13" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-slate-100 font-mono leading-relaxed"></textarea>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 px-5 py-3 bg-slate-950/60 border-t border-slate-800 shrink-0">
+            <button type="button" onclick="fecharModalTrocaTurnoCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Fechar</button>
+            <button type="button" onclick="copiarMensagemTrocaTurnoCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg flex items-center gap-2">
+                <i class="fas fa-copy"></i> Copiar Texto
+            </button>
+            <button type="button" onclick="compartilharWhatsAppTrocaTurnoCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg flex items-center gap-2">
+                <i class="fab fa-whatsapp"></i> Enviar no WhatsApp
             </button>
         </div>
     </div>
