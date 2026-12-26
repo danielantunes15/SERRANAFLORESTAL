@@ -2,12 +2,16 @@
 
 window.__campoEscalaState = {
     colaboradores: [],
-    frentesProprias: [],      // Frentes de config_gruas com tipo_frente = 'Propria'
-    gruasEquipamentos: [],    // Equipamentos de frotas_documentos da categoria Grua
-    alocacaoBaseMap: {},      // `${colaborador_id}` -> registro campo_alocacao_base
-    alocacaoDiariaMap: {},    // `${colaborador_id}_${YYYY-MM-DD}` -> registro campo_alocacao_diaria
+    frentesProprias: [],
+    gruasEquipamentos: [],
+    veiculosLeves: [],
+    alocacaoBaseMap: {},
+    alocacaoDiariaMap: {},
     dataRef: '',
-    semanaInicio: '',
+    semanaInicio: '',         // Agora começa SEMPRE em HOJE por padrão
+    janelaInicio: '',
+    janelaFim: '',
+    kpiFiltroAtivo: 'TODOS',
     ano: new Date().getFullYear(),
     mes: new Date().getMonth() + 1,
     diasNoMes: 30
@@ -15,6 +19,43 @@ window.__campoEscalaState = {
 
 function normalizarTextoCampo(str) {
     return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function escapeHtmlCampo(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function copiarTextoSeguroCampo(texto, msgSucesso = 'Copiado!') {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(texto).then(() => {
+            if (typeof window.mostrarToast === 'function') window.mostrarToast(msgSucesso, 'success');
+            else if (typeof Swal !== 'undefined') Swal.fire('Copiado!', msgSucesso, 'success');
+        }).catch(() => fallbackCopyCampo(texto, msgSucesso));
+    } else {
+        fallbackCopyCampo(texto, msgSucesso);
+    }
+}
+
+function fallbackCopyCampo(texto, msgSucesso) {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+        document.execCommand('copy');
+        if (typeof window.mostrarToast === 'function') window.mostrarToast(msgSucesso, 'success');
+        else if (typeof Swal !== 'undefined') Swal.fire('Copiado!', msgSucesso, 'success');
+    } catch (e) {
+        console.error('Erro ao copiar:', e);
+    }
+    document.body.removeChild(ta);
 }
 
 // Filtra colaboradores do setor Campo, excluindo Supervisores da escala
@@ -31,11 +72,20 @@ function isColaboradorSetorCampo(colab) {
     return true;
 }
 
+// Identifica se o cargo oficial do colaborador é Líder
+function isCargoLiderCampo(colab) {
+    if (!colab) return false;
+    return normalizarTextoCampo(colab.funcao || '').includes('lider');
+}
+
+// Identifica se na data (ou base) o colaborador atua como Líder (por cargo ou interino)
+function isAtuandoComoLiderCampo(colab, aloc) {
+    return isCargoLiderCampo(colab) || Boolean(aloc?.atuando_como_lider);
+}
+
 function getCidadeColaboradorCampo(colab) {
     if (!colab) return '';
-    const cidade = (colab.cidade || '').trim();
-    if (!cidade) return '';
-    return cidade;
+    return (colab.cidade || '').trim();
 }
 
 function getCidadeCompletaColaboradorCampo(colab) {
@@ -47,43 +97,42 @@ function getCidadeCompletaColaboradorCampo(colab) {
     return 'Cidade não informada';
 }
 
-function getSegundaFeiraISOCampo(dataStr) {
-    const dt = new Date(dataStr + 'T00:00:00');
-    const dow = dt.getDay();
-    const diff = dow === 0 ? -6 : 1 - dow;
-    return adicionarDiasISORH(dataStr, diff);
-}
-
 // Resolve a alocação efetiva do colaborador em uma data (prioriza diária, depois base)
 function getAlocacaoEfetivaCampo(colabId, dataStr) {
+    const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
+    const cargoLider = isCargoLiderCampo(colab);
     const keyDia = `${String(colabId)}_${dataStr}`;
     const diaria = window.__campoEscalaState.alocacaoDiariaMap[keyDia];
     const base = window.__campoEscalaState.alocacaoBaseMap[String(colabId)];
 
     const tipoAtuacao = base?.tipo_atuacao || 'FIXO';
     if (diaria) {
+        const atuandoLider = cargoLider || Boolean(diaria.atuando_como_lider);
         return {
             tipo_atuacao: tipoAtuacao,
+            atuando_como_lider: atuandoLider,
             frente_id: diaria.frente_id ?? base?.frente_id ?? null,
             frente_nome: diaria.frente_nome || base?.frente_nome || '',
             frente_2_id: diaria.frente_2_id ?? null,
             frente_2_nome: diaria.frente_2_nome || '',
-            grua_id: diaria.grua_id ?? base?.grua_id ?? null,
-            grua_codigo: diaria.grua_codigo || base?.grua_codigo || '',
+            grua_id: atuandoLider ? null : (diaria.grua_id ?? base?.grua_id ?? null),
+            grua_codigo: atuandoLider ? '' : (diaria.grua_codigo || base?.grua_codigo || ''),
             origem_alocacao: 'DIARIA',
             observacao: diaria.observacao || ''
         };
     }
 
     if (base) {
+        const atuandoLider = cargoLider || Boolean(base.atuando_como_lider);
         return {
             tipo_atuacao: tipoAtuacao,
+            atuando_como_lider: atuandoLider,
             frente_id: base.frente_id ?? null,
             frente_nome: base.frente_nome || '',
             frente_2_id: base.frente_2_id ?? null,
             frente_2_nome: base.frente_2_nome || '',
-            grua_id: base.grua_id ?? null,
-            grua_codigo: base.grua_codigo || '',
+            grua_id: atuandoLider ? null : (base.grua_id ?? null),
+            grua_codigo: atuandoLider ? '' : (base.grua_codigo || ''),
             origem_alocacao: 'BASE',
             observacao: base.observacao || ''
         };
@@ -91,6 +140,7 @@ function getAlocacaoEfetivaCampo(colabId, dataStr) {
 
     return {
         tipo_atuacao: 'FIXO',
+        atuando_como_lider: cargoLider,
         frente_id: null,
         frente_nome: '',
         frente_2_id: null,
@@ -132,7 +182,8 @@ window.initCampoEscala = async function() {
     if (inpMes && !inpMes.value) inpMes.value = mesISO;
 
     window.__campoEscalaState.dataRef = inpData ? inpData.value : hojeISO;
-    window.__campoEscalaState.semanaInicio = getSegundaFeiraISOCampo(window.__campoEscalaState.dataRef);
+    // Escala semanal sempre inicia em HOJE
+    window.__campoEscalaState.semanaInicio = hojeISO;
 
     await window.carregarEscalaCampo();
 };
@@ -162,25 +213,42 @@ window.mudarAbaEscalaCampo = function(aba) {
     if (aba === 'historico') window.carregarHistoricoCampo();
 };
 
+// Navegação rápida de data (< Ontem | Hoje | Amanhã >)
+window.navegarDataRefCampo = async function(deltaDias) {
+    const atual = window.__campoEscalaState.dataRef || getDataHojeISORHEscala();
+    const nova = adicionarDiasISORH(atual, deltaDias);
+    const inpData = document.getElementById('campoEscalaDataRef');
+    const inpFrentes = document.getElementById('campoFrentesDataRef');
+    if (inpData) inpData.value = nova;
+    if (inpFrentes) inpFrentes.value = nova;
+    await window.aoMudarDataRefCampo();
+};
+
+window.irParaHojeCampo = async function() {
+    const hoje = getDataHojeISORHEscala();
+    const inpData = document.getElementById('campoEscalaDataRef');
+    const inpFrentes = document.getElementById('campoFrentesDataRef');
+    if (inpData) inpData.value = hoje;
+    if (inpFrentes) inpFrentes.value = hoje;
+    await window.aoMudarDataRefCampo();
+};
+
 window.aoMudarDataRefCampo = async function() {
     const dataRef = document.getElementById('campoEscalaDataRef')?.value;
     if (!dataRef) return;
     window.__campoEscalaState.dataRef = dataRef;
-    window.__campoEscalaState.semanaInicio = getSegundaFeiraISOCampo(dataRef);
 
     const inpFrentes = document.getElementById('campoFrentesDataRef');
     if (inpFrentes) inpFrentes.value = dataRef;
 
-    const mesRef = dataRef.slice(0, 7);
-    const inpMes = document.getElementById('campoEscalaMesAno');
-    if (inpMes && inpMes.value !== mesRef) {
-        inpMes.value = mesRef;
+    if (dataRef < window.__campoEscalaState.janelaInicio || dataRef > window.__campoEscalaState.janelaFim) {
+        const inpMes = document.getElementById('campoEscalaMesAno');
+        if (inpMes) inpMes.value = dataRef.slice(0, 7);
         await window.carregarEscalaCampo();
     } else {
         atualizarKPIsCampo();
         window.renderizarVisaoDiariaCampo();
         window.renderizarPainelFrentesGruasCampo();
-        window.renderizarEscalaSemanalCampo();
     }
 };
 
@@ -193,13 +261,13 @@ window.aoMudarDataFrentesCampo = async function() {
 };
 
 window.navegarSemanaCampo = async function(deltaDias) {
-    const novaSegunda = adicionarDiasISORH(window.__campoEscalaState.semanaInicio, deltaDias);
-    window.__campoEscalaState.semanaInicio = novaSegunda;
+    const novoInicio = adicionarDiasISORH(window.__campoEscalaState.semanaInicio || getDataHojeISORHEscala(), deltaDias);
+    const novoFim = adicionarDiasISORH(novoInicio, 6);
+    window.__campoEscalaState.semanaInicio = novoInicio;
 
-    const mesNova = novaSegunda.slice(0, 7);
-    const inpMes = document.getElementById('campoEscalaMesAno');
-    if (inpMes && inpMes.value !== mesNova) {
-        inpMes.value = mesNova;
+    if (novoInicio < window.__campoEscalaState.janelaInicio || novoFim > window.__campoEscalaState.janelaFim) {
+        const inpMes = document.getElementById('campoEscalaMesAno');
+        if (inpMes) inpMes.value = novoInicio.slice(0, 7);
         await window.carregarEscalaCampo();
     } else {
         window.renderizarEscalaSemanalCampo();
@@ -208,15 +276,27 @@ window.navegarSemanaCampo = async function(deltaDias) {
 
 window.irParaSemanaAtualCampo = async function() {
     const hojeISO = getDataHojeISORHEscala();
-    window.__campoEscalaState.semanaInicio = getSegundaFeiraISOCampo(hojeISO);
-    const mesHoje = hojeISO.slice(0, 7);
-    const inpMes = document.getElementById('campoEscalaMesAno');
-    if (inpMes && inpMes.value !== mesHoje) {
-        inpMes.value = mesHoje;
+    window.__campoEscalaState.semanaInicio = hojeISO;
+    const fim = adicionarDiasISORH(hojeISO, 6);
+    if (hojeISO < window.__campoEscalaState.janelaInicio || fim > window.__campoEscalaState.janelaFim) {
+        const inpMes = document.getElementById('campoEscalaMesAno');
+        if (inpMes) inpMes.value = hojeISO.slice(0, 7);
         await window.carregarEscalaCampo();
     } else {
         window.renderizarEscalaSemanalCampo();
     }
+};
+
+window.filtrarPorKpiCampo = function(tipo) {
+    window.__campoEscalaState.kpiFiltroAtivo = (window.__campoEscalaState.kpiFiltroAtivo === tipo && tipo !== 'TODOS') ? 'TODOS' : tipo;
+    ['TODOS', 'DIA', 'NOITE', 'FOLGA', 'AUSENTES', 'SEM_ESCALA'].forEach(k => {
+        const el = document.getElementById(`kpiCardCampo${k}`);
+        if (!el) return;
+        el.classList.toggle('ring-2', k === window.__campoEscalaState.kpiFiltroAtivo && k !== 'TODOS');
+        el.classList.toggle('ring-emerald-400', k === window.__campoEscalaState.kpiFiltroAtivo && k !== 'TODOS');
+    });
+    window.mudarAbaEscalaCampo('hoje');
+    window.renderizarVisaoDiariaCampo();
 };
 
 // ==================== CARREGAMENTO PRINCIPAL ====================
@@ -224,18 +304,24 @@ window.carregarEscalaCampo = async function() {
     const client = getSupabaseClientRHEscala();
     if (!client) return;
 
+    const icoSync = document.getElementById('icoSyncEscalaCampo');
+    if (icoSync) icoSync.classList.add('fa-spin');
+
     const mesVal = document.getElementById('campoEscalaMesAno')?.value || getDataHojeISORHEscala().slice(0, 7);
     const [ano, mes] = mesVal.split('-').map(Number);
     const diasNoMes = new Date(ano, mes, 0).getDate();
     const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
     const fimMes = `${ano}-${String(mes).padStart(2, '0')}-${String(diasNoMes).padStart(2, '0')}`;
+    // Janela ampliada (-7 a +10 dias) para cobrir semanas rolantes e alertas de férias próximas
     const inicioJanela = adicionarDiasISORH(inicioMes, -7);
-    const fimJanela = adicionarDiasISORH(fimMes, 7);
+    const fimJanela = adicionarDiasISORH(fimMes, 10);
     const filialId = getFilialAtualRHEscala();
 
     window.__campoEscalaState.ano = ano;
     window.__campoEscalaState.mes = mes;
     window.__campoEscalaState.diasNoMes = diasNoMes;
+    window.__campoEscalaState.janelaInicio = inicioJanela;
+    window.__campoEscalaState.janelaFim = fimJanela;
 
     window.__rhEscalaState.ano = ano;
     window.__rhEscalaState.mes = mes;
@@ -249,11 +335,10 @@ window.carregarEscalaCampo = async function() {
         let qAbs = client.from('rh_absenteismo').select('*').in('tipo_registro', ['ATESTADO', 'LICENCA', 'FALTA']).lte('data_inicio', fimJanela);
         let qBH = client.from('rh_banco_horas').select('id, motorista_id, data_extra, caminhao_placa, turno').gte('data_extra', inicioJanela).lte('data_extra', fimJanela);
 
-        // Frentes Próprias (config_gruas) e Equipamentos Grua (frotas_documentos)
-        let qFrentes = client.from('config_gruas').select('*').eq('tipo_frente', 'Propria').order('frente', { ascending: true });
+        let qFrentes = client.from('config_gruas').select('*').eq('tipo_frente', 'Propria').order('ordem', { ascending: true }).order('frente', { ascending: true });
         let qGruas = client.from('frotas_documentos').select('id, placa, apelido, marca_modelo, tipo_veiculo, ativo, filial_id').ilike('tipo_veiculo', 'grua').order('apelido', { ascending: true });
+        let qLeves = client.from('frotas_documentos').select('id, placa, apelido, marca_modelo, tipo_veiculo, ativo, filial_id').not('tipo_veiculo', 'ilike', 'grua').order('apelido', { ascending: true });
 
-        // Alocação Base e Diária do Campo
         let qAlocBase = client.from('campo_alocacao_base').select('*');
         let qAlocDiaria = client.from('campo_alocacao_diaria').select('*').gte('data', inicioJanela).lte('data', fimJanela);
 
@@ -266,26 +351,34 @@ window.carregarEscalaCampo = async function() {
             qBH = qBH.eq('filial_id', filialId);
             qFrentes = qFrentes.eq('filial_id', filialId);
             qGruas = qGruas.eq('filial_id', filialId);
+            qLeves = qLeves.eq('filial_id', filialId);
             qAlocBase = qAlocBase.eq('filial_id', filialId);
             qAlocDiaria = qAlocDiaria.eq('filial_id', filialId);
         }
 
         let colabsPromise;
         if (typeof db !== 'undefined' && typeof db.getColaboradores === 'function') {
-            colabsPromise = db.getColaboradores().then(data => ({ data }));
+            colabsPromise = db.getColaboradores().then(data => ({ data, error: null }));
         } else {
             let qColabs = client.from('colaboradores').select('*').order('nome', { ascending: true });
             if (filialId !== null) qColabs = qColabs.eq('filial_id', filialId);
             colabsPromise = qColabs;
         }
 
+        const results = await Promise.all([
+            qSetores, colabsPromise, qConfig, qEscalas, qFerias, qAbs, qBH,
+            qFrentes, qGruas, qLeves, qAlocBase, qAlocDiaria
+        ]);
+
+        const erros = results.map(r => r?.error).filter(Boolean);
+        if (erros.length > 0) {
+            console.warn('[Escala Campo] Avisos em consultas:', erros);
+        }
+
         const [
             resSetores, resColabs, resConfig, resEscalas, resFerias, resAbs, resBH,
-            resFrentes, resGruas, resAlocBase, resAlocDiaria
-        ] = await Promise.all([
-            qSetores, colabsPromise, qConfig, qEscalas, qFerias, qAbs, qBH,
-            qFrentes, qGruas, qAlocBase, qAlocDiaria
-        ]);
+            resFrentes, resGruas, resLeves, resAlocBase, resAlocDiaria
+        ] = results;
 
         const setoresMap = {};
         (resSetores.data || []).forEach(s => { setoresMap[String(s.id)] = s.nome; });
@@ -298,16 +391,13 @@ window.carregarEscalaCampo = async function() {
         );
         window.__rhEscalaState.colaboradores = todosColabs;
 
-        // Todos os colaboradores do setor Campo (excluindo Supervisores)
         window.__campoEscalaState.colaboradores = todosColabs.filter(isColaboradorSetorCampo);
-
-        // Frentes Próprias ativas
         window.__campoEscalaState.frentesProprias = (resFrentes.data || []).filter(f => f.ativo !== false);
-
-        // Equipamentos da categoria Grua ativos
         window.__campoEscalaState.gruasEquipamentos = (resGruas.data || []).filter(g => g.ativo !== false);
+        window.__campoEscalaState.veiculosLeves = (resLeves.data || []).filter(v =>
+            v.ativo !== false && /leve|van|utilit|pickup|caminhonete|carro|micro/i.test(String(v.tipo_veiculo || ''))
+        );
 
-        // Mapas de alocação base e diária
         const alocBaseMap = {};
         (resAlocBase.data || []).forEach(a => { alocBaseMap[String(a.colaborador_id)] = a; });
         window.__campoEscalaState.alocacaoBaseMap = alocBaseMap;
@@ -364,6 +454,9 @@ window.carregarEscalaCampo = async function() {
         window.renderizarGradeMensalCampo();
     } catch (err) {
         console.error('[Escala Campo] Erro ao carregar:', err);
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Erro ao carregar Escala do Campo.', 'error');
+    } finally {
+        if (icoSync) icoSync.classList.remove('fa-spin');
     }
 };
 
@@ -371,16 +464,17 @@ function popularFiltrosCampo() {
     const colabs = window.__campoEscalaState.colaboradores;
     const frentes = window.__campoEscalaState.frentesProprias;
     const gruas = window.__campoEscalaState.gruasEquipamentos;
+    const leves = window.__campoEscalaState.veiculosLeves;
 
     const funcoes = [...new Set(colabs.map(c => c.funcao).filter(Boolean))].sort();
-    const optsFunc = '<option value="">Todas as Funções</option>' + funcoes.map(f => `<option value="${f}">${f}</option>`).join('');
+    const optsFunc = '<option value="">Todas as Funções</option>' + funcoes.map(f => `<option value="${escapeHtmlCampo(f)}">${escapeHtmlCampo(f)}</option>`).join('');
     ['campoEscalaFiltroFuncaoHoje', 'campoFiltroFuncaoSemanal', 'campoEscalaFiltroFuncaoGrade'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = optsFunc;
     });
 
     const optsFrentesFiltro = '<option value="">Todas as Frentes</option><option value="SEM_FRENTE">Sem Frente</option>' +
-        frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}</option>`).join('');
+        frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${escapeHtmlCampo(f.frente)}</option>`).join('');
     ['campoEscalaFiltroFrenteHoje', 'campoFiltroFrenteSemanal', 'campoEscalaFiltroFrenteGrade'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = optsFrentesFiltro;
@@ -389,47 +483,57 @@ function popularFiltrosCampo() {
     const selTTFrente = document.getElementById('campoTTFrente');
     if (selTTFrente) {
         selTTFrente.innerHTML = '<option value="TODAS">Todas as Frentes (Resumo Geral)</option>' +
-            frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}</option>`).join('') +
+            frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${escapeHtmlCampo(f.frente)}</option>`).join('') +
             '<option value="SEM_FRENTE">Colaboradores Sem Frente</option>';
     }
 
+    const dlLeves = document.getElementById('listaVeiculosLevesCampo');
+    if (dlLeves) {
+        dlLeves.innerHTML = leves.map(v => {
+            const lbl = v.apelido ? `${v.apelido} (${v.placa})` : `${v.marca_modelo || 'Veículo'} (${v.placa})`;
+            return `<option value="${escapeHtmlCampo(lbl)}"></option>`;
+        }).join('');
+    }
+
     const optsFrenteSelect = '<option value="">-- Nenhuma / Não definida --</option>' +
-        frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}</option>`).join('');
+        frentes.map(f => `<option value="${f.id}">${f.ordem ? '[' + f.ordem + '] ' : ''}${escapeHtmlCampo(f.frente)}</option>`).join('');
     ['campoModalFrenteDia', 'campoModalFrente2Dia', 'campoBaseFrente1', 'campoBaseFrente2'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = optsFrenteSelect;
     });
 
     const optsGruaSelect = '<option value="">-- Nenhuma Grua --</option>' +
-        gruas.map(g => `<option value="${g.id}">${getLabelGruaEquipamento(g)}</option>`).join('');
+        gruas.map(g => `<option value="${g.id}">${escapeHtmlCampo(getLabelGruaEquipamento(g))}</option>`).join('');
     ['campoModalGruaDia', 'campoBaseGrua'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = optsGruaSelect;
     });
+
+    const optsColabsInd = colabs.map(c => {
+        const temCfg = Boolean(window.__rhEscalaState.configMap[String(c.id)]);
+        const cid = getCidadeColaboradorCampo(c);
+        return `<option value="${c.id}">${escapeHtmlCampo(c.nome)}${cid ? ' — ' + escapeHtmlCampo(cid) : ''} ${temCfg ? '' : '(Sem Escala)'}</option>`;
+    }).join('');
 
     const selAlvo = document.getElementById('campoNovaEscalaAlvo');
     if (selAlvo) {
         selAlvo.innerHTML = `
             <option value="SEM_ESCALA">Todos do Campo SEM ESCALA</option>
             <option value="TODOS_CAMPO">Todos os colaboradores do Campo (${colabs.length})</option>
-            <optgroup label="Colaborador Individual">
-                ${colabs.map(c => {
-                    const temCfg = Boolean(window.__rhEscalaState.configMap[String(c.id)]);
-                    const cid = getCidadeColaboradorCampo(c);
-                    return `<option value="${c.id}">${c.nome}${cid ? ' — ' + cid : ''} ${temCfg ? '' : '(Sem Escala)'}</option>`;
-                }).join('')}
-            </optgroup>
+            <optgroup label="Colaborador Individual">${optsColabsInd}</optgroup>
         `;
     }
 
-    const selBaseColab = document.getElementById('campoBaseColabId');
-    if (selBaseColab) {
-        selBaseColab.innerHTML = '<option value="">Selecione o colaborador...</option>' +
-            colabs.map(c => {
-                const cid = getCidadeColaboradorCampo(c);
-                return `<option value="${c.id}">${c.nome} (${c.funcao || '-'}${cid ? ' • ' + cid : ''})</option>`;
-            }).join('');
-    }
+    const optsBase = '<option value="">Selecione o colaborador...</option>' +
+        colabs.map(c => {
+            const cid = getCidadeColaboradorCampo(c);
+            return `<option value="${c.id}">${escapeHtmlCampo(c.nome)} (${escapeHtmlCampo(c.funcao || '-')}${cid ? ' • ' + escapeHtmlCampo(cid) : ''})</option>`;
+        }).join('');
+
+    ['campoBaseColabId', 'campoPermutaColabA', 'campoPermutaColabB'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = optsBase;
+    });
 }
 
 function atualizarKPIsCampo() {
@@ -471,12 +575,13 @@ window.renderizarVisaoDiariaCampo = function() {
     const busca = (document.getElementById('campoEscalaBuscaHoje')?.value || '').toLowerCase();
     const funcFiltro = document.getElementById('campoEscalaFiltroFuncaoHoje')?.value || '';
     const frenteFiltro = document.getElementById('campoEscalaFiltroFrenteHoje')?.value || '';
+    const kpiFiltro = window.__campoEscalaState.kpiFiltroAtivo || 'TODOS';
 
     const grupos = {
-        dia: { titulo: 'Turno Dia / Adm', icon: 'fa-sun text-blue-400', itens: [] },
-        noite: { titulo: 'Turno Noite', icon: 'fa-moon text-purple-400', itens: [] },
-        outros: { titulo: 'Folga / Férias / Afast.', icon: 'fa-couch text-amber-400', itens: [] },
-        semEscala: { titulo: 'Sem Escala Definida', icon: 'fa-exclamation-triangle text-rose-400', itens: [] }
+        dia: { titulo: 'Turno Dia / Adm', icon: 'fa-sun text-blue-400', itens: [], kpiKey: 'DIA' },
+        noite: { titulo: 'Turno Noite', icon: 'fa-moon text-purple-400', itens: [], kpiKey: 'NOITE' },
+        outros: { titulo: 'Folga / Férias / Afast.', icon: 'fa-couch text-amber-400', itens: [], kpiKey: 'OUTROS' },
+        semEscala: { titulo: 'Sem Escala Definida', icon: 'fa-exclamation-triangle text-rose-400', itens: [], kpiKey: 'SEM_ESCALA' }
     };
 
     window.__campoEscalaState.colaboradores.forEach(c => {
@@ -489,12 +594,25 @@ window.renderizarVisaoDiariaCampo = function() {
 
         const reg = calcularEscalaDiaAutomaticaRH(c.id, dataRef);
         const st = reg ? reg.status : 'SEM_ESCALA';
-        const item = { colab: c, reg, st, aloc, frentesTxt, cidadeTxt };
+        const isLider = isAtuandoComoLiderCampo(c, aloc);
+        const item = { colab: c, reg, st, aloc, frentesTxt, cidadeTxt, isLider };
 
-        if (!reg) grupos.semEscala.itens.push(item);
-        else if (['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) grupos.dia.itens.push(item);
-        else if (st === 'N') grupos.noite.itens.push(item);
-        else grupos.outros.itens.push(item);
+        if (!reg) {
+            if (kpiFiltro === 'TODOS' || kpiFiltro === 'SEM_ESCALA') grupos.semEscala.itens.push(item);
+        } else if (['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(st)) {
+            if (kpiFiltro === 'TODOS' || kpiFiltro === 'DIA') grupos.dia.itens.push(item);
+        } else if (st === 'N') {
+            if (kpiFiltro === 'TODOS' || kpiFiltro === 'NOITE') grupos.noite.itens.push(item);
+        } else if (['F', 'DSR', 'FER'].includes(st)) {
+            if (kpiFiltro === 'TODOS' || kpiFiltro === 'FOLGA') grupos.outros.itens.push(item);
+        } else {
+            if (kpiFiltro === 'TODOS' || kpiFiltro === 'AUSENTES') grupos.outros.itens.push(item);
+        }
+    });
+
+    // Ordena Líderes no topo de cada grupo
+    Object.values(grupos).forEach(g => {
+        g.itens.sort((a, b) => (b.isLider ? 1 : 0) - (a.isLider ? 1 : 0) || (a.colab.nome || '').localeCompare(b.colab.nome || ''));
     });
 
     grid.innerHTML = Object.entries(grupos).map(([chave, g]) => `
@@ -507,17 +625,20 @@ window.renderizarVisaoDiariaCampo = function() {
             </div>
             <div class="p-2 space-y-1.5 max-h-[55vh] overflow-y-auto">
                 ${g.itens.length === 0 ? '<p class="text-xs text-slate-500 text-center py-6">Nenhum colaborador neste grupo.</p>' : g.itens.map(x => {
+                    const badgeLider = x.isLider
+                        ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-extrabold"><i class="fas fa-crown mr-0.5"></i>LÍDER${!isCargoLiderCampo(x.colab) ? ' (INT)' : ''}</span>`
+                        : '';
                     const badgePerfil = x.aloc.tipo_atuacao === 'FOLGUISTA'
-                        ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">FOLG</span>'
+                        ? '<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-bold">FOLG</span>'
                         : '';
                     const badgeCidade = x.cidadeTxt
-                        ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-semibold"><i class="fas fa-map-marker-alt mr-1"></i>${x.cidadeTxt}</span>`
+                        ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-semibold"><i class="fas fa-map-marker-alt mr-1"></i>${escapeHtmlCampo(x.cidadeTxt)}</span>`
                         : '';
                     const badgeFrente = x.frentesTxt
-                        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">${x.frentesTxt}</span>`
+                        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">${escapeHtmlCampo(x.frentesTxt)}</span>`
                         : '';
-                    const badgeGrua = x.aloc.grua_codigo
-                        ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold"><i class="fas fa-truck-loading mr-1"></i>${x.aloc.grua_codigo}</span>`
+                    const badgeGrua = (!x.isLider && x.aloc.grua_codigo)
+                        ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold"><i class="fas fa-truck-loading mr-1"></i>${escapeHtmlCampo(x.aloc.grua_codigo)}</span>`
                         : '';
 
                     if (chave === 'semEscala') {
@@ -525,8 +646,8 @@ window.renderizarVisaoDiariaCampo = function() {
                             <div class="px-3 py-2 rounded-lg bg-slate-950/70 border border-rose-500/20 space-y-1.5">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="min-w-0">
-                                        <div class="text-xs font-bold text-white truncate flex items-center gap-1">${x.colab.nome} ${badgePerfil}</div>
-                                        <div class="text-[11px] text-slate-400 truncate">${x.colab.funcao || '-'}</div>
+                                        <div class="text-xs font-bold text-white truncate flex items-center gap-1">${escapeHtmlCampo(x.colab.nome)} ${badgeLider} ${badgePerfil}</div>
+                                        <div class="text-[11px] text-slate-400 truncate">${escapeHtmlCampo(x.colab.funcao || '-')}</div>
                                     </div>
                                     <button onclick="abrirModalNovaEscalaCampo('${x.colab.id}')" class="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold shrink-0">
                                         + Escala
@@ -538,13 +659,13 @@ window.renderizarVisaoDiariaCampo = function() {
                     }
                     const cfgSt = RH_ESCALA_STATUS_CONFIG[x.st] || { label: x.st, bg: 'bg-slate-800', border: 'border-slate-700', text: 'text-slate-300' };
                     const cfgColab = window.__rhEscalaState.configMap[String(x.colab.id)];
-                    const letraBadge = cfgColab?.letra ? `<span class="px-1.5 py-0.5 rounded bg-blue-600/20 text-blue-300 text-[10px] font-bold">${cfgColab.letra}</span>` : '';
+                    const letraBadge = cfgColab?.letra ? `<span class="px-1.5 py-0.5 rounded bg-blue-600/20 text-blue-300 text-[10px] font-bold">${escapeHtmlCampo(cfgColab.letra)}</span>` : '';
                     return `
-                        <button onclick="clicarCelulaCampo('${x.colab.id}', '${dataRef}')" class="w-full text-left px-3 py-2 rounded-lg bg-slate-950/60 hover:bg-slate-800/80 border border-slate-800/80 space-y-1.5 transition">
+                        <button onclick="clicarCelulaCampo('${x.colab.id}', '${dataRef}')" class="w-full text-left px-3 py-2 rounded-lg bg-slate-950/60 hover:bg-slate-800/80 border ${x.isLider ? 'border-amber-500/30' : 'border-slate-800/80'} space-y-1.5 transition">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="min-w-0">
-                                    <div class="text-xs font-bold text-white truncate flex items-center gap-1.5">${x.colab.nome} ${letraBadge} ${badgePerfil}</div>
-                                    <div class="text-[11px] text-slate-400 truncate">${x.colab.funcao || '-'} ${x.reg?.turno ? '• ' + x.reg.turno : ''}</div>
+                                    <div class="text-xs font-bold text-white truncate flex items-center gap-1.5">${escapeHtmlCampo(x.colab.nome)} ${letraBadge} ${badgeLider} ${badgePerfil}</div>
+                                    <div class="text-[11px] text-slate-400 truncate">${escapeHtmlCampo(x.colab.funcao || '-')} ${x.reg?.turno ? '• ' + escapeHtmlCampo(x.reg.turno) : ''}</div>
                                 </div>
                                 <span class="px-2 py-0.5 rounded border text-[10px] font-extrabold shrink-0 ${cfgSt.bg} ${cfgSt.border} ${cfgSt.text}">${cfgSt.label}</span>
                             </div>
@@ -565,20 +686,19 @@ window.renderizarPainelFrentesGruasCampo = function() {
 
     const gridFrentes = document.getElementById('campoGridPorFrente');
     const gridGruas = document.getElementById('campoGridPorGrua');
+    const boxAlertas = document.getElementById('campoAlertasOperacionais');
     if (!gridFrentes || !gridGruas) return;
 
     const frentes = window.__campoEscalaState.frentesProprias;
     const gruas = window.__campoEscalaState.gruasEquipamentos;
     const colabs = window.__campoEscalaState.colaboradores;
 
-    // 1. Agrupar quem está escalado hoje por Frente Própria
     const mapaFrentes = {};
     frentes.forEach(f => {
         mapaFrentes[String(f.id)] = { frente: f, dia: [], noite: [], folgaAusente: [] };
     });
     const semFrente = [];
 
-    // 2. Agrupar operadores por Grua
     const mapaGruas = {};
     gruas.forEach(g => {
         mapaGruas[String(g.id)] = { grua: g, dia: [], noite: [] };
@@ -590,7 +710,8 @@ window.renderizarPainelFrentesGruasCampo = function() {
         const st = reg ? reg.status : 'SEM_ESCALA';
         const isDia = ['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(st);
         const isNoite = st === 'N';
-        const item = { colab: c, reg, st, aloc, cidade: getCidadeColaboradorCampo(c) };
+        const isLider = isAtuandoComoLiderCampo(c, aloc);
+        const item = { colab: c, reg, st, aloc, cidade: getCidadeColaboradorCampo(c), isLider };
 
         const idsFrentesColab = [];
         if (aloc.frente_id && mapaFrentes[String(aloc.frente_id)]) idsFrentesColab.push(String(aloc.frente_id));
@@ -608,29 +729,84 @@ window.renderizarPainelFrentesGruasCampo = function() {
             });
         }
 
-        if (aloc.grua_id && mapaGruas[String(aloc.grua_id)]) {
+        // Líderes não ocupam máquina
+        if (!isLider && aloc.grua_id && mapaGruas[String(aloc.grua_id)]) {
             if (isDia) mapaGruas[String(aloc.grua_id)].dia.push(item);
             else if (isNoite) mapaGruas[String(aloc.grua_id)].noite.push(item);
         }
     });
+
+    // Ordenar Líderes no topo dentro de cada Frente
+    Object.values(mapaFrentes).forEach(mf => {
+        const sortFn = (a, b) => (b.isLider ? 1 : 0) - (a.isLider ? 1 : 0) || (a.colab.nome || '').localeCompare(b.colab.nome || '');
+        mf.dia.sort(sortFn);
+        mf.noite.sort(sortFn);
+    });
+
+    // Alertas Operacionais (Cobertura, Conflitos, Sem Frente, Férias próximas)
+    const gruasSemOp = [];
+    const gruasConflito = [];
+    Object.values(mapaGruas).forEach(mg => {
+        const cod = getCodigoCurtoGrua(mg.grua);
+        if (mg.dia.length === 0) gruasSemOp.push(`${cod} (Dia)`);
+        if (mg.noite.length === 0) gruasSemOp.push(`${cod} (Noite)`);
+        if (mg.dia.length > 1) gruasConflito.push(`${cod} Dia (${mg.dia.length} ops)`);
+        if (mg.noite.length > 1) gruasConflito.push(`${cod} Noite (${mg.noite.length} ops)`);
+    });
+
+    const ausenciasProximas = [];
+    for (let i = 1; i <= 7; i++) {
+        const dFut = adicionarDiasISORH(dataRef, i);
+        colabs.forEach(c => {
+            const key = `${String(c.id)}_${dFut}`;
+            if (window.__rhEscalaState.feriasMap[key] && !ausenciasProximas.find(a => a.id === c.id)) {
+                ausenciasProximas.push({ id: c.id, nome: c.nome, data: dFut, tipo: 'Férias' });
+            }
+        });
+    }
+
+    if (boxAlertas) {
+        const cardsAlerta = [];
+        if (gruasConflito.length > 0) {
+            cardsAlerta.push(`<div class="bg-rose-500/10 border border-rose-500/40 rounded-xl p-3 text-xs"><div class="font-extrabold text-rose-300 mb-1"><i class="fas fa-exclamation-circle mr-1"></i>Conflito de Gruas (${gruasConflito.length})</div><div class="text-slate-300 truncate" title="${escapeHtmlCampo(gruasConflito.join(', '))}">${escapeHtmlCampo(gruasConflito.slice(0, 3).join(' • '))}</div></div>`);
+        }
+        if (gruasSemOp.length > 0) {
+            cardsAlerta.push(`<div class="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-xs"><div class="font-extrabold text-amber-300 mb-1"><i class="fas fa-truck-loading mr-1"></i>Gruas sem Operador (${gruasSemOp.length})</div><div class="text-slate-300 truncate" title="${escapeHtmlCampo(gruasSemOp.join(', '))}">${escapeHtmlCampo(gruasSemOp.slice(0, 3).join(' • '))}${gruasSemOp.length > 3 ? '...' : ''}</div></div>`);
+        }
+        if (semFrente.length > 0) {
+            cardsAlerta.push(`<div class="bg-orange-500/10 border border-orange-500/40 rounded-xl p-3 text-xs"><div class="font-extrabold text-orange-300 mb-1"><i class="fas fa-user-times mr-1"></i>Trabalhando sem Frente (${semFrente.length})</div><div class="text-slate-300 truncate">${escapeHtmlCampo(semFrente.slice(0, 3).map(x => x.colab.nome).join(', '))}</div></div>`);
+        }
+        if (ausenciasProximas.length > 0) {
+            cardsAlerta.push(`<div class="bg-sky-500/10 border border-sky-500/40 rounded-xl p-3 text-xs"><div class="font-extrabold text-sky-300 mb-1"><i class="fas fa-umbrella-beach mr-1"></i>Férias nos próx. 7 dias (${ausenciasProximas.length})</div><div class="text-slate-300 truncate">${escapeHtmlCampo(ausenciasProximas.slice(0, 2).map(a => `${a.nome} (${a.data.slice(8,10)}/${a.data.slice(5,7)})`).join(' • '))}</div></div>`);
+        }
+
+        if (cardsAlerta.length > 0) {
+            boxAlertas.innerHTML = cardsAlerta.join('');
+            boxAlertas.classList.remove('hidden');
+        } else {
+            boxAlertas.classList.add('hidden');
+        }
+    }
 
     // Renderizar Cards de Frentes Próprias
     if (frentes.length === 0) {
         gridFrentes.innerHTML = '<div class="col-span-full p-6 bg-slate-900/80 border border-slate-800 rounded-xl text-center text-xs text-slate-400">Nenhuma Frente Própria cadastrada em Configurações de Metas (config_gruas).</div>';
     } else {
         const renderItemFrente = (x) => `
-            <button onclick="clicarCelulaCampo('${x.colab.id}', '${dataRef}')" class="w-full text-left px-2.5 py-1.5 rounded bg-slate-950/70 hover:bg-slate-800 border border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+            <button onclick="clicarCelulaCampo('${x.colab.id}', '${dataRef}')" class="w-full text-left px-2.5 py-1.5 rounded ${x.isLider ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-950/70 border-slate-800/80'} hover:bg-slate-800 border flex items-center justify-between gap-2 text-[11px]">
                 <div class="min-w-0">
-                    <div class="font-bold text-white truncate">
-                        ${x.colab.nome}
-                        ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '<span class="ml-1 px-1 rounded bg-amber-500/20 text-amber-300 text-[9px]">FOLG</span>' : ''}
+                    <div class="font-bold text-white truncate flex items-center gap-1">
+                        ${x.isLider ? '<i class="fas fa-crown text-amber-400 text-[10px]"></i>' : ''}
+                        ${escapeHtmlCampo(x.colab.nome)}
+                        ${x.isLider ? `<span class="px-1 rounded bg-amber-500/20 text-amber-300 text-[9px] font-extrabold">LÍDER${!isCargoLiderCampo(x.colab) ? ' INT' : ''}</span>` : ''}
+                        ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '<span class="px-1 rounded bg-cyan-500/20 text-cyan-300 text-[9px]">FOLG</span>' : ''}
                     </div>
                     <div class="text-[10px] text-slate-400 truncate flex items-center gap-1.5">
-                        <span>${x.colab.funcao || '-'}</span>
-                        ${x.cidade ? `<span class="text-sky-300"><i class="fas fa-map-marker-alt text-[9px] mr-0.5"></i>${x.cidade}</span>` : ''}
+                        <span>${escapeHtmlCampo(x.colab.funcao || '-')}</span>
+                        ${x.cidade ? `<span class="text-sky-300"><i class="fas fa-map-marker-alt text-[9px] mr-0.5"></i>${escapeHtmlCampo(x.cidade)}</span>` : ''}
                     </div>
                 </div>
-                ${x.aloc.grua_codigo ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold shrink-0">${x.aloc.grua_codigo}</span>` : ''}
+                ${(!x.isLider && x.aloc.grua_codigo) ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold shrink-0">${escapeHtmlCampo(x.aloc.grua_codigo)}</span>` : ''}
             </button>
         `;
 
@@ -639,7 +815,7 @@ window.renderizarPainelFrentesGruasCampo = function() {
                 <div class="px-4 py-3 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between gap-2">
                     <div class="font-extrabold text-emerald-400 text-sm flex items-center gap-2 truncate">
                         <i class="fas fa-star text-xs"></i>
-                        ${mf.frente.ordem ? `[${mf.frente.ordem}] ` : ''}${mf.frente.frente}
+                        ${mf.frente.ordem ? `[${mf.frente.ordem}] ` : ''}${escapeHtmlCampo(mf.frente.frente)}
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="text-[11px] font-bold text-slate-300">Dia: ${mf.dia.length} • Noite: ${mf.noite.length}</span>
@@ -670,30 +846,34 @@ window.renderizarPainelFrentesGruasCampo = function() {
         ` : '');
     }
 
-    // Renderizar Mapa de Máquinas (Gruas)
+    // Renderizar Mapa de Máquinas (Gruas) com destaque para conflito
     if (gruas.length === 0) {
         gridGruas.innerHTML = '<div class="col-span-full p-5 bg-slate-900/80 border border-slate-800 rounded-xl text-center text-xs text-slate-400">Nenhum equipamento da categoria GRUA encontrado em Gestão de Frotas.</div>';
     } else {
-        gridGruas.innerHTML = Object.values(mapaGruas).map(mg => `
-            <div class="bg-slate-900/90 border border-amber-500/30 rounded-xl p-3.5 space-y-2.5">
+        gridGruas.innerHTML = Object.values(mapaGruas).map(mg => {
+            const temConflitoDia = mg.dia.length > 1;
+            const temConflitoNoite = mg.noite.length > 1;
+            return `
+            <div class="bg-slate-900/90 border ${(temConflitoDia || temConflitoNoite) ? 'border-rose-500/60' : 'border-amber-500/30'} rounded-xl p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between border-b border-slate-800 pb-2">
                     <div class="min-w-0">
-                        <div class="text-sm font-extrabold text-amber-300 truncate"><i class="fas fa-truck-loading mr-1.5"></i>${getCodigoCurtoGrua(mg.grua)}</div>
-                        <div class="text-[10px] text-slate-400 truncate">${mg.grua.marca_modelo || 'Categoria Grua'}</div>
+                        <div class="text-sm font-extrabold text-amber-300 truncate"><i class="fas fa-truck-loading mr-1.5"></i>${escapeHtmlCampo(getCodigoCurtoGrua(mg.grua))}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${escapeHtmlCampo(mg.grua.marca_modelo || 'Categoria Grua')}</div>
                     </div>
+                    ${(temConflitoDia || temConflitoNoite) ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-extrabold">CONFLITO</span>' : ''}
                 </div>
                 <div class="space-y-1.5 text-xs">
-                    <div class="bg-blue-500/10 border border-blue-500/20 rounded-lg p-2">
+                    <div class="${temConflitoDia ? 'bg-rose-500/15 border-rose-500/40' : 'bg-blue-500/10 border-blue-500/20'} border rounded-lg p-2">
                         <span class="text-[10px] font-bold uppercase text-blue-300 block mb-0.5"><i class="fas fa-sun mr-1"></i>Operador Dia</span>
-                        ${mg.dia.length ? mg.dia.map(x => `<div class="font-bold text-white truncate">${x.colab.nome} ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '(Folg)' : ''} ${x.cidade ? `<span class="text-[10px] font-normal text-sky-300">• ${x.cidade}</span>` : ''}</div>`).join('') : '<span class="text-[11px] text-slate-500 italic">Sem operador</span>'}
+                        ${mg.dia.length ? mg.dia.map(x => `<div class="font-bold text-white truncate">${escapeHtmlCampo(x.colab.nome)} ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '(Folg)' : ''} ${x.cidade ? `<span class="text-[10px] font-normal text-sky-300">• ${escapeHtmlCampo(x.cidade)}</span>` : ''}</div>`).join('') : '<span class="text-[11px] text-rose-400/80 italic">Sem operador</span>'}
                     </div>
-                    <div class="bg-purple-500/10 border border-purple-500/20 rounded-lg p-2">
+                    <div class="${temConflitoNoite ? 'bg-rose-500/15 border-rose-500/40' : 'bg-purple-500/10 border-purple-500/20'} border rounded-lg p-2">
                         <span class="text-[10px] font-bold uppercase text-purple-300 block mb-0.5"><i class="fas fa-moon mr-1"></i>Operador Noite</span>
-                        ${mg.noite.length ? mg.noite.map(x => `<div class="font-bold text-white truncate">${x.colab.nome} ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '(Folg)' : ''} ${x.cidade ? `<span class="text-[10px] font-normal text-sky-300">• ${x.cidade}</span>` : ''}</div>`).join('') : '<span class="text-[11px] text-slate-500 italic">Sem operador</span>'}
+                        ${mg.noite.length ? mg.noite.map(x => `<div class="font-bold text-white truncate">${escapeHtmlCampo(x.colab.nome)} ${x.aloc.tipo_atuacao === 'FOLGUISTA' ? '(Folg)' : ''} ${x.cidade ? `<span class="text-[10px] font-normal text-sky-300">• ${escapeHtmlCampo(x.cidade)}</span>` : ''}</div>`).join('') : '<span class="text-[11px] text-rose-400/80 italic">Sem operador</span>'}
                     </div>
                 </div>
             </div>
-        `).join('');
+        `}).join('');
     }
 
     window.renderizarTabelaAlocacaoBaseCampo();
@@ -713,22 +893,28 @@ window.renderizarTabelaAlocacaoBaseCampo = function() {
 
     tbody.innerHTML = lista.map(c => {
         const base = window.__campoEscalaState.alocacaoBaseMap[String(c.id)];
+        const cargoLider = isCargoLiderCampo(c);
+        const atuandoLider = cargoLider || Boolean(base?.atuando_como_lider);
         const isFolg = base?.tipo_atuacao === 'FOLGUISTA';
         const cidadeTxt = getCidadeColaboradorCampo(c);
+
+        const badgeLider = atuandoLider
+            ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px] mr-1"><i class="fas fa-crown mr-1"></i>LÍDER${!cargoLider ? ' (INT)' : ''}</span>`
+            : '';
         const badgeTipo = base
             ? (isFolg
-                ? '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold text-[10px]">FOLGUISTA</span>'
+                ? '<span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-bold text-[10px]">FOLGUISTA</span>'
                 : '<span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold text-[10px]">FIXO</span>')
-            : '<span class="text-slate-500 text-[10px]">Não definido</span>';
+            : (!atuandoLider ? '<span class="text-slate-500 text-[10px]">Não definido</span>' : '');
 
         return `<tr class="hover:bg-slate-800/40">
-            <td class="px-4 py-2 font-bold text-white">${c.nome}</td>
-            <td class="px-4 py-2 text-slate-300">${c.funcao || '-'}</td>
-            <td class="px-4 py-2 text-sky-300 font-semibold">${cidadeTxt ? `<i class="fas fa-map-marker-alt text-[10px] mr-1"></i>${cidadeTxt}` : '<span class="text-slate-500">-</span>'}</td>
-            <td class="px-4 py-2">${badgeTipo}</td>
-            <td class="px-4 py-2 text-emerald-300 font-semibold">${base?.frente_nome || '-'}</td>
-            <td class="px-4 py-2 text-emerald-200">${base?.frente_2_nome || '-'}</td>
-            <td class="px-4 py-2 text-amber-300 font-semibold">${base?.grua_codigo || '-'}</td>
+            <td class="px-4 py-2 font-bold text-white">${escapeHtmlCampo(c.nome)}</td>
+            <td class="px-4 py-2 text-slate-300">${escapeHtmlCampo(c.funcao || '-')}</td>
+            <td class="px-4 py-2 text-sky-300 font-semibold">${cidadeTxt ? `<i class="fas fa-map-marker-alt text-[10px] mr-1"></i>${escapeHtmlCampo(cidadeTxt)}` : '<span class="text-slate-500">-</span>'}</td>
+            <td class="px-4 py-2">${badgeLider}${badgeTipo}</td>
+            <td class="px-4 py-2 text-emerald-300 font-semibold">${escapeHtmlCampo(base?.frente_nome || '-')}</td>
+            <td class="px-4 py-2 text-emerald-200">${escapeHtmlCampo(base?.frente_2_nome || '-')}</td>
+            <td class="px-4 py-2 text-amber-300 font-semibold">${atuandoLider ? '<span class="text-slate-500 italic">Sem máquina (Líder)</span>' : escapeHtmlCampo(base?.grua_codigo || '-')}</td>
             <td class="px-4 py-2 text-right">
                 <button onclick="abrirModalAlocacaoBaseCampo('${c.id}')" class="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs font-semibold">
                     <i class="fas fa-edit mr-1"></i> Definir
@@ -738,14 +924,15 @@ window.renderizarTabelaAlocacaoBaseCampo = function() {
     }).join('');
 };
 
-// ==================== ABA 3: ESCALA SEMANAL ====================
+// ==================== ABA 3: ESCALA SEMANAL (HOJE EM 1º + AGRUPADA POR FRENTE) ====================
 window.renderizarEscalaSemanalCampo = function() {
     const thead = document.getElementById('campoSemanalThead');
     const tbody = document.getElementById('campoSemanalTbody');
     const lblPeriodo = document.getElementById('campoSemanaPeriodoLabel');
     if (!thead || !tbody) return;
 
-    const inicio = window.__campoEscalaState.semanaInicio || getSegundaFeiraISOCampo(getDataHojeISORHEscala());
+    const hojeISO = getDataHojeISORHEscala();
+    const inicio = window.__campoEscalaState.semanaInicio || hojeISO;
     const fim = adicionarDiasISORH(inicio, 6);
     if (lblPeriodo) lblPeriodo.textContent = `${formatarDataBRRHEscala(inicio)} a ${formatarDataBRRHEscala(fim)}`;
 
@@ -753,15 +940,17 @@ window.renderizarEscalaSemanalCampo = function() {
     const datasSemana = [];
     for (let i = 0; i < 7; i++) datasSemana.push(adicionarDiasISORH(inicio, i));
 
-    const hojeISO = getDataHojeISORHEscala();
-    let thHtml = '<tr><th class="px-3 py-3 text-left sticky left-0 bg-slate-950 z-10 min-w-[250px] border-r border-slate-800">Colaborador / Cidade / Escala</th>';
-    datasSemana.forEach(dStr => {
+    let thHtml = '<tr><th class="px-3 py-3 text-left sticky left-0 bg-slate-950 z-10 min-w-[255px] border-r border-slate-800">Colaborador / Cidade / Escala</th>';
+    datasSemana.forEach((dStr, idx) => {
         const dt = new Date(dStr + 'T00:00:00');
         const isHoje = dStr === hojeISO;
         const isFds = dt.getDay() === 0 || dt.getDay() === 6;
-        thHtml += `<th class="px-2 py-2.5 text-center min-w-[115px] ${isHoje ? 'bg-emerald-600/20 text-emerald-300 border-b-2 border-emerald-400' : (isFds ? 'bg-slate-900/90 text-amber-300' : '')}">
-            <div class="font-extrabold">${diasSemanaNomes[dt.getDay()]}</div>
-            <div class="text-[11px] opacity-80">${dStr.slice(8, 10)}/${dStr.slice(5, 7)}</div>
+        thHtml += `<th class="px-2 py-2.5 text-center min-w-[118px] ${isHoje ? 'bg-emerald-600/25 text-emerald-300 border-b-2 border-emerald-400' : (isFds ? 'bg-slate-900/90 text-amber-300' : '')}">
+            <div class="font-extrabold flex items-center justify-center gap-1">
+                ${isHoje ? '<span class="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 text-[9px] font-black">HOJE</span>' : ''}
+                ${diasSemanaNomes[dt.getDay()]}
+            </div>
+            <div class="text-[11px] opacity-85">${dStr.slice(8, 10)}/${dStr.slice(5, 7)}</div>
         </th>`;
     });
     thHtml += '</tr>';
@@ -773,11 +962,14 @@ window.renderizarEscalaSemanalCampo = function() {
     const statusEscalaFiltro = document.getElementById('campoFiltroStatusEscalaSemanal')?.value || '';
 
     const filtrados = window.__campoEscalaState.colaboradores.filter(c => {
-        const alocBase = getAlocacaoEfetivaCampo(c.id, inicio);
         const cidadeTxt = getCidadeColaboradorCampo(c);
-        if (busca && !`${c.nome || ''} ${alocBase.grua_codigo || ''} ${cidadeTxt}`.toLowerCase().includes(busca)) return false;
+        const alocRef = getAlocacaoEfetivaCampo(c.id, inicio);
+        if (busca && !`${c.nome || ''} ${alocRef.grua_codigo || ''} ${cidadeTxt}`.toLowerCase().includes(busca)) return false;
         if (funcFiltro && c.funcao !== funcFiltro) return false;
-        if (!matchFiltroFrenteCampo(alocBase, frenteFiltro)) return false;
+        if (frenteFiltro) {
+            const bateAlgumDia = datasSemana.some(d => matchFiltroFrenteCampo(getAlocacaoEfetivaCampo(c.id, d), frenteFiltro));
+            if (!bateAlgumDia) return false;
+        }
         const temCfg = Boolean(window.__rhEscalaState.configMap[String(c.id)]);
         if (statusEscalaFiltro === 'SEM_ESCALA' && temCfg) return false;
         if (statusEscalaFiltro === 'COM_ESCALA' && !temCfg) return false;
@@ -789,58 +981,142 @@ window.renderizarEscalaSemanalCampo = function() {
         return;
     }
 
-    tbody.innerHTML = filtrados.map(c => {
-        const cfg = window.__rhEscalaState.configMap[String(c.id)];
-        const base = window.__campoEscalaState.alocacaoBaseMap[String(c.id)];
-        const cidadeTxt = getCidadeColaboradorCampo(c);
-        const infoEscala = cfg
-            ? `<span class="text-emerald-400 font-semibold">${cfg.letra ? 'Letra ' + cfg.letra + ' • ' : ''}${cfg.modelo_escala}</span>`
-            : `<button onclick="abrirModalNovaEscalaCampo('${c.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10px] font-bold">+ Sem Escala</button>`;
+    // Agrupar colaboradores por Frente Própria (para fácil visualização)
+    const gruposFrente = [];
+    const frentes = window.__campoEscalaState.frentesProprias;
+    const alocadosIds = new Set();
 
-        const badgePerfil = base?.tipo_atuacao === 'FOLGUISTA'
-            ? '<span class="px-1 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">FOLG</span>'
-            : '';
-
-        let row = `<tr class="hover:bg-slate-800/30">
-            <td class="px-3 py-2.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="font-bold text-white truncate max-w-[180px]">${c.nome} ${badgePerfil}</div>
-                    <div class="flex items-center gap-1">
-                        <button onclick="abrirModalAlocacaoBaseCampo('${c.id}')" title="Frente / Grua Base" class="text-slate-400 hover:text-amber-400 text-xs">
-                            <i class="fas fa-truck-loading"></i>
-                        </button>
-                        <button onclick="abrirModalNovaEscalaCampo('${c.id}')" title="Configurar escala" class="text-slate-400 hover:text-blue-400 text-xs">
-                            <i class="fas fa-cog"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="text-[10px] text-slate-400 truncate mt-0.5">${c.funcao || '-'} • ${infoEscala}</div>
-                ${cidadeTxt ? `<div class="text-[10px] text-sky-300 truncate mt-0.5"><i class="fas fa-map-marker-alt text-[9px] mr-1"></i>${cidadeTxt}</div>` : ''}
-            </td>`;
-
-        datasSemana.forEach(dStr => {
-            const reg = calcularEscalaDiaAutomaticaRH(c.id, dStr);
-            const aloc = getAlocacaoEfetivaCampo(c.id, dStr);
-            const frentesTxt = formatarFrentesTextoCampo(aloc);
-            const st = reg ? reg.status : '-';
-            const cfgSt = RH_ESCALA_STATUS_CONFIG[st] || { label: 'S/ Escala', bg: 'bg-slate-950/50 hover:bg-slate-800', border: 'border-slate-800', text: 'text-slate-500' };
-            const isTrab = ['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st);
-
-            row += `<td class="p-1.5 text-center">
-                <button onclick="clicarCelulaCampo('${c.id}', '${dStr}')" class="w-full py-1.5 px-1 rounded-lg border transition flex flex-col items-center justify-center ${cfgSt.bg} ${cfgSt.border} ${cfgSt.text}">
-                    <span class="font-extrabold text-[11px]">${cfgSt.label}</span>
-                    <span class="text-[9px] opacity-85 truncate max-w-[102px]">${isTrab && frentesTxt ? frentesTxt : (reg?.turno || (reg ? cfgSt.desc : 'Definir'))}</span>
-                    ${isTrab && aloc.grua_codigo ? `<span class="text-[9px] text-amber-300 font-bold truncate max-w-[102px]">${aloc.grua_codigo}</span>` : ''}
-                </button>
-            </td>`;
+    frentes.forEach(f => {
+        const membros = filtrados.filter(c => {
+            const aloc = getAlocacaoEfetivaCampo(c.id, inicio);
+            return String(aloc.frente_id || '') === String(f.id) || String(aloc.frente_2_id || '') === String(f.id);
         });
+        if (membros.length > 0) {
+            membros.forEach(m => alocadosIds.add(String(m.id)));
+            // Líderes primeiro dentro de cada frente
+            membros.sort((a, b) => {
+                const lA = isAtuandoComoLiderCampo(a, getAlocacaoEfetivaCampo(a.id, inicio)) ? 1 : 0;
+                const lB = isAtuandoComoLiderCampo(b, getAlocacaoEfetivaCampo(b.id, inicio)) ? 1 : 0;
+                return lB - lA || (a.nome || '').localeCompare(b.nome || '');
+            });
+            gruposFrente.push({
+                titulo: `${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}`,
+                cor: 'text-emerald-300 bg-emerald-950/40 border-emerald-500/30',
+                membros
+            });
+        }
+    });
 
-        row += '</tr>';
-        return row;
-    }).join('');
+    const semFrente = filtrados.filter(c => !alocadosIds.has(String(c.id)));
+    if (semFrente.length > 0) {
+        gruposFrente.push({
+            titulo: 'Sem Frente Vinculada',
+            cor: 'text-slate-300 bg-slate-950/70 border-slate-700',
+            membros: semFrente
+        });
+    }
+
+    let htmlFinal = '';
+    gruposFrente.forEach(grp => {
+        htmlFinal += `
+            <tr class="${grp.cor} border-y">
+                <td colspan="8" class="px-3 py-2 font-extrabold text-xs uppercase tracking-wider sticky left-0">
+                    <i class="fas fa-star mr-1.5 text-[10px]"></i> ${escapeHtmlCampo(grp.titulo)}
+                    <span class="ml-2 px-2 py-0.5 rounded-full bg-slate-900/70 text-[10px] font-bold">${grp.membros.length} colab.</span>
+                </td>
+            </tr>
+        `;
+
+        grp.membros.forEach(c => {
+            const cfg = window.__rhEscalaState.configMap[String(c.id)];
+            const base = window.__campoEscalaState.alocacaoBaseMap[String(c.id)];
+            const alocInicio = getAlocacaoEfetivaCampo(c.id, inicio);
+            const isLider = isAtuandoComoLiderCampo(c, alocInicio);
+            const cidadeTxt = getCidadeColaboradorCampo(c);
+
+            const infoEscala = cfg
+                ? `<span class="text-emerald-400 font-semibold">${cfg.letra ? 'Letra ' + escapeHtmlCampo(cfg.letra) + ' • ' : ''}${escapeHtmlCampo(cfg.modelo_escala)}</span>`
+                : `<button onclick="abrirModalNovaEscalaCampo('${c.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10px] font-bold">+ Sem Escala</button>`;
+
+            const badgeLider = isLider
+                ? `<span class="px-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-extrabold"><i class="fas fa-crown mr-0.5"></i>LÍDER</span>`
+                : '';
+            const badgePerfil = base?.tipo_atuacao === 'FOLGUISTA'
+                ? '<span class="px-1 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-bold">FOLG</span>'
+                : '';
+
+            htmlFinal += `<tr class="hover:bg-slate-800/30 ${isLider ? 'bg-amber-500/5' : ''}">
+                <td class="px-3 py-2.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <div class="font-bold text-white truncate max-w-[190px] flex items-center gap-1">${escapeHtmlCampo(c.nome)} ${badgeLider} ${badgePerfil}</div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="abrirModalAlocacaoBaseCampo('${c.id}')" title="Frente / Liderança / Grua Base" class="text-slate-400 hover:text-amber-400 text-xs">
+                                <i class="fas fa-user-tag"></i>
+                            </button>
+                            <button onclick="abrirModalNovaEscalaCampo('${c.id}')" title="Configurar escala" class="text-slate-400 hover:text-blue-400 text-xs">
+                                <i class="fas fa-cog"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtmlCampo(c.funcao || '-')} • ${infoEscala}</div>
+                    ${cidadeTxt ? `<div class="text-[10px] text-sky-300 truncate mt-0.5"><i class="fas fa-map-marker-alt text-[9px] mr-1"></i>${escapeHtmlCampo(cidadeTxt)}</div>` : ''}
+                </td>`;
+
+            datasSemana.forEach(dStr => {
+                const isHoje = dStr === hojeISO;
+                const reg = calcularEscalaDiaAutomaticaRH(c.id, dStr);
+                const aloc = getAlocacaoEfetivaCampo(c.id, dStr);
+                const liderDia = isAtuandoComoLiderCampo(c, aloc);
+                const st = reg ? reg.status : '-';
+                const cfgSt = RH_ESCALA_STATUS_CONFIG[st] || { label: 'S/ Escala', bg: 'bg-slate-950/50 hover:bg-slate-800', border: 'border-slate-800', text: 'text-slate-500' };
+                const isTrab = ['D', 'N', 'T', 'M', 'TA', 'TR', 'EX'].includes(st);
+
+                let subInfo = reg?.turno || (reg ? cfgSt.desc : 'Definir');
+                if (isTrab && liderDia) subInfo = '👑 Líder da Frente';
+                else if (isTrab && aloc.grua_codigo) subInfo = aloc.grua_codigo;
+
+                htmlFinal += `<td class="p-1.5 text-center ${isHoje ? 'bg-emerald-500/10' : ''}">
+                    <button onclick="clicarCelulaCampo('${c.id}', '${dStr}')" class="w-full py-1.5 px-1 rounded-lg border transition flex flex-col items-center justify-center ${cfgSt.bg} ${isHoje ? 'border-emerald-400/60 ring-1 ring-emerald-500/30' : cfgSt.border} ${cfgSt.text}">
+                        <span class="font-extrabold text-[11px]">${cfgSt.label}</span>
+                        <span class="text-[9px] ${liderDia && isTrab ? 'text-amber-300 font-bold' : 'opacity-85'} truncate max-w-[104px]">${escapeHtmlCampo(subInfo)}</span>
+                    </button>
+                </td>`;
+            });
+
+            htmlFinal += '</tr>';
+        });
+    });
+
+    tbody.innerHTML = htmlFinal;
 };
 
-// ==================== ABA 4: GRADE MENSAL ====================
+// Impressão limpa da Escala Semanal por Frente
+window.imprimirEscalaSemanalCampo = function() {
+    const periodo = document.getElementById('campoSemanaPeriodoLabel')?.textContent || '';
+    const thead = document.getElementById('campoSemanalThead')?.innerHTML || '';
+    const tbody = document.getElementById('campoSemanalTbody')?.innerHTML || '';
+    const win = window.open('', '_blank', 'width=1100,height=750');
+    if (!win) return;
+    win.document.write(`
+        <html><head><title>Escala Semanal Campo - ${periodo}</title>
+        <style>
+            body { font-family: Arial, sans-serif; padding: 16px; color: #111; }
+            h2 { margin: 0 0 8px 0; font-size: 16px; }
+            table { width: 100%; border-collapse: collapse; font-size: 11px; }
+            th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: center; }
+            th:first-child, td:first-child { text-align: left; }
+            button { all: unset; display: block; width: 100%; }
+            @media print { @page { size: landscape; margin: 10mm; } }
+        </style></head><body>
+            <h2>Escala Operacional — Setor Campo (${periodo})</h2>
+            <table><thead>${thead}</thead><tbody>${tbody}</tbody></table>
+            <script>window.onload = () => { window.print(); };<\/script>
+        </body></html>
+    `);
+    win.document.close();
+};
+
+// ==================== ABA 4: GRADE MENSAL (COM COLUNA DE TOTAIS) ====================
 window.renderizarGradeMensalCampo = function() {
     const thead = document.getElementById('campoEscalaThead');
     const tbody = document.getElementById('campoEscalaTbody');
@@ -862,7 +1138,7 @@ window.renderizarGradeMensalCampo = function() {
             <div class="text-[9px] opacity-70">${diasSemana[dt.getDay()]}</div>
         </th>`;
     }
-    thHtml += '</tr>';
+    thHtml += '<th class="px-2 py-2.5 text-center sticky right-0 bg-slate-950 z-10 min-w-[92px] border-l border-slate-800">Resumo</th></tr>';
     thead.innerHTML = thHtml;
 
     const filtrados = window.__campoEscalaState.colaboradores.filter(c => {
@@ -878,7 +1154,7 @@ window.renderizarGradeMensalCampo = function() {
     });
 
     if (filtrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 1}" class="p-8 text-center text-slate-400">Nenhum colaborador encontrado.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${diasNoMes + 2}" class="p-8 text-center text-slate-400">Nenhum colaborador encontrado.</td></tr>`;
         return;
     }
 
@@ -887,18 +1163,20 @@ window.renderizarGradeMensalCampo = function() {
         const base = window.__campoEscalaState.alocacaoBaseMap[String(c.id)];
         const cidadeTxt = getCidadeColaboradorCampo(c);
         const badgeEscala = cfg
-            ? `<span class="text-blue-300">${cfg.letra ? 'Letra ' + cfg.letra : cfg.modelo_escala}</span>`
+            ? `<span class="text-blue-300">${cfg.letra ? 'Letra ' + escapeHtmlCampo(cfg.letra) : escapeHtmlCampo(cfg.modelo_escala)}</span>`
             : `<span class="text-rose-400 font-bold">Sem Escala</span>`;
-        const infoFrente = base?.frente_nome ? ` • <span class="text-emerald-400">${base.frente_nome}</span>` : '';
-        const infoCidade = cidadeTxt ? ` • <span class="text-sky-300">${cidadeTxt}</span>` : '';
+        const infoFrente = base?.frente_nome ? ` • <span class="text-emerald-400">${escapeHtmlCampo(base.frente_nome)}</span>` : '';
+        const infoCidade = cidadeTxt ? ` • <span class="text-sky-300">${escapeHtmlCampo(cidadeTxt)}</span>` : '';
+
+        let totTrab = 0, totEx = 0, totFolga = 0, seqTrab = 0, maxSeq = 0;
 
         let row = `<tr class="hover:bg-slate-800/30">
             <td class="px-3 py-2 sticky left-0 bg-slate-900 z-10 border-r border-slate-800">
                 <div class="flex items-center justify-between gap-1.5">
-                    <div class="font-bold text-white truncate max-w-[175px]">${c.nome}</div>
+                    <div class="font-bold text-white truncate max-w-[175px]">${escapeHtmlCampo(c.nome)}</div>
                     <div class="flex items-center gap-1">
-                        <button onclick="abrirModalAlocacaoBaseCampo('${c.id}')" title="Frente / Grua Base" class="text-slate-400 hover:text-amber-400 text-xs">
-                            <i class="fas fa-truck-loading"></i>
+                        <button onclick="abrirModalAlocacaoBaseCampo('${c.id}')" title="Frente / Liderança / Grua Base" class="text-slate-400 hover:text-amber-400 text-xs">
+                            <i class="fas fa-user-tag"></i>
                         </button>
                         <button onclick="abrirModalNovaEscalaCampo('${c.id}')" title="Criar/Editar Escala" class="text-slate-400 hover:text-blue-400 text-xs">
                             <i class="fas fa-cog"></i>
@@ -913,9 +1191,18 @@ window.renderizarGradeMensalCampo = function() {
             const reg = calcularEscalaDiaAutomaticaRH(c.id, dataStr);
             const aloc = getAlocacaoEfetivaCampo(c.id, dataStr);
             const st = reg ? reg.status : '-';
+
+            if (st === 'EX') { totEx++; seqTrab++; }
+            else if (['D', 'N', 'T', 'M', 'TA', 'TR'].includes(st)) { totTrab++; seqTrab++; }
+            else {
+                if (['F', 'DSR', 'FER'].includes(st)) totFolga++;
+                seqTrab = 0;
+            }
+            if (seqTrab > maxSeq) maxSeq = seqTrab;
+
             const cfgSt = RH_ESCALA_STATUS_CONFIG[st] || { label: '-', bg: 'bg-slate-950/40 hover:bg-slate-800', border: 'border-slate-800/60', text: 'text-slate-600' };
             const frentesTxt = formatarFrentesTextoCampo(aloc);
-            const title = `${reg ? (cfgSt.desc || st) : 'Sem escala'}${frentesTxt ? ' | Frente: ' + frentesTxt : ''}${aloc.grua_codigo ? ' | Grua: ' + aloc.grua_codigo : ''}${cidadeTxt ? ' | Cidade: ' + cidadeTxt : ''}`;
+            const title = escapeHtmlCampo(`${reg ? (cfgSt.desc || st) : 'Sem escala'}${frentesTxt ? ' | Frente: ' + frentesTxt : ''}${aloc.atuando_como_lider ? ' | LÍDER' : (aloc.grua_codigo ? ' | Grua: ' + aloc.grua_codigo : '')}`);
 
             row += `<td class="p-0.5 text-center">
                 <button onclick="clicarCelulaCampo('${c.id}', '${dataStr}')" title="${title}" class="w-full h-7 rounded border text-[10px] font-bold transition relative ${cfgSt.bg} ${cfgSt.border} ${cfgSt.text}">
@@ -924,12 +1211,22 @@ window.renderizarGradeMensalCampo = function() {
                 </button>
             </td>`;
         }
-        row += '</tr>';
+
+        const alertaSeq = maxSeq >= 7 ? `<span title="${maxSeq} dias seguidos sem folga" class="text-rose-400 ml-1"><i class="fas fa-exclamation-triangle"></i></span>` : '';
+        row += `<td class="px-2 py-1 text-center sticky right-0 bg-slate-900 z-10 border-l border-slate-800 whitespace-nowrap text-[10px] font-bold">
+            <span class="text-emerald-300">${totTrab}T</span> • <span class="text-amber-300">${totEx}E</span> • <span class="text-cyan-300">${totFolga}F</span>${alertaSeq}
+        </td></tr>`;
         return row;
     }).join('');
 };
 
-// ==================== MODAL 1: EDITAR DIA (ESCALA + FRENTE/GRUA) ====================
+// ==================== MODAL 1: EDITAR DIA / PERÍODO ====================
+window.aoMudarCheckLiderModalDia = function() {
+    const isLider = document.getElementById('campoModalAtuandoLider')?.checked;
+    const boxGrua = document.getElementById('campoModalBoxGrua');
+    if (boxGrua) boxGrua.classList.toggle('hidden', Boolean(isLider));
+};
+
 window.clicarCelulaCampo = async function(colabId, dataStr) {
     const reg = calcularEscalaDiaAutomaticaRH(colabId, dataStr);
     if (reg && (reg.origem === 'FERIAS' || reg.origem === 'ABSENTEISMO')) {
@@ -949,9 +1246,12 @@ window.clicarCelulaCampo = async function(colabId, dataStr) {
     const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
     const aloc = getAlocacaoEfetivaCampo(colabId, dataStr);
     const cidadeTxt = getCidadeColaboradorCampo(colab);
+    const cargoLider = isCargoLiderCampo(colab);
 
     document.getElementById('campoModalColabId').value = colabId;
     document.getElementById('campoModalData').value = dataStr;
+    document.getElementById('campoModalDataInicio').value = dataStr;
+    document.getElementById('campoModalDataFim').value = dataStr;
     document.getElementById('campoModalColabNome').textContent = colab
         ? `${colab.nome} (${colab.funcao || '-'}) • ${aloc.tipo_atuacao}${cidadeTxt ? ' • ' + cidadeTxt : ''}`
         : '';
@@ -965,6 +1265,15 @@ window.clicarCelulaCampo = async function(colabId, dataStr) {
     document.getElementById('campoModalGruaDia').value = aloc.grua_id ? String(aloc.grua_id) : '';
     document.getElementById('campoModalObs').value = aloc.observacao || reg?.observacao || '';
 
+    // Regra de Líder vs Operador atuando como Líder
+    document.getElementById('campoModalAvisoCargoLider').classList.toggle('hidden', !cargoLider);
+    document.getElementById('campoModalBoxLiderCheck').classList.toggle('hidden', cargoLider);
+    document.getElementById('campoModalAtuandoLider').checked = aloc.atuando_como_lider;
+    document.getElementById('campoModalBoxGrua').classList.toggle('hidden', cargoLider || aloc.atuando_como_lider);
+
+    const btnVoltarBase = document.getElementById('btnVoltarPadraoBaseDia');
+    if (btnVoltarBase) btnVoltarBase.classList.toggle('hidden', aloc.origem_alocacao !== 'DIARIA');
+
     const modal = document.getElementById('modalDiaEscalaCampo');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -976,12 +1285,44 @@ window.fecharModalDiaCampo = function() {
     modal.classList.remove('flex');
 };
 
+window.removerAlocacaoDiariaCampo = async function() {
+    const client = getSupabaseClientRHEscala();
+    if (!client) return;
+    const colabId = document.getElementById('campoModalColabId').value;
+    const dataInicio = document.getElementById('campoModalDataInicio').value || document.getElementById('campoModalData').value;
+    const dataFim = document.getElementById('campoModalDataFim').value || dataInicio;
+
+    try {
+        await client.from('campo_alocacao_diaria')
+            .delete()
+            .eq('colaborador_id', String(colabId))
+            .gte('data', dataInicio)
+            .lte('data', dataFim);
+
+        let cur = dataInicio;
+        while (cur <= dataFim) {
+            delete window.__campoEscalaState.alocacaoDiariaMap[`${String(colabId)}_${cur}`];
+            cur = adicionarDiasISORH(cur, 1);
+        }
+
+        window.fecharModalDiaCampo();
+        window.renderizarVisaoDiariaCampo();
+        window.renderizarPainelFrentesGruasCampo();
+        window.renderizarEscalaSemanalCampo();
+        window.renderizarGradeMensalCampo();
+        if (typeof window.mostrarToast === 'function') window.mostrarToast('Alocação voltou ao padrão base.', 'success');
+    } catch (err) {
+        console.error('[Escala Campo] Erro ao remover alocação diária:', err);
+    }
+};
+
 window.salvarDiaEscalaCampo = async function() {
     const client = getSupabaseClientRHEscala();
     if (!client) return;
 
     const colabId = document.getElementById('campoModalColabId').value;
-    const dataStr = document.getElementById('campoModalData').value;
+    const dataInicio = document.getElementById('campoModalDataInicio').value || document.getElementById('campoModalData').value;
+    const dataFim = document.getElementById('campoModalDataFim').value || dataInicio;
     const status = document.getElementById('campoModalStatus').value;
     const turno = document.getElementById('campoModalTurno').value;
     const frente1Id = document.getElementById('campoModalFrenteDia').value;
@@ -989,64 +1330,84 @@ window.salvarDiaEscalaCampo = async function() {
     const gruaId = document.getElementById('campoModalGruaDia').value;
     const obs = document.getElementById('campoModalObs').value.trim();
 
-    const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
-    const jornada = turno.includes('07:30') || turno.includes('07:00') ? '8h' : '12h';
-
-    // 1. Salva ajuste na escala do RH (se usuário alterou status)
-    if (status !== 'MANTER') {
-        await salvarAjusteDiretoCampo(colabId, dataStr, status, jornada, turno, obs || 'Ajuste realizado pelo módulo Campo', false);
+    if (dataFim < dataInicio) {
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'A Data Final não pode ser anterior à Data Inicial.', 'warning');
+        return;
     }
 
-    // 2. Salva alocação diária de Frente(s) e Grua
+    const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
+    const cargoLider = isCargoLiderCampo(colab);
+    const atuandoLider = cargoLider || Boolean(document.getElementById('campoModalAtuandoLider')?.checked);
+    const jornada = turno.includes('07:30') || turno.includes('07:00') ? '8h' : '12h';
+    const base = window.__campoEscalaState.alocacaoBaseMap[String(colabId)];
+
+    const f1 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente1Id));
+    const f2 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente2Id));
+    const gr = atuandoLider ? null : window.__campoEscalaState.gruasEquipamentos.find(g => String(g.id) === String(gruaId));
+    const usuario = getUsuarioLogadoNomeRHEscala();
+    const agora = new Date().toISOString();
+
+    // Verifica se a alocação difere do padrão base (evita congelar alocação diária à toa)
+    const difereBase =
+        String(f1?.id || '') !== String(base?.frente_id || '') ||
+        String(f2?.id || '') !== String(base?.frente_2_id || '') ||
+        String(gr?.id || '') !== String(base?.grua_id || '') ||
+        Boolean(atuandoLider) !== Boolean(cargoLider || base?.atuando_como_lider);
+
     try {
-        const f1 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente1Id));
-        const f2 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente2Id));
-        const gr = window.__campoEscalaState.gruasEquipamentos.find(g => String(g.id) === String(gruaId));
-        const alocAnt = getAlocacaoEfetivaCampo(colabId, dataStr);
-        const usuario = getUsuarioLogadoNomeRHEscala();
-        const agora = new Date().toISOString();
+        let cursor = dataInicio;
+        while (cursor <= dataFim) {
+            if (status !== 'MANTER') {
+                await salvarAjusteDiretoCampo(colabId, cursor, status, jornada, turno, obs || 'Ajuste realizado pelo módulo Campo', false);
+            }
 
-        const payloadDia = {
-            filial_id: colab?.filial_id || getFilialAtualRHEscala(),
-            colaborador_id: String(colabId),
-            data: dataStr,
-            frente_id: f1 ? f1.id : null,
-            frente_nome: f1 ? f1.frente : null,
-            frente_2_id: f2 ? f2.id : null,
-            frente_2_nome: f2 ? f2.frente : null,
-            grua_id: gr ? gr.id : null,
-            grua_codigo: gr ? getCodigoCurtoGrua(gr) : null,
-            observacao: obs || null,
-            updated_by: usuario,
-            updated_at: agora
-        };
+            if (difereBase || window.__campoEscalaState.alocacaoDiariaMap[`${String(colabId)}_${cursor}`]) {
+                const alocAnt = getAlocacaoEfetivaCampo(colabId, cursor);
+                const payloadDia = {
+                    filial_id: colab?.filial_id || getFilialAtualRHEscala(),
+                    colaborador_id: String(colabId),
+                    data: cursor,
+                    frente_id: f1 ? f1.id : null,
+                    frente_nome: f1 ? f1.frente : null,
+                    frente_2_id: f2 ? f2.id : null,
+                    frente_2_nome: f2 ? f2.frente : null,
+                    grua_id: gr ? gr.id : null,
+                    grua_codigo: gr ? getCodigoCurtoGrua(gr) : null,
+                    atuando_como_lider: atuandoLider,
+                    observacao: obs || null,
+                    updated_by: usuario,
+                    updated_at: agora
+                };
 
-        const { data, error } = await client
-            .from('campo_alocacao_diaria')
-            .upsert(payloadDia, { onConflict: 'colaborador_id,data' })
-            .select()
-            .single();
-        if (error) throw error;
+                const { data, error } = await client
+                    .from('campo_alocacao_diaria')
+                    .upsert(payloadDia, { onConflict: 'colaborador_id,data' })
+                    .select()
+                    .single();
+                if (error) throw error;
 
-        window.__campoEscalaState.alocacaoDiariaMap[`${String(colabId)}_${dataStr}`] = data || payloadDia;
+                window.__campoEscalaState.alocacaoDiariaMap[`${String(colabId)}_${cursor}`] = data || payloadDia;
 
-        const antStr = `Frente: ${formatarFrentesTextoCampo(alocAnt) || '-'} | Grua: ${alocAnt.grua_codigo || '-'}`;
-        const novStr = `Frente: ${formatarFrentesTextoCampo(payloadDia) || '-'} | Grua: ${payloadDia.grua_codigo || '-'}`;
+                const antStr = `Frente: ${formatarFrentesTextoCampo(alocAnt) || '-'} | ${alocAnt.atuando_como_lider ? 'LÍDER' : 'Grua: ' + (alocAnt.grua_codigo || '-')}`;
+                const novStr = `Frente: ${formatarFrentesTextoCampo(payloadDia) || '-'} | ${atuandoLider ? 'LÍDER' : 'Grua: ' + (payloadDia.grua_codigo || '-')}`;
 
-        if (antStr !== novStr) {
-            await client.from('campo_alocacao_historico').insert([{
-                filial_id: payloadDia.filial_id,
-                colaborador_id: String(colabId),
-                colaborador_nome: colab?.nome || '',
-                funcao: colab?.funcao || '',
-                data_referencia: dataStr,
-                acao: 'ALOCACAO_DIARIA',
-                detalhe_anterior: antStr,
-                detalhe_novo: novStr,
-                observacao: obs || 'Alocação diária de Frente/Grua atualizada',
-                alterado_por: usuario,
-                alterado_em: agora
-            }]);
+                if (antStr !== novStr) {
+                    await client.from('campo_alocacao_historico').insert([{
+                        filial_id: payloadDia.filial_id,
+                        colaborador_id: String(colabId),
+                        colaborador_nome: colab?.nome || '',
+                        funcao: colab?.funcao || '',
+                        data_referencia: cursor,
+                        acao: 'ALOCACAO_DIARIA',
+                        detalhe_anterior: antStr,
+                        detalhe_novo: novStr,
+                        observacao: obs || 'Alocação diária atualizada',
+                        alterado_por: usuario,
+                        alterado_em: agora
+                    }]);
+                }
+            }
+            cursor = adicionarDiasISORH(cursor, 1);
         }
 
         window.fecharModalDiaCampo();
@@ -1056,8 +1417,8 @@ window.salvarDiaEscalaCampo = async function() {
         window.renderizarEscalaSemanalCampo();
         window.renderizarGradeMensalCampo();
     } catch (err) {
-        console.error('[Escala Campo] Erro ao salvar alocação do dia:', err);
-        if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Falha ao salvar frente/grua do dia: ' + err.message, 'error');
+        console.error('[Escala Campo] Erro ao salvar dia:', err);
+        if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Falha ao salvar: ' + err.message, 'error');
     }
 };
 
@@ -1128,21 +1489,36 @@ async function salvarAjusteDiretoCampo(colabId, dataStr, status, jornada, turno,
     }
 }
 
-// ==================== MODAL 2: ALOCAÇÃO BASE (FIXO / FOLGUISTA) ====================
+// ==================== MODAL 2: ALOCAÇÃO BASE ====================
 window.aoMudarTipoAtuacaoBase = function() {
     const tipo = document.getElementById('campoBaseTipoAtuacao')?.value || 'FIXO';
     const boxF2 = document.getElementById('campoBoxBaseFrente2');
     if (boxF2) boxF2.style.opacity = tipo === 'FOLGUISTA' ? '1' : '0.5';
 };
 
+window.aoMudarCheckLiderBase = function() {
+    const isLider = document.getElementById('campoBaseAtuandoLider')?.checked;
+    const boxGrua = document.getElementById('campoBaseBoxGrua');
+    if (boxGrua) boxGrua.classList.toggle('hidden', Boolean(isLider));
+};
+
 window.aoSelecionarColabAlocacaoBase = function() {
     const colabId = document.getElementById('campoBaseColabId')?.value;
+    const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
+    const cargoLider = isCargoLiderCampo(colab);
     const base = colabId ? window.__campoEscalaState.alocacaoBaseMap[String(colabId)] : null;
+
     document.getElementById('campoBaseTipoAtuacao').value = base?.tipo_atuacao || 'FIXO';
     document.getElementById('campoBaseFrente1').value = base?.frente_id ? String(base.frente_id) : '';
     document.getElementById('campoBaseFrente2').value = base?.frente_2_id ? String(base.frente_2_id) : '';
     document.getElementById('campoBaseGrua').value = base?.grua_id ? String(base.grua_id) : '';
     document.getElementById('campoBaseObs').value = base?.observacao || '';
+
+    document.getElementById('campoBaseAvisoCargoLider').classList.toggle('hidden', !cargoLider);
+    document.getElementById('campoBaseBoxLiderCheck').classList.toggle('hidden', cargoLider);
+    document.getElementById('campoBaseAtuandoLider').checked = Boolean(base?.atuando_como_lider);
+    document.getElementById('campoBaseBoxGrua').classList.toggle('hidden', cargoLider || Boolean(base?.atuando_como_lider));
+
     window.aoMudarTipoAtuacaoBase();
 };
 
@@ -1179,9 +1555,11 @@ window.salvarAlocacaoBaseCampo = async function() {
     }
 
     const colab = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(colabId));
+    const cargoLider = isCargoLiderCampo(colab);
+    const atuandoLider = cargoLider || Boolean(document.getElementById('campoBaseAtuandoLider')?.checked);
     const f1 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente1Id));
     const f2 = window.__campoEscalaState.frentesProprias.find(f => String(f.id) === String(frente2Id));
-    const gr = window.__campoEscalaState.gruasEquipamentos.find(g => String(g.id) === String(gruaId));
+    const gr = atuandoLider ? null : window.__campoEscalaState.gruasEquipamentos.find(g => String(g.id) === String(gruaId));
     const baseAnt = window.__campoEscalaState.alocacaoBaseMap[String(colabId)];
     const usuario = getUsuarioLogadoNomeRHEscala();
     const agora = new Date().toISOString();
@@ -1190,6 +1568,7 @@ window.salvarAlocacaoBaseCampo = async function() {
         filial_id: colab?.filial_id || getFilialAtualRHEscala(),
         colaborador_id: String(colabId),
         tipo_atuacao: tipoAtuacao,
+        atuando_como_lider: atuandoLider,
         frente_id: f1 ? f1.id : null,
         frente_nome: f1 ? f1.frente : null,
         frente_2_id: tipoAtuacao === 'FOLGUISTA' && f2 ? f2.id : null,
@@ -1212,9 +1591,9 @@ window.salvarAlocacaoBaseCampo = async function() {
         window.__campoEscalaState.alocacaoBaseMap[String(colabId)] = data || payload;
 
         const antTxt = baseAnt
-            ? `${baseAnt.tipo_atuacao} | Frente: ${formatarFrentesTextoCampo(baseAnt) || '-'} | Grua: ${baseAnt.grua_codigo || '-'}`
+            ? `${baseAnt.tipo_atuacao} | Frente: ${formatarFrentesTextoCampo(baseAnt) || '-'} | ${baseAnt.atuando_como_lider ? 'LÍDER' : 'Grua: ' + (baseAnt.grua_codigo || '-')}`
             : 'Sem alocação base';
-        const novTxt = `${payload.tipo_atuacao} | Frente: ${formatarFrentesTextoCampo(payload) || '-'} | Grua: ${payload.grua_codigo || '-'}`;
+        const novTxt = `${payload.tipo_atuacao} | Frente: ${formatarFrentesTextoCampo(payload) || '-'} | ${atuandoLider ? 'LÍDER' : 'Grua: ' + (payload.grua_codigo || '-')}`;
 
         await client.from('campo_alocacao_historico').insert([{
             filial_id: payload.filial_id,
@@ -1236,14 +1615,14 @@ window.salvarAlocacaoBaseCampo = async function() {
         window.renderizarEscalaSemanalCampo();
         window.renderizarGradeMensalCampo();
 
-        if (typeof Swal !== 'undefined') Swal.fire('Salvo!', 'Alocação de Frente e Grua salva com sucesso.', 'success');
+        if (typeof Swal !== 'undefined') Swal.fire('Salvo!', 'Alocação salva com sucesso.', 'success');
     } catch (err) {
         console.error('[Escala Campo] Erro ao salvar alocação base:', err);
         if (typeof Swal !== 'undefined') Swal.fire('Erro', 'Falha ao salvar alocação: ' + err.message, 'error');
     }
 };
 
-// ==================== MODAL 3: CRIAR / CONFIGURAR NOVA ESCALA ====================
+// ==================== MODAL 3: CRIAR / CORRIGIR ESCALA (DATA EFICAZ FLEXÍVEL) ====================
 window.aoMudarModeloNovaEscalaCampo = function() {
     const modelo = document.getElementById('campoNovaEscalaModelo')?.value || '4x2';
     const selJornada = document.getElementById('campoNovaEscalaJornada');
@@ -1272,6 +1651,7 @@ window.abrirModalNovaEscalaCampo = function(colabId = '') {
 
     if (selAlvo) selAlvo.value = colabId ? String(colabId) : 'SEM_ESCALA';
     document.getElementById('campoNovaEscalaVigencia').value = hojeISO;
+    document.getElementById('campoNovaEscalaModoVigencia').value = 'SOBRESCREVER_A_PARTIR';
     document.getElementById('campoNovaEscalaObs').value = '';
 
     if (cfg) {
@@ -1312,6 +1692,7 @@ window.salvarNovaEscalaCampo = async function() {
     const almocoMin = parseInt(document.getElementById('campoNovaEscalaAlmoco').value || '60', 10);
     const dataAncora = document.getElementById('campoNovaEscalaAncora').value;
     const dataVigencia = document.getElementById('campoNovaEscalaVigencia').value || getDataHojeISORHEscala();
+    const modoVigencia = document.getElementById('campoNovaEscalaModoVigencia').value || 'SOBRESCREVER_A_PARTIR';
     const obs = document.getElementById('campoNovaEscalaObs').value.trim();
 
     if (!dataAncora) {
@@ -1329,7 +1710,7 @@ window.salvarNovaEscalaCampo = async function() {
     }
 
     if (alvos.length === 0) {
-        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Nenhum colaborador selecionado para configurar.', 'warning');
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Nenhum colaborador selecionado.', 'warning');
         return;
     }
 
@@ -1338,12 +1719,24 @@ window.salvarNovaEscalaCampo = async function() {
     const agora = new Date().toISOString();
     const configs = [];
     const logs = [];
+    const inicioMesVigencia = `${dataVigencia.slice(0, 7)}-01`;
 
     try {
         for (const c of alvos) {
             const cfgAnt = window.__rhEscalaState.configMap[String(c.id)];
-            if (cfgAnt && typeof congelarDiasAntesVigenciaRH === 'function') {
-                await congelarDiasAntesVigenciaRH(cfgAnt, c, usuario, dataVigencia);
+
+            if (modoVigencia === 'PRESERVAR_PASSADO') {
+                if (cfgAnt && typeof congelarDiasAntesVigenciaRH === 'function') {
+                    await congelarDiasAntesVigenciaRH(cfgAnt, c, usuario, dataVigencia);
+                }
+                // Limpa apenas ajustes futuros a partir da vigência para a nova escala valer
+                await client.from('rh_escalas').delete().eq('colaborador_id', String(c.id)).gte('data', dataVigencia);
+            } else if (modoVigencia === 'SOBRESCREVER_A_PARTIR') {
+                // Destrava qualquer dia congelado a partir da data de vigência
+                await client.from('rh_escalas').delete().eq('colaborador_id', String(c.id)).gte('data', dataVigencia);
+            } else if (modoVigencia === 'LIMPAR_MES_TODO') {
+                // Destrava o mês inteiro para corrigir lançamento errado
+                await client.from('rh_escalas').delete().eq('colaborador_id', String(c.id)).gte('data', inicioMesVigencia);
             }
 
             configs.push({
@@ -1375,7 +1768,7 @@ window.salvarNovaEscalaCampo = async function() {
                 turno_anterior: cfgAnt?.horario || null,
                 turno_novo: horario,
                 modelo_escala: modelo,
-                observacao: obs || `Escala configurada pelo módulo Campo • Vigente em ${formatarDataBRRHEscala(dataVigencia)}`,
+                observacao: obs || `Escala Campo (${modoVigencia}) • Vigência ${formatarDataBRRHEscala(dataVigencia)}`,
                 alterado_por: usuario,
                 alterado_em: agora
             });
@@ -1390,7 +1783,7 @@ window.salvarNovaEscalaCampo = async function() {
         await window.carregarEscalaCampo();
 
         if (typeof Swal !== 'undefined') {
-            Swal.fire('Sucesso!', `Escala salva no RH para ${alvos.length} colaborador(es) do Campo.`, 'success');
+            Swal.fire('Sucesso!', `Escala atualizada no RH para ${alvos.length} colaborador(es).`, 'success');
         }
     } catch (err) {
         console.error('[Escala Campo] Erro ao criar escala:', err);
@@ -1399,12 +1792,53 @@ window.salvarNovaEscalaCampo = async function() {
 };
 
 // ==================== MODAL 4: CARROS TROCA DE TURNO (WHATSAPP) ====================
+function getKeyPadraoCarroFrente(frenteId) {
+    return `serranalog_campo_carro_frente_${frenteId || 'TODAS'}`;
+}
+
+window.salvarPadraoCarroFrenteCampo = function() {
+    const frenteId = document.getElementById('campoTTFrente')?.value || 'TODAS';
+    const carro = document.getElementById('campoTTCarro')?.value || '';
+    const saida = document.getElementById('campoTTHorarioSaida')?.value || '';
+    try {
+        localStorage.setItem(getKeyPadraoCarroFrente(frenteId), JSON.stringify({ carro, saida }));
+    } catch (_) {}
+};
+
+function carregarPadraoCarroFrenteCampo(frenteId) {
+    try {
+        const raw = localStorage.getItem(getKeyPadraoCarroFrente(frenteId));
+        if (!raw) return;
+        const obj = JSON.parse(raw);
+        if (document.getElementById('campoTTCarro')) document.getElementById('campoTTCarro').value = obj.carro || '';
+        if (document.getElementById('campoTTHorarioSaida')) document.getElementById('campoTTHorarioSaida').value = obj.saida || '';
+    } catch (_) {}
+}
+
+window.aoMudarFrenteTrocaTurnoCampo = function() {
+    const frenteId = document.getElementById('campoTTFrente')?.value || 'TODAS';
+    carregarPadraoCarroFrenteCampo(frenteId);
+    window.atualizarPreviewTrocaTurnoCampo();
+};
+
+window.aoMudarDataTrocaTurnoCampo = async function() {
+    const dataRef = document.getElementById('campoTTData')?.value;
+    if (dataRef && (dataRef < window.__campoEscalaState.janelaInicio || dataRef > window.__campoEscalaState.janelaFim)) {
+        const inpMes = document.getElementById('campoEscalaMesAno');
+        if (inpMes) inpMes.value = dataRef.slice(0, 7);
+        await window.carregarEscalaCampo();
+    }
+    window.atualizarPreviewTrocaTurnoCampo();
+};
+
 window.abrirModalTrocaTurnoCampo = function(frenteIdPreSelecionada = '') {
     const inpData = document.getElementById('campoTTData');
     const selFrente = document.getElementById('campoTTFrente');
+    const fId = frenteIdPreSelecionada ? String(frenteIdPreSelecionada) : 'TODAS';
     if (inpData) inpData.value = window.__campoEscalaState.dataRef || getDataHojeISORHEscala();
-    if (selFrente) selFrente.value = frenteIdPreSelecionada ? String(frenteIdPreSelecionada) : 'TODAS';
+    if (selFrente) selFrente.value = fId;
 
+    carregarPadraoCarroFrenteCampo(fId);
     window.atualizarPreviewTrocaTurnoCampo();
 
     const modal = document.getElementById('modalTrocaTurnoCampo');
@@ -1429,93 +1863,107 @@ window.atualizarPreviewTrocaTurnoCampo = function() {
     const carroTxt = (document.getElementById('campoTTCarro')?.value || '').trim();
     const horarioSaida = (document.getElementById('campoTTHorarioSaida')?.value || '').trim();
     const obsTxt = (document.getElementById('campoTTObs')?.value || '').trim();
+    const incluirRetorno = Boolean(document.getElementById('campoTTIncluirRetorno')?.checked);
 
     const frentes = window.__campoEscalaState.frentesProprias;
     const colabs = window.__campoEscalaState.colaboradores;
-
-    const blocos = [];
     const idsContados = new Set();
 
     const turnoLabel = turnoFiltro === 'DIA' ? 'TURNO DIA (06h - 18h)' : (turnoFiltro === 'NOITE' ? 'TURNO NOITE (18h - 06h)' : 'TURNO DIA E NOITE');
 
-    const montarBlocoFrente = (tituloFrente, listaColabs) => {
-        if (listaColabs.length === 0) return null;
+    const montarBlocoFrente = (tituloFrente, listaColabs, listaRetorno = []) => {
+        if (listaColabs.length === 0 && listaRetorno.length === 0) return null;
 
-        // Ordena por cidade para facilitar a rota do motorista
         const ordenados = [...listaColabs].sort((a, b) => {
+            if (a.isLider !== b.isLider) return b.isLider ? 1 : -1;
             const cA = getCidadeColaboradorCampo(a.colab) || 'ZZZ';
             const cB = getCidadeColaboradorCampo(b.colab) || 'ZZZ';
             if (cA !== cB) return cA.localeCompare(cB);
             return (a.colab.nome || '').localeCompare(b.colab.nome || '');
         });
 
-        // Contagem de passageiros por cidade (resumo da rota)
         const contagemCidades = {};
         ordenados.forEach(x => {
             const cid = getCidadeColaboradorCampo(x.colab) || 'Sem cidade';
             contagemCidades[cid] = (contagemCidades[cid] || 0) + 1;
         });
-        const resumoRota = Object.entries(contagemCidades)
-            .map(([cid, qtd]) => `${cid} (${qtd})`)
-            .join(' • ');
+        const resumoRota = Object.entries(contagemCidades).map(([cid, qtd]) => `${cid} (${qtd})`).join(' • ');
 
         const linhas = [];
         linhas.push(`🚜 *${tituloFrente.toUpperCase()}* (${ordenados.length} colab.)`);
-        linhas.push(`📍 *Rota:* ${resumoRota}`);
+        if (resumoRota) linhas.push(`📍 *Rota:* ${resumoRota}`);
         ordenados.forEach(x => {
             idsContados.add(String(x.colab.id));
+            const tagLider = x.isLider ? ' 👑 [LÍDER]' : '';
             const tagFolg = x.aloc.tipo_atuacao === 'FOLGUISTA' ? ' [FOLG]' : '';
             const tagTurno = turnoFiltro === 'AMBOS' ? ` [${x.turnoTag}]` : '';
-            const infoGrua = x.aloc.grua_codigo ? ` | 🦾 Grua: *${x.aloc.grua_codigo}*` : '';
+            const infoGrua = (!x.isLider && x.aloc.grua_codigo) ? ` | 🦾 Grua: *${x.aloc.grua_codigo}*` : '';
             const infoCidade = getCidadeCompletaColaboradorCampo(x.colab);
-            linhas.push(`• *${x.colab.nome}*${tagFolg}${tagTurno} (${x.colab.funcao || '-'})`);
+            linhas.push(`• *${x.colab.nome}*${tagLider}${tagFolg}${tagTurno} (${x.colab.funcao || '-'})`);
             linhas.push(`  ↳ Pegar em: *${infoCidade}*${infoGrua}`);
         });
+
+        if (incluirRetorno && listaRetorno.length > 0) {
+            linhas.push(`↩️ *Retorno (Descendo do turno anterior - ${listaRetorno.length}):*`);
+            listaRetorno.forEach(r => {
+                const cid = getCidadeColaboradorCampo(r.colab) || 'Sem cidade';
+                linhas.push(`  • ${r.colab.nome} (${cid})`);
+            });
+        }
 
         return linhas.join('\n');
     };
 
     const colabsAtivosNoTurno = [];
+    const colabsRetorno = [];
+    const dataAnterior = adicionarDiasISORH(dataRef, -1);
+
     colabs.forEach(c => {
         const reg = calcularEscalaDiaAutomaticaRH(c.id, dataRef);
-        if (!reg) return;
-        const isDia = ['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(reg.status);
-        const isNoite = reg.status === 'N';
+        if (reg) {
+            const isDia = ['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(reg.status);
+            const isNoite = reg.status === 'N';
+            const entra = (turnoFiltro === 'DIA' && isDia) || (turnoFiltro === 'NOITE' && isNoite) || (turnoFiltro === 'AMBOS' && (isDia || isNoite));
+            if (entra) {
+                const aloc = getAlocacaoEfetivaCampo(c.id, dataRef);
+                colabsAtivosNoTurno.push({
+                    colab: c, reg, aloc,
+                    isLider: isAtuandoComoLiderCampo(c, aloc),
+                    turnoTag: isNoite ? 'NOITE' : 'DIA'
+                });
+            }
+        }
 
-        if (turnoFiltro === 'DIA' && !isDia) return;
-        if (turnoFiltro === 'NOITE' && !isNoite) return;
-        if (turnoFiltro === 'AMBOS' && !isDia && !isNoite) return;
-
-        const aloc = getAlocacaoEfetivaCampo(c.id, dataRef);
-        colabsAtivosNoTurno.push({
-            colab: c,
-            reg,
-            aloc,
-            turnoTag: isNoite ? 'NOITE' : 'DIA'
-        });
+        if (incluirRetorno && turnoFiltro !== 'AMBOS') {
+            // Se sobe DIA hoje, desce NOITE de ontem; se sobe NOITE hoje, desce DIA de hoje
+            const dataRet = turnoFiltro === 'DIA' ? dataAnterior : dataRef;
+            const regRet = calcularEscalaDiaAutomaticaRH(c.id, dataRet);
+            if (regRet) {
+                const desce = turnoFiltro === 'DIA' ? regRet.status === 'N' : ['D', 'T', 'M', 'TA', 'TR', 'EX'].includes(regRet.status);
+                if (desce) {
+                    colabsRetorno.push({ colab: c, aloc: getAlocacaoEfetivaCampo(c.id, dataRet) });
+                }
+            }
+        }
     });
+
+    const blocos = [];
+    const filtrarPorFrente = (arr, fid) => arr.filter(x => String(x.aloc.frente_id || '') === String(fid) || String(x.aloc.frente_2_id || '') === String(fid));
+    const filtrarSemFrente = (arr) => arr.filter(x => !x.aloc.frente_id && !x.aloc.frente_2_id);
 
     if (frenteFiltro === 'TODAS') {
         frentes.forEach(f => {
-            const daFrente = colabsAtivosNoTurno.filter(x =>
-                String(x.aloc.frente_id || '') === String(f.id) || String(x.aloc.frente_2_id || '') === String(f.id)
-            );
-            const bloco = montarBlocoFrente(`${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}`, daFrente);
+            const bloco = montarBlocoFrente(`${f.ordem ? '[' + f.ordem + '] ' : ''}${f.frente}`, filtrarPorFrente(colabsAtivosNoTurno, f.id), filtrarPorFrente(colabsRetorno, f.id));
             if (bloco) blocos.push(bloco);
         });
-        const semFrente = colabsAtivosNoTurno.filter(x => !x.aloc.frente_id && !x.aloc.frente_2_id);
-        const blocoSem = montarBlocoFrente('SEM FRENTE VINCULADA', semFrente);
+        const blocoSem = montarBlocoFrente('SEM FRENTE VINCULADA', filtrarSemFrente(colabsAtivosNoTurno), filtrarSemFrente(colabsRetorno));
         if (blocoSem) blocos.push(blocoSem);
     } else if (frenteFiltro === 'SEM_FRENTE') {
-        const semFrente = colabsAtivosNoTurno.filter(x => !x.aloc.frente_id && !x.aloc.frente_2_id);
-        const blocoSem = montarBlocoFrente('SEM FRENTE VINCULADA', semFrente);
+        const blocoSem = montarBlocoFrente('SEM FRENTE VINCULADA', filtrarSemFrente(colabsAtivosNoTurno), filtrarSemFrente(colabsRetorno));
         if (blocoSem) blocos.push(blocoSem);
     } else {
         const fObj = frentes.find(f => String(f.id) === String(frenteFiltro));
-        const daFrente = colabsAtivosNoTurno.filter(x =>
-            String(x.aloc.frente_id || '') === String(frenteFiltro) || String(x.aloc.frente_2_id || '') === String(frenteFiltro)
-        );
-        const bloco = montarBlocoFrente(fObj ? `${fObj.ordem ? '[' + fObj.ordem + '] ' : ''}${fObj.frente}` : 'FRENTE', daFrente);
+        const bloco = montarBlocoFrente(fObj ? `${fObj.ordem ? '[' + fObj.ordem + '] ' : ''}${fObj.frente}` : 'FRENTE', filtrarPorFrente(colabsAtivosNoTurno, frenteFiltro), filtrarPorFrente(colabsRetorno, frenteFiltro));
         if (bloco) blocos.push(bloco);
     }
 
@@ -1526,37 +1974,70 @@ window.atualizarPreviewTrocaTurnoCampo = function() {
     if (carroTxt) cabecalho.push(`🚘 *Veículo / Carro:* ${carroTxt}`);
     if (horarioSaida) cabecalho.push(`🕒 *Saída / Ponto:* ${horarioSaida}`);
 
-    const corpo = blocos.length > 0
-        ? blocos.join('\n\n')
-        : '_Nenhum colaborador escalado para os filtros selecionados._';
-
+    const corpo = blocos.length > 0 ? blocos.join('\n\n') : '_Nenhum colaborador escalado para os filtros selecionados._';
     const rodape = obsTxt ? `\n\n📌 *Obs.:* ${obsTxt}` : '';
-
-    const mensagemFinal = `${cabecalho.join('\n')}\n\n${corpo}${rodape}`;
 
     const txtArea = document.getElementById('campoTTMensagem');
     const lblCont = document.getElementById('campoTTContador');
-    if (txtArea) txtArea.value = mensagemFinal;
+    if (txtArea) txtArea.value = `${cabecalho.join('\n')}\n\n${corpo}${rodape}`;
     if (lblCont) lblCont.textContent = `${idsContados.size} colaborador(es)`;
 };
 
 window.copiarMensagemTrocaTurnoCampo = function() {
     const texto = document.getElementById('campoTTMensagem')?.value || '';
     if (!texto) return;
-    navigator.clipboard.writeText(texto).then(() => {
-        if (typeof window.mostrarToast === 'function') {
-            window.mostrarToast('Escala dos carros copiada!', 'success');
-        } else if (typeof Swal !== 'undefined') {
-            Swal.fire('Copiado!', 'Mensagem copiada para a área de transferência.', 'success');
-        }
-    });
+    copiarTextoSeguroCampo(texto, 'Escala dos carros copiada!');
 };
 
 window.compartilharWhatsAppTrocaTurnoCampo = function() {
     const texto = document.getElementById('campoTTMensagem')?.value || '';
     if (!texto) return;
-    const url = `https://wa.me/?text=${encodeURIComponent(texto)}`;
-    window.open(url, '_blank');
+    window.open(`[https://wa.me/?text=$](https://wa.me/?text=$){encodeURIComponent(texto)}`, '_blank');
+};
+
+// ==================== MODAL 5: PERMUTA / TROCA CASADA ====================
+window.abrirModalPermutaCampo = function() {
+    document.getElementById('campoPermutaData').value = window.__campoEscalaState.dataRef || getDataHojeISORHEscala();
+    document.getElementById('campoPermutaColabA').value = '';
+    document.getElementById('campoPermutaColabB').value = '';
+    document.getElementById('campoPermutaObs').value = '';
+    const modal = document.getElementById('modalPermutaCampo');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+};
+
+window.fecharModalPermutaCampo = function() {
+    const modal = document.getElementById('modalPermutaCampo');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
+
+window.executarPermutaCampo = async function() {
+    const dataStr = document.getElementById('campoPermutaData').value;
+    const idA = document.getElementById('campoPermutaColabA').value;
+    const idB = document.getElementById('campoPermutaColabB').value;
+    const obs = document.getElementById('campoPermutaObs').value.trim() || 'Permuta / Troca casada pelo módulo Campo';
+
+    if (!dataStr || !idA || !idB || idA === idB) {
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Selecione a data e dois colaboradores diferentes.', 'warning');
+        return;
+    }
+
+    const regA = calcularEscalaDiaAutomaticaRH(idA, dataStr);
+    const regB = calcularEscalaDiaAutomaticaRH(idB, dataStr);
+    if (!regA || !regB) {
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Ambos os colaboradores precisam ter escala definida nesta data.', 'warning');
+        return;
+    }
+
+    const colabA = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(idA));
+    const colabB = window.__campoEscalaState.colaboradores.find(c => String(c.id) === String(idB));
+
+    await salvarAjusteDiretoCampo(idA, dataStr, regB.status, regB.jornada_horas || '12h', regB.turno || '', `${obs} (com ${colabB?.nome})`, false);
+    await salvarAjusteDiretoCampo(idB, dataStr, regA.status, regA.jornada_horas || '12h', regA.turno || '', `${obs} (com ${colabA?.nome})`, true);
+
+    window.fecharModalPermutaCampo();
+    if (typeof Swal !== 'undefined') Swal.fire('Permuta realizada!', `Escala trocada entre ${colabA?.nome} e ${colabB?.nome}.`, 'success');
 };
 
 // ==================== HISTÓRICO UNIFICADO & WHATSAPP ====================
@@ -1584,7 +2065,7 @@ window.carregarHistoricoCampo = async function() {
             data_ref: h.data_escala,
             acao: h.acao,
             badgeCls: 'text-blue-300',
-            dePara: `${h.status_anterior || '-'} &rarr; <strong class="text-white">${h.status_novo || '-'}</strong>`,
+            dePara: `${escapeHtmlCampo(h.status_anterior || '-')} &rarr; <strong class="text-white">${escapeHtmlCampo(h.status_novo || '-')}</strong>`,
             observacao: h.observacao
         })),
         ...(resAlocHist.data || []).map(h => ({
@@ -1594,7 +2075,7 @@ window.carregarHistoricoCampo = async function() {
             data_ref: h.data_referencia,
             acao: h.acao,
             badgeCls: 'text-amber-300',
-            dePara: `${h.detalhe_anterior || '-'} &rarr; <strong class="text-white">${h.detalhe_novo || '-'}</strong>`,
+            dePara: `${escapeHtmlCampo(h.detalhe_anterior || '-')} &rarr; <strong class="text-white">${escapeHtmlCampo(h.detalhe_novo || '-')}</strong>`,
             observacao: h.observacao
         }))
     ].sort((a, b) => new Date(b.alterado_em) - new Date(a.alterado_em)).slice(0, 100);
@@ -1607,12 +2088,12 @@ window.carregarHistoricoCampo = async function() {
     tbody.innerHTML = combinados.map(h => `
         <tr class="hover:bg-slate-800/40">
             <td class="px-4 py-2.5 text-slate-300 whitespace-nowrap">${new Date(h.alterado_em).toLocaleString('pt-BR')}</td>
-            <td class="px-4 py-2.5 text-white font-semibold">${h.alterado_por || '-'}</td>
-            <td class="px-4 py-2.5 text-slate-200">${h.colaborador_nome || '-'}</td>
+            <td class="px-4 py-2.5 text-white font-semibold">${escapeHtmlCampo(h.alterado_por || '-')}</td>
+            <td class="px-4 py-2.5 text-slate-200">${escapeHtmlCampo(h.colaborador_nome || '-')}</td>
             <td class="px-4 py-2.5 text-emerald-300 font-bold">${formatarDataBRRHEscala(h.data_ref)}</td>
-            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold ${h.badgeCls}">${h.acao}</span></td>
+            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold ${h.badgeCls}">${escapeHtmlCampo(h.acao)}</span></td>
             <td class="px-4 py-2.5 text-slate-300">${h.dePara}</td>
-            <td class="px-4 py-2.5 text-slate-400">${h.observacao || '-'}</td>
+            <td class="px-4 py-2.5 text-slate-400">${escapeHtmlCampo(h.observacao || '-')}</td>
         </tr>
     `).join('');
 };
@@ -1625,11 +2106,13 @@ window.copiarResumoWhatsAppCampo = function() {
         const reg = calcularEscalaDiaAutomaticaRH(c.id, dataRef);
         if (!reg) return;
         const aloc = getAlocacaoEfetivaCampo(c.id, dataRef);
+        const isLider = isAtuandoComoLiderCampo(c, aloc);
         const frentesTxt = formatarFrentesTextoCampo(aloc);
         const cidadeTxt = getCidadeColaboradorCampo(c);
         const extrasInfo = [
+            isLider ? '👑 LÍDER' : '',
             frentesTxt ? `Frente: ${frentesTxt}` : '',
-            aloc.grua_codigo ? `Grua: ${aloc.grua_codigo}` : '',
+            (!isLider && aloc.grua_codigo) ? `Grua: ${aloc.grua_codigo}` : '',
             cidadeTxt ? `Cidade: ${cidadeTxt}` : '',
             reg.turno ? `[${reg.turno}]` : ''
         ].filter(Boolean).join(' • ');
@@ -1653,11 +2136,5 @@ window.copiarResumoWhatsAppCampo = function() {
         ...(ausentes.length ? ausentes : ['• Nenhum'])
     ].join('\n');
 
-    navigator.clipboard.writeText(texto).then(() => {
-        if (typeof window.mostrarToast === 'function') {
-            window.mostrarToast('Escala do dia copiada para o WhatsApp!', 'success');
-        } else if (typeof Swal !== 'undefined') {
-            Swal.fire('Copiado!', 'Escala do dia copiada para a área de transferência.', 'success');
-        }
-    });
+    copiarTextoSeguroCampo(texto, 'Escala do dia copiada para o WhatsApp!');
 };
