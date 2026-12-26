@@ -8,7 +8,7 @@
                 Escala Operacional — Setor Campo
             </h2>
             <p class="text-xs md:text-sm text-slate-400 mt-1">
-                Integrado em tempo real com a Escala Corporativa do RH (Férias, Atestados, Banco de Horas e Histórico).
+                Integrado ao RH (Escalas, Férias, Atestados, Banco de Horas), Frentes Próprias e Equipamentos (Gruas).
             </p>
         </div>
 
@@ -88,6 +88,9 @@
         <button id="tabBtnCampoHoje" onclick="mudarAbaEscalaCampo('hoje')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
             <i class="fas fa-clipboard-check"></i> Hoje no Campo
         </button>
+        <button id="tabBtnCampoFrentes" onclick="mudarAbaEscalaCampo('frentes')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-truck-loading"></i> Frentes & Gruas (Máquinas)
+        </button>
         <button id="tabBtnCampoSemanal" onclick="mudarAbaEscalaCampo('semanal')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
             <i class="fas fa-calendar-week"></i> Escala Semanal
         </button>
@@ -110,6 +113,12 @@
                     <input type="date" id="campoEscalaDataRef" onchange="aoMudarDataRefCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
                 </div>
                 <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Frente Própria</label>
+                    <select id="campoEscalaFiltroFrenteHoje" onchange="renderizarVisaoDiariaCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                        <option value="">Todas as Frentes</option>
+                    </select>
+                </div>
+                <div>
                     <label class="block text-[11px] font-semibold text-slate-400 mb-1">Filtrar Função</label>
                     <select id="campoEscalaFiltroFuncaoHoje" onchange="renderizarVisaoDiariaCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
                         <option value="">Todas as Funções</option>
@@ -117,11 +126,11 @@
                 </div>
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
-                    <input type="text" id="campoEscalaBuscaHoje" oninput="renderizarVisaoDiariaCampo()" placeholder="Nome..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                    <input type="text" id="campoEscalaBuscaHoje" oninput="renderizarVisaoDiariaCampo()" placeholder="Nome ou grua..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
                 </div>
             </div>
             <div class="text-xs text-slate-400">
-                Clique no colaborador para ajustar o dia ou criar escala.
+                Clique no colaborador para ajustar turno, frente ou grua do dia.
             </div>
         </div>
 
@@ -129,7 +138,71 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- ABA 2: ESCALA SEMANAL (7 DIAS)                            -->
+    <!-- ABA 2: FRENTES PRÓPRIAS & GRUAS (MÁQUINAS)                -->
+    <!-- ========================================================= -->
+    <div id="abaCampoEscalaFrentes" class="hidden space-y-5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
+                    <i class="fas fa-map-marked-alt text-emerald-400"></i> Distribuição por Frente Própria e Equipamento (Grua)
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    Visualizando a alocação para a data <strong id="campoFrentesDataLabel" class="text-emerald-300">-</strong>. Folguistas podem atuar em 1 ou 2 frentes no mesmo dia.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="date" id="campoFrentesDataRef" onchange="aoMudarDataFrentesCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                <button onclick="abrirModalAlocacaoBaseCampo()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-user-tag"></i> Configurar Fixo / Folguista
+                </button>
+            </div>
+        </div>
+
+        <!-- Seção A: Cards por Frente Própria -->
+        <div>
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-2.5 flex items-center gap-2">
+                <i class="fas fa-star"></i> Equipe Escalada por Frente Própria
+            </h4>
+            <div id="campoGridPorFrente" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Seção B: Mapa de Gruas (Quem está em cada máquina) -->
+        <div>
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-2.5 flex items-center gap-2">
+                <i class="fas fa-truck-loading"></i> Mapa de Máquinas — Operadores por Grua
+            </h4>
+            <div id="campoGridPorGrua" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+        </div>
+
+        <!-- Seção C: Tabela de Alocação Base (Fixo / Folguista) -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-id-badge text-blue-400"></i> Cadastro Base de Frentes & Gruas por Colaborador
+                </h4>
+                <input type="text" id="campoBuscaAlocacaoBase" oninput="renderizarTabelaAlocacaoBaseCampo()" placeholder="Filtrar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-56">
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-4 py-2.5">Colaborador</th>
+                            <th class="px-4 py-2.5">Função</th>
+                            <th class="px-4 py-2.5">Perfil</th>
+                            <th class="px-4 py-2.5">Frente Principal</th>
+                            <th class="px-4 py-2.5">2ª Frente (Folguista)</th>
+                            <th class="px-4 py-2.5">Grua Padrão</th>
+                            <th class="px-4 py-2.5 text-right">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="campoAlocacaoBaseTbody" class="divide-y divide-slate-800"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 3: ESCALA SEMANAL (7 DIAS)                            -->
     <!-- ========================================================= -->
     <div id="abaCampoEscalaSemanal" class="hidden space-y-4">
         <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -147,7 +220,10 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <input type="text" id="campoBuscaSemanal" oninput="renderizarEscalaSemanalCampo()" placeholder="Buscar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-48">
+                <input type="text" id="campoBuscaSemanal" oninput="renderizarEscalaSemanalCampo()" placeholder="Buscar colaborador..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-44">
+                <select id="campoFiltroFrenteSemanal" onchange="renderizarEscalaSemanalCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todas as Frentes</option>
+                </select>
                 <select id="campoFiltroFuncaoSemanal" onchange="renderizarEscalaSemanalCampo()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
                     <option value="">Todas as Funções</option>
                 </select>
@@ -172,17 +248,23 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- ABA 3: GRADE MENSAL                                       -->
+    <!-- ABA 4: GRADE MENSAL                                       -->
     <!-- ========================================================= -->
     <div id="abaCampoEscalaGrade" class="hidden space-y-4">
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Mês / Ano</label>
                 <input type="month" id="campoEscalaMesAno" onchange="carregarEscalaCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador</label>
-                <input type="text" id="campoEscalaBuscaGrade" oninput="renderizarGradeMensalCampo()" placeholder="Nome ou matrícula..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                <input type="text" id="campoEscalaBuscaGrade" oninput="renderizarGradeMensalCampo()" placeholder="Nome ou grua..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Frente Própria</label>
+                <select id="campoEscalaFiltroFrenteGrade" onchange="renderizarGradeMensalCampo()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="">Todas as Frentes</option>
+                </select>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Função</label>
@@ -207,7 +289,7 @@
             <div>
                 <label class="block text-xs font-semibold text-slate-400 mb-1">Ação ao Clicar no Dia</label>
                 <select id="campoEscalaPincel" class="w-full bg-slate-950 border border-emerald-600/60 rounded-lg px-3 py-2 text-sm text-emerald-300 font-semibold">
-                    <option value="MODAL">Abrir Modal (Editar)</option>
+                    <option value="MODAL">Abrir Modal (Turno/Frente/Grua)</option>
                     <option value="D|12h|06:00-18:00">D - Turno Dia (06h-18h)</option>
                     <option value="N|12h|18:00-06:00">N - Turno Noite (18h-06h)</option>
                     <option value="T|8h|07:30-16:50">T - Adm (07:30-16:50)</option>
@@ -231,12 +313,12 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- ABA 4: HISTÓRICO DE ALTERAÇÕES                            -->
+    <!-- ABA 5: HISTÓRICO DE ALTERAÇÕES (ESCALA + FRENTES/GRUAS)   -->
     <!-- ========================================================= -->
     <div id="abaCampoEscalaHistorico" class="hidden space-y-4">
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-                <h4 class="text-sm font-bold text-white"><i class="fas fa-history text-blue-400 mr-2"></i>Histórico de Alterações (Sincronizado com RH)</h4>
+                <h4 class="text-sm font-bold text-white"><i class="fas fa-history text-blue-400 mr-2"></i>Histórico Unificado (Escala RH + Alocação de Frentes e Gruas)</h4>
                 <button onclick="carregarHistoricoCampo()" class="text-xs text-blue-400 hover:text-blue-300 font-semibold">
                     <i class="fas fa-sync-alt mr-1"></i> Atualizar
                 </button>
@@ -248,8 +330,8 @@
                             <th class="px-4 py-3">Data/Hora</th>
                             <th class="px-4 py-3">Alterado Por</th>
                             <th class="px-4 py-3">Colaborador</th>
-                            <th class="px-4 py-3">Dia Escala</th>
-                            <th class="px-4 py-3">Ação</th>
+                            <th class="px-4 py-3">Data Ref.</th>
+                            <th class="px-4 py-3">Origem / Ação</th>
                             <th class="px-4 py-3">De &rarr; Para</th>
                             <th class="px-4 py-3">Observação</th>
                         </tr>
@@ -264,13 +346,13 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- MODAL 1: EDITAR DIA NA ESCALA                             -->
+<!-- MODAL 1: EDITAR DIA (TURNO RH + FRENTE/GRUA DO DIA)       -->
 <!-- ========================================================= -->
 <div id="modalDiaEscalaCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
         <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
             <h3 class="text-base font-bold text-white flex items-center gap-2">
-                <i class="fas fa-calendar-day text-emerald-400"></i> Ajustar Dia na Escala (RH)
+                <i class="fas fa-calendar-day text-emerald-400"></i> Ajustar Dia (Escala RH + Frente & Grua)
             </h3>
             <button onclick="fecharModalDiaCampo()" class="text-slate-400 hover:text-white text-xl">&times;</button>
         </div>
@@ -287,8 +369,9 @@
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status na Escala (RH)</label>
                     <select id="campoModalStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="MANTER">Manter status atual do RH</option>
                         <option value="D">D - Turno Dia</option>
                         <option value="N">N - Turno Noite</option>
                         <option value="T">T - Adm / Normal</option>
@@ -311,21 +394,100 @@
                 </div>
             </div>
 
+            <!-- Alocação Operacional do Dia (Frente + Grua) -->
+            <div class="bg-slate-950/70 border border-emerald-500/30 rounded-lg p-3.5 space-y-3">
+                <div class="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                    <i class="fas fa-truck-loading"></i> Alocação Operacional deste Dia (Sobrepõe o padrão se preenchido)
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Frente Própria (Principal do Dia)</label>
+                        <select id="campoModalFrenteDia" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">2ª Frente (Se Folguista nas 2 Frentes)</label>
+                        <select id="campoModalFrente2Dia" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"></select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Equipamento / Grua do Dia (Para Operadores)</label>
+                    <select id="campoModalGruaDia" class="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-1.5 text-xs text-amber-200 font-semibold"></select>
+                </div>
+            </div>
+
             <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo / Observação (Fica no Histórico do RH)</label>
-                <textarea id="campoModalObs" rows="2" placeholder="Ex: Cobertura de turno / troca operacional..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo / Observação (Fica no Histórico)</label>
+                <textarea id="campoModalObs" rows="2" placeholder="Ex: Folguista cobrindo Frente 1 e 2 / Operando Grua GSR0002..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
                 <button type="button" onclick="fecharModalDiaCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
-                <button type="button" onclick="salvarDiaEscalaCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">Salvar no RH</button>
+                <button type="button" onclick="salvarDiaEscalaCampo()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg">Salvar Alterações</button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- ========================================================= -->
-<!-- MODAL 2: CRIAR / CONFIGURAR NOVA ESCALA (RH INTEGRADO)    -->
+<!-- MODAL 2: ALOCAÇÃO BASE (FIXO/FOLGUISTA, FRENTE E GRUA)    -->
+<!-- ========================================================= -->
+<div id="modalAlocacaoBaseCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-user-tag text-blue-400"></i> Alocação Base (Fixo / Folguista, Frente e Grua)
+            </h3>
+            <button onclick="fecharModalAlocacaoBaseCampo()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Colaborador *</label>
+                <select id="campoBaseColabId" onchange="aoSelecionarColabAlocacaoBase()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Tipo de Atuação *</label>
+                    <select id="campoBaseTipoAtuacao" onchange="aoMudarTipoAtuacaoBase()" class="w-full bg-slate-950 border border-blue-500/40 rounded-lg px-3 py-2 text-sm text-blue-200 font-bold">
+                        <option value="FIXO">FIXO (Frente / Máquina Fixa)</option>
+                        <option value="FOLGUISTA">FOLGUISTA (Cobre 1 ou 2 Frentes)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Equipamento / Grua Padrão</label>
+                    <select id="campoBaseGrua" class="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-3 py-2 text-sm text-amber-200 font-semibold"></select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Frente Própria Principal</label>
+                    <select id="campoBaseFrente1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+                <div id="campoBoxBaseFrente2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">2ª Frente (Para Folguista)</label>
+                    <select id="campoBaseFrente2" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Observação (Auditoria)</label>
+                <input type="text" id="campoBaseObs" placeholder="Ex: Operador fixo da GSR0001 na Frente Própria 1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" onclick="fecharModalAlocacaoBaseCampo()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="button" onclick="salvarAlocacaoBaseCampo()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar Alocação
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 3: CRIAR / CONFIGURAR NOVA ESCALA (RH INTEGRADO)    -->
 <!-- ========================================================= -->
 <div id="modalNovaEscalaCampo" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
