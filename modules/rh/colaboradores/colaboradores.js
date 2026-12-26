@@ -74,7 +74,7 @@ window.camposBaseObrigatorios = [
     { key: 'funcao', id: 'colFuncao' },
     { key: 'setor_id', id: 'colSetorId' },
     { key: 'telefone', id: 'colTelefone' },
-    { key: 'endereco', id: 'colEndereco' },
+    { key: 'cidade', id: 'colCidade' },
     { key: 'aso_vencimento', id: 'colAsoVencimento' }
 ];
 
@@ -1309,15 +1309,17 @@ window.mascaraCEP = function(campo) {
 
 window.buscarCep = async function(cep) {
     let cepLimpo = cep.replace(/\D/g, '');
-    if(cepLimpo.length === 8) {
+    if (cepLimpo.length === 8) {
         try {
-            let res = await fetch(`[https://viacep.com.br/ws/$](https://viacep.com.br/ws/$){cepLimpo}/json/`);
+            let res = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
             let data = await res.json();
-            if(!data.erro) {
-                let enderecoCompleto = `${data.logradouro}, , ${data.bairro}, ${data.localidade} - ${data.uf}`;
-                document.getElementById('colEndereco').value = enderecoCompleto;
+            if (!data.erro) {
+                if (data.logradouro) document.getElementById('colLogradouro').value = data.logradouro;
+                if (data.bairro) document.getElementById('colBairro').value = data.bairro;
+                if (data.localidade) document.getElementById('colCidade').value = data.localidade;
+                if (data.uf) document.getElementById('colUf').value = data.uf;
             }
-        } catch(e) { console.log('Erro ao buscar CEP', e); }
+        } catch (e) { console.log('Erro ao buscar CEP', e); }
     }
 };
 
@@ -1549,7 +1551,9 @@ window.limparValidacaoVisualFicha = function() {
     const idsParaLimpar = [
         ...window.camposBaseObrigatorios.map(c => c.id),
         'colRg',
-        'colToxicologico'
+        'colToxicologico',
+        'colLogradouro',
+        'colCidade'
     ];
 
     idsParaLimpar.forEach(id => {
@@ -1617,7 +1621,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('tituloFicha').innerText = c.nome;
         document.getElementById('displayCargoHeader').innerText = c.funcao || 'Cargo não informado';
         document.getElementById('colCodFuncionarioDisplay').innerText = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : 'N/A';
-        document.getElementById('avatarPreviewRH').src = c.foto_url ? c.foto_url : `[https://ui-avatars.com/api/?name=$](https://ui-avatars.com/api/?name=$){encodeURIComponent(c.nome)}&background=1e293b&color=60a5fa&size=150`;
+        document.getElementById('avatarPreviewRH').src = c.foto_url ? c.foto_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(c.nome)}&background=1e293b&color=60a5fa&size=150`;
         
         document.getElementById('btnExcluirFicha').style.display = 'flex';
         const btnTransf = document.getElementById('btnTransferirFicha');
@@ -1668,7 +1672,11 @@ window.abrirFichaCompleta = async function(id = null) {
         
         document.getElementById('colCep').value = c.cep || '';
         if (c.cep) window.mascaraCEP(document.getElementById('colCep'));
-        document.getElementById('colEndereco').value = c.endereco || '';
+        document.getElementById('colLogradouro').value = c.logradouro || c.endereco || '';
+        document.getElementById('colNumero').value = c.numero || '';
+        document.getElementById('colBairro').value = c.bairro || '';
+        document.getElementById('colCidade').value = c.cidade || '';
+        document.getElementById('colUf').value = c.uf || '';
         
         document.getElementById('colEmailCorp').value = c.email_corp || '';
         document.getElementById('colEmailPessoal').value = c.email_pessoal || '';
@@ -1732,7 +1740,7 @@ window.abrirFichaCompleta = async function(id = null) {
     } else {
         document.getElementById('tituloFicha').innerText = 'Novo Colaborador';
         document.getElementById('displayCargoHeader').innerText = 'Função a definir';
-        document.getElementById('avatarPreviewRH').src = '[https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150](https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150)';
+        document.getElementById('avatarPreviewRH').src = 'https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150';
         
         document.getElementById('btnExcluirFicha').style.display = 'none';
         const btnTransf = document.getElementById('btnTransferirFicha');
@@ -1743,7 +1751,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colCodFuncionarioDisplay').innerText = String(proximoCod).padStart(4, '0');
         
         const campos = ['colCpf', 'colRg', 'colNome', 'colDataNascimento', 'colDataAdmissao', 
-                        'colFuncao', 'colTelefone', 'colSalario', 'colCep', 'colEndereco', 'colEmailCorp', 'colEmailPessoal',
+                        'colFuncao', 'colTelefone', 'colSalario', 'colCep', 'colLogradouro', 'colNumero', 'colBairro', 'colCidade', 'colUf', 'colEmailCorp', 'colEmailPessoal',
                         'colContatoEmergenciaNome', 'colContatoEmergenciaTel', 'colBanco', 'colAgencia', 'colConta', 'colChavePix',
                         'colCnhNumero', 'colCnhCategoria', 'colCnhVencimento', 'colExperiencia', 'colAsoVencimento', 'colToxicologico', 'colObservacoes',
                         'colVencimentoExperiencia', 'colDataDesligamento', 'colTipoDesligamento', 'colMotivoDesligamento'];
@@ -1796,7 +1804,7 @@ window.salvarColaboradorFicha = async function() {
     if (!duplicadoEncontrado && window.supabaseClient) {
         try {
             const { data: todosNomes } = await window.supabaseClient
-                .from('colaboradores')
+                .from('rh_colaboradores')
                 .select('id, nome, cod_funcionario, filial_id, status');
             if (todosNomes && Array.isArray(todosNomes)) {
                 duplicadoEncontrado = todosNomes.find(c => 
@@ -1839,6 +1847,19 @@ window.salvarColaboradorFicha = async function() {
         if(valorData) cursosVencimentosObj[nomeCurso] = valorData;
     });
 
+    const logradouroVal = getValue('colLogradouro').trim();
+    const numeroVal = getValue('colNumero').trim();
+    const bairroVal = getValue('colBairro').trim();
+    const cidadeVal = getValue('colCidade').trim();
+    const ufVal = getValue('colUf').trim();
+
+    const enderecoMontado = [
+        logradouroVal,
+        numeroVal ? `nº ${numeroVal}` : '',
+        bairroVal,
+        cidadeVal && ufVal ? `${cidadeVal} - ${ufVal}` : (cidadeVal || ufVal)
+    ].filter(Boolean).join(', ');
+
     let dados = {
         setor_id: getValue('colSetorId') ? parseInt(getValue('colSetorId')) : null,
         status: getValue('colStatus'),
@@ -1858,7 +1879,12 @@ window.salvarColaboradorFicha = async function() {
         telefone: getValue('colTelefone'),
         salario_base: window.parseMoeda(getValue('colSalario')),
         cep: getValue('colCep'),
-        endereco: getValue('colEndereco'),
+        logradouro: logradouroVal || null,
+        numero: numeroVal || null,
+        bairro: bairroVal || null,
+        cidade: cidadeVal || null,
+        uf: ufVal || null,
+        endereco: enderecoMontado || null,
         
         email_corp: getValue('colEmailCorp'),
         email_pessoal: getValue('colEmailPessoal'),
@@ -1902,7 +1928,6 @@ window.salvarColaboradorFicha = async function() {
         let docUrlsFinais = [...(window.dossieArquivosSalvos || [])];
 
         if (window.supabaseClient && (temFoto || temAsoArquivo || temChecklistPendente || temAvulsosPendentes)) {
-            // Pasta exclusiva do colaborador dentro do bucket rh_arquivos (ex: joaozinho/arquivo.pdf)
             const pastaColab = window.gerarPastaColaboradorStorage(nomeLimpo);
             const timestamp = Date.now();
             
@@ -1928,7 +1953,6 @@ window.salvarColaboradorFicha = async function() {
                 }
             }
 
-            // Upload dos arquivos categorizados do Checklist do Dossiê dentro da pasta do colaborador
             for (const docKey of chavesChecklistPendentes) {
                 const arquivos = window.dossieArquivosPendentes[docKey] || [];
                 for (let i = 0; i < arquivos.length; i++) {
@@ -1943,7 +1967,6 @@ window.salvarColaboradorFicha = async function() {
                 }
             }
 
-            // Upload dos arquivos avulsos dentro da pasta do colaborador
             for (let i = 0; i < (window.dossieAvulsosPendentes || []).length; i++) {
                 const file = window.dossieAvulsosPendentes[i];
                 const fileExt = file.name.split('.').pop();
@@ -1975,7 +1998,7 @@ window.salvarColaboradorFicha = async function() {
             await db.addColaborador(dados);
             if (modeloEscalaEscolhido && window.supabaseClient) {
                 const { data: recemCriado } = await window.supabaseClient
-                    .from('colaboradores')
+                    .from('rh_colaboradores')
                     .select('id')
                     .eq('nome', dados.nome)
                     .order('id', { ascending: false })
@@ -2247,6 +2270,7 @@ window.gerarHtmlFichaColaborador = function(colaboradores) {
             
             <div class="row">
                 <div class="col" style="flex:2"><span class="label">Endereço</span><span class="val">${c.endereco || '-'}</span></div>
+                <div class="col"><span class="label">Cidade / UF</span><span class="val">${c.cidade || '-'}${c.uf ? ' - ' + c.uf : ''}</span></div>
                 <div class="col"><span class="label">CEP</span><span class="val">${c.cep || '-'}</span></div>
             </div>
             <div class="row">
@@ -2356,6 +2380,7 @@ window.exportarExcelColaboradores = function(statusExportacao = 'todos') {
             "Nome do Colaborador": c.nome || "",
             "Cargo": c.funcao || "Função não informada",
             "Setor": getNomeSetor(c.setor_id),
+            "Cidade": c.cidade || "-",
             "Status": c.status || "Ativo",
             "Data de Admissão": formatarData(c.data_admissao),
             "Vencimento ASO": formatarData(c.aso_vencimento),
@@ -2364,18 +2389,19 @@ window.exportarExcelColaboradores = function(statusExportacao = 'todos') {
     });
 
     let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; 
-    csvContent += "Nome do Colaborador;Cargo;Setor;Status;Data de Admissao;Vencimento ASO;Vencimento Toxicologico\n"; 
+    csvContent += "Nome do Colaborador;Cargo;Setor;Cidade;Status;Data de Admissao;Vencimento ASO;Vencimento Toxicologico\n"; 
 
     dadosMapeados.forEach(row => {
         const nome = String(row["Nome do Colaborador"]).replace(/;/g, ",");
         const cargo = String(row["Cargo"]).replace(/;/g, ",");
         const setor = String(row["Setor"]).replace(/;/g, ",");
+        const cidade = String(row["Cidade"]).replace(/;/g, ",");
         const status = String(row["Status"]).replace(/;/g, ",");
         const admissao = String(row["Data de Admissão"]).replace(/;/g, ",");
         const aso = String(row["Vencimento ASO"]).replace(/;/g, ",");
         const tox = String(row["Vencimento Toxicológico"]).replace(/;/g, ",");
         
-        csvContent += `${nome};${cargo};${setor};${status};${admissao};${aso};${tox}\n`;
+        csvContent += `${nome};${cargo};${setor};${cidade};${status};${admissao};${aso};${tox}\n`;
     });
 
     const encodedUri = encodeURI(csvContent);
