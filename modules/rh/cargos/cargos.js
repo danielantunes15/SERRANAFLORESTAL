@@ -4,7 +4,11 @@ window.__rhCargosState = {
     cargos: [],
     setores: [],
     setoresMap: {},
-    contagemPorFuncao: {}
+    centrosCusto: [],
+    centrosCustoMap: {},
+    contagemPorFuncao: {},
+    colaboradoresPorCargoId: {},
+    colaboradoresPorFuncaoNorm: {}
 };
 
 function getSupabaseClientRHCargos() {
@@ -47,6 +51,7 @@ function normalizarNomeFuncaoCargoRH(str) {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .trim()
+        .replace(/\s+/g, ' ')
         .toUpperCase();
 }
 
@@ -56,6 +61,22 @@ function calcularRemuneracaoTotalCargoRH(salarioBase, periculosidade, insalubrid
     const percPeric = periculosidade ? (base * 0.30) : 0;
     const percInsal = (parseInt(insalubridadePerc, 10) || 0) > 0 ? (base * ((parseInt(insalubridadePerc, 10) || 0) / 100)) : 0;
     return base + adic + percPeric + percInsal;
+}
+
+function obterColaboradoresDoCargoRH(cargo) {
+    const { colaboradoresPorCargoId, colaboradoresPorFuncaoNorm } = window.__rhCargosState;
+    const porId = colaboradoresPorCargoId[String(cargo.id)] || [];
+    const porNome = colaboradoresPorFuncaoNorm[normalizarNomeFuncaoCargoRH(cargo.nome)] || [];
+
+    // Prioriza vínculo oficial por cargo_id e inclui legados ainda sem cargo_id pelo nome normalizado
+    const mapa = new Map();
+    porId.forEach(c => mapa.set(String(c.id), c));
+    porNome.forEach(c => {
+        if (!c.cargo_id && !mapa.has(String(c.id))) {
+            mapa.set(String(c.id), c);
+        }
+    });
+    return Array.from(mapa.values());
 }
 
 // ==================== INICIALIZAÇÃO ====================
@@ -90,23 +111,54 @@ window.carregarCargosRH = async function() {
         window.__rhCargosState.setoresMap = setoresMap;
         preencherSelectsSetorCargoRH(setores);
 
-        // 2. Carrega contagem de colaboradores ativos por função
-        let qColabs = client.from('colaboradores').select('id, funcao, status, ativo, data_desligamento');
+        // 2. Carrega Centros de Custo
+        let qCC = client.from('centro_custo').select('id, codigo, nome, filial_id').eq('status', 'Ativo').order('codigo', { ascending: true });
+        if (filialId !== null) qCC = qCC.eq('filial_id', filialId);
+        const { data: ccData } = await qCC;
+
+        const centrosCusto = ccData || [];
+        const centrosCustoMap = {};
+        centrosCusto.forEach(cc => { centrosCustoMap[String(cc.id)] = `[${cc.codigo}] ${cc.nome}`; });
+        window.__rhCargosState.centrosCusto = centrosCusto;
+        window.__rhCargosState.centrosCustoMap = centrosCustoMap;
+        preencherSelectCentroCustoCargoRH(centrosCusto);
+
+        // 3. Carrega colaboradores ativos de rh_colaboradores
+        let qColabs = client
+            .from('rh_colaboradores')
+            .select('id, cod_funcionario, nome, funcao, cargo_id, salario_base, setor_id, status, data_desligamento')
+            .order('nome', { ascending: true });
         if (filialId !== null) qColabs = qColabs.eq('filial_id', filialId);
         const { data: colabsData } = await qColabs;
 
         const contagem = {};
+        const porCargoId = {};
+        const porFuncaoNorm = {};
+
         (colabsData || []).forEach(c => {
-            if (c.ativo === false || c.data_desligamento) return;
+            if (c.data_desligamento) return;
             const st = normalizarNomeFuncaoCargoRH(c.status || 'ATIVO');
             if (st.includes('INATIVO') || st.includes('DESLIGADO') || st.includes('DEMITIDO')) return;
-            const key = normalizarNomeFuncaoCargoRH(c.funcao);
-            if (!key) return;
-            contagem[key] = (contagem[key] || 0) + 1;
-        });
-        window.__rhCargosState.contagemPorFuncao = contagem;
 
-        // 3. Carrega Cargos
+            if (c.cargo_id) {
+                const cid = String(c.cargo_id);
+                if (!porCargoId[cid]) porCargoId[cid] = [];
+                porCargoId[cid].push(c);
+            }
+
+            const key = normalizarNomeFuncaoCargoRH(c.funcao);
+            if (key) {
+                contagem[key] = (contagem[key] || 0) + 1;
+                if (!porFuncaoNorm[key]) porFuncaoNorm[key] = [];
+                porFuncaoNorm[key].push(c);
+            }
+        });
+
+        window.__rhCargosState.contagemPorFuncao = contagem;
+        window.__rhCargosState.colaboradoresPorCargoId = porCargoId;
+        window.__rhCargosState.colaboradoresPorFuncaoNorm = porFuncaoNorm;
+
+        // 4. Carrega Cargos
         let qCargos = client.from('rh_cargos').select('*').order('nome', { ascending: true });
         if (filialId !== null) qCargos = qCargos.or(`filial_id.eq.${filialId},filial_id.is.null`);
         const { data: cargosData, error } = await qCargos;
@@ -142,9 +194,27 @@ function preencherSelectsSetorCargoRH(setores) {
     }
 }
 
+function preencherSelectCentroCustoCargoRH(centrosCusto) {
+    const selCC = document.getElementById('rhCargoCentroCusto');
+    if (!selCC) return;
+    const atual = selCC.value;
+    selCC.innerHTML = '<option value="">Sem centro de custo fixo</option>' +
+        centrosCusto.map(cc => `<option value="${cc.id}">[${cc.codigo}] ${cc.nome}</option>`).join('');
+    selCC.value = atual;
+}
+
+function preencherSelectCargoSuperiorRH(cargoAtualId = null) {
+    const selSup = document.getElementById('rhCargoSuperior');
+    if (!selSup) return;
+    const ativos = (window.__rhCargosState.cargos || [])
+        .filter(c => c.status === 'Ativo' && String(c.id) !== String(cargoAtualId));
+    selSup.innerHTML = '<option value="">Nenhum (Topo da Hierarquia)</option>' +
+        ativos.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+}
+
 // ==================== KPIS E RENDERIZAÇÃO ====================
 function atualizarKPIsCargosRH() {
-    const { cargos, contagemPorFuncao } = window.__rhCargosState;
+    const { cargos } = window.__rhCargosState;
     const ativos = cargos.filter(c => c.status === 'Ativo');
 
     let somaBase = 0;
@@ -154,7 +224,7 @@ function atualizarKPIsCargosRH() {
     ativos.forEach(c => {
         const base = parseFloat(c.salario_base) || 0;
         const total = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
-        const qtd = contagemPorFuncao[normalizarNomeFuncaoCargoRH(c.nome)] || 0;
+        const qtd = obterColaboradoresDoCargoRH(c).length;
 
         somaBase += base;
         totalColabsVinculados += qtd;
@@ -194,7 +264,7 @@ window.renderizarTabelaCargosRH = function() {
     if (!tbody) return;
 
     const filtrados = getCargosFiltradosRH();
-    const { setoresMap, contagemPorFuncao } = window.__rhCargosState;
+    const { setoresMap, centrosCustoMap } = window.__rhCargosState;
 
     if (filtrados.length === 0) {
         tbody.innerHTML = '<tr><td colspan="10" class="p-8 text-center text-slate-400">Nenhum cargo encontrado. Clique em "Novo Cargo / Função" para cadastrar.</td></tr>';
@@ -203,8 +273,9 @@ window.renderizarTabelaCargosRH = function() {
 
     tbody.innerHTML = filtrados.map(c => {
         const setorNome = c.setor_id ? (setoresMap[String(c.setor_id)] || '-') : 'Geral';
+        const ccNome = c.centro_custo_id ? (centrosCustoMap[String(c.centro_custo_id)] || '') : '';
         const remunTotal = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
-        const qtdColabs = contagemPorFuncao[normalizarNomeFuncaoCargoRH(c.nome)] || 0;
+        const qtdColabs = obterColaboradoresDoCargoRH(c).length;
 
         const badgesAdic = [];
         if (c.adicional_periculosidade) badgesAdic.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Peric. 30%</span>');
@@ -224,6 +295,7 @@ window.renderizarTabelaCargosRH = function() {
             <td class="px-4 py-3">
                 <div class="text-slate-200 font-semibold">${setorNome}</div>
                 <div class="text-[10px] text-slate-400">${c.nivel_hierarquico || '-'}</div>
+                ${ccNome ? `<div class="text-[10px] text-sky-400">${ccNome}</div>` : ''}
             </td>
             <td class="px-4 py-3 text-center text-sky-300 font-bold">${c.carga_horaria_semanal || 42}h/sem</td>
             <td class="px-4 py-3 text-right text-slate-200 font-semibold">${formatarMoedaBRLCargoRH(c.salario_base)}</td>
@@ -234,7 +306,9 @@ window.renderizarTabelaCargosRH = function() {
             </td>
             <td class="px-4 py-3 text-right text-emerald-300 font-extrabold">${formatarMoedaBRLCargoRH(remunTotal)}</td>
             <td class="px-4 py-3 text-center">
-                <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-white font-bold">${qtdColabs}</span>
+                <button onclick="abrirModalEfetivoCargoRH(${c.id})" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-purple-600/30 border border-slate-700 hover:border-purple-400 text-white font-bold transition cursor-pointer" title="Clique para ver os colaboradores vinculados">
+                    ${qtdColabs}
+                </button>
             </td>
             <td class="px-4 py-3 text-center">${badgeStatus}</td>
             <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
@@ -247,6 +321,60 @@ window.renderizarTabelaCargosRH = function() {
             </td>
         </tr>`;
     }).join('');
+};
+
+// ==================== MODAL: EFETIVO DO CARGO ====================
+window.abrirModalEfetivoCargoRH = function(cargoId) {
+    const cargo = (window.__rhCargosState.cargos || []).find(c => String(c.id) === String(cargoId));
+    if (!cargo) return;
+
+    const colabs = obterColaboradoresDoCargoRH(cargo);
+    const { setoresMap } = window.__rhCargosState;
+    const pisoCargo = parseFloat(cargo.salario_base) || 0;
+
+    document.getElementById('modalEfetivoCargoTitulo').innerHTML =
+        `<i class="fas fa-users text-purple-400"></i> Efetivo: ${cargo.nome}`;
+    document.getElementById('modalEfetivoCargoSubtitulo').textContent =
+        `Salário Base do Cargo: ${formatarMoedaBRLCargoRH(pisoCargo)} • Carga Horária: ${cargo.carga_horaria_semanal || 42}h/sem`;
+
+    const tbody = document.getElementById('tbodyEfetivoCargoRH');
+    if (colabs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-slate-400">Nenhum colaborador ativo vinculado a este cargo.</td></tr>';
+    } else {
+        tbody.innerHTML = colabs.map(col => {
+            const mat = col.cod_funcionario ? String(col.cod_funcionario).padStart(4, '0') : '-';
+            const setor = col.setor_id ? (setoresMap[String(col.setor_id)] || '-') : '-';
+            const salAtual = parseFloat(col.salario_base) || 0;
+
+            let badgeComp = '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">Alinhado</span>';
+            if (pisoCargo > 0 && Math.abs(salAtual - pisoCargo) > 0.01) {
+                badgeComp = salAtual < pisoCargo
+                    ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30 text-[10px] font-bold">Abaixo do Piso</span>'
+                    : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Acima do Piso</span>';
+            }
+
+            return `<tr class="hover:bg-slate-800/40">
+                <td class="px-3 py-2.5 font-mono text-sky-400 font-bold">${mat}</td>
+                <td class="px-3 py-2.5 text-white font-semibold">${col.nome}</td>
+                <td class="px-3 py-2.5 text-slate-300">${setor}</td>
+                <td class="px-3 py-2.5 text-right text-slate-200 font-semibold">${formatarMoedaBRLCargoRH(salAtual)}</td>
+                <td class="px-3 py-2.5 text-center">${badgeComp}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    document.getElementById('modalEfetivoCargoResumo').textContent =
+        `Total de colaboradores ativos neste cargo: ${colabs.length}`;
+
+    const modal = document.getElementById('modalEfetivoCargoRH');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+};
+
+window.fecharModalEfetivoCargoRH = function() {
+    const modal = document.getElementById('modalEfetivoCargoRH');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
 };
 
 // ==================== MODAL CRUD ====================
@@ -271,6 +399,8 @@ window.abrirModalCargoRH = function(id = null) {
     document.getElementById('rhCargoInsalubridade').value = '0';
     document.getElementById('rhCargoPericulosidade').checked = false;
 
+    preencherSelectCargoSuperiorRH(id);
+
     const titulo = document.getElementById('rhCargoModalTitulo');
 
     if (id) {
@@ -282,6 +412,8 @@ window.abrirModalCargoRH = function(id = null) {
             document.getElementById('rhCargoCbo').value = cargo.cbo || '';
             document.getElementById('rhCargoNivel').value = cargo.nivel_hierarquico || 'Operacional';
             document.getElementById('rhCargoSetor').value = cargo.setor_id || '';
+            document.getElementById('rhCargoCentroCusto').value = cargo.centro_custo_id || '';
+            document.getElementById('rhCargoSuperior').value = cargo.cargo_superior_id || '';
             document.getElementById('rhCargoStatus').value = cargo.status || 'Ativo';
             document.getElementById('rhCargoSalarioBase').value = cargo.salario_base ?? '';
             document.getElementById('rhCargoAdicionalFuncao').value = cargo.adicional_funcao ?? '';
@@ -325,6 +457,8 @@ window.salvarCargoRH = async function(event) {
     }
 
     const setorVal = document.getElementById('rhCargoSetor').value;
+    const ccVal = document.getElementById('rhCargoCentroCusto').value;
+    const supVal = document.getElementById('rhCargoSuperior').value;
     const usuario = getUsuarioLogadoNomeRHCargos();
     const agora = new Date().toISOString();
 
@@ -333,6 +467,8 @@ window.salvarCargoRH = async function(event) {
         nome: nome,
         cbo: (document.getElementById('rhCargoCbo').value || '').trim() || null,
         setor_id: setorVal ? parseInt(setorVal, 10) : null,
+        centro_custo_id: ccVal ? parseInt(ccVal, 10) : null,
+        cargo_superior_id: supVal ? parseInt(supVal, 10) : null,
         nivel_hierarquico: document.getElementById('rhCargoNivel').value || 'Operacional',
         salario_base: salarioBase,
         adicional_periculosidade: document.getElementById('rhCargoPericulosidade').checked,
@@ -362,7 +498,7 @@ window.salvarCargoRH = async function(event) {
         await window.carregarCargosRH();
 
         if (typeof Swal !== 'undefined') {
-            Swal.fire('Sucesso!', `Cargo "${nome}" salvo com sucesso.`, 'success');
+            Swal.fire('Sucesso!', `Cargo "${nome}" salvo e sincronizado com sucesso.`, 'success');
         }
     } catch (err) {
         console.error('[RH Cargos] Erro ao salvar:', err);
@@ -406,7 +542,7 @@ window.exportarCargosRHExcel = function() {
         return;
     }
 
-    const { setoresMap, contagemPorFuncao } = window.__rhCargosState;
+    const { setoresMap, centrosCustoMap } = window.__rhCargosState;
 
     let html = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -423,12 +559,13 @@ window.exportarCargosRHExcel = function() {
     </head>
     <body>
         <table>
-            <tr><td colspan="12" class="title">SERRANALOG FLORESTAL — ESTRUTURA DE CARGOS E SALÁRIOS (RH)</td></tr>
+            <tr><td colspan="13" class="title">SERRANALOG FLORESTAL — ESTRUTURA DE CARGOS E SALÁRIOS (RH)</td></tr>
             <tr>
                 <th class="header">Cargo / Função</th>
                 <th class="header">CBO</th>
                 <th class="header">Nível</th>
                 <th class="header">Setor</th>
+                <th class="header">Centro de Custo</th>
                 <th class="header">Carga Horária</th>
                 <th class="header">Salário Base</th>
                 <th class="header">Periculosidade</th>
@@ -442,14 +579,16 @@ window.exportarCargosRHExcel = function() {
 
     filtrados.forEach(c => {
         const setorNome = c.setor_id ? (setoresMap[String(c.setor_id)] || '-') : 'Geral';
+        const ccNome = c.centro_custo_id ? (centrosCustoMap[String(c.centro_custo_id)] || '-') : '-';
         const remunTotal = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
-        const qtd = contagemPorFuncao[normalizarNomeFuncaoCargoRH(c.nome)] || 0;
+        const qtd = obterColaboradoresDoCargoRH(c).length;
 
         html += `<tr>
             <td><strong>${c.nome || ''}</strong></td>
             <td class="center">${c.cbo || '-'}</td>
             <td>${c.nivel_hierarquico || '-'}</td>
             <td>${setorNome}</td>
+            <td>${ccNome}</td>
             <td class="center">${c.carga_horaria_semanal || 42}h/sem</td>
             <td class="num">${formatarMoedaBRLCargoRH(c.salario_base)}</td>
             <td class="center">${c.adicional_periculosidade ? '30%' : 'Não'}</td>

@@ -8,7 +8,7 @@
                 Gestão de Cargos, Funções e Salários (RH)
             </h2>
             <p class="text-xs md:text-sm text-slate-400 mt-1">
-                Cadastro de estrutura salarial, CBO, adicionais (periculosidade/insalubridade), carga horária semanal e requisitos por função.
+                Cadastro oficial de cargos, organograma, centro de custo, estrutura salarial, CBO, adicionais e requisitos por função.
             </p>
         </div>
 
@@ -81,7 +81,12 @@
                 <option value="Operacional">Operacional</option>
                 <option value="Técnico / Manutenção">Técnico / Manutenção</option>
                 <option value="Administrativo">Administrativo</option>
+                <option value="Supervisor">Supervisor</option>
+                <option value="Coordenador">Coordenador</option>
                 <option value="Liderança / Supervisão">Liderança / Supervisão</option>
+                <option value="Gerência de Setor">Gerência de Setor</option>
+                <option value="Gerência Comercial">Gerência Comercial</option>
+                <option value="Gerência Executiva">Gerência Executiva</option>
                 <option value="Gerência / Diretoria">Gerência / Diretoria</option>
             </select>
         </div>
@@ -109,7 +114,7 @@
                     <tr>
                         <th class="px-4 py-3">Cargo / Função</th>
                         <th class="px-4 py-3">CBO</th>
-                        <th class="px-4 py-3">Setor / Nível</th>
+                        <th class="px-4 py-3">Setor / Nível / CC</th>
                         <th class="px-4 py-3 text-center">Carga Horária</th>
                         <th class="px-4 py-3 text-right">Salário Base</th>
                         <th class="px-4 py-3 text-center">Adicionais</th>
@@ -144,7 +149,7 @@
         <form id="formCargoRH" onsubmit="salvarCargoRH(event)" class="p-5 space-y-4 overflow-y-auto flex-1">
             <input type="hidden" id="rhCargoId">
 
-            <!-- Bloco 1: Identificação -->
+            <!-- Bloco 1: Identificação e Organograma -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div class="md:col-span-2">
                     <label class="block text-xs font-semibold text-slate-400 mb-1">Nome do Cargo / Função *</label>
@@ -163,7 +168,12 @@
                         <option value="Operacional">Operacional</option>
                         <option value="Técnico / Manutenção">Técnico / Manutenção</option>
                         <option value="Administrativo">Administrativo</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Coordenador">Coordenador</option>
                         <option value="Liderança / Supervisão">Liderança / Supervisão</option>
+                        <option value="Gerência de Setor">Gerência de Setor</option>
+                        <option value="Gerência Comercial">Gerência Comercial</option>
+                        <option value="Gerência Executiva">Gerência Executiva</option>
                         <option value="Gerência / Diretoria">Gerência / Diretoria</option>
                     </select>
                 </div>
@@ -178,6 +188,21 @@
                     <select id="rhCargoStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
                         <option value="Ativo">Ativo</option>
                         <option value="Inativo">Inativo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-blue-400 mb-1">Centro de Custo (Apropriação)</label>
+                    <select id="rhCargoCentroCusto" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="">Sem centro de custo fixo</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-blue-400 mb-1">Reporta a (Cargo Superior)</label>
+                    <select id="rhCargoSuperior" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="">Nenhum (Topo da Hierarquia)</option>
                     </select>
                 </div>
             </div>
@@ -270,5 +295,46 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: VISUALIZAR EFETIVO VINCULADO AO CARGO              -->
+<!-- ========================================================= -->
+<div id="modalEfetivoCargoRH" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-4xl w-full shadow-2xl overflow-hidden max-h-[88vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <div>
+                <h3 id="modalEfetivoCargoTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-users text-purple-400"></i> Efetivo do Cargo
+                </h3>
+                <p id="modalEfetivoCargoSubtitulo" class="text-xs text-slate-400 mt-0.5"></p>
+            </div>
+            <button onclick="fecharModalEfetivoCargoRH()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <div class="p-4 overflow-y-auto flex-1">
+            <div class="overflow-x-auto border border-slate-800 rounded-lg">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                        <tr>
+                            <th class="px-3 py-2.5">Matrícula</th>
+                            <th class="px-3 py-2.5">Colaborador</th>
+                            <th class="px-3 py-2.5">Setor</th>
+                            <th class="px-3 py-2.5 text-right">Salário Atual</th>
+                            <th class="px-3 py-2.5 text-center">Comparativo c/ Piso</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyEfetivoCargoRH" class="divide-y divide-slate-800">
+                        <tr><td colspan="5" class="p-6 text-center text-slate-400">Carregando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between px-5 py-3 border-t border-slate-800 bg-slate-950/60">
+            <span id="modalEfetivoCargoResumo" class="text-xs text-slate-400"></span>
+            <button type="button" onclick="fecharModalEfetivoCargoRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg">Fechar</button>
+        </div>
     </div>
 </div>

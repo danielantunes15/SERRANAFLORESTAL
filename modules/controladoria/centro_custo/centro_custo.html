@@ -1,167 +1,604 @@
 <style>
-    .ctrl-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; overflow-x: auto; align-items: center; }
-    .ctrl-tab-btn { background: transparent; border: none; color: #94a3b8; font-weight: 600; padding: 10px 20px; border-radius: 8px; cursor: pointer; transition: all 0.3s ease; white-space: nowrap; }
-    .ctrl-tab-btn:hover { background: rgba(255,255,255,0.05); color: #f8fafc; }
-    .ctrl-tab-btn.active { background: #3b82f6; color: #fff; box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.4); }
-    .ctrl-tab-content { display: none; }
-    .ctrl-tab-content.active { display: block; animation: fadeIn 0.3s ease-in-out; }
-    .divider-vertical { width: 2px; height: 30px; background: rgba(255,255,255,0.1); border-radius: 2px; margin: 0 5px; }
+    .ctrl-panel {
+        padding: 20px;
+        background: var(--bg-panel);
+        border-radius: 10px;
+        border: 1px solid var(--border-dim);
+    }
+    .ctrl-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .ctrl-title {
+        color: #f8fafc;
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .ctrl-subtitle {
+        color: #94a3b8;
+        font-size: 0.82rem;
+        margin: 4px 0 0 0;
+    }
+    .ctrl-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+    .ctrl-kpi-card {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .ctrl-kpi-label {
+        color: #94a3b8;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-weight: 600;
+    }
+    .ctrl-kpi-value {
+        color: #f8fafc;
+        font-size: 1.3rem;
+        font-weight: 700;
+        margin-top: 4px;
+    }
+    .ctrl-kpi-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.05rem;
+        flex-shrink: 0;
+    }
+    .ctrl-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 18px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding-bottom: 10px;
+        overflow-x: auto;
+        align-items: center;
+    }
+    .ctrl-tab-group-label {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #64748b;
+        font-weight: 700;
+        padding: 0 6px;
+        white-space: nowrap;
+    }
+    .ctrl-tab-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: #94a3b8;
+        font-weight: 600;
+        font-size: 0.85rem;
+        padding: 9px 15px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .ctrl-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+    }
+    .ctrl-tab-btn.active {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: rgba(96, 165, 250, 0.4);
+        box-shadow: 0 4px 10px -2px rgba(37, 99, 235, 0.45);
+    }
+    .ctrl-tab-content {
+        display: none;
+    }
+    .ctrl-tab-content.active {
+        display: block;
+        animation: ctrlFadeIn 0.2s ease-in-out;
+    }
+    @keyframes ctrlFadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .divider-vertical {
+        width: 1px;
+        height: 26px;
+        background: rgba(255, 255, 255, 0.12);
+        margin: 0 6px;
+        flex-shrink: 0;
+    }
+    .ctrl-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .ctrl-filters {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        flex: 1;
+        min-width: 240px;
+    }
+    .ctrl-search-box {
+        position: relative;
+        flex: 1;
+        max-width: 340px;
+        min-width: 200px;
+    }
+    .ctrl-search-box i {
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        font-size: 0.85rem;
+    }
+    .ctrl-search-input {
+        width: 100%;
+        padding: 8px 12px 8px 34px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        color: #f8fafc;
+        font-size: 0.85rem;
+        outline: none;
+    }
+    .ctrl-search-input:focus {
+        border-color: #3b82f6;
+    }
+    .ctrl-status-select {
+        padding: 8px 12px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        color: #e2e8f0;
+        font-size: 0.85rem;
+        outline: none;
+        cursor: pointer;
+    }
+    .ctrl-count-badge {
+        font-size: 0.78rem;
+        color: #94a3b8;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 5px 10px;
+        border-radius: 6px;
+        white-space: nowrap;
+    }
+    .ctrl-table-wrap {
+        overflow-x: auto;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 8px;
+    }
+    .ctrl-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        color: #cbd5e1;
+        font-size: 0.88rem;
+    }
+    .ctrl-table thead tr {
+        background: rgba(15, 23, 42, 0.9);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .ctrl-table th {
+        padding: 11px 12px;
+        font-weight: 600;
+        color: #94a3b8;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        white-space: nowrap;
+    }
+    .ctrl-table tbody tr.ctrl-row {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        transition: background 0.15s ease;
+    }
+    .ctrl-table tbody tr.ctrl-row:hover {
+        background: rgba(255, 255, 255, 0.03);
+    }
+    .ctrl-table tbody tr.ctrl-row-inativo {
+        opacity: 0.58;
+    }
+    .ctrl-table td {
+        padding: 11px 12px;
+        vertical-align: middle;
+    }
+    .ctrl-group-row td {
+        background: rgba(15, 23, 42, 0.95);
+        border-bottom: 2px solid #2563eb;
+        padding: 11px 14px;
+        font-weight: 700;
+        color: #38bdf8;
+        font-size: 0.95rem;
+        letter-spacing: 0.4px;
+    }
+    .ctrl-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .ctrl-badge-ativo {
+        background: rgba(34, 197, 94, 0.16);
+        color: #4ade80;
+        border: 1px solid rgba(34, 197, 94, 0.3);
+    }
+    .ctrl-badge-inativo {
+        background: rgba(239, 68, 68, 0.16);
+        color: #f87171;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    .ctrl-badge-manutencao {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fbbf24;
+        border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .ctrl-code-pill {
+        font-family: monospace;
+        font-weight: 700;
+        font-size: 0.84rem;
+        padding: 3px 8px;
+        border-radius: 5px;
+        background: rgba(59, 130, 246, 0.12);
+        color: #60a5fa;
+        display: inline-block;
+    }
+    .ctrl-action-btn {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        padding: 5px 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        margin: 0 2px;
+    }
+    .ctrl-action-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+    .ctrl-subtext {
+        display: block;
+        color: #64748b;
+        font-size: 0.76rem;
+        margin-top: 2px;
+    }
+    .ctrl-input-upper {
+        text-transform: uppercase;
+    }
 </style>
 
-<div class="content-panel" style="padding: 20px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-dim);">
-    
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-        <h2 style="color: #f8fafc; margin: 0;"><i class="fas fa-sitemap" style="color: #3b82f6; margin-right: 10px;"></i>Gestão Corporativa e Custos</h2>
-    </div>
+<div class="content-panel ctrl-panel">
 
-    <div class="ctrl-tabs">
-        <button class="ctrl-tab-btn active" onclick="switchTabControladoria('tab-cc', this)"><i class="fas fa-building" style="margin-right: 5px;"></i> Centros de Custo</button>
-        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-obj', this)"><i class="fas fa-tags" style="margin-right: 5px;"></i> Objetos de Custo</button>
-        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-ativ', this)"><i class="fas fa-project-diagram" style="margin-right: 5px;"></i> Atividades / Processos</button>
-        
-        <div class="divider-vertical"></div>
-        
-        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-setores', this)"><i class="fas fa-network-wired" style="margin-right: 5px;"></i> Setores Corporativos</button>
-        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-cargos', this)"><i class="fas fa-user-tie" style="margin-right: 5px;"></i> Cargos & Organograma</button>
-        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-responsaveis', this)"><i class="fas fa-user-check" style="margin-right: 5px;"></i> Gestores e Responsáveis</button>
-    </div>
-
-    <div id="tab-cc" class="ctrl-tab-content active">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-blue" onclick="abrirModalCentroCusto()">+ Novo Centro de Custo</button>
+    <div class="ctrl-header">
+        <div>
+            <h2 class="ctrl-title">
+                <i class="fas fa-sitemap" style="color: #3b82f6;"></i>
+                Gestão Corporativa e Custos
+            </h2>
+            <p class="ctrl-subtitle">Estrutura de apropriação de custos, orçamento por centro e organograma por filial.</p>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+    </div>
+
+    <!-- CARDS DE RESUMO (KPIs) -->
+    <div class="ctrl-kpi-grid">
+        <div class="ctrl-kpi-card">
+            <div>
+                <div class="ctrl-kpi-label">Centros de Custo Ativos</div>
+                <div class="ctrl-kpi-value" id="kpiTotalCC">0</div>
+            </div>
+            <div class="ctrl-kpi-icon" style="background: rgba(59,130,246,0.15); color: #60a5fa;">
+                <i class="fas fa-building"></i>
+            </div>
+        </div>
+        <div class="ctrl-kpi-card">
+            <div>
+                <div class="ctrl-kpi-label">Orçamento Mensal (Budget)</div>
+                <div class="ctrl-kpi-value" id="kpiBudgetTotal" style="color: #4ade80;">R$ 0,00</div>
+            </div>
+            <div class="ctrl-kpi-icon" style="background: rgba(34,197,94,0.15); color: #4ade80;">
+                <i class="fas fa-wallet"></i>
+            </div>
+        </div>
+        <div class="ctrl-kpi-card">
+            <div>
+                <div class="ctrl-kpi-label">Objetos de Custo Ativos</div>
+                <div class="ctrl-kpi-value" id="kpiTotalObj">0</div>
+            </div>
+            <div class="ctrl-kpi-icon" style="background: rgba(139,92,246,0.15); color: #c084fc;">
+                <i class="fas fa-tags"></i>
+            </div>
+        </div>
+        <div class="ctrl-kpi-card">
+            <div>
+                <div class="ctrl-kpi-label">Setores / Cargos Ativos</div>
+                <div class="ctrl-kpi-value" id="kpiSetoresCargos">0 / 0</div>
+            </div>
+            <div class="ctrl-kpi-icon" style="background: rgba(245,158,11,0.15); color: #fbbf24;">
+                <i class="fas fa-network-wired"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABAS SEPARADAS POR DOMÍNIO -->
+    <div class="ctrl-tabs">
+        <span class="ctrl-tab-group-label">Custos</span>
+        <button class="ctrl-tab-btn active" onclick="switchTabControladoria('tab-cc', this)">
+            <i class="fas fa-building"></i> Centros de Custo
+        </button>
+        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-obj', this)">
+            <i class="fas fa-tags"></i> Objetos de Custo
+        </button>
+        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-ativ', this)">
+            <i class="fas fa-project-diagram"></i> Atividades / Processos
+        </button>
+
+        <div class="divider-vertical"></div>
+
+        <span class="ctrl-tab-group-label">Estrutura</span>
+        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-setores', this)">
+            <i class="fas fa-network-wired"></i> Setores Corporativos
+        </button>
+        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-cargos', this)">
+            <i class="fas fa-user-tie"></i> Cargos & Organograma
+        </button>
+        <button class="ctrl-tab-btn" onclick="switchTabControladoria('tab-responsaveis', this)">
+            <i class="fas fa-user-check"></i> Gestores e Responsáveis
+        </button>
+    </div>
+
+    <!-- ==================== ABA 1: CENTROS DE CUSTO ==================== -->
+    <div id="tab-cc" class="ctrl-tab-content active">
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaCC" class="ctrl-search-input" placeholder="Buscar por código, nome ou gestor..." oninput="renderizarCentrosCusto()">
+                </div>
+                <select id="filtroStatusCC" class="ctrl-status-select" onchange="renderizarCentrosCusto()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorCC">0 registros</span>
+            </div>
+            <button class="btn-primary-blue" onclick="abrirModalCentroCusto()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Novo Centro de Custo
+            </button>
+        </div>
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Código</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial Vinculada</th>
-                        <th style="padding: 12px; font-weight: 600;">Nome do Centro de Custo</th>
-                        <th style="padding: 12px; font-weight: 600;">Descrição</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th style="width: 130px;">Código</th>
+                        <th>Centro de Custo</th>
+                        <th>Gestor Responsável</th>
+                        <th style="text-align: right;">Orçamento Mensal</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyCentrosCusto">
-                    <tr><td colspan="6" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="6" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
+    <!-- ==================== ABA 2: OBJETOS DE CUSTO ==================== -->
     <div id="tab-obj" class="ctrl-tab-content">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-blue" style="background: #8b5cf6;" onclick="abrirModalObjetoCusto()">+ Novo Objeto de Custo</button>
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaObj" class="ctrl-search-input" placeholder="Buscar por código, placa, nome ou tipo..." oninput="renderizarObjetosCusto()">
+                </div>
+                <select id="filtroStatusObj" class="ctrl-status-select" onchange="renderizarObjetosCusto()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Manutenção">Em Manutenção</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorObj">0 registros</span>
+            </div>
+            <button class="btn-primary-blue" style="background: #7c3aed;" onclick="abrirModalObjetoCusto()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Novo Objeto de Custo
+            </button>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Código/Placa</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial Vinculada</th>
-                        <th style="padding: 12px; font-weight: 600;">Nome do Objeto</th>
-                        <th style="padding: 12px; font-weight: 600;">Tipo</th>
-                        <th style="padding: 12px; font-weight: 600;">Centro de Custo (Pai)</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th style="width: 140px;">Código / Placa</th>
+                        <th>Objeto de Custo</th>
+                        <th>Tipo</th>
+                        <th>Centro de Custo (Pai)</th>
+                        <th style="width: 120px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyObjetosCusto">
-                    <tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="6" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
+    <!-- ==================== ABA 3: ATIVIDADES / PROCESSOS ==================== -->
     <div id="tab-ativ" class="ctrl-tab-content">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-green" onclick="abrirModalAtividade()">+ Nova Atividade</button>
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaAtiv" class="ctrl-search-input" placeholder="Buscar por código, atividade ou objeto..." oninput="renderizarAtividades()">
+                </div>
+                <select id="filtroStatusAtiv" class="ctrl-status-select" onchange="renderizarAtividades()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorAtiv">0 registros</span>
+            </div>
+            <button class="btn-primary-green" onclick="abrirModalAtividade()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Nova Atividade
+            </button>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Código</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial Vinculada</th>
-                        <th style="padding: 12px; font-weight: 600;">Atividade / Processo</th>
-                        <th style="padding: 12px; font-weight: 600;">Objeto de Custo (Pai)</th>
-                        <th style="padding: 12px; font-weight: 600;">Centro de Custo (Avô)</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th style="width: 130px;">Código</th>
+                        <th>Atividade / Processo</th>
+                        <th>Objeto de Custo (Pai)</th>
+                        <th>Centro de Custo (Avô)</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyAtividades">
-                    <tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="6" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
+    <!-- ==================== ABA 4: SETORES CORPORATIVOS ==================== -->
     <div id="tab-setores" class="ctrl-tab-content">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-blue" style="background: #10b981;" onclick="abrirModalSetor()">+ Novo Setor</button>
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaSetor" class="ctrl-search-input" placeholder="Buscar setor ou descrição..." oninput="renderizarSetores()">
+                </div>
+                <select id="filtroStatusSetor" class="ctrl-status-select" onchange="renderizarSetores()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorSetor">0 registros</span>
+            </div>
+            <button class="btn-primary-blue" style="background: #10b981;" onclick="abrirModalSetor()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Novo Setor
+            </button>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Nome do Setor</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial Vinculada</th>
-                        <th style="padding: 12px; font-weight: 600;">Descrição</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th>Nome do Setor</th>
+                        <th>Descrição / Escopo</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodySetores">
-                    <tr><td colspan="5" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="4" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
+    <!-- ==================== ABA 5: CARGOS & ORGANOGRAMA ==================== -->
     <div id="tab-cargos" class="ctrl-tab-content">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-blue" style="background: #f59e0b;" onclick="abrirModalCargo()">+ Novo Cargo</button>
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaCargo" class="ctrl-search-input" placeholder="Buscar cargo, setor ou centro de custo..." oninput="renderizarCargos()">
+                </div>
+                <select id="filtroStatusCargo" class="ctrl-status-select" onchange="renderizarCargos()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorCargo">0 registros</span>
+            </div>
+            <button class="btn-primary-blue" style="background: #d97706;" onclick="abrirModalCargo()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Novo Cargo
+            </button>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Cargo</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial</th>
-                        <th style="padding: 12px; font-weight: 600;">Nível / Organograma</th>
-                        <th style="padding: 12px; font-weight: 600;">Setor Vinculado</th>
-                        <th style="padding: 12px; font-weight: 600;">Centro de Custo (Acesso)</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th>Cargo (Hierarquia)</th>
+                        <th>Nível / Organograma</th>
+                        <th>Setor Vinculado</th>
+                        <th>Centro de Custo (Acesso)</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyCargos">
-                    <tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="6" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- NOVA ABA: RESPONSÁVEIS POR SETOR -->
+    <!-- ==================== ABA 6: GESTORES E RESPONSÁVEIS ==================== -->
     <div id="tab-responsaveis" class="ctrl-tab-content">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
-            <button class="btn-primary-blue" style="background: #ec4899;" onclick="abrirModalResponsavel()">+ Novo Responsável</button>
+        <div class="ctrl-toolbar">
+            <div class="ctrl-filters">
+                <div class="ctrl-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="buscaResp" class="ctrl-search-input" placeholder="Buscar responsável, cargo ou setor..." oninput="renderizarResponsaveis()">
+                </div>
+                <select id="filtroStatusResp" class="ctrl-status-select" onchange="renderizarResponsaveis()">
+                    <option value="TODOS">Todos os Status</option>
+                    <option value="Ativo">Somente Ativos</option>
+                    <option value="Inativo">Somente Inativos</option>
+                </select>
+                <span class="ctrl-count-badge" id="contadorResp">0 registros</span>
+            </div>
+            <button class="btn-primary-blue" style="background: #db2777;" onclick="abrirModalResponsavel()">
+                <i class="fas fa-plus" style="margin-right: 6px;"></i> Novo Responsável
+            </button>
         </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; color: #cbd5e1;">
+
+        <div class="ctrl-table-wrap">
+            <table class="ctrl-table">
                 <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                        <th style="padding: 12px; font-weight: 600;">Nome do Responsável</th>
-                        <th style="padding: 12px; font-weight: 600;">Cargo</th>
-                        <th style="padding: 12px; font-weight: 600;">Setor Vinculado</th>
-                        <th style="padding: 12px; font-weight: 600;">Filial</th>
-                        <th style="padding: 12px; font-weight: 600;">Status</th>
-                        <th style="padding: 12px; font-weight: 600; text-align: center;">Ações</th>
+                    <tr>
+                        <th>Nome do Responsável</th>
+                        <th>Cargo</th>
+                        <th>Setor Vinculado</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 130px; text-align: center;">Ações</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyResponsaveis">
-                    <tr><td colspan="6" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>
+                    <tr><td colspan="5" style="text-align: center; padding: 24px;">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -169,34 +606,47 @@
 
 </div>
 
-<!-- MODAIS -->
+<!-- ==================== MODAIS ==================== -->
+
+<!-- MODAL: CENTRO DE CUSTO -->
 <div id="modalCentroCusto" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 500px;">
+    <div class="custom-modal" style="max-width: 560px;">
         <div class="modal-header">
             <h3 id="modalCentroCustoTitle"><i class="fas fa-building"></i> Novo Centro de Custo</h3>
             <button class="close-modal" onclick="fecharModalCentroCusto()">&times;</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
             <input type="hidden" id="ccId">
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Filial Vinculada</label>
-                <select id="ccFilialId" class="dark-select" required></select>
+                <select id="ccFilialId" class="dark-select" onchange="carregarOpcoesGestorParaCC()" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label>Código do Centro de Custo (Ex: CC-001)</label>
-                <input type="text" id="ccCodigo" class="dark-select" placeholder="Código Único" required>
+            <div class="form-group-dark">
+                <label>Código Único (Ex: MUC-001)</label>
+                <input type="text" id="ccCodigo" class="dark-select ctrl-input-upper" placeholder="Ex: MUC-001" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark">
+                <label>Orçamento Mensal (R$)</label>
+                <input type="number" id="ccOrcamento" class="dark-select" placeholder="0.00" step="0.01" min="0">
+            </div>
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Nome do Centro de Custo</label>
                 <input type="text" id="ccNome" class="dark-select" placeholder="Ex: Manutenção Automotiva" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label>Descrição / Observações</label>
-                <textarea id="ccDescricao" class="dark-select" rows="3"></textarea>
+            <div class="form-group-dark" style="grid-column: span 2;">
+                <label>Gestor / Aprovador Responsável</label>
+                <select id="ccGestor" class="dark-select"></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
+                <label>Descrição / Observações</label>
+                <textarea id="ccDescricao" class="dark-select" rows="2" placeholder="Escopo de despesas apropriadas neste centro..."></textarea>
+            </div>
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Status</label>
-                <select id="ccStatus" class="dark-select"><option value="Ativo">Ativo</option><option value="Inativo">Inativo</option></select>
+                <select id="ccStatus" class="dark-select">
+                    <option value="Ativo">Ativo</option>
+                    <option value="Inativo">Inativo</option>
+                </select>
             </div>
         </div>
         <div class="modal-footer">
@@ -206,32 +656,29 @@
     </div>
 </div>
 
+<!-- MODAL: OBJETO DE CUSTO -->
 <div id="modalObjetoCusto" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 500px;">
+    <div class="custom-modal" style="max-width: 540px;">
         <div class="modal-header">
             <h3 id="modalObjetoCustoTitle"><i class="fas fa-tags"></i> Novo Objeto de Custo</h3>
             <button class="close-modal" onclick="fecharModalObjetoCusto()">&times;</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
             <input type="hidden" id="objId">
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Filial Vinculada</label>
                 <select id="objFilialId" class="dark-select" onchange="carregarOpcoesCentroCusto()" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Vincular ao Centro de Custo (Nível 1)</label>
                 <select id="objCentroCustoId" class="dark-select" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark">
                 <label>Código ou Placa (Ex: RXZ-1A23)</label>
-                <input type="text" id="objCodigo" class="dark-select" required>
+                <input type="text" id="objCodigo" class="dark-select ctrl-input-upper" placeholder="Obrigatório" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label>Nome do Objeto</label>
-                <input type="text" id="objNome" class="dark-select" placeholder="Ex: Caminhão Mercedes" required>
-            </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
-                <label>Tipo</label>
+            <div class="form-group-dark">
+                <label>Tipo do Objeto</label>
                 <select id="objTipo" class="dark-select">
                     <option value="Veículo Pesado">Veículo Pesado</option>
                     <option value="Veículo Leve">Veículo Leve</option>
@@ -241,14 +688,20 @@
                     <option value="Outros">Outros</option>
                 </select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
+                <label>Nome do Objeto</label>
+                <input type="text" id="objNome" class="dark-select" placeholder="Ex: Caminhão Mercedes Actros" required>
+            </div>
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Descrição</label>
                 <textarea id="objDescricao" class="dark-select" rows="2"></textarea>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Status</label>
                 <select id="objStatus" class="dark-select">
-                    <option value="Ativo">Ativo</option><option value="Inativo">Inativo</option><option value="Manutenção">Em Manutenção</option>
+                    <option value="Ativo">Ativo</option>
+                    <option value="Manutenção">Em Manutenção</option>
+                    <option value="Inativo">Inativo</option>
                 </select>
             </div>
         </div>
@@ -259,37 +712,41 @@
     </div>
 </div>
 
+<!-- MODAL: ATIVIDADE / PROCESSO -->
 <div id="modalAtividade" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 500px;">
+    <div class="custom-modal" style="max-width: 520px;">
         <div class="modal-header">
             <h3 id="modalAtividadeTitle"><i class="fas fa-project-diagram"></i> Nova Atividade / Processo</h3>
             <button class="close-modal" onclick="fecharModalAtividade()">&times;</button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="ativId">
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Filial Vinculada</label>
                 <select id="ativFilialId" class="dark-select" onchange="carregarOpcoesObjetoCustoAtiv()" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Vincular ao Objeto de Custo (Nível 2)</label>
                 <select id="ativObjetoCustoId" class="dark-select" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Código da Atividade (Ex: ATIV-001)</label>
-                <input type="text" id="ativCodigo" class="dark-select" required>
+                <input type="text" id="ativCodigo" class="dark-select ctrl-input-upper" placeholder="Obrigatório" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Nome da Atividade / Processo</label>
                 <input type="text" id="ativNome" class="dark-select" placeholder="Ex: Transporte Florestal" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Descrição</label>
                 <textarea id="ativDescricao" class="dark-select" rows="2"></textarea>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark">
                 <label>Status</label>
-                <select id="ativStatus" class="dark-select"><option value="Ativo">Ativo</option><option value="Inativo">Inativo</option></select>
+                <select id="ativStatus" class="dark-select">
+                    <option value="Ativo">Ativo</option>
+                    <option value="Inativo">Inativo</option>
+                </select>
             </div>
         </div>
         <div class="modal-footer">
@@ -299,6 +756,7 @@
     </div>
 </div>
 
+<!-- MODAL: SETOR CORPORATIVO -->
 <div id="modalSetor" class="modal-overlay" style="display: none;">
     <div class="custom-modal" style="max-width: 500px;">
         <div class="modal-header">
@@ -307,21 +765,24 @@
         </div>
         <div class="modal-body">
             <input type="hidden" id="setorId">
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Nome do Setor</label>
                 <input type="text" id="setorNome" class="dark-select" placeholder="Ex: Recursos Humanos, Operações..." required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Filial Vinculada</label>
                 <select id="setorFilialId" class="dark-select" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Descrição e Escopo</label>
                 <textarea id="setorDescricao" class="dark-select" rows="3"></textarea>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark">
                 <label>Status</label>
-                <select id="setorStatus" class="dark-select"><option value="Ativo">Ativo</option><option value="Inativo">Inativo</option></select>
+                <select id="setorStatus" class="dark-select">
+                    <option value="Ativo">Ativo</option>
+                    <option value="Inativo">Inativo</option>
+                </select>
             </div>
         </div>
         <div class="modal-footer">
@@ -331,26 +792,26 @@
     </div>
 </div>
 
+<!-- MODAL: CARGO / ORGANOGRAMA -->
 <div id="modalCargo" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 700px;">
+    <div class="custom-modal" style="max-width: 680px;">
         <div class="modal-header">
             <h3 id="modalCargoTitle"><i class="fas fa-user-tie"></i> Novo Cargo / Posição</h3>
             <button class="close-modal" onclick="fecharModalCargo()">&times;</button>
         </div>
-        <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+        <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
             <input type="hidden" id="cargoId">
-            
             <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Nome do Cargo</label>
                 <input type="text" id="cargoNome" class="dark-select" placeholder="Ex: Gerente de Manutenção" required>
             </div>
-            <div class="form-group-dark" style="grid-column: span 1;">
+            <div class="form-group-dark">
                 <label>Filial do Cargo</label>
                 <select id="cargoFilialId" class="dark-select" onchange="atualizarFiltrosCargo()" required></select>
             </div>
-            <div class="form-group-dark" style="grid-column: span 1;">
+            <div class="form-group-dark">
                 <label style="color: #60a5fa;">Reporta a (Cargo Superior)</label>
-                <select id="cargoSuperiorId" class="dark-select" style="border-color: rgba(59,130,246,0.3);"></select>
+                <select id="cargoSuperiorId" class="dark-select" style="border-color: rgba(59,130,246,0.35);"></select>
             </div>
             <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Nível no Organograma</label>
@@ -365,17 +826,20 @@
                     <option value="Administrativo">Apoio / Administrativo</option>
                 </select>
             </div>
-            <div class="form-group-dark" style="grid-column: span 2;">
+            <div class="form-group-dark">
                 <label>Vincular ao Setor / Departamento</label>
                 <select id="cargoSetorId" class="dark-select" required></select>
             </div>
-            <div class="form-group-dark" style="grid-column: span 2;">
-                <label>Vincular Centro de Custo (Para apropriação de despesas)</label>
+            <div class="form-group-dark">
+                <label>Centro de Custo (Apropriação)</label>
                 <select id="cargoCentroCustoId" class="dark-select" required></select>
             </div>
             <div class="form-group-dark" style="grid-column: span 2;">
                 <label>Status</label>
-                <select id="cargoStatus" class="dark-select"><option value="Ativo">Ativo</option><option value="Inativo">Inativo</option></select>
+                <select id="cargoStatus" class="dark-select">
+                    <option value="Ativo">Ativo</option>
+                    <option value="Inativo">Inativo</option>
+                </select>
             </div>
         </div>
         <div class="modal-footer">
@@ -394,15 +858,15 @@
         </div>
         <div class="modal-body">
             <input type="hidden" id="respId">
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Filial Vinculada</label>
                 <select id="respFilialId" class="dark-select" onchange="carregarOpcoesSetorParaResponsavel()" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Nome do Responsável</label>
                 <input type="text" id="respNome" class="dark-select" placeholder="Ex: João da Silva" required>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Cargo / Posição</label>
                 <select id="respCargo" class="dark-select" required>
                     <option value="">Selecione...</option>
@@ -414,11 +878,11 @@
                     <option value="Encarregado">Encarregado</option>
                 </select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Vincular ao Setor Corporativo</label>
                 <select id="respSetorId" class="dark-select" required></select>
             </div>
-            <div class="form-group-dark" style="margin-bottom: 15px;">
+            <div class="form-group-dark">
                 <label>Status</label>
                 <select id="respStatus" class="dark-select">
                     <option value="Ativo">Ativo</option>
