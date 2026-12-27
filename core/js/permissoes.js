@@ -20,7 +20,7 @@
     };
 
     const SETOR_TECNOLOGIA_IDS = new Set(['cadastro_os_classificacoes', 'gestao_filiais', 'auditoria_logs']);
-    const SETOR_EXECUTIVO_IDS = new Set(['visao_executiva', 'gerencial_reuniao_resultados']);
+    const SETOR_EXECUTIVO_IDS = new Set(['visao_executiva']);
 
     window.ACOES_SISTEMA = ACOES_LISTA;
     window.PRESETS_PERMISSAO = PRESETS;
@@ -180,7 +180,7 @@
         if (SETOR_TECNOLOGIA_IDS.has(mod) || (menuDef && menuDef.setor === 'Tecnologia')) {
             return false;
         }
-        if (SETOR_EXECUTIVO_IDS.has(mod) || (menuDef && menuDef.setor === 'Executivo')) {
+        if ((SETOR_EXECUTIVO_IDS.has(mod) || (menuDef && menuDef.setor === 'Executivo')) && mod !== 'gerencial_reuniao_resultados') {
             return usuarioEhAdminOuGlobal();
         }
         if (usuarioEhAdminOuGlobal()) {
