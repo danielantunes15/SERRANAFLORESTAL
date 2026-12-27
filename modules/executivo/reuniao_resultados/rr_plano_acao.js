@@ -1,12 +1,14 @@
 // ==================== modules/executivo/reuniao_resultados/rr_plano_acao.js ====================
-// Pilar 4: Gestão Executiva de Planos de Ação (Multi-Filial, Kanban, Lista, Histórico e Cobrança WhatsApp)
+// Pilar 5: Gestão Executiva de Planos de Ação (Multi-Filial, Múltiplos Responsáveis, Dependência Matriz/Externa, Histórico de Prazos, Kanban, Lista e Cobrança WhatsApp)
 
 window.paState = {
     lista: [],
     colaboradoresPorFilial: {}, // Cache por filial ('TODAS' ou id) para evitar buscas desnecessárias
     setoresMap: {},
     visualizacao: 'kanban', // 'kanban' | 'lista' | 'arquivadas'
-    dragId: null
+    dragId: null,
+    modalResponsaveis: [], // Lista temporária de responsáveis selecionados no modal
+    modalPrazoAnterior: null // Guarda o prazo salvo ao abrir edição para detectar reprogramação
 };
 
 window.carregarColaboradoresAtivosPA = async function(filialVal) {
@@ -117,6 +119,41 @@ function paEsc(str) {
         .replace(/'/g, '&#39;');
 }
 
+function paFormatarDataBR(dataIso) {
+    if (!dataIso) return 'Sem data';
+    const [a, m, d] = String(dataIso).slice(0, 10).split('-');
+    if (!a || !m || !d) return String(dataIso);
+    return `${d}/${m}/${a}`;
+}
+
+function paFormatarDataHoraBR(isoStr) {
+    if (!isoStr) return '';
+    try {
+        const dt = new Date(isoStr);
+        return dt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch {
+        return String(isoStr);
+    }
+}
+
+function paObterResponsaveis(item) {
+    if (Array.isArray(item?.responsaveis) && item.responsaveis.length > 0) {
+        return item.responsaveis;
+    }
+    if (item?.responsavel) {
+        return [{
+            nome: item.responsavel,
+            setor: item.setor || '',
+            telefone: item.telefone_responsavel || ''
+        }];
+    }
+    return [];
+}
+
+function paObterHistoricoPrazos(item) {
+    return Array.isArray(item?.historico_prazos) ? item.historico_prazos : [];
+}
+
 function paNomeFilial(filialId) {
     if (filialId === null || filialId === undefined || filialId === '') return 'Corporativo';
     const f = (window.rrState?.filiais || []).find(x => String(x.id) === String(filialId));
@@ -151,6 +188,26 @@ function paBadgePrioridade(prio) {
     };
     const p = map[prio] || map.MEDIA;
     return `<span class="rr-pill ${p.cls}">${p.label}</span>`;
+}
+
+function paHtmlDependenciaExterna(item) {
+    const tipo = item?.tipo_dependencia || 'INTERNA';
+    if (tipo === 'INTERNA') return '';
+
+    const labelTipo = tipo === 'MATRIZ' ? 'Matriz' : 'Externo';
+    const icone = tipo === 'MATRIZ' ? 'fa-building' : 'fa-handshake';
+    const empresa = item.externo_empresa ? paEsc(item.externo_empresa) : '';
+    const contato = item.externo_contato ? paEsc(item.externo_contato) : '';
+    const detalhe = [empresa, contato].filter(Boolean).join(' • ');
+
+    return `
+        <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 7px; padding: 6px 8px; font-size: 0.72rem; color: #fde68a; display: flex; align-items: flex-start; gap: 6px;">
+            <i class="fas ${icone}" style="color: #fbbf24; margin-top: 2px;"></i>
+            <div>
+                <strong style="color: #fbbf24;">Depende (${labelTipo}):</strong> ${detalhe || 'Não informado'}
+            </div>
+        </div>
+    `;
 }
 
 window.renderizarPlanosAcao = function() {
@@ -190,7 +247,8 @@ window.renderizarPlanosAcao = function() {
         if (setorFiltro !== 'TODOS' && item.setor !== setorFiltro) return false;
         if (prioFiltro !== 'TODAS' && item.prioridade !== prioFiltro) return false;
         if (termo) {
-            const txt = `${item.titulo || ''} ${item.descricao || ''} ${item.responsavel || ''} ${item.setor || ''}`.toLowerCase();
+            const nomesResps = paObterResponsaveis(item).map(r => r.nome).join(' ');
+            const txt = `${item.titulo || ''} ${item.descricao || ''} ${item.responsavel || ''} ${nomesResps} ${item.setor || ''} ${item.externo_empresa || ''} ${item.externo_contato || ''}`.toLowerCase();
             if (!txt.includes(termo)) return false;
         }
         return true;
@@ -218,8 +276,20 @@ window.renderizarKanbanPA = function(lista) {
         counts[st]++;
         const prazo = paInfoPrazo(item.data_prazo, item.status);
         const prog = Number(item.progresso || 0);
+        const resps = paObterResponsaveis(item);
+        const histPrazos = paObterHistoricoPrazos(item);
+        const isDepExterna = item.tipo_dependencia && item.tipo_dependencia !== 'INTERNA';
+
+        const nomesHtml = resps.length > 0
+            ? resps.map(r => paEsc(r.nome)).join(', ')
+            : paEsc(item.responsavel || 'Não definido');
+
         const cobrancasTxt = item.cobrancas_count > 0
             ? `<span title="Cobranças enviadas" style="font-size:0.7rem; color:#fbbf24;"><i class="fas fa-bell"></i> ${item.cobrancas_count}x</span>`
+            : '';
+
+        const histBadgeHtml = histPrazos.length > 0
+            ? `<button type="button" onclick="window.abrirModalHistoricoPrazosPA(${item.id})" title="Ver histórico de alterações de data" style="background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.35); color: #fbbf24; border-radius: 999px; padding: 2px 7px; font-size: 0.68rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"><i class="fas fa-history"></i> ${histPrazos.length}x</button>`
             : '';
 
         const cardHtml = `
@@ -235,6 +305,7 @@ window.renderizarKanbanPA = function(lista) {
 
                 <div class="pa-card-title">${paEsc(item.titulo)}</div>
                 ${item.descricao ? `<div class="pa-card-desc">${paEsc(item.descricao)}</div>` : ''}
+                ${paHtmlDependenciaExterna(item)}
 
                 <div>
                     <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:#94a3b8; margin-bottom:4px;">
@@ -246,13 +317,18 @@ window.renderizarKanbanPA = function(lista) {
                     </div>
                 </div>
 
-                <div class="pa-card-meta">
-                    <span><i class="fas fa-user" style="color:#38bdf8; margin-right:4px;"></i>${paEsc(item.responsavel)}</span>
-                    <span class="rr-pill ${prazo.classe}"><i class="fas fa-calendar-alt" style="margin-right:4px;"></i>${prazo.texto}</span>
+                <div class="pa-card-meta" style="align-items: flex-start; gap: 6px;">
+                    <span style="line-height: 1.35;">
+                        <i class="fas ${resps.length > 1 ? 'fa-users' : 'fa-user'}" style="color:#38bdf8; margin-right:4px;"></i>${isDepExterna ? '<strong style="color:#94a3b8; font-size:0.68rem;">Filial: </strong>' : ''}${nomesHtml}
+                    </span>
+                    <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                        <span class="rr-pill ${prazo.classe}"><i class="fas fa-calendar-alt" style="margin-right:4px;"></i>${prazo.texto}</span>
+                        ${histBadgeHtml}
+                    </div>
                 </div>
 
                 <div class="pa-card-footer">
-                    <div>${cobrancasTxt}</div>
+                    <div style="display:flex; align-items:center; gap:8px;">${cobrancasTxt}</div>
                     <div style="display:flex; gap:5px;">
                         ${item.status !== 'DONE' ? `<button class="pa-icon-btn wpp" onclick="window.cobrarResponsavelPA(${item.id})" title="Cobrar responsável via WhatsApp"><i class="fab fa-whatsapp"></i></button>` : ''}
                         <button class="pa-icon-btn" onclick="window.abrirModalPlanoAcao(${item.id})" title="Editar"><i class="fas fa-edit"></i></button>
@@ -299,6 +375,20 @@ window.renderizarTabelaPA = function(lista) {
         const prazo = paInfoPrazo(item.data_prazo, item.status);
         const prog = Number(item.progresso || 0);
         const isArch = item.status === 'ARCHIVED';
+        const resps = paObterResponsaveis(item);
+        const histPrazos = paObterHistoricoPrazos(item);
+
+        const nomesHtml = resps.length > 0
+            ? resps.map(r => paEsc(r.nome)).join(', ')
+            : paEsc(item.responsavel || '—');
+
+        const depHtml = (item.tipo_dependencia && item.tipo_dependencia !== 'INTERNA')
+            ? `<div style="font-size:0.71rem; color:#fbbf24; margin-top:3px;"><i class="fas ${item.tipo_dependencia === 'MATRIZ' ? 'fa-building' : 'fa-handshake'}"></i> ${item.tipo_dependencia === 'MATRIZ' ? 'Matriz' : 'Externo'}: ${paEsc([item.externo_empresa, item.externo_contato].filter(Boolean).join(' • '))}</div>`
+            : '';
+
+        const histBtn = histPrazos.length > 0
+            ? `<div style="margin-top:4px;"><button type="button" onclick="window.abrirModalHistoricoPrazosPA(${item.id})" style="background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.35); color: #fbbf24; border-radius: 999px; padding: 2px 7px; font-size: 0.68rem; font-weight: 700; cursor: pointer;"><i class="fas fa-history"></i> ${histPrazos.length}x reprogramado</button></div>`
+            : '';
 
         return `
             <tr>
@@ -312,10 +402,14 @@ window.renderizarTabelaPA = function(lista) {
                     <div style="font-size:0.73rem; color:#94a3b8;">${paEsc(paNomeFilial(item.filial_id))}</div>
                 </td>
                 <td>
-                    <div style="font-weight:600;">${paEsc(item.responsavel)}</div>
-                    ${item.cobrancas_count > 0 ? `<div style="font-size:0.7rem; color:#fbbf24;">Cobrado ${item.cobrancas_count}x</div>` : ''}
+                    <div style="font-weight:600;">${nomesHtml}</div>
+                    ${depHtml}
+                    ${item.cobrancas_count > 0 ? `<div style="font-size:0.7rem; color:#fbbf24; margin-top:2px;">Cobrado ${item.cobrancas_count}x</div>` : ''}
                 </td>
-                <td><span class="rr-pill ${prazo.classe}">${prazo.texto}</span></td>
+                <td>
+                    <span class="rr-pill ${prazo.classe}">${prazo.texto}</span>
+                    ${histBtn}
+                </td>
                 <td style="min-width:110px;">
                     <div style="font-size:0.74rem; font-weight:700; margin-bottom:3px;">${prog}%</div>
                     <div class="pa-progress-track"><div class="pa-progress-fill" style="width:${prog}%;"></div></div>
@@ -368,50 +462,117 @@ window.paDrop = function(e) {
     }
 };
 
-// ==================== MODAL: COLABORADORES POR FILIAL E SETOR AUTOMÁTICO ====================
-window.popularSelectResponsaveisPA = async function(filialVal, responsavelAtual = '') {
+// ==================== MODAL: MÚLTIPLOS RESPONSÁVEIS, DEPENDÊNCIA EXTERNA E PRAZOS ====================
+window.aoMudarTipoDependenciaPA = function(tipo) {
+    const box = document.getElementById('paBoxDependenciaExterna');
+    const titulo = document.getElementById('paTituloDependenciaExterna');
+    const lblEmpresa = document.getElementById('paLabelExternoEmpresa');
+    const lblResps = document.getElementById('paLabelResponsaveis');
+    const inpEmpresa = document.getElementById('paExternoEmpresa');
+    const inpContato = document.getElementById('paExternoContato');
+
+    const isExterna = tipo === 'MATRIZ' || tipo === 'EXTERNA';
+    if (box) box.style.display = isExterna ? 'flex' : 'none';
+
+    if (inpEmpresa) inpEmpresa.required = isExterna;
+    if (inpContato) inpContato.required = isExterna;
+
+    if (tipo === 'MATRIZ') {
+        if (titulo) titulo.textContent = 'Dependência da Matriz — Quem precisa atender a demanda';
+        if (lblEmpresa) lblEmpresa.textContent = 'Setor / Área da Matriz *';
+        if (inpEmpresa) inpEmpresa.placeholder = 'Ex: Matriz - Compras / Diretoria / TI';
+        if (lblResps) lblResps.textContent = 'Responsável(is) na Filial por Acompanhar esta Demanda *';
+    } else if (tipo === 'EXTERNA') {
+        if (titulo) titulo.textContent = 'Dependência Externa — Empresa / Terceiro';
+        if (lblEmpresa) lblEmpresa.textContent = 'Nome da Empresa / Fornecedor / Cliente *';
+        if (inpEmpresa) inpEmpresa.placeholder = 'Ex: Fornecedor XYZ / Oficina Terceira / Cliente';
+        if (lblResps) lblResps.textContent = 'Responsável(is) na Filial por Acompanhar esta Demanda *';
+    } else {
+        if (lblResps) lblResps.textContent = 'Responsável(is) da Filial (Colaboradores Ativos) *';
+    }
+};
+
+window.renderizarChipsResponsaveisModalPA = function() {
+    const container = document.getElementById('paListaResponsaveisChips');
+    if (!container) return;
+
+    const lista = window.paState.modalResponsaveis || [];
+    if (lista.length === 0) {
+        container.innerHTML = `<span style="font-size: 0.76rem; color: #64748b;">Nenhum responsável adicionado ainda. Selecione acima e clique em "Adicionar".</span>`;
+        return;
+    }
+
+    container.innerHTML = lista.map((r, idx) => `
+        <span style="display: inline-flex; align-items: center; gap: 6px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #e0f2fe; border-radius: 999px; padding: 4px 10px; font-size: 0.78rem; font-weight: 600;">
+            <i class="fas fa-user" style="color: #38bdf8; font-size: 0.7rem;"></i>
+            <span>${paEsc(r.nome)}${r.setor ? ` <small style="color:#94a3b8;">(${paEsc(r.setor)})</small>` : ''}</span>
+            <button type="button" onclick="window.removerResponsavelListaPA(${idx})" title="Remover" style="background: none; border: none; color: #f87171; cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 0 2px;">&times;</button>
+        </span>
+    `).join('');
+};
+
+window.adicionarResponsavelListaPA = function() {
+    const sel = document.getElementById('paResponsavel');
+    if (!sel || !sel.value) return;
+
+    const opt = sel.options[sel.selectedIndex];
+    const nome = sel.value.trim();
+    const setor = opt?.getAttribute('data-setor') || '';
+    const telefone = opt?.getAttribute('data-tel') || '';
+
+    const jaExiste = (window.paState.modalResponsaveis || []).some(r => r.nome.toLowerCase() === nome.toLowerCase());
+    if (!jaExiste) {
+        window.paState.modalResponsaveis.push({ nome, setor, telefone });
+        window.renderizarChipsResponsaveisModalPA();
+
+        const elSetor = document.getElementById('paSetor');
+        const elTel = document.getElementById('paTelefone');
+        if (elSetor && !elSetor.value.trim() && setor) elSetor.value = setor;
+        if (elTel && !elTel.value.trim() && telefone) elTel.value = telefone;
+    }
+
+    sel.value = '';
+};
+
+window.removerResponsavelListaPA = function(index) {
+    window.paState.modalResponsaveis.splice(index, 1);
+    window.renderizarChipsResponsaveisModalPA();
+};
+
+window.popularSelectResponsaveisPA = async function(filialVal) {
     const sel = document.getElementById('paResponsavel');
     if (!sel) return;
 
     sel.innerHTML = '<option value="">Carregando colaboradores...</option>';
     const colabs = await window.carregarColaboradoresAtivosPA(filialVal || 'TODAS');
 
-    let html = '<option value="">-- Selecione o Responsável --</option>';
+    let html = '<option value="">-- Selecione um colaborador para adicionar --</option>';
     colabs.forEach(c => {
         const setorNome = (c.setor_id && window.paState.setoresMap[String(c.setor_id)]) ? window.paState.setoresMap[String(c.setor_id)] : '';
         const extra = c.funcao ? ` (${c.funcao})` : (setorNome ? ` (${setorNome})` : '');
         html += `<option value="${paEsc(c.nome)}" data-setor="${paEsc(setorNome)}" data-tel="${paEsc(c.telefone || '')}">${paEsc(c.nome + extra)}</option>`;
     });
 
-    if (responsavelAtual && !colabs.some(c => c.nome === responsavelAtual)) {
-        html += `<option value="${paEsc(responsavelAtual)}" data-setor="" data-tel="">${paEsc(responsavelAtual)}</option>`;
-    }
-
     sel.innerHTML = html;
-    if (responsavelAtual) sel.value = responsavelAtual;
 };
 
 window.aoMudarFilialModalPA = async function(filialVal) {
-    await window.popularSelectResponsaveisPA(filialVal, '');
-    const elSetor = document.getElementById('paSetor');
-    const elTel = document.getElementById('paTelefone');
-    if (elSetor) elSetor.value = '';
-    if (elTel) elTel.value = '';
+    await window.popularSelectResponsaveisPA(filialVal);
 };
 
-window.aoSelecionarResponsavelPA = function() {
-    const sel = document.getElementById('paResponsavel');
-    if (!sel) return;
-    const opt = sel.options[sel.selectedIndex];
-    if (!opt) return;
+window.verificarMudancaPrazoPA = function() {
+    const id = document.getElementById('paId')?.value;
+    const novoPrazo = document.getElementById('paPrazo')?.value || '';
+    const anterior = window.paState.modalPrazoAnterior || '';
+    const box = document.getElementById('paBoxMotivoPrazo');
+    const inp = document.getElementById('paMotivoPrazo');
 
-    const setorAuto = opt.getAttribute('data-setor') || '';
-    const telAuto = opt.getAttribute('data-tel') || '';
-
-    const elSetor = document.getElementById('paSetor');
-    const elTel = document.getElementById('paTelefone');
-    if (elSetor && setorAuto) elSetor.value = setorAuto;
-    if (elTel) elTel.value = telAuto;
+    const alterou = Boolean(id && anterior && novoPrazo && novoPrazo !== anterior);
+    if (box) box.style.display = alterou ? 'block' : 'none';
+    if (inp) {
+        inp.required = alterou;
+        if (!alterou) inp.value = '';
+    }
 };
 
 window.abrirModalPlanoAcao = async function(id = null) {
@@ -449,35 +610,166 @@ window.abrirModalPlanoAcao = async function(id = null) {
     document.getElementById('paPrazo').value = item ? (item.data_prazo || '') : '';
     document.getElementById('paStatus').value = item ? item.status : 'TODO';
 
+    // Dependência Externa / Matriz
+    const tipoDep = item?.tipo_dependencia || 'INTERNA';
+    document.getElementById('paTipoDependencia').value = tipoDep;
+    document.getElementById('paExternoEmpresa').value = item?.externo_empresa || '';
+    document.getElementById('paExternoContato').value = item?.externo_contato || '';
+    document.getElementById('paExternoTelefone').value = item?.externo_telefone || '';
+    window.aoMudarTipoDependenciaPA(tipoDep);
+
+    // Múltiplos Responsáveis
+    window.paState.modalResponsaveis = item ? paObterResponsaveis(item).map(r => ({ ...r })) : [];
+    window.renderizarChipsResponsaveisModalPA();
+
+    // Controle de alteração de prazo e histórico
+    window.paState.modalPrazoAnterior = item ? (item.data_prazo || '') : '';
+    const boxMotivo = document.getElementById('paBoxMotivoPrazo');
+    const inpMotivo = document.getElementById('paMotivoPrazo');
+    if (boxMotivo) boxMotivo.style.display = 'none';
+    if (inpMotivo) { inpMotivo.value = ''; inpMotivo.required = false; }
+
+    const hist = item ? paObterHistoricoPrazos(item) : [];
+    const boxHist = document.getElementById('paBoxHistoricoPrazosModal');
+    const listaHist = document.getElementById('paListaHistoricoPrazosModal');
+    if (boxHist && listaHist) {
+        if (hist.length > 0) {
+            boxHist.style.display = 'block';
+            listaHist.innerHTML = hist.slice().reverse().map(h => `
+                <div style="background: rgba(30, 41, 59, 0.85); border-left: 3px solid #fbbf24; border-radius: 6px; padding: 7px 10px; font-size: 0.74rem;">
+                    <div style="display:flex; justify-content:space-between; color:#e2e8f0; font-weight:700;">
+                        <span>${paFormatarDataBR(h.data_anterior)} &rarr; <strong style="color:#fbbf24;">${paFormatarDataBR(h.data_nova)}</strong></span>
+                        <span style="color:#94a3b8; font-weight:500;">${paEsc(paFormatarDataHoraBR(h.alterado_em))}</span>
+                    </div>
+                    <div style="color:#cbd5e1; margin-top:3px;"><strong>Motivo:</strong> ${paEsc(h.motivo || 'Não informado')}</div>
+                    <div style="color:#64748b; font-size:0.69rem; margin-top:2px;">Alterado por: ${paEsc(h.alterado_por || 'Sistema')}</div>
+                </div>
+            `).join('');
+        } else {
+            boxHist.style.display = 'none';
+            listaHist.innerHTML = '';
+        }
+    }
+
     const prog = item ? Number(item.progresso || 0) : 0;
     document.getElementById('paProgresso').value = prog;
     document.getElementById('paProgressoVal').textContent = `${prog}%`;
 
     document.getElementById('modalPlanoAcaoRR').style.display = 'flex';
-    await window.popularSelectResponsaveisPA(filialInicial, item ? item.responsavel : '');
+    await window.popularSelectResponsaveisPA(filialInicial);
 };
 
 window.fecharModalPlanoAcao = function() {
     document.getElementById('modalPlanoAcaoRR').style.display = 'none';
 };
 
+window.abrirModalHistoricoPrazosPA = function(id) {
+    const item = window.paState.lista.find(x => String(x.id) === String(id));
+    if (!item) return;
+
+    const hist = paObterHistoricoPrazos(item);
+    const prazoOrig = item.prazo_original || (hist[0]?.data_anterior) || item.data_prazo;
+
+    const elTitulo = document.getElementById('paHistModalTitulo');
+    const elSub = document.getElementById('paHistModalSub');
+    const elCorpo = document.getElementById('paHistModalCorpo');
+
+    if (elTitulo) elTitulo.innerHTML = `<i class="fas fa-history" style="color:#fbbf24;"></i> Histórico de Prazos (${hist.length}x reprogramado)`;
+    if (elSub) elSub.textContent = `${item.titulo} • Prazo Original: ${paFormatarDataBR(prazoOrig)} • Prazo Atual: ${paFormatarDataBR(item.data_prazo)}`;
+
+    if (elCorpo) {
+        if (hist.length === 0) {
+            elCorpo.innerHTML = `<div style="color:#94a3b8; font-size:0.84rem; text-align:center; padding:20px;">Nenhuma alteração de data registrada para este plano de ação.</div>`;
+        } else {
+            elCorpo.innerHTML = hist.slice().reverse().map((h, i) => `
+                <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148,163,184,0.16); border-left: 4px solid #fbbf24; border-radius: 9px; padding: 12px 14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <span style="font-size:0.85rem; font-weight:700; color:#f8fafc;">
+                            #${hist.length - i} &nbsp; ${paFormatarDataBR(h.data_anterior)} <i class="fas fa-arrow-right" style="color:#fbbf24; margin:0 5px;"></i> <span style="color:#fbbf24;">${paFormatarDataBR(h.data_nova)}</span>
+                        </span>
+                        <span style="font-size:0.74rem; color:#94a3b8;">${paEsc(paFormatarDataHoraBR(h.alterado_em))}</span>
+                    </div>
+                    <div style="font-size:0.82rem; color:#e2e8f0; margin-bottom:4px;"><strong>Motivo:</strong> ${paEsc(h.motivo || 'Não informado')}</div>
+                    <div style="font-size:0.74rem; color:#94a3b8;"><i class="fas fa-user-edit" style="margin-right:4px;"></i>Alterado por: ${paEsc(h.alterado_por || 'Diretoria')}</div>
+                </div>
+            `).join('');
+        }
+    }
+
+    document.getElementById('modalHistoricoPrazosPA').style.display = 'flex';
+};
+
+window.fecharModalHistoricoPrazosPA = function() {
+    document.getElementById('modalHistoricoPrazosPA').style.display = 'none';
+};
+
 window.salvarPlanoAcao = async function(e) {
     e.preventDefault();
+
+    // Caso o usuário tenha selecionado alguém no dropdown mas esqueceu de clicar em "+ Adicionar", adiciona automaticamente
+    const selResp = document.getElementById('paResponsavel');
+    if (selResp && selResp.value) {
+        window.adicionarResponsavelListaPA();
+    }
+
+    const responsaveis = window.paState.modalResponsaveis || [];
+    if (responsaveis.length === 0) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'warning', title: 'Responsável obrigatório', text: 'Adicione pelo menos um colaborador da filial responsável pela ação.', background: '#1e293b', color: '#f8fafc' });
+        } else {
+            alert('Adicione pelo menos um colaborador da filial responsável pela ação.');
+        }
+        return;
+    }
+
     const id = document.getElementById('paId').value;
+    const itemAtual = id ? window.paState.lista.find(x => String(x.id) === String(id)) : null;
     const filialVal = document.getElementById('paFilial').value;
     const status = document.getElementById('paStatus').value;
     const progresso = status === 'DONE' ? 100 : parseInt(document.getElementById('paProgresso').value || 0, 10);
     const usuario = (window.currentUser && (window.currentUser.nome || window.currentUser.username)) || 'Diretoria';
+    const novoPrazo = document.getElementById('paPrazo').value || null;
+    const tipoDep = document.getElementById('paTipoDependencia').value || 'INTERNA';
+
+    // Histórico de prazos
+    let historicoPrazos = itemAtual ? paObterHistoricoPrazos(itemAtual).slice() : [];
+    const prazoAnterior = window.paState.modalPrazoAnterior || '';
+    if (id && prazoAnterior && novoPrazo && novoPrazo !== prazoAnterior) {
+        const motivoPrazo = (document.getElementById('paMotivoPrazo')?.value || '').trim();
+        if (!motivoPrazo) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ icon: 'warning', title: 'Informe o motivo', text: 'Como a data de prazo foi alterada, informe o motivo da reprogramação.', background: '#1e293b', color: '#f8fafc' });
+            }
+            return;
+        }
+        historicoPrazos.push({
+            data_anterior: prazoAnterior,
+            data_nova: novoPrazo,
+            motivo: motivoPrazo,
+            alterado_por: usuario,
+            alterado_em: new Date().toISOString()
+        });
+    }
+
+    const nomesConsolidados = responsaveis.map(r => r.nome).join(', ');
+    const telPrincipal = responsaveis[0]?.telefone || document.getElementById('paTelefone').value.trim() || null;
 
     const payload = {
         filial_id: filialVal ? parseInt(filialVal, 10) : null,
         titulo: document.getElementById('paTitulo').value.trim(),
         descricao: document.getElementById('paDescricao').value.trim() || null,
-        setor: document.getElementById('paSetor').value.trim() || 'Geral',
+        setor: document.getElementById('paSetor').value.trim() || responsaveis[0]?.setor || 'Geral',
         prioridade: document.getElementById('paPrioridade').value,
-        responsavel: document.getElementById('paResponsavel').value.trim(),
-        telefone_responsavel: document.getElementById('paTelefone').value.trim() || null,
-        data_prazo: document.getElementById('paPrazo').value || null,
+        responsavel: nomesConsolidados,
+        responsaveis: responsaveis,
+        telefone_responsavel: telPrincipal,
+        tipo_dependencia: tipoDep,
+        externo_empresa: tipoDep !== 'INTERNA' ? (document.getElementById('paExternoEmpresa').value.trim() || null) : null,
+        externo_contato: tipoDep !== 'INTERNA' ? (document.getElementById('paExternoContato').value.trim() || null) : null,
+        externo_telefone: tipoDep !== 'INTERNA' ? (document.getElementById('paExternoTelefone').value.trim() || null) : null,
+        data_prazo: novoPrazo,
+        prazo_original: itemAtual ? (itemAtual.prazo_original || itemAtual.data_prazo || novoPrazo) : novoPrazo,
+        historico_prazos: historicoPrazos,
         status,
         progresso,
         atualizado_por: usuario,
@@ -574,27 +866,68 @@ window.cobrarResponsavelPA = async function(id) {
     const item = window.paState.lista.find(x => String(x.id) === String(id));
     if (!item) return;
 
+    const resps = paObterResponsaveis(item);
+    const destinos = resps.map(r => ({
+        label: `${r.nome} (Filial)`,
+        nome: r.nome,
+        telefone: r.telefone || ''
+    }));
+
+    if (item.tipo_dependencia && item.tipo_dependencia !== 'INTERNA' && item.externo_contato) {
+        destinos.push({
+            label: `${item.externo_contato} (${item.tipo_dependencia === 'MATRIZ' ? 'Matriz' : 'Externo'}${item.externo_empresa ? ' - ' + item.externo_empresa : ''})`,
+            nome: item.externo_contato,
+            telefone: item.externo_telefone || ''
+        });
+    }
+
+    let escolhido = destinos[0] || { nome: item.responsavel || 'Responsável', telefone: item.telefone_responsavel || '' };
+
+    if (destinos.length > 1 && typeof Swal !== 'undefined') {
+        const inputOptions = {};
+        destinos.forEach((d, idx) => { inputOptions[idx] = d.label; });
+
+        const { value: idxSel } = await Swal.fire({
+            title: 'Quem você deseja cobrar?',
+            input: 'select',
+            inputOptions,
+            showCancelButton: true,
+            confirmButtonText: 'Abrir WhatsApp',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#10b981',
+            background: '#1e293b',
+            color: '#f8fafc'
+        });
+
+        if (idxSel === undefined || idxSel === null) return;
+        escolhido = destinos[Number(idxSel)] || escolhido;
+    }
+
     const prazo = paInfoPrazo(item.data_prazo, item.status);
     const statusPrazo = prazo.atrasado
         ? `⚠️ *EM ATRASO* (${prazo.texto})`
         : `📅 Prazo: *${prazo.texto}*`;
 
+    const linhaDep = (item.tipo_dependencia && item.tipo_dependencia !== 'INTERNA')
+        ? `\n🏛️ *Dependência (${item.tipo_dependencia === 'MATRIZ' ? 'Matriz' : 'Externa'}):* ${[item.externo_empresa, item.externo_contato].filter(Boolean).join(' - ')}`
+        : '';
+
     const msg =
-`Olá ${item.responsavel}, tudo bem?
+`Olá ${escolhido.nome}, tudo bem?
 
 Estou entrando em contato para acompanhar o status do seguinte *Plano de Ação* definido na Reunião de Resultados (*${paNomeFilial(item.filial_id)}*):
 
 🎯 *Ação:* ${item.titulo}
-🏢 *Setor:* ${item.setor}
+🏢 *Setor:* ${item.setor}${linhaDep}
 📊 *Avanço atual:* ${item.progresso || 0}%
 ${statusPrazo}
 
 Poderia me passar uma atualização sobre o andamento e previsão de conclusão? Obrigado!`;
 
-    let telBruto = item.telefone_responsavel || '';
+    let telBruto = escolhido.telefone || '';
     if (!telBruto) {
         const colabsFilial = await window.carregarColaboradoresAtivosPA(item.filial_id || 'TODAS');
-        const colab = colabsFilial.find(c => c.nome === item.responsavel);
+        const colab = colabsFilial.find(c => c.nome === escolhido.nome);
         if (colab && colab.telefone) telBruto = colab.telefone;
     }
 
@@ -629,13 +962,24 @@ window.imprimirPlanosAcaoRR = function() {
     const linhas = ativos.map(item => {
         const prazo = paInfoPrazo(item.data_prazo, item.status);
         const stTxt = item.status === 'TODO' ? 'A Iniciar' : (item.status === 'DOING' ? 'Em Andamento' : 'Concluído');
+        const resps = paObterResponsaveis(item).map(r => r.nome).join(', ') || item.responsavel || '—';
+        const hist = paObterHistoricoPrazos(item);
+
+        const depTxt = (item.tipo_dependencia && item.tipo_dependencia !== 'INTERNA')
+            ? `<br><small style="color:#b45309;"><strong>Dep. ${item.tipo_dependencia === 'MATRIZ' ? 'Matriz' : 'Externa'}:</strong> ${paEsc([item.externo_empresa, item.externo_contato].filter(Boolean).join(' - '))}</small>`
+            : '';
+
+        const histTxt = hist.length > 0
+            ? `<br><small style="color:#b45309;">(${hist.length}x reprogramado • Orig: ${paFormatarDataBR(item.prazo_original || hist[0]?.data_anterior)})</small>`
+            : '';
+
         return `
             <tr>
                 <td><strong>${item.prioridade}</strong></td>
                 <td><strong>${paEsc(item.titulo)}</strong>${item.descricao ? `<br><small style="color:#475569;">${paEsc(item.descricao)}</small>` : ''}</td>
                 <td>${paEsc(paNomeFilial(item.filial_id))} / ${paEsc(item.setor)}</td>
-                <td>${paEsc(item.responsavel)}</td>
-                <td style="text-align:center;">${prazo.texto}</td>
+                <td>${paEsc(resps)}${depTxt}</td>
+                <td style="text-align:center;">${prazo.texto}${histTxt}</td>
                 <td style="text-align:center;">${item.progresso || 0}%</td>
                 <td style="text-align:center;"><strong>${stTxt}</strong></td>
             </tr>
@@ -658,7 +1002,7 @@ window.imprimirPlanosAcaoRR = function() {
             <div><strong>Emissão:</strong> ${dataHoje} | <strong>Total:</strong> ${ativos.length} ação(ões)</div>
         </div>
         <table>
-            <thead><tr><th>Prioridade</th><th>Ação / Meta</th><th>Filial / Setor</th><th>Responsável</th><th>Prazo</th><th>Avanço</th><th>Status</th></tr></thead>
+            <thead><tr><th>Prioridade</th><th>Ação / Meta</th><th>Filial / Setor</th><th>Responsável(is) / Dependência</th><th>Prazo</th><th>Avanço</th><th>Status</th></tr></thead>
             <tbody>${linhas || '<tr><td colspan="7" style="text-align:center;">Nenhuma ação ativa.</td></tr>'}</tbody>
         </table>
         </body></html>
