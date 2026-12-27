@@ -171,12 +171,13 @@ function paInfoPrazo(dataIso, status) {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     const dt = new Date(Number(a), Number(m) - 1, Number(d));
-    const diff = Math.ceil((dt - hoje) / 86400000);
+    const diff = Math.round((dt - hoje) / 86400000);
 
     if (diff < 0) return { texto: `${br} (${Math.abs(diff)}d atraso)`, classe: 'danger', atrasado: true, dias: diff };
-    if (diff === 0) return { texto: `${br} (Hoje)`, classe: 'warn', atrasado: false, dias: 0 };
-    if (diff <= 3) return { texto: `${br} (${diff}d)`, classe: 'warn', atrasado: false, dias: diff };
-    return { texto: br, classe: 'info', atrasado: false, dias: diff };
+    if (diff === 0) return { texto: `${br} (Vence hoje)`, classe: 'warn', atrasado: false, dias: 0 };
+    if (diff === 1) return { texto: `${br} (Falta 1 dia)`, classe: 'warn', atrasado: false, dias: 1 };
+    if (diff <= 3) return { texto: `${br} (Faltam ${diff}d)`, classe: 'warn', atrasado: false, dias: diff };
+    return { texto: `${br} (Faltam ${diff}d)`, classe: 'info', atrasado: false, dias: diff };
 }
 
 function paBadgePrioridade(prio) {
