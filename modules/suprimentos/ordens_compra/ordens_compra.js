@@ -6,7 +6,9 @@ let __totalFiltradosOc = 0;
 let __timerBuscaOc = null;
 let __timerBuscaParceiroOc = null;
 let __ordemFichaAtual = null;
+let __apenasMinhaAcaoOc = false;
 const ITENS_POR_PAGINA_OC = 40;
+const BUCKET_ANEXOS_OC = 'suprimentos';
 
 function getSupabaseOc() {
     if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
@@ -87,9 +89,117 @@ function notificarOc(msg, tipo = 'info') {
     }
 }
 
+// ==================== CONTROLE DE VISIBILIDADE (MINHAS ORDENS) & MINHA AÇÃO ====================
+function obterUsuarioLogadoOc() {
+    return (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (window.currentUser || null);
+}
+
+function usuarioEhFinanceiroOc() {
+    const u = obterUsuarioLogadoOc();
+    if (!u) return false;
+    const texto = `${u.cargo_nome || ''} ${u.funcao || ''} ${u.role || ''} ${u.setor || ''}`
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    return /(FINANCEIR|FINANCAS|TESOURARIA|CONTAS A PAGAR|CONTROLADORIA)/.test(texto);
+}
+
+function usuarioVeApenasPropriasOc() {
+    const niveis = typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : null;
+    if (!niveis) return false;
+    if (niveis.isAdmin || niveis.isSuper || niveis.aprovar) return false;
+    if (niveis.assinarSupervisor || niveis.assinarCoordenador || niveis.assinarGerente) return false;
+    if (usuarioEhFinanceiroOc()) return false;
+    return true;
+}
+
+function aplicarFiltroEscopoUsuarioOc(query) {
+    if (!usuarioVeApenasPropriasOc()) return query;
+    const u = obterUsuarioLogadoOc();
+    if (!u) return query;
+    if (u.id) return query.eq('solicitante_usuario_id', Number(u.id));
+    if (u.username) return query.eq('criado_por', u.username);
+    return query;
+}
+
+function usuarioEhDonoDaOrdemOc(oc) {
+    const u = obterUsuarioLogadoOc();
+    if (!u || !oc) return false;
+    if (oc.solicitante_usuario_id && u.id && Number(oc.solicitante_usuario_id) === Number(u.id)) return true;
+    if (oc.criado_por && u.username && String(oc.criado_por).toUpperCase() === String(u.username).toUpperCase()) return true;
+    return false;
+}
+
+function ordemAguardaMinhaAcaoOc(oc) {
+    if (!oc || oc.status === 'Cancelada' || oc.status === 'Concluída') return false;
+    const u = obterUsuarioLogadoOc();
+    const uid = u && u.id ? Number(u.id) : null;
+    const niveis = typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : null;
+    if (!niveis) return false;
+
+    if ((oc.status === 'Rascunho' || oc.status === 'Reprovada') && niveis.assinarSolicitante && usuarioEhDonoDaOrdemOc(oc)) {
+        return true;
+    }
+    if (oc.status === 'Aguardando Supervisor' && niveis.assinarSupervisor) {
+        return !oc.supervisor_destino_id || !uid || Number(oc.supervisor_destino_id) === uid;
+    }
+    if (oc.status === 'Aguardando Coordenador' && niveis.assinarCoordenador) {
+        return !oc.coordenador_destino_id || !uid || Number(oc.coordenador_destino_id) === uid;
+    }
+    if (oc.status === 'Aguardando Aprovação' && niveis.aprovar) {
+        return !oc.gerente_destino_id || !uid || Number(oc.gerente_destino_id) === uid;
+    }
+    if (oc.status === 'Aguardando Assinatura' && niveis.assinarGerente) {
+        return !oc.aprovado_por_id || !uid || Number(oc.aprovado_por_id) === uid;
+    }
+    return false;
+}
+
+function obterIntervaloPeriodoOc(periodo) {
+    if (!periodo) return null;
+    const hoje = new Date();
+    const fmt = (d) => d.toISOString().slice(0, 10);
+    const hojeIso = fmt(hoje);
+
+    if (periodo === 'hoje') return { ini: hojeIso, fim: hojeIso };
+    if (periodo === '7d') {
+        const d = new Date(hoje);
+        d.setDate(d.getDate() - 7);
+        return { ini: fmt(d), fim: hojeIso };
+    }
+    if (periodo === '30d') {
+        const d = new Date(hoje);
+        d.setDate(d.getDate() - 30);
+        return { ini: fmt(d), fim: hojeIso };
+    }
+    if (periodo === 'mes_atual') {
+        const ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        return { ini: fmt(ini), fim: hojeIso };
+    }
+    if (periodo === 'mes_anterior') {
+        const ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+        const fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
+        return { ini: fmt(ini), fim: fmt(fim) };
+    }
+    return null;
+}
+
+function ordemEstaAtrasadaOc(oc) {
+    if (!oc || !oc.data_previsao) return false;
+    if (['Concluída', 'Cancelada', 'Reprovada', 'Rascunho'].includes(oc.status)) return false;
+    const hojeIso = new Date().toISOString().slice(0, 10);
+    return String(oc.data_previsao).slice(0, 10) < hojeIso;
+}
+
 // ==================== INICIALIZAÇÃO ====================
 window.initSuprimentosOrdens = async function () {
     __paginaAtualOc = 1;
+    __apenasMinhaAcaoOc = false;
+    const badgeEscopo = document.getElementById('ocBadgeEscopoRestrito');
+    if (badgeEscopo) {
+        badgeEscopo.style.display = usuarioVeApenasPropriasOc() ? 'inline-flex' : 'none';
+    }
+    document.getElementById('btnFiltroMinhaAcaoOc')?.classList.remove('ativo');
     atualizarBotaoLimparOc();
     await Promise.all([
         carregarKPIsOc(),
@@ -112,8 +222,9 @@ async function carregarKPIsOc() {
     try {
         let q = client
             .from('suprimentos_ordens_compra')
-            .select('status, valor_total');
+            .select('status, valor_total, solicitante_usuario_id, criado_por, supervisor_destino_id, coordenador_destino_id, gerente_destino_id, aprovado_por_id');
         if (typeof window.aplicarFiltroFilial === 'function') q = window.aplicarFiltroFilial(q);
+        q = aplicarFiltroEscopoUsuarioOc(q);
 
         const { data, error } = await q;
 
@@ -127,24 +238,30 @@ async function carregarKPIsOc() {
         const volumeAtivo = rows
             .filter(r => r.status !== 'Cancelada' && r.status !== 'Reprovada')
             .reduce((acc, r) => acc + Number(r.valor_total || 0), 0);
+        const minhaAcaoCount = rows.filter(r => ordemAguardaMinhaAcaoOc(r)).length;
 
         const elT = document.getElementById('ocKpiTotal');
         const elP = document.getElementById('ocKpiPendentes');
         const elS = document.getElementById('ocKpiAssinatura');
         const elA = document.getElementById('ocKpiAndamento');
         const elV = document.getElementById('ocKpiValorTotal');
+        const elM = document.getElementById('badgeMinhaAcaoOc');
 
         if (elT) elT.textContent = total.toLocaleString('pt-BR');
         if (elP) elP.textContent = pendentes.toLocaleString('pt-BR');
         if (elS) elS.textContent = aguardAssin.toLocaleString('pt-BR');
         if (elA) elA.textContent = andamento.toLocaleString('pt-BR');
         if (elV) elV.textContent = formatarMoedaOc(volumeAtivo);
+        if (elM) elM.textContent = minhaAcaoCount.toLocaleString('pt-BR');
     } catch (err) {
         console.warn('[Ordens de Compra] Erro ao carregar KPIs:', err);
     }
 }
 
 window.filtrarPorKpiOc = function (status) {
+    __apenasMinhaAcaoOc = false;
+    document.getElementById('btnFiltroMinhaAcaoOc')?.classList.remove('ativo');
+
     const sel = document.getElementById('filtroOcStatus');
     if (sel) sel.value = status || '';
 
@@ -158,21 +275,37 @@ window.filtrarPorKpiOc = function (status) {
     executarConsultaOrdensCompra(1);
 };
 
+window.alternarFiltroMinhaAcaoOc = function () {
+    __apenasMinhaAcaoOc = !__apenasMinhaAcaoOc;
+    const btn = document.getElementById('btnFiltroMinhaAcaoOc');
+    if (btn) btn.classList.toggle('ativo', __apenasMinhaAcaoOc);
+    if (__apenasMinhaAcaoOc) {
+        document.querySelectorAll('.oc-kpi-card').forEach(c => c.classList.remove('ativo'));
+        const sel = document.getElementById('filtroOcStatus');
+        if (sel) sel.value = '';
+    }
+    atualizarBotaoLimparOc();
+    executarConsultaOrdensCompra(1);
+};
+
 // ==================== FILTROS E CONSULTA ====================
 function atualizarBotaoLimparOc() {
     const b = (document.getElementById('filtroOcBusca')?.value || '').trim();
     const t = document.getElementById('filtroOcTipo')?.value || '';
     const s = document.getElementById('filtroOcStatus')?.value || '';
     const p = document.getElementById('filtroOcPrioridade')?.value || '';
+    const per = document.getElementById('filtroOcPeriodo')?.value || '';
     const btn = document.getElementById('btnLimparFiltrosOc');
-    if (btn) btn.classList.toggle('visivel', Boolean(b || t || s || p));
+    if (btn) btn.classList.toggle('visivel', Boolean(b || t || s || p || per || __apenasMinhaAcaoOc));
 }
 
 window.limparFiltrosOrdensCompra = function () {
-    ['filtroOcBusca', 'filtroOcTipo', 'filtroOcStatus', 'filtroOcPrioridade'].forEach(id => {
+    ['filtroOcBusca', 'filtroOcTipo', 'filtroOcStatus', 'filtroOcPrioridade', 'filtroOcPeriodo'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
+    __apenasMinhaAcaoOc = false;
+    document.getElementById('btnFiltroMinhaAcaoOc')?.classList.remove('ativo');
     document.querySelectorAll('.oc-kpi-card').forEach(c => c.classList.remove('ativo'));
     atualizarBotaoLimparOc();
     executarConsultaOrdensCompra(1);
@@ -210,11 +343,14 @@ async function executarConsultaOrdensCompra(pagina = 1) {
         const tipo = document.getElementById('filtroOcTipo')?.value || '';
         const status = document.getElementById('filtroOcStatus')?.value || '';
         const prioridade = document.getElementById('filtroOcPrioridade')?.value || '';
+        const periodo = document.getElementById('filtroOcPeriodo')?.value || '';
+        const intervalo = obterIntervaloPeriodoOc(periodo);
 
         let query = client
             .from('suprimentos_ordens_compra')
             .select('*', { count: 'exact' });
         if (typeof window.aplicarFiltroFilial === 'function') query = window.aplicarFiltroFilial(query);
+        query = aplicarFiltroEscopoUsuarioOc(query);
 
         if (termo) {
             const seg = termo.replace(/[,()]/g, ' ').trim();
@@ -232,14 +368,24 @@ async function executarConsultaOrdensCompra(pagina = 1) {
         if (tipo) query = query.eq('tipo_ordem', tipo);
         if (status) query = query.eq('status', status);
         if (prioridade) query = query.eq('prioridade', prioridade);
+        if (intervalo) {
+            query = query.gte('data_emissao', intervalo.ini).lte('data_emissao', intervalo.fim);
+        }
 
         query = query.order('id', { ascending: false });
 
-        const { data, count, error } = await query.range(from, to);
-        if (error) throw error;
-
-        __listaOrdensCompra = data || [];
-        __totalFiltradosOc = count || 0;
+        if (__apenasMinhaAcaoOc) {
+            const { data, error } = await query.limit(500);
+            if (error) throw error;
+            const filtradas = (data || []).filter(oc => ordemAguardaMinhaAcaoOc(oc));
+            __totalFiltradosOc = filtradas.length;
+            __listaOrdensCompra = filtradas.slice(from, to + 1);
+        } else {
+            const { data, count, error } = await query.range(from, to);
+            if (error) throw error;
+            __listaOrdensCompra = data || [];
+            __totalFiltradosOc = count || 0;
+        }
 
         renderizarTabelaOrdensCompra(__listaOrdensCompra);
         atualizarPaginacaoOc();
@@ -297,7 +443,7 @@ function renderizarTabelaOrdensCompra(lista) {
                 <td colspan="9" style="padding: 46px 20px; text-align: center; color: #64748b;">
                     <i class="fas fa-file-invoice" style="font-size: 28px; display: block; margin-bottom: 10px; color: #334155;"></i>
                     <div style="font-size: 14px; font-weight: 600; color: #cbd5e1;">Nenhuma ordem de compra ou serviço encontrada</div>
-                    <p style="font-size: 12px; margin-top: 4px;">Clique em <strong>Nova Ordem / Serviço</strong> para emitir a primeira solicitação.</p>
+                    <p style="font-size: 12px; margin-top: 4px;">Ajuste os filtros ou clique em <strong>Nova Ordem / Serviço</strong> para emitir uma solicitação.</p>
                 </td>
             </tr>
         `;
@@ -320,7 +466,7 @@ function renderizarTabelaOrdensCompra(lista) {
 
         const niveis = typeof window.obterNiveisOc === 'function'
             ? window.obterNiveisOc()
-            : { editar: true, excluir: true, aprovar: false, assinarSupervisor: false, assinarCoordenador: false, assinarGerente: false, isAdmin: false };
+            : { criar: true, editar: true, excluir: true, aprovar: false, assinarSupervisor: false, assinarCoordenador: false, assinarGerente: false, isAdmin: false };
         const bloqueadaEdicao = !niveis.isAdmin && !niveis.aprovar && ['Aguardando Supervisor', 'Aguardando Coordenador', 'Aguardando Aprovação', 'Aguardando Assinatura', 'Aprovada', 'Em Execução', 'Concluída'].includes(oc.status);
         const podeEditarLinha = niveis.editar && !bloqueadaEdicao;
         const podeExcluirLinha = niveis.excluir && (niveis.isSuper || !['Aprovada', 'Em Execução', 'Concluída'].includes(oc.status));
@@ -330,6 +476,15 @@ function renderizarTabelaOrdensCompra(lista) {
 
         const prioBadge = oc.prioridade === 'Urgente'
             ? `<span style="margin-left:6px; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; background:rgba(244,63,94,0.2); color:#fb7185;">URGENTE</span>`
+            : '';
+
+        const atrasadaBadge = ordemEstaAtrasadaOc(oc)
+            ? `<div><span class="oc-sla-atrasada"><i class="fas fa-exclamation-triangle"></i> ATRASADA</span></div>`
+            : '';
+
+        const temAnexo = Boolean(oc.anexo_cotacao_url || oc.anexo_nf_url);
+        const anexoIcon = temAnexo
+            ? `<i class="fas fa-paperclip" title="Possui anexo(s) digitalizado(s)" style="margin-left:6px; color:#38bdf8; font-size:11px;"></i>`
             : '';
 
         const solicitanteNome = (oc.solicitante || oc.criado_por || '').trim();
@@ -352,6 +507,7 @@ function renderizarTabelaOrdensCompra(lista) {
                     <button type="button" onclick="abrirFichaOc(${oc.id})" style="background:none; border:none; padding:0; cursor:pointer; font-family:ui-monospace, monospace; font-weight:700; color:#38bdf8; font-size:13px;">
                         ${escaparHtmlOc(oc.numero_ordem)}
                     </button>
+                    ${anexoIcon}
                     ${prioBadge}
                 </td>
                 <td>
@@ -372,6 +528,7 @@ function renderizarTabelaOrdensCompra(lista) {
                 <td style="font-size: 12px; white-space: nowrap;">
                     <div>${formatarDataBrOc(oc.data_emissao)}</div>
                     <div style="font-size: 11px; color: #94a3b8;">Prev: ${formatarDataBrOc(oc.data_previsao)}</div>
+                    ${atrasadaBadge}
                 </td>
                 <td style="text-align: right; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; white-space: nowrap;">
                     ${renderizarValorTabelaOc(oc)}
@@ -402,6 +559,10 @@ function renderizarTabelaOrdensCompra(lista) {
                     <button type="button" onclick="abrirFichaOc(${oc.id})" class="oc-action-btn" title="Visualizar / Assinar / Imprimir">
                         <i class="fas fa-eye"></i>
                     </button>
+                    ${niveis.criar ? `
+                        <button type="button" onclick="duplicarOrdemCompra(${oc.id})" class="oc-action-btn amber" title="Duplicar Ordem">
+                            <i class="fas fa-copy"></i>
+                        </button>` : ''}
                     ${podeEditarLinha ? `
                         <button type="button" onclick="editarOrdemCompra(${oc.id})" class="oc-action-btn sky" title="Editar">
                             <i class="fas fa-edit"></i>
@@ -500,6 +661,30 @@ document.addEventListener('click', function (e) {
         document.getElementById('menuParceirosOc')?.classList.remove('aberto');
     }
 });
+
+// ==================== UPLOAD DE ANEXOS (SUPABASE STORAGE) ====================
+async function enviarAnexoOcStorage(file, pasta, numeroOrdem) {
+    if (!file) return null;
+    const client = getSupabaseOc();
+    if (!client || !client.storage) return null;
+
+    const ext = (file.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const safeNum = String(numeroOrdem || 'OC').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const caminho = `ordens_compra/${pasta}/${safeNum}_${Date.now()}.${ext}`;
+
+    const { error } = await client.storage
+        .from(BUCKET_ANEXOS_OC)
+        .upload(caminho, file, { upsert: true, contentType: file.type || undefined });
+
+    if (error) {
+        console.warn(`[Ordens de Compra] Falha ao enviar anexo (${pasta}):`, error.message);
+        notificarOc(`Não foi possível enviar o anexo (${pasta}): verifique se o bucket "${BUCKET_ANEXOS_OC}" existe no Storage.`, 'warning');
+        return null;
+    }
+
+    const { data } = client.storage.from(BUCKET_ANEXOS_OC).getPublicUrl(caminho);
+    return data?.publicUrl || null;
+}
 
 // ==================== ITENS DINÂMICOS E CÁLCULO ====================
 window.adicionarLinhaItemOc = function (item = null) {
@@ -667,14 +852,16 @@ async function gerarProximoNumeroOc() {
     }
 }
 
-// ==================== MODAL CADASTRO / EDIÇÃO ====================
-window.abrirModalOrdemCompra = async function (ordem = null) {
+// ==================== MODAL CADASTRO / EDIÇÃO / DUPLICAÇÃO ====================
+window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = false) {
     const niveis = typeof window.obterNiveisOc === 'function' ? window.obterNiveisOc() : { criar: true, editar: true, aprovar: true, isAdmin: true };
-    if (!ordem && !niveis.criar) {
+    const isNova = !ordem || modoDuplicar;
+
+    if (isNova && !niveis.criar) {
         notificarOc('Seu perfil não possui permissão para criar novas Ordens de Compra.', 'error');
         return;
     }
-    if (ordem) {
+    if (!isNova) {
         if (!niveis.editar) {
             notificarOc('Seu perfil não possui permissão para editar Ordens de Compra.', 'error');
             return;
@@ -695,12 +882,22 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
     tbody.innerHTML = '';
     document.getElementById('ocId').value = '';
     document.getElementById('ocFornecedorId').value = '';
+    document.getElementById('ocAnexoCotacaoUrl').value = '';
+    document.getElementById('ocAnexoNfUrl').value = '';
     document.getElementById('menuParceirosOc')?.classList.remove('aberto');
+
+    const elCotStatus = document.getElementById('ocAnexoCotacaoStatus');
+    const elNfStatus = document.getElementById('ocAnexoNfStatus');
+    if (elCotStatus) elCotStatus.innerHTML = 'Nenhum arquivo';
+    if (elNfStatus) elNfStatus.innerHTML = 'Nenhum arquivo';
 
     const elSolic = document.getElementById('ocSolicitante');
     const btnAssinSolic = document.getElementById('btnSalvarEAssinarOc');
+    const usuarioLogado = typeof window.obterNomeSolicitanteLogadoOc === 'function'
+        ? window.obterNomeSolicitanteLogadoOc()
+        : ((typeof currentUser !== 'undefined' && currentUser) ? (currentUser.nome_completo || currentUser.nome || currentUser.username || '') : '');
 
-    if (ordem) {
+    if (ordem && !modoDuplicar) {
         titulo.innerHTML = `<i class="fas fa-edit" style="color: #38bdf8;"></i> Editar ${escaparHtmlOc(ordem.numero_ordem)}`;
         document.getElementById('ocId').value = ordem.id;
         document.getElementById('ocNumero').value = ordem.numero_ordem || '';
@@ -731,6 +928,15 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
         document.getElementById('ocNumeroNf').value = ordem.numero_nf || '';
         document.getElementById('ocObservacoes').value = ordem.observacoes || '';
 
+        if (ordem.anexo_cotacao_url) {
+            document.getElementById('ocAnexoCotacaoUrl').value = ordem.anexo_cotacao_url;
+            if (elCotStatus) elCotStatus.innerHTML = `<a href="${escaparHtmlOc(ordem.anexo_cotacao_url)}" target="_blank" class="oc-anexo-link"><i class="fas fa-external-link-alt"></i> Ver atual</a>`;
+        }
+        if (ordem.anexo_nf_url) {
+            document.getElementById('ocAnexoNfUrl').value = ordem.anexo_nf_url;
+            if (elNfStatus) elNfStatus.innerHTML = `<a href="${escaparHtmlOc(ordem.anexo_nf_url)}" target="_blank" class="oc-anexo-link"><i class="fas fa-external-link-alt"></i> Ver atual</a>`;
+        }
+
         const itens = Array.isArray(ordem.itens) && ordem.itens.length > 0 ? ordem.itens : [null];
         itens.forEach(it => window.adicionarLinhaItemOc(it));
 
@@ -746,6 +952,49 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
             const precisaAssinSolic = !ordem.solicitante_assinado_em || ordem.status === 'Rascunho' || ordem.status === 'Reprovada';
             btnAssinSolic.style.display = precisaAssinSolic ? 'inline-flex' : 'none';
         }
+    } else if (ordem && modoDuplicar) {
+        titulo.innerHTML = `<i class="fas fa-copy" style="color: #fbbf24;"></i> Duplicar ${escaparHtmlOc(ordem.numero_ordem)}`;
+        document.getElementById('ocNumero').value = await gerarProximoNumeroOc();
+        document.getElementById('ocTipo').value = ordem.tipo_ordem || 'Ordem de Compra';
+        document.getElementById('ocPrioridade').value = ordem.prioridade || 'Normal';
+        document.getElementById('ocStatus').value = 'Rascunho';
+
+        document.getElementById('ocFornecedorId').value = ordem.fornecedor_id || '';
+        document.getElementById('ocParceiroNome').value = ordem.parceiro_nome || '';
+        document.getElementById('ocParceiroDoc').value = ordem.parceiro_cpf_cnpj || '';
+        document.getElementById('ocParceiroContato').value = ordem.parceiro_contato || '';
+
+        if (elSolic) elSolic.value = usuarioLogado;
+        document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('ocDataPrevisao').value = '';
+
+        document.getElementById('ocCentroCusto').value = ordem.centro_custo || '';
+        document.getElementById('ocPlaca').value = ordem.placa_equipamento || '';
+        document.getElementById('ocNumeroOs').value = ordem.numero_os || '';
+        document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
+
+        const elRegDup = document.getElementById('ocRegimeFinanceiro');
+        if (elRegDup) elRegDup.value = ordem.regime_financeiro || 'Com Custo';
+        document.getElementById('ocDesconto').value = ordem.desconto || 0;
+        document.getElementById('ocFrete').value = ordem.frete_despesas || 0;
+        document.getElementById('ocFormaPagamento').value = ordem.forma_pagamento || 'Boleto Bancário';
+        document.getElementById('ocCondicaoPagamento').value = ordem.condicao_pagamento || '';
+        document.getElementById('ocNumeroNf').value = '';
+        document.getElementById('ocObservacoes').value = ordem.observacoes || '';
+
+        const itens = Array.isArray(ordem.itens) && ordem.itens.length > 0 ? ordem.itens : [null];
+        itens.forEach(it => window.adicionarLinhaItemOc(it));
+
+        if (typeof window.carregarAlcadaOc === 'function') {
+            await window.carregarAlcadaOc({
+                supervisorId: ordem.supervisor_destino_id || '',
+                coordenadorId: ordem.coordenador_destino_id || '',
+                gerenteId: ordem.gerente_destino_id || '',
+                exigeCoordenador: Boolean(ordem.exige_coordenador)
+            });
+        }
+        if (btnAssinSolic) btnAssinSolic.style.display = 'inline-flex';
+        notificarOc(`Ordem ${ordem.numero_ordem} clonada como novo rascunho. Revise e salve.`, 'info');
     } else {
         titulo.innerHTML = `<i class="fas fa-file-invoice-dollar" style="color: #38bdf8;"></i> Nova Ordem de Compra / Serviço`;
         document.getElementById('ocNumero').value = await gerarProximoNumeroOc();
@@ -753,9 +1002,6 @@ window.abrirModalOrdemCompra = async function (ordem = null) {
         const elRegNovo = document.getElementById('ocRegimeFinanceiro');
         if (elRegNovo) elRegNovo.value = 'Com Custo';
         document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
-        const usuarioLogado = typeof window.obterNomeSolicitanteLogadoOc === 'function'
-            ? window.obterNomeSolicitanteLogadoOc()
-            : ((typeof currentUser !== 'undefined' && currentUser) ? (currentUser.nome_completo || currentUser.nome || currentUser.username || '') : '');
         if (elSolic) elSolic.value = usuarioLogado;
         window.adicionarLinhaItemOc();
         if (typeof window.carregarAlcadaOc === 'function') {
@@ -775,7 +1021,12 @@ window.fecharModalOrdemCompra = function () {
 
 window.editarOrdemCompra = function (id) {
     const oc = __listaOrdensCompra.find(o => Number(o.id) === Number(id));
-    if (oc) window.abrirModalOrdemCompra(oc);
+    if (oc) window.abrirModalOrdemCompra(oc, false);
+};
+
+window.duplicarOrdemCompra = function (id) {
+    const oc = __listaOrdensCompra.find(o => Number(o.id) === Number(id));
+    if (oc) window.abrirModalOrdemCompra(oc, true);
 };
 
 window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
@@ -834,6 +1085,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
     const calc = window.recalcularTotaisOc();
     const id = document.getElementById('ocId').value;
     const fornId = document.getElementById('ocFornecedorId').value;
+    const numeroOrdem = document.getElementById('ocNumero').value.trim();
     const ordemAnterior = id ? __listaOrdensCompra.find(o => Number(o.id) === Number(id)) : null;
 
     const selSup = document.getElementById('ocSupervisorDestino');
@@ -883,70 +1135,87 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
     const btn = document.getElementById('btnSalvarOc');
     const btnAssinar = document.getElementById('btnSalvarEAssinarOc');
 
-    const payload = {
-        numero_ordem: document.getElementById('ocNumero').value.trim(),
-        tipo_ordem: document.getElementById('ocTipo').value,
-        prioridade: document.getElementById('ocPrioridade').value,
-        status: statusFinal,
-
-        fornecedor_id: fornId ? Number(fornId) : null,
-        parceiro_nome: parceiroNome,
-        parceiro_cpf_cnpj: document.getElementById('ocParceiroDoc').value.trim() || null,
-        parceiro_contato: document.getElementById('ocParceiroContato').value.trim() || null,
-
-        solicitante: ordemAnterior ? (ordemAnterior.solicitante || nomeSolicitanteLogado) : nomeSolicitanteLogado,
-        data_emissao: document.getElementById('ocDataEmissao').value,
-        data_previsao: document.getElementById('ocDataPrevisao').value || null,
-
-        centro_custo: document.getElementById('ocCentroCusto').value.trim() || null,
-        placa_equipamento: document.getElementById('ocPlaca').value.trim() || null,
-        numero_os: document.getElementById('ocNumeroOs').value.trim() || null,
-        local_entrega: document.getElementById('ocLocalEntrega').value.trim() || null,
-
-        supervisor_destino_id: supervisorDestinoId,
-        supervisor_destino_nome: supervisorDestinoNome,
-        exige_coordenador: exigeCoordenador,
-        coordenador_destino_id: coordenadorDestinoId,
-        coordenador_destino_nome: coordenadorDestinoNome,
-        gerente_destino_id: gerenteDestinoId,
-        gerente_destino_nome: gerenteDestinoNome,
-
-        regime_financeiro: regimeFinanceiro,
-        itens,
-        subtotal: Number(calc.subtotal.toFixed(2)),
-        desconto: Number(calc.desconto.toFixed(2)),
-        frete_despesas: Number(calc.frete.toFixed(2)),
-        valor_total: Number(calc.total.toFixed(2)),
-
-        forma_pagamento: document.getElementById('ocFormaPagamento').value || null,
-        condicao_pagamento: document.getElementById('ocCondicaoPagamento').value.trim() || null,
-        numero_nf: document.getElementById('ocNumeroNf').value.trim() || null,
-        observacoes: document.getElementById('ocObservacoes').value.trim() || null,
-        updated_at: new Date().toISOString()
-    };
-
-    if (invalidouAssinaturas) {
-        payload.solicitante_assinado_em = null;
-        payload.solicitante_assinatura_cod = null;
-        payload.supervisor_usuario_id = null;
-        payload.supervisor_nome = null;
-        payload.supervisor_assinado_em = null;
-        payload.supervisor_assinatura_cod = null;
-        payload.coordenador_usuario_id = null;
-        payload.coordenador_nome = null;
-        payload.coordenador_assinado_em = null;
-        payload.coordenador_assinatura_cod = null;
-        payload.aprovado_por = null;
-        payload.aprovado_por_id = null;
-        payload.data_aprovacao = null;
-        payload.gerente_assinado_em = null;
-        payload.gerente_assinatura_cod = null;
-    }
-
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Salvando...'; }
     if (btnAssinar) btnAssinar.disabled = true;
 
     try {
+        let anexoCotacaoUrl = document.getElementById('ocAnexoCotacaoUrl')?.value || null;
+        let anexoNfUrl = document.getElementById('ocAnexoNfUrl')?.value || null;
+
+        const fileCot = document.getElementById('ocAnexoCotacaoFile')?.files?.[0];
+        const fileNf = document.getElementById('ocAnexoNfFile')?.files?.[0];
+
+        if (fileCot) {
+            const urlUp = await enviarAnexoOcStorage(fileCot, 'cotacoes', numeroOrdem);
+            if (urlUp) anexoCotacaoUrl = urlUp;
+        }
+        if (fileNf) {
+            const urlUp = await enviarAnexoOcStorage(fileNf, 'notas_fiscais', numeroOrdem);
+            if (urlUp) anexoNfUrl = urlUp;
+        }
+
+        const payload = {
+            numero_ordem: numeroOrdem,
+            tipo_ordem: document.getElementById('ocTipo').value,
+            prioridade: document.getElementById('ocPrioridade').value,
+            status: statusFinal,
+
+            fornecedor_id: fornId ? Number(fornId) : null,
+            parceiro_nome: parceiroNome,
+            parceiro_cpf_cnpj: document.getElementById('ocParceiroDoc').value.trim() || null,
+            parceiro_contato: document.getElementById('ocParceiroContato').value.trim() || null,
+
+            solicitante: ordemAnterior ? (ordemAnterior.solicitante || nomeSolicitanteLogado) : nomeSolicitanteLogado,
+            data_emissao: document.getElementById('ocDataEmissao').value,
+            data_previsao: document.getElementById('ocDataPrevisao').value || null,
+
+            centro_custo: document.getElementById('ocCentroCusto').value.trim() || null,
+            placa_equipamento: document.getElementById('ocPlaca').value.trim() || null,
+            numero_os: document.getElementById('ocNumeroOs').value.trim() || null,
+            local_entrega: document.getElementById('ocLocalEntrega').value.trim() || null,
+
+            supervisor_destino_id: supervisorDestinoId,
+            supervisor_destino_nome: supervisorDestinoNome,
+            exige_coordenador: exigeCoordenador,
+            coordenador_destino_id: coordenadorDestinoId,
+            coordenador_destino_nome: coordenadorDestinoNome,
+            gerente_destino_id: gerenteDestinoId,
+            gerente_destino_nome: gerenteDestinoNome,
+
+            regime_financeiro: regimeFinanceiro,
+            itens,
+            subtotal: Number(calc.subtotal.toFixed(2)),
+            desconto: Number(calc.desconto.toFixed(2)),
+            frete_despesas: Number(calc.frete.toFixed(2)),
+            valor_total: Number(calc.total.toFixed(2)),
+
+            forma_pagamento: document.getElementById('ocFormaPagamento').value || null,
+            condicao_pagamento: document.getElementById('ocCondicaoPagamento').value.trim() || null,
+            numero_nf: document.getElementById('ocNumeroNf').value.trim() || null,
+            anexo_cotacao_url: anexoCotacaoUrl,
+            anexo_nf_url: anexoNfUrl,
+            observacoes: document.getElementById('ocObservacoes').value.trim() || null,
+            updated_at: new Date().toISOString()
+        };
+
+        if (invalidouAssinaturas) {
+            payload.solicitante_assinado_em = null;
+            payload.solicitante_assinatura_cod = null;
+            payload.supervisor_usuario_id = null;
+            payload.supervisor_nome = null;
+            payload.supervisor_assinado_em = null;
+            payload.supervisor_assinatura_cod = null;
+            payload.coordenador_usuario_id = null;
+            payload.coordenador_nome = null;
+            payload.coordenador_assinado_em = null;
+            payload.coordenador_assinatura_cod = null;
+            payload.aprovado_por = null;
+            payload.aprovado_por_id = null;
+            payload.data_aprovacao = null;
+            payload.gerente_assinado_em = null;
+            payload.gerente_assinatura_cod = null;
+        }
+
         let ordemSalvaId = id ? Number(id) : null;
 
         if (id) {
@@ -968,10 +1237,11 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
                 notificarOc('Ordem atualizada com sucesso!', 'success');
             }
         } else {
-            payload.filial_id = (typeof currentUser !== 'undefined' && currentUser && currentUser.filial_id) ? currentUser.filial_id : null;
-            payload.criado_por = (typeof currentUser !== 'undefined' && currentUser && currentUser.username) ? currentUser.username : 'Sistema';
-            payload.solicitante_usuario_id = (typeof currentUser !== 'undefined' && currentUser && currentUser.id) ? Number(currentUser.id) : null;
-            payload.solicitante_username = (typeof currentUser !== 'undefined' && currentUser && currentUser.username) ? currentUser.username : null;
+            const u = obterUsuarioLogadoOc();
+            payload.filial_id = (u && u.filial_id) ? u.filial_id : null;
+            payload.criado_por = (u && u.username) ? u.username : 'Sistema';
+            payload.solicitante_usuario_id = (u && u.id) ? Number(u.id) : null;
+            payload.solicitante_username = (u && u.username) ? u.username : null;
 
             const { data: inserida, error } = await client
                 .from('suprimentos_ordens_compra')
@@ -1012,6 +1282,13 @@ window.abrirFichaOc = async function (id) {
         } catch (e) {}
     }
     if (!oc) return;
+
+    // Bloqueio de segurança: usuário restrito não pode abrir ficha de outro solicitante
+    if (usuarioVeApenasPropriasOc() && !usuarioEhDonoDaOrdemOc(oc)) {
+        notificarOc('Acesso restrito: você só pode visualizar as ordens solicitadas por você.', 'error');
+        return;
+    }
+
     __ordemFichaAtual = oc;
 
     const modal = document.getElementById('modalFichaOc');
@@ -1066,6 +1343,21 @@ window.abrirFichaOc = async function (id) {
             <td style="padding:9px 10px; border-bottom:1px solid #1e293b; text-align:right; font-weight:700; color:#f8fafc; font-variant-numeric:tabular-nums;">${semValor ? txtSemValor : formatarMoedaOc(it.subtotal)}</td>
         </tr>
     `).join('');
+
+    const blocoAnexosHtml = (oc.anexo_cotacao_url || oc.anexo_nf_url) ? `
+        <div class="oc-section">
+            <div class="oc-section-title"><span><i class="fas fa-paperclip" style="margin-right:6px;"></i> Documentos Anexados</span></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                ${oc.anexo_cotacao_url ? `
+                    <a href="${escaparHtmlOc(oc.anexo_cotacao_url)}" target="_blank" rel="noopener" class="oc-btn oc-btn-outline-sky" style="height:34px; text-decoration:none; font-size:12px;">
+                        <i class="fas fa-file-pdf"></i> Abrir Cotação / Orçamento
+                    </a>` : ''}
+                ${oc.anexo_nf_url ? `
+                    <a href="${escaparHtmlOc(oc.anexo_nf_url)}" target="_blank" rel="noopener" class="oc-btn oc-btn-save" style="height:34px; text-decoration:none; font-size:12px;">
+                        <i class="fas fa-receipt"></i> Abrir Nota Fiscal / Comprovante
+                    </a>` : ''}
+            </div>
+        </div>` : '';
 
     conteudo.innerHTML = `
         ${painelWorkflowHtml}
@@ -1140,6 +1432,8 @@ window.abrirFichaOc = async function (id) {
             </div>
         </div>
 
+        ${blocoAnexosHtml}
+
         ${oc.observacoes ? `
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-sticky-note" style="margin-right:6px;"></i> 4. Observações / Escopo Técnico</span></div>
@@ -1157,7 +1451,7 @@ window.fecharFichaOc = function () {
 window.editarOrdemDaFicha = function () {
     const oc = __ordemFichaAtual;
     window.fecharFichaOc();
-    if (oc) window.abrirModalOrdemCompra(oc);
+    if (oc) window.abrirModalOrdemCompra(oc, false);
 };
 
 window.alterarStatusRapidoDaFicha = async function (novoStatus) {

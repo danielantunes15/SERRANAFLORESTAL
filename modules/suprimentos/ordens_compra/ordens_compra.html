@@ -40,12 +40,30 @@
         font-size: 18px;
         flex-shrink: 0;
     }
+    .oc-header-title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
     .oc-header-title {
         margin: 0;
         font-size: 19px;
         font-weight: 700;
         color: #f8fafc;
         letter-spacing: -0.01em;
+    }
+    .oc-scope-badge {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        color: #fcd34d;
     }
     .oc-header-sub {
         margin: 3px 0 0 0;
@@ -110,10 +128,52 @@
         background: #0d9488;
     }
 
+    /* Chip Aguardando Minha Ação */
+    .oc-btn-minha-acao {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 9px;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        background: rgba(168, 85, 247, 0.12);
+        border: 1px solid rgba(168, 85, 247, 0.38);
+        color: #d8b4fe;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+    .oc-btn-minha-acao:hover {
+        background: rgba(168, 85, 247, 0.22);
+        border-color: #c084fc;
+        color: #f3e8ff;
+    }
+    .oc-btn-minha-acao.ativo {
+        background: #7c3aed;
+        border-color: #a855f7;
+        color: #ffffff;
+        box-shadow: 0 0 14px rgba(168, 85, 247, 0.4);
+    }
+    .oc-badge-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        background: rgba(2, 6, 23, 0.45);
+        color: #f8fafc;
+    }
+
     /* KPIs */
     .oc-kpis-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 14px;
     }
     .oc-kpi-card {
@@ -144,6 +204,7 @@
     .oc-kpi-card.kpi-amber::before { background: #fbbf24; }
     .oc-kpi-card.kpi-sky::before { background: #38bdf8; }
     .oc-kpi-card.kpi-indigo::before { background: #818cf8; }
+    .oc-kpi-card.kpi-purple::before { background: #a855f7; }
     .oc-kpi-card:hover {
         border-color: #334155;
         background: #131f36;
@@ -194,7 +255,7 @@
         border-radius: 13px;
         padding: 12px 14px;
         display: grid;
-        grid-template-columns: minmax(250px, 1.7fr) minmax(175px, 0.85fr) minmax(175px, 0.85fr) minmax(140px, 0.65fr) auto;
+        grid-template-columns: minmax(220px, 1.5fr) minmax(150px, 0.75fr) minmax(165px, 0.8fr) minmax(135px, 0.65fr) minmax(145px, 0.7fr) auto auto;
         gap: 10px;
         align-items: center;
     }
@@ -334,6 +395,19 @@
         justify-content: center;
         flex-shrink: 0;
     }
+    .oc-sla-atrasada {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        margin-top: 3px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 9.5px;
+        font-weight: 800;
+        background: rgba(244, 63, 94, 0.18);
+        color: #fb7185;
+        border: 1px solid rgba(244, 63, 94, 0.4);
+    }
     .oc-action-btn {
         width: 30px;
         height: 30px;
@@ -471,6 +545,30 @@
         margin-bottom: 5px;
     }
 
+    /* Anexos */
+    .oc-anexo-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        background: #020617;
+        border: 1px dashed #334155;
+        border-radius: 9px;
+    }
+    .oc-anexo-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #38bdf8;
+        text-decoration: none;
+    }
+    .oc-anexo-link:hover {
+        text-decoration: underline;
+    }
+
     /* Faixa Executiva no Modal de Visualização */
     .oc-ficha-hero {
         display: grid;
@@ -589,23 +687,6 @@
         color: #38bdf8;
         font-variant-numeric: tabular-nums;
     }
-
-    /* Responsividade */
-    @media (max-width: 1100px) {
-        .oc-kpis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .oc-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .oc-search-wrap { grid-column: 1 / -1; }
-        .oc-ficha-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 720px) {
-        .oc-page { padding: 14px; }
-        .oc-kpis-grid, .oc-toolbar, .oc-grid-2, .oc-grid-3, .oc-grid-4, .oc-resumo-box, .oc-ficha-hero {
-            grid-template-columns: 1fr;
-        }
-        .oc-total-destaque { text-align: left; }
-    }
-    .oc-kpi-card.kpi-purple::before { background: #a855f7; }
-    .oc-kpis-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
     /* Workflow Stepper & Assinaturas na Ficha */
     .oc-workflow-section {
@@ -750,15 +831,24 @@
         padding-top: 8px;
         border-top: 1px solid #1e293b;
     }
-    @media (max-width: 1100px) {
+
+    /* Responsividade */
+    @media (max-width: 1200px) {
+        .oc-kpis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .oc-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .oc-search-wrap { grid-column: 1 / -1; }
+        .oc-ficha-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .oc-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 1100px) {
         .oc-stepper.oc-stepper-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .oc-sig-grid-dynamic.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
-        .oc-stepper, .oc-stepper.oc-stepper-5, .oc-sig-grid-2, .oc-sig-grid-dynamic.cols-3, .oc-sig-grid-dynamic.cols-4 { grid-template-columns: 1fr; }
+        .oc-page { padding: 14px; }
+        .oc-kpis-grid, .oc-toolbar, .oc-grid-2, .oc-grid-3, .oc-grid-4, .oc-resumo-box, .oc-ficha-hero,
+        .oc-stepper, .oc-stepper.oc-stepper-5, .oc-sig-grid-2, .oc-sig-grid-dynamic.cols-3, .oc-sig-grid-dynamic.cols-4 {
+            grid-template-columns: 1fr;
+        }
+        .oc-total-destaque { text-align: left; }
     }
 </style>
 
@@ -770,7 +860,12 @@
                 <i class="fas fa-file-invoice-dollar"></i>
             </div>
             <div>
-                <h2 class="oc-header-title">Ordens de Compra & Serviços</h2>
+                <div class="oc-header-title-row">
+                    <h2 class="oc-header-title">Ordens de Compra & Serviços</h2>
+                    <span id="ocBadgeEscopoRestrito" class="oc-scope-badge" title="Por segurança, seu perfil exibe apenas as ordens solicitadas por você">
+                        <i class="fas fa-user-lock"></i> Visualizando apenas suas solicitações
+                    </span>
+                </div>
                 <p class="oc-header-sub">
                     Solicitações de compra de materiais, serviços contratados de terceiros e serviços prestados externos.
                 </p>
@@ -886,6 +981,21 @@
             <option value="Urgente">Urgente</option>
         </select>
 
+        <select id="filtroOcPeriodo" onchange="filtrarOrdensCompra()" class="oc-select">
+            <option value="">Todos os Períodos</option>
+            <option value="hoje">Emitidas Hoje</option>
+            <option value="7d">Últimos 7 dias</option>
+            <option value="30d">Últimos 30 dias</option>
+            <option value="mes_atual">Mês Atual</option>
+            <option value="mes_anterior">Mês Anterior</option>
+        </select>
+
+        <button type="button" id="btnFiltroMinhaAcaoOc" onclick="alternarFiltroMinhaAcaoOc()" class="oc-btn-minha-acao" title="Filtrar ordens que dependem da sua assinatura ou aprovação">
+            <i class="fas fa-bolt"></i>
+            <span>Minha Ação</span>
+            <span id="badgeMinhaAcaoOc" class="oc-badge-count">0</span>
+        </button>
+
         <button type="button" id="btnLimparFiltrosOc" onclick="limparFiltrosOrdensCompra()" class="oc-btn-clear">
             <i class="fas fa-times"></i> Limpar
         </button>
@@ -947,6 +1057,8 @@
         <form id="formOrdemCompra" onsubmit="salvarOrdemCompra(event)" autocomplete="off" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
             <input type="hidden" id="ocId">
             <input type="hidden" id="ocFornecedorId">
+            <input type="hidden" id="ocAnexoCotacaoUrl">
+            <input type="hidden" id="ocAnexoNfUrl">
 
             <div style="padding: 18px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
 
@@ -1144,10 +1256,10 @@
                     </div>
                 </div>
 
-                <!-- 4. CONDIÇÕES FINANCEIRAS E OBSERVAÇÕES -->
+                <!-- 4. CONDIÇÕES FINANCEIRAS, ANEXOS E OBSERVAÇÕES -->
                 <div class="oc-section">
                     <div class="oc-section-title">
-                        <span><i class="fas fa-money-check-alt" style="margin-right: 6px;"></i> 4. Condições Financeiras & Escopo</span>
+                        <span><i class="fas fa-money-check-alt" style="margin-right: 6px;"></i> 4. Condições Financeiras, Anexos & Escopo</span>
                     </div>
                     <div class="oc-grid-3">
                         <div class="oc-field">
@@ -1172,6 +1284,24 @@
                             <input type="text" id="ocNumeroNf" placeholder="Opcional (preencher no faturamento)" class="oc-input">
                         </div>
                     </div>
+
+                    <div class="oc-grid-2">
+                        <div class="oc-field">
+                            <label>Anexo: Cotação / Orçamento (PDF ou Imagem)</label>
+                            <div class="oc-anexo-box">
+                                <input type="file" id="ocAnexoCotacaoFile" accept=".pdf,image/*" style="font-size: 11.5px; color: #cbd5e1; max-width: 72%;">
+                                <span id="ocAnexoCotacaoStatus" style="font-size: 11px; color: #64748b;">Nenhum arquivo</span>
+                            </div>
+                        </div>
+                        <div class="oc-field">
+                            <label>Anexo: Nota Fiscal / Comprovante (PDF ou Imagem)</label>
+                            <div class="oc-anexo-box">
+                                <input type="file" id="ocAnexoNfFile" accept=".pdf,image/*" style="font-size: 11.5px; color: #cbd5e1; max-width: 72%;">
+                                <span id="ocAnexoNfStatus" style="font-size: 11px; color: #64748b;">Nenhum arquivo</span>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="oc-field">
                         <label>Observações / Escopo Técnico / Garantia</label>
                         <textarea id="ocObservacoes" rows="3" placeholder="Detalhes do serviço, especificações técnicas, prazos, garantia ou instruções para entrega..." class="oc-input"></textarea>
