@@ -341,21 +341,22 @@ window.renderizarTabelaPaginadaRH = function() {
     const fmtDtTabela = (d) => d ? d.split('-').reverse().join('/') : '-';
 
     itensPagina.forEach(c => {
+        const isInativo = (c.status === 'Inativo' || c.status === 'Desligado');
         let corStatus = 'var(--ccol-green-bright)';
-        if (c.status === 'Inativo' || c.status === 'Desligado') corStatus = '#ef4444';
+        if (isInativo) corStatus = '#ef4444';
         else if (c.status === 'Férias' || c.status === 'Afastado') corStatus = '#f59e0b';
 
         const matriculaFormatada = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : 'S/ Matrícula';
 
         const pendencias = window.verificarPendenciasCadastro(c);
         let badgeAlertaFaltando = '';
-        if (pendencias.length > 0 && c.status !== 'Inativo' && c.status !== 'Desligado') {
+        if (pendencias.length > 0 && !isInativo) {
             let desc = pendencias.map(p => p.nome || p.key).join(', ');
             badgeAlertaFaltando = `<span title="Cadastro / Documentação Incompleta (${pendencias.length} pendências):\n${desc}" style="color: #ef4444; margin-right: 8px; font-size: 1.1rem; cursor: help;"><i class="fas fa-exclamation-triangle"></i></span>`;
         }
 
         let badgeVencimentos = '';
-        if (c.status !== 'Inativo' && c.status !== 'Desligado') {
+        if (!isInativo) {
             let vencimentos = window.analisarVencimentosColaborador(c);
             if (vencimentos.length > 0) {
                 let msg = vencimentos.map(v => `${v.nome} (${v.status})`).join('\n');
@@ -364,7 +365,9 @@ window.renderizarTabelaPaginadaRH = function() {
             }
         }
 
-        let alertasHTML = (badgeAlertaFaltando || badgeVencimentos) ? (badgeAlertaFaltando + badgeVencimentos) : '<span style="color: #10b981; font-size:0.85rem;"><i class="fas fa-check-circle"></i> Tudo OK</span>';
+        let alertasHTML = isInativo
+            ? '<span style="color: #64748b; font-size: 0.82rem;"><i class="fas fa-user-slash"></i> Desligado</span>'
+            : ((badgeAlertaFaltando || badgeVencimentos) ? (badgeAlertaFaltando + badgeVencimentos) : '<span style="color: #10b981; font-size:0.85rem;"><i class="fas fa-check-circle"></i> Tudo OK</span>');
 
         const imgAvatar = c.foto_url ? `<img src="${c.foto_url}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border-dim);">` : `<div style="width: 32px; height: 32px; border-radius: 50%; background: #3b82f6; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: bold; font-size: 0.8rem;">${c.nome ? c.nome.charAt(0) : '?'}</div>`;
 
@@ -392,7 +395,10 @@ window.renderizarTabelaPaginadaRH = function() {
         let expFormatada = '-';
         let expStyle = 'color: var(--text-secondary);';
 
-        if (c.status === 'Ativo' && c.tipo_contrato === 'Temporário') {
+        if (isInativo && c.data_desligamento) {
+            expFormatada = `Saída: ${fmtDtTabela(c.data_desligamento)}`;
+            expStyle = 'color: #f87171; font-weight: bold;';
+        } else if (c.status === 'Ativo' && c.tipo_contrato === 'Temporário') {
             let expDate = window.getVencimentoExperiencia(c);
             if (expDate) {
                 expFormatada = fmtDtTabela(expDate);
@@ -422,6 +428,11 @@ window.renderizarTabelaPaginadaRH = function() {
             btnEfetivar = `<button onclick="window.efetivarColaborador('${c.id}', '${String(c.nome).replace(/'/g, "\\'")}')"><i class="fas fa-check-double" style="color: #10b981; width: 15px;"></i> Efetivar (Mudar p/ CLT)</button>`;
         }
 
+        let btnReativar = '';
+        if (isInativo) {
+            btnReativar = `<button onclick="window.abrirModalReativarColaborador('${c.id}')"><i class="fas fa-user-plus" style="color: #10b981; width: 15px;"></i> Reativar / Readmitir</button>`;
+        }
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><strong style="color: var(--ccol-blue-bright); font-size: 1.1rem;">${matriculaFormatada}</strong></td>
@@ -445,7 +456,8 @@ window.renderizarTabelaPaginadaRH = function() {
                     </button>
                     <div id="action-menu-${c.id}" class="action-dropdown-menu">
                         <button onclick="window.abrirFichaCompleta('${c.id}')"><i class="fas fa-folder-open" style="color: var(--ccol-blue-bright); width: 15px;"></i> Abrir Dossiê / Editar</button>
-                        <button onclick="window.abrirModalTransferirFilial('${c.id}')"><i class="fas fa-exchange-alt" style="color: #c084fc; width: 15px;"></i> Transferir de Filial</button>
+                        ${btnReativar}
+                        ${!isInativo ? `<button onclick="window.abrirModalTransferirFilial('${c.id}')"><i class="fas fa-exchange-alt" style="color: #c084fc; width: 15px;"></i> Transferir de Filial</button>` : ''}
                         ${btnEfetivar}
                         <button onclick="window.imprimirFichaColaborador('${c.id}')"><i class="fas fa-id-card" style="color: #10b981; width: 15px;"></i> Imprimir Ficha RH</button>
                         <button onclick="window.imprimirFichaEPI('${c.id}')"><i class="fas fa-hard-hat" style="color: #f59e0b; width: 15px;"></i> Imprimir Entrega de EPI</button>

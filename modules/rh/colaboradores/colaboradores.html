@@ -635,6 +635,7 @@
     <div class="action-bar" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
         <button class="btn-secondary-dark" onclick="window.voltarParaListagem()"><i class="fas fa-arrow-left"></i> Voltar para Lista</button>
         <div class="button-group" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button class="btn-primary-green" id="btnReativarFicha" style="display: none;" onclick="window.abrirModalReativarAtual()"><i class="fas fa-user-plus"></i> Reativar / Readmitir</button>
             <button class="btn-secondary-dark" id="btnTransferirFicha" style="border-color: rgba(168, 85, 247, 0.5); color: #c084fc;" onclick="window.abrirModalTransferenciaAtual()"><i class="fas fa-exchange-alt"></i> Transferir Filial</button>
             <button class="btn-danger-outline" id="btnExcluirFicha" onclick="window.abrirModalInativarColaborador()"><i class="fas fa-user-slash"></i> Inativar / Desligar</button>
             <button class="btn-primary-blue" onclick="window.salvarColaboradorFicha()"><i class="fas fa-save"></i> Salvar Dossiê</button>
@@ -813,11 +814,35 @@
             </div>
 
             <div class="rh-section-title"><i class="fas fa-university" style="color: #ec4899;"></i> Dados Bancários para Pagamento</div>
-            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
+            <div class="form-grid-conjunto" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px;">
                 <div class="form-group-dark"><label>Banco</label><input type="text" id="colBanco" placeholder="Ex: Itaú, Nubank, Bradesco..."></div>
                 <div class="form-group-dark"><label>Agência</label><input type="text" id="colAgencia" placeholder="Ex: 0001"></div>
                 <div class="form-group-dark"><label>Conta</label><input type="text" id="colConta" placeholder="Ex: 12345-6"></div>
                 <div class="form-group-dark" style="grid-column: 1 / -1;"><label>Chave PIX</label><input type="text" id="colChavePix" placeholder="E-mail, CPF, Telefone ou Aleatória..."></div>
+            </div>
+
+            <!-- HISTÓRICO DE VÍNCULOS ANTERIORES (READMISSÕES) -->
+            <div class="rh-section-title" style="justify-content: space-between;">
+                <span><i class="fas fa-history" style="color: #10b981;"></i> Histórico de Vínculos Anteriores (Readmissões)</span>
+                <button type="button" class="btn-secondary-dark" style="padding: 5px 12px; font-size: 0.8rem;" onclick="window.carregarHistoricoVinculosRH(document.getElementById('colaboradorId').value)">
+                    <i class="fas fa-sync-alt"></i> Atualizar
+                </button>
+            </div>
+            <div style="overflow-x: auto; border: 1px solid var(--border-dim); border-radius: 8px; background: rgba(15, 23, 42, 0.5);">
+                <table class="data-table-modern" style="margin: 0; border: none; font-size: 0.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Admissão</th>
+                            <th>Desligamento</th>
+                            <th>Cargo / Contrato</th>
+                            <th>Motivo Saída</th>
+                            <th>Observação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbHistoricoVinculosRH">
+                        <tr><td colspan="5" style="text-align:center; padding: 18px; color: #94a3b8;">Nenhum vínculo anterior registrado.</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -1155,6 +1180,73 @@
             <button class="btn-secondary-dark" onclick="window.fecharModalTransferirFilial()">Cancelar</button>
             <button class="btn-primary-blue" id="btnConfirmarTransferencia" onclick="window.confirmarTransferenciaFilial()">
                 <i class="fas fa-check"></i> Confirmar Transferência
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL REATIVAR / READMITIR COLABORADOR -->
+<div id="modalReativarColaborador" class="modal-overlay">
+    <div class="custom-modal" style="max-width: 560px; width: 92%;">
+        <div class="modal-header">
+            <h3><i class="fas fa-user-plus" style="color: #10b981;"></i> Reativar / Readmitir Colaborador</h3>
+            <button class="close-modal" onclick="window.fecharModalReativarColaborador()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="reativarColabId">
+
+            <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.82rem; color: #a7f3d0; display: flex; gap: 10px; align-items: flex-start;">
+                <i class="fas fa-history" style="margin-top: 2px; color: #10b981;"></i>
+                <span>O vínculo anterior (datas, cargo, salário e motivo de saída) será <strong>arquivado automaticamente</strong> no histórico antes de abrir o novo contrato.</span>
+            </div>
+
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-dim); padding: 12px 14px; border-radius: 8px; margin-bottom: 16px;">
+                <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;">Colaborador</div>
+                <div id="reativarColabNome" style="color: #fff; font-size: 1.05rem; font-weight: 800;">-</div>
+                <div id="reativarUltimoVinculo" style="font-size: 0.78rem; color: #94a3b8; margin-top: 3px;">-</div>
+            </div>
+
+            <div class="form-grid-conjunto" style="grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                <div class="form-group-dark">
+                    <label>Nova Data de Admissão *</label>
+                    <input type="date" id="reativarDataAdmissao">
+                </div>
+                <div class="form-group-dark">
+                    <label>Tipo de Contrato *</label>
+                    <select id="reativarTipoContrato" class="dark-select">
+                        <option value="CLT">CLT</option>
+                        <option value="Temporário">Temporário (Experiência)</option>
+                        <option value="Estagiário">Estagiário</option>
+                        <option value="PJ">Terceirizado / PJ</option>
+                    </select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Filial do Novo Vínculo</label>
+                    <select id="reativarFilialId" class="dark-select" onchange="window.aoMudarFilialReativacaoRH()"></select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Setor</label>
+                    <select id="reativarSetorId" class="dark-select" onchange="window.aoMudarSetorReativacaoRH()"></select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Cargo / Função (rh_cargos)</label>
+                    <select id="reativarFuncao" class="dark-select" onchange="window.aoMudarFuncaoReativacaoRH()"></select>
+                </div>
+                <div class="form-group-dark">
+                    <label>Salário Base (R$)</label>
+                    <input type="text" id="reativarSalario" placeholder="R$ 0,00" oninput="window.mascaraMoeda(this)">
+                </div>
+            </div>
+
+            <div class="form-group-dark">
+                <label>Observação da Readmissão</label>
+                <textarea id="reativarObservacao" rows="2" placeholder="Ex: Retorno após acordo, nova demanda operacional..."></textarea>
+            </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button class="btn-secondary-dark" onclick="window.fecharModalReativarColaborador()">Cancelar</button>
+            <button class="btn-primary-green" id="btnConfirmarReativacao" onclick="window.confirmarReativacaoColaborador()">
+                <i class="fas fa-check-circle"></i> Confirmar Readmissão
             </button>
         </div>
     </div>

@@ -147,7 +147,6 @@ window.filtrarCargosPorSetor = function(setorId) {
     let cargosFiltrados = window.cargosCadastradosDb || [];
 
     if (setorId) {
-        // Inclui cargos vinculados ao setor selecionado e cargos gerais sem setor fixo (setor_id nulo)
         cargosFiltrados = cargosFiltrados.filter(c => String(c.setor_id) === String(setorId) || !c.setor_id);
     }
 
@@ -245,6 +244,30 @@ window.mudarAbaFichaRH = function(abaId) {
     if (abaId === 'tabEscala') {
         window.carregarEscalaDossieColaborador(document.getElementById('colaboradorId').value);
     }
+    if (abaId === 'tabProfissional') {
+        window.carregarHistoricoVinculosRH(document.getElementById('colaboradorId').value);
+    }
+};
+
+window.atualizarBotoesAcaoFichaRH = function() {
+    const id = document.getElementById('colaboradorId')?.value;
+    const status = document.getElementById('colStatus')?.value || 'Ativo';
+    const isInativo = (status === 'Inativo' || status === 'Desligado');
+
+    const btnReativar = document.getElementById('btnReativarFicha');
+    const btnInativar = document.getElementById('btnExcluirFicha');
+    const btnTransferir = document.getElementById('btnTransferirFicha');
+
+    if (!id) {
+        if (btnReativar) btnReativar.style.display = 'none';
+        if (btnInativar) btnInativar.style.display = 'none';
+        if (btnTransferir) btnTransferir.style.display = 'none';
+        return;
+    }
+
+    if (btnReativar) btnReativar.style.display = isInativo ? 'flex' : 'none';
+    if (btnInativar) btnInativar.style.display = isInativo ? 'none' : 'flex';
+    if (btnTransferir) btnTransferir.style.display = isInativo ? 'none' : 'flex';
 };
 
 window.atualizarBadgeStatusHeader = function() {
@@ -271,6 +294,7 @@ window.atualizarBadgeStatusHeader = function() {
         badge.style.borderColor = 'rgba(245, 158, 11, 0.3)';
         badge.innerHTML = '<i class="fas fa-briefcase-medical"></i> Afastado';
     }
+    window.atualizarBotoesAcaoFichaRH();
 };
 
 window.previewAvatarRH = function(input) {
@@ -280,6 +304,51 @@ window.previewAvatarRH = function(input) {
             document.getElementById('avatarPreviewRH').src = e.target.result;
         };
         reader.readAsDataURL(input.files[0]);
+    }
+};
+
+// ==================== HISTÓRICO DE VÍNCULOS ANTERIORES ====================
+window.carregarHistoricoVinculosRH = async function(colabId) {
+    const tbody = document.getElementById('tbHistoricoVinculosRH');
+    if (!tbody) return;
+
+    if (!colabId || !window.supabaseClient) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 18px; color: #94a3b8;">Nenhum vínculo anterior registrado.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 14px; color: #94a3b8;"><i class="fas fa-spinner fa-spin"></i> Carregando vínculos...</td></tr>';
+
+    try {
+        const { data, error } = await window.supabaseClient
+            .from('rh_colaboradores_vinculos')
+            .select('*')
+            .eq('colaborador_id', String(colabId))
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 18px; color: #94a3b8;">Nenhum vínculo anterior registrado.</td></tr>';
+            return;
+        }
+
+        const fmtDt = (d) => d ? String(d).split('-').reverse().join('/') : '-';
+        tbody.innerHTML = data.map(v => `
+            <tr>
+                <td style="white-space:nowrap; color:#e2e8f0; font-weight:600;">${fmtDt(v.data_admissao)}</td>
+                <td style="white-space:nowrap; color:#f87171; font-weight:600;">${fmtDt(v.data_desligamento)}</td>
+                <td>
+                    <strong style="color:#fff;">${v.funcao || '-'}</strong>
+                    <div style="font-size:0.74rem; color:#94a3b8;">${v.tipo_contrato || '-'} • ${window.obterNomeFilialPorIdRH(v.filial_id)}</div>
+                </td>
+                <td style="color:#fbbf24;">${v.motivo_desligamento || v.tipo_desligamento || '-'}</td>
+                <td style="color:#94a3b8;">${v.observacao || '-'}</td>
+            </tr>
+        `).join('');
+    } catch (e) {
+        console.error('Erro ao carregar histórico de vínculos:', e);
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 14px; color: #f87171;">Não foi possível carregar o histórico de vínculos.</td></tr>';
     }
 };
 
@@ -671,10 +740,6 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colCodFuncionarioDisplay').innerText = c.cod_funcionario ? String(c.cod_funcionario).padStart(4, '0') : 'N/A';
         document.getElementById('avatarPreviewRH').src = c.foto_url ? c.foto_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(c.nome)}&background=1e293b&color=60a5fa&size=150`;
 
-        document.getElementById('btnExcluirFicha').style.display = 'flex';
-        const btnTransf = document.getElementById('btnTransferirFicha');
-        if (btnTransf) btnTransf.style.display = 'flex';
-
         document.getElementById('colaboradorId').value = c.id;
 
         document.getElementById('colStatus').value = c.status || 'Ativo';
@@ -777,9 +842,10 @@ window.abrirFichaCompleta = async function(id = null) {
         }
         window.renderizarChecklistDossie();
         await window.carregarEscalaDossieColaborador(c.id);
+        await window.carregarHistoricoVinculosRH(c.id);
 
         const pendencias = window.verificarPendenciasCadastro(c);
-        if (pendencias.length > 0) {
+        if (pendencias.length > 0 && c.status !== 'Inativo' && c.status !== 'Desligado') {
             document.getElementById('alertaCamposPendentes').style.display = 'flex';
             pendencias.forEach(p => {
                 if (p.id) {
@@ -799,10 +865,6 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('tituloFicha').innerText = 'Novo Colaborador';
         document.getElementById('displayCargoHeader').innerText = 'Função a definir';
         document.getElementById('avatarPreviewRH').src = 'https://ui-avatars.com/api/?name=Colaborador&background=1e293b&color=60a5fa&size=150';
-
-        document.getElementById('btnExcluirFicha').style.display = 'none';
-        const btnTransf = document.getElementById('btnTransferirFicha');
-        if (btnTransf) btnTransf.style.display = 'none';
 
         document.getElementById('colaboradorId').value = '';
         const proximoCod = window.calcularProximaMatriculaFull();
@@ -838,6 +900,7 @@ window.abrirFichaCompleta = async function(id = null) {
         window.montarCamposCursosDinamicosFull({});
         window.renderizarChecklistDossie();
         await window.carregarEscalaDossieColaborador(null);
+        await window.carregarHistoricoVinculosRH(null);
     }
 };
 
@@ -885,7 +948,7 @@ window.salvarColaboradorFicha = async function() {
             `• Matrícula: ${matDup}\n` +
             `• Filial: ${filialNome}\n` +
             `• Status: ${duplicadoEncontrado.status || 'Ativo'}\n\n` +
-            `Por segurança, não é permitido cadastrar colaboradores com o mesmo nome. Caso ele tenha mudado de unidade, utilize a opção "Transferir de Filial".`
+            `Por segurança, não é permitido cadastrar colaboradores com o mesmo nome. Caso ele tenha mudado de unidade, utilize a opção "Transferir de Filial" ou "Reativar / Readmitir".`
         );
         window.mudarAbaFichaRH('tabPessoais');
         document.getElementById('colNome').focus();
@@ -1082,6 +1145,217 @@ window.salvarColaboradorFicha = async function() {
     } catch (e) {
         console.error(e);
         alert('Erro ao salvar no banco de dados. Verifique a conexão ou se o bucket foi criado.');
+    }
+};
+
+// ==================== REATIVAÇÃO / READMISSÃO DE COLABORADOR ====================
+window.abrirModalReativarAtual = function() {
+    const id = document.getElementById('colaboradorId')?.value;
+    if (!id) return;
+    window.abrirModalReativarColaborador(id);
+};
+
+window.abrirModalReativarColaborador = async function(id) {
+    const colab = window.listaColaboradoresDb.find(c => String(c.id) === String(id));
+    if (!colab) return alert('Colaborador não encontrado.');
+
+    if (!window.listaFiliaisRH || window.listaFiliaisRH.length === 0) {
+        await window.carregarFiliaisRH();
+    }
+    if (!window.cargosCadastradosDb || window.cargosCadastradosDb.length === 0) {
+        await window.carregarCargosControladoria();
+    }
+
+    document.getElementById('reativarColabId').value = colab.id;
+    document.getElementById('reativarColabNome').innerText = colab.nome;
+
+    const admAnt = colab.data_admissao ? colab.data_admissao.split('-').reverse().join('/') : '-';
+    const deslAnt = colab.data_desligamento ? colab.data_desligamento.split('-').reverse().join('/') : '-';
+    document.getElementById('reativarUltimoVinculo').innerText =
+        `Último vínculo: ${colab.funcao || 'Sem função'} (${admAnt} até ${deslAnt}) • ${colab.motivo_desligamento || 'Sem motivo registrado'}`;
+
+    document.getElementById('reativarDataAdmissao').value = new Date().toISOString().split('T')[0];
+    document.getElementById('reativarTipoContrato').value = colab.tipo_contrato || 'CLT';
+    document.getElementById('reativarObservacao').value = '';
+
+    const selFilial = document.getElementById('reativarFilialId');
+    const filialLogada = window.obterFilialUsuarioLogadoRH();
+    const filiaisOpts = (window.listaFiliaisRH || []).filter(f => filialLogada === null || Number(f.id) === filialLogada);
+    selFilial.innerHTML = filiaisOpts.map(f => `<option value="${f.id}">${f.nome}</option>`).join('');
+    if (colab.filial_id && filiaisOpts.some(f => String(f.id) === String(colab.filial_id))) {
+        selFilial.value = String(colab.filial_id);
+    }
+
+    await window.aoMudarFilialReativacaoRH(colab.setor_id, colab.funcao);
+
+    const elSalario = document.getElementById('reativarSalario');
+    if (colab.salario_base && parseFloat(colab.salario_base) > 0) {
+        elSalario.value = (parseFloat(colab.salario_base) * 100).toFixed(0);
+        window.mascaraMoeda(elSalario);
+    } else {
+        elSalario.value = '';
+    }
+
+    document.getElementById('modalReativarColaborador').classList.add('show');
+};
+
+window.fecharModalReativarColaborador = function() {
+    document.getElementById('modalReativarColaborador').classList.remove('show');
+};
+
+window.aoMudarFilialReativacaoRH = async function(setorPreSelecionado = null, funcaoPreSelecionada = null) {
+    const filialId = parseInt(document.getElementById('reativarFilialId')?.value, 10);
+    const selSetor = document.getElementById('reativarSetorId');
+    if (!selSetor || !window.supabaseClient) return;
+
+    let qSet = window.supabaseClient.from('setores').select('id, nome').eq('status', 'Ativo').order('nome');
+    if (!isNaN(filialId)) qSet = qSet.eq('filial_id', filialId);
+    const { data: setores } = await qSet;
+
+    selSetor.innerHTML = '<option value="">Selecione um setor...</option>' +
+        (setores || []).map(s => `<option value="${s.id}">${s.nome}</option>`).join('');
+    if (setorPreSelecionado) selSetor.value = String(setorPreSelecionado);
+
+    window.aoMudarSetorReativacaoRH(funcaoPreSelecionada);
+};
+
+window.aoMudarSetorReativacaoRH = function(funcaoPreSelecionada = null) {
+    const setorId = document.getElementById('reativarSetorId')?.value || '';
+    const selFuncao = document.getElementById('reativarFuncao');
+    if (!selFuncao) return;
+
+    let lista = window.cargosCadastradosDb || [];
+    if (setorId) {
+        lista = lista.filter(c => String(c.setor_id) === String(setorId) || !c.setor_id);
+    }
+
+    selFuncao.innerHTML = '<option value="">Selecione um cargo...</option>' +
+        lista.map(c => `<option value="${c.nome}">${c.nome}</option>`).join('');
+
+    if (funcaoPreSelecionada) {
+        if (!Array.from(selFuncao.options).some(o => o.value === funcaoPreSelecionada)) {
+            const opt = document.createElement('option');
+            opt.value = funcaoPreSelecionada;
+            opt.textContent = funcaoPreSelecionada;
+            selFuncao.appendChild(opt);
+        }
+        selFuncao.value = funcaoPreSelecionada;
+    }
+};
+
+window.aoMudarFuncaoReativacaoRH = function() {
+    const funcao = document.getElementById('reativarFuncao')?.value || '';
+    const elSalario = document.getElementById('reativarSalario');
+    if (!elSalario || !funcao) return;
+
+    const atual = window.parseMoeda(elSalario.value);
+    if (!atual || atual === 0) {
+        const cargoObj = (window.cargosCadastradosDb || []).find(c => c.nome === funcao);
+        if (cargoObj && parseFloat(cargoObj.salario_base) > 0) {
+            elSalario.value = (parseFloat(cargoObj.salario_base) * 100).toFixed(0);
+            window.mascaraMoeda(elSalario);
+        }
+    }
+};
+
+window.confirmarReativacaoColaborador = async function() {
+    const id = document.getElementById('reativarColabId').value;
+    const novaAdmissao = document.getElementById('reativarDataAdmissao').value;
+    const tipoContrato = document.getElementById('reativarTipoContrato').value || 'CLT';
+    const novaFilialId = parseInt(document.getElementById('reativarFilialId').value, 10);
+    const novoSetorId = document.getElementById('reativarSetorId').value ? parseInt(document.getElementById('reativarSetorId').value, 10) : null;
+    const novaFuncao = document.getElementById('reativarFuncao').value || '';
+    const novoSalario = window.parseMoeda(document.getElementById('reativarSalario').value);
+    const obsReadm = document.getElementById('reativarObservacao').value.trim();
+
+    if (!id) return;
+    if (!novaAdmissao) {
+        alert('Informe a Nova Data de Admissão para reativar o colaborador.');
+        return;
+    }
+
+    const colab = window.listaColaboradoresDb.find(c => String(c.id) === String(id));
+    if (!colab) return;
+
+    const btn = document.getElementById('btnConfirmarReativacao');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Reativando...';
+    }
+
+    try {
+        const responsavel = (window.currentUser && (window.currentUser.nome || window.currentUser.username))
+            ? (window.currentUser.nome || window.currentUser.username)
+            : 'Sistema';
+
+        // 1. Arquiva o vínculo anterior na tabela de histórico
+        if (window.supabaseClient) {
+            const { error: errHist } = await window.supabaseClient
+                .from('rh_colaboradores_vinculos')
+                .insert([{
+                    colaborador_id: colab.id,
+                    filial_id: colab.filial_id || null,
+                    setor_id: colab.setor_id || null,
+                    cargo_id: colab.cargo_id || null,
+                    funcao: colab.funcao || null,
+                    tipo_contrato: colab.tipo_contrato || null,
+                    salario_base: parseFloat(colab.salario_base) || 0,
+                    data_admissao: colab.data_admissao || null,
+                    data_desligamento: colab.data_desligamento || null,
+                    tipo_desligamento: colab.tipo_desligamento || null,
+                    motivo_desligamento: colab.motivo_desligamento || null,
+                    observacao: obsReadm || 'Arquivado automaticamente na readmissão',
+                    registrado_por: responsavel
+                }]);
+            if (errHist) console.warn('Aviso ao arquivar vínculo anterior:', errHist);
+        }
+
+        // 2. Calcula vencimento de experiência se Temporário (+90 dias)
+        let novoVencExp = null;
+        if (tipoContrato === 'Temporário') {
+            const dt = new Date(novaAdmissao + 'T00:00:00');
+            dt.setDate(dt.getDate() + 90);
+            novoVencExp = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        }
+
+        const cargoObj = (window.cargosCadastradosDb || []).find(c => c.nome === novaFuncao);
+        const dtFmt = novaAdmissao.split('-').reverse().join('/');
+        const registroObs = `[READMISSÃO ${new Date().toLocaleString('pt-BR')}] Nova Admissão: ${dtFmt} | Contrato: ${tipoContrato} | Cargo: ${novaFuncao || '-'} (Por: ${responsavel})${obsReadm ? ' | Obs: ' + obsReadm : ''}`;
+        const novaObs = colab.observacoes ? `${colab.observacoes}\n${registroObs}` : registroObs;
+
+        await db.updateColaborador(id, {
+            status: 'Ativo',
+            filial_id: isNaN(novaFilialId) ? colab.filial_id : novaFilialId,
+            setor_id: novoSetorId,
+            cargo_id: cargoObj ? cargoObj.id : null,
+            funcao: novaFuncao || colab.funcao,
+            tipo_contrato: tipoContrato,
+            salario_base: novoSalario > 0 ? novoSalario : (parseFloat(colab.salario_base) || 0),
+            data_admissao: novaAdmissao,
+            vencimento_experiencia: novoVencExp,
+            data_desligamento: null,
+            tipo_desligamento: null,
+            motivo_desligamento: null,
+            observacoes: novaObs
+        });
+
+        if (typeof window.registrarLogAuditoria === 'function') {
+            window.registrarLogAuditoria('RH', 'Readmissão', `Colaborador reativado: ${colab.nome} (Nova admissão: ${dtFmt})`, 'Info');
+        }
+
+        alert(`Colaborador ${colab.nome} reativado com sucesso! O vínculo anterior foi salvo no histórico.`);
+        window.fecharModalReativarColaborador();
+        await window.carregarColaboradoresLista();
+        window.filtrarColaboradoresLista();
+        window.voltarParaListagem();
+    } catch (e) {
+        console.error('Erro ao reativar colaborador:', e);
+        alert('Erro ao reativar colaborador. Verifique sua conexão ou permissões.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-check-circle"></i> Confirmar Readmissão';
+        }
     }
 };
 
