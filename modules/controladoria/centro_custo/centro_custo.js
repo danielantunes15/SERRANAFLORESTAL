@@ -1221,8 +1221,96 @@ window.salvarCargo = async function() {
 };
 
 // =====================================================================
-// ESTRUTURA CORPORATIVA: GESTORES E RESPONSÁVEIS
+// ESTRUTURA CORPORATIVA: GESTORES E RESPONSÁVEIS (VÍNCULO OFICIAL RH)
 // =====================================================================
+let lideresModalCache = [];
+
+window.atualizarOpcoesModalResponsavel = async function(colabIdAtual = null, nomeLegado = '', cargoLegado = '') {
+    await Promise.all([
+        carregarOpcoesSetorParaResponsavel(),
+        carregarOpcoesLideresParaResponsavel(colabIdAtual, nomeLegado, cargoLegado)
+    ]);
+};
+
+window.carregarOpcoesLideresParaResponsavel = async function(colabIdAtual = null, nomeLegado = '', cargoLegado = '') {
+    const select = document.getElementById('respColaboradorId');
+    const filialId = document.getElementById('respFilialId').value;
+    if (!select) return;
+
+    select.innerHTML = '<option value="">Carregando líderes...</option>';
+
+    try {
+        let query = supabaseClient
+            .from('rh_colaboradores')
+            .select('id, cod_funcionario, nome, funcao, filial_id, status, data_desligamento')
+            .eq('status', 'Ativo')
+            .is('data_desligamento', null)
+            .order('nome', { ascending: true });
+
+        if (filialId !== 'CENTRAL' && filialId !== '') {
+            query = query.eq('filial_id', parseInt(filialId, 10));
+        } else {
+            query = query.is('filial_id', null);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        const termosLideranca = ['supervisor', 'coordenador', 'gerente', 'diretor', 'encarregado', 'lider', 'líder'];
+        const lideres = (data || []).filter(col => {
+            if (colabIdAtual && String(col.id) === String(colabIdAtual)) return true;
+            const funcNorm = String(col.funcao || '').toLowerCase();
+            return termosLideranca.some(t => funcNorm.includes(t));
+        });
+
+        lideresModalCache = lideres;
+
+        let html = '<option value="">Selecione o gestor responsável...</option>';
+        if (lideres.length === 0) {
+            html = '<option value="">Nenhum gestor/líder ativo encontrado nesta filial</option>';
+        } else {
+            html += lideres.map(col => {
+                const mat = col.cod_funcionario ? `[${String(col.cod_funcionario).padStart(4, '0')}] ` : '';
+                const func = col.funcao ? ` — ${col.funcao}` : '';
+                return `<option value="${col.id}">${escapeHtmlCtrl(mat + col.nome + func)}</option>`;
+            }).join('');
+        }
+
+        // Mantém compatibilidade visual ao editar um registro legado ainda sem colaborador_id
+        if (!colabIdAtual && nomeLegado) {
+            html += `<option value="LEGADO" selected>${escapeHtmlCtrl(nomeLegado)} (Cadastro anterior — selecione o novo vínculo)</option>`;
+        }
+
+        select.innerHTML = html;
+
+        if (colabIdAtual) {
+            select.value = String(colabIdAtual);
+            aoSelecionarColaboradorResponsavel();
+        } else if (nomeLegado) {
+            document.getElementById('respCargo').value = cargoLegado || '';
+        } else {
+            document.getElementById('respCargo').value = '';
+        }
+    } catch (e) {
+        console.error('Erro ao carregar líderes do RH:', e);
+        select.innerHTML = '<option value="">Erro ao carregar líderes</option>';
+    }
+};
+
+window.aoSelecionarColaboradorResponsavel = function() {
+    const colabId = document.getElementById('respColaboradorId')?.value || '';
+    const inputCargo = document.getElementById('respCargo');
+    if (!inputCargo) return;
+
+    if (!colabId || colabId === 'LEGADO') {
+        if (!colabId) inputCargo.value = '';
+        return;
+    }
+
+    const colab = lideresModalCache.find(c => String(c.id) === String(colabId));
+    inputCargo.value = colab ? (colab.funcao || 'Função não informada') : '';
+};
+
 window.carregarOpcoesSetorParaResponsavel = async function() {
     const select = document.getElementById('respSetorId');
     const filialId = document.getElementById('respFilialId').value;
@@ -1306,10 +1394,13 @@ window.renderizarResponsaveis = function() {
         group.items.forEach(resp => {
             const rowClass = resp.status === 'Inativo' ? 'ctrl-row ctrl-row-inativo' : 'ctrl-row';
             const setorNome = resp.setores ? escapeHtmlCtrl(resp.setores.nome) : 'Desconhecido';
+            const seloRh = resp.colaborador_id
+                ? ' <i class="fas fa-check-circle" style="color:#34d399; font-size:0.78rem;" title="Vinculado ao cadastro oficial do RH"></i>'
+                : ' <i class="fas fa-exclamation-circle" style="color:#fbbf24; font-size:0.78rem;" title="Cadastro legado sem vínculo por ID (edite para vincular)"></i>';
 
             html += `
                 <tr class="${rowClass}">
-                    <td style="font-weight: 700; color: #f8fafc;">${escapeHtmlCtrl(resp.nome_responsavel)}</td>
+                    <td style="font-weight: 700; color: #f8fafc;">${escapeHtmlCtrl(resp.nome_responsavel)}${seloRh}</td>
                     <td style="color: #cbd5e1;">${escapeHtmlCtrl(resp.cargo)}</td>
                     <td style="color: #94a3b8;">${setorNome}</td>
                     <td>${renderStatusBadgeCtrl(resp.status)}</td>
@@ -1334,23 +1425,20 @@ window.abrirModalResponsavel = function(id = null) {
             document.getElementById('modalResponsavelTitle').innerHTML = '<i class="fas fa-user-check"></i> Editar Responsável';
             document.getElementById('respId').value = resp.id;
             document.getElementById('respFilialId').value = resp.filial_id === null ? 'CENTRAL' : resp.filial_id;
+            document.getElementById('respStatus').value = resp.status || 'Ativo';
 
-            carregarOpcoesSetorParaResponsavel().then(() => {
-                document.getElementById('respNome').value = resp.nome_responsavel || '';
-                document.getElementById('respCargo').value = resp.cargo || '';
+            atualizarOpcoesModalResponsavel(resp.colaborador_id || null, resp.nome_responsavel || '', resp.cargo || '').then(() => {
                 document.getElementById('respSetorId').value = resp.setor_id || '';
-                document.getElementById('respStatus').value = resp.status || 'Ativo';
             });
         } else {
             document.getElementById('modalResponsavelTitle').innerHTML = '<i class="fas fa-user-check"></i> Novo Responsável por Setor';
             document.getElementById('respId').value = '';
             document.getElementById('respFilialId').value = filialLogada === null ? 'CENTRAL' : filialLogada;
+            document.getElementById('respStatus').value = 'Ativo';
+            document.getElementById('respCargo').value = '';
 
-            carregarOpcoesSetorParaResponsavel().then(() => {
-                document.getElementById('respNome').value = '';
-                document.getElementById('respCargo').value = '';
+            atualizarOpcoesModalResponsavel(null, '', '').then(() => {
                 document.getElementById('respSetorId').value = '';
-                document.getElementById('respStatus').value = 'Ativo';
             });
         }
     });
@@ -1360,18 +1448,23 @@ window.fecharModalResponsavel = () => document.getElementById('modalResponsavel'
 
 window.salvarResponsavel = async function() {
     const id = document.getElementById('respId').value;
-    const nome = document.getElementById('respNome').value.trim();
-    const cargo = document.getElementById('respCargo').value;
+    const colabVal = document.getElementById('respColaboradorId').value;
     const setorId = parseInt(document.getElementById('respSetorId').value, 10);
 
-    if (!nome || !cargo || isNaN(setorId)) {
-        return alert('Preencha o Nome, Cargo e selecione o Setor corretamente.');
+    if (!colabVal || colabVal === 'LEGADO' || isNaN(setorId)) {
+        return alert('Selecione um Gestor/Líder oficial da base de RH e o Setor corretamente.');
+    }
+
+    const colabObj = lideresModalCache.find(c => String(c.id) === String(colabVal));
+    if (!colabObj) {
+        return alert('Colaborador selecionado não encontrado. Recarregue o modal e tente novamente.');
     }
 
     const payload = {
         filial_id: obterFilialDb('respFilialId'),
-        nome_responsavel: nome,
-        cargo: cargo,
+        colaborador_id: colabObj.id,
+        nome_responsavel: colabObj.nome,
+        cargo: colabObj.funcao || 'Gestor',
         setor_id: setorId,
         status: document.getElementById('respStatus').value
     };

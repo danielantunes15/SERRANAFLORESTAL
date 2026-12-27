@@ -851,7 +851,7 @@
 
 <!-- MODAL: RESPONSÁVEL POR SETOR -->
 <div id="modalResponsavel" class="modal-overlay" style="display: none;">
-    <div class="custom-modal" style="max-width: 500px;">
+    <div class="custom-modal" style="max-width: 520px;">
         <div class="modal-header">
             <h3 id="modalResponsavelTitle"><i class="fas fa-user-check"></i> Novo Responsável por Setor</h3>
             <button class="close-modal" onclick="fecharModalResponsavel()">&times;</button>
@@ -860,23 +860,20 @@
             <input type="hidden" id="respId">
             <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Filial Vinculada</label>
-                <select id="respFilialId" class="dark-select" onchange="carregarOpcoesSetorParaResponsavel()" required></select>
+                <select id="respFilialId" class="dark-select" onchange="atualizarOpcoesModalResponsavel()" required></select>
             </div>
             <div class="form-group-dark" style="margin-bottom: 14px;">
-                <label>Nome do Responsável</label>
-                <input type="text" id="respNome" class="dark-select" placeholder="Ex: João da Silva" required>
-            </div>
-            <div class="form-group-dark" style="margin-bottom: 14px;">
-                <label>Cargo / Posição</label>
-                <select id="respCargo" class="dark-select" required>
-                    <option value="">Selecione...</option>
-                    <option value="Coordenador">Coordenador</option>
-                    <option value="Supervisor">Supervisor</option>
-                    <option value="Gerente">Gerente</option>
-                    <option value="Gerente Geral">Gerente Geral</option>
-                    <option value="Diretor">Diretor</option>
-                    <option value="Encarregado">Encarregado</option>
+                <label>Gestor / Líder (Base RH)</label>
+                <select id="respColaboradorId" class="dark-select" onchange="aoSelecionarColaboradorResponsavel()" required>
+                    <option value="">Carregando líderes da filial...</option>
                 </select>
+                <small style="color: #64748b; font-size: 0.74rem; display: block; margin-top: 4px;">
+                    Lista automaticamente Supervisores, Coordenadores, Gerentes, Diretores e Líderes ativos.
+                </small>
+            </div>
+            <div class="form-group-dark" style="margin-bottom: 14px;">
+                <label>Cargo / Função (Automático do RH)</label>
+                <input type="text" id="respCargo" class="dark-select" readonly placeholder="Selecione o gestor acima..." style="opacity: 0.85; cursor: not-allowed;">
             </div>
             <div class="form-group-dark" style="margin-bottom: 14px;">
                 <label>Vincular ao Setor Corporativo</label>
