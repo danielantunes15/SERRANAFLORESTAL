@@ -430,30 +430,33 @@
             </div>
         </div>
 
-        <!-- Gráficos Operacionais -->
-        <div class="rr-charts-grid">
-            <div class="rr-card">
-                <div class="rr-card-head">
-                    <div>
-                        <h3><i class="fas fa-cubes" style="color: #38bdf8;"></i> Volume Diário (m³): Transporte × Carregamento</h3>
-                        <p>Evolução física diária no mês de referência</p>
-                    </div>
-                </div>
-                <div id="rrChartOpVolDiario" class="rr-chart-box"></div>
-            </div>
-            <div class="rr-card">
-                <div class="rr-card-head">
-                    <div>
-                        <h3><i class="fas fa-stopwatch" style="color: #fbbf24;"></i> Tempos Operacionais vs. Meta (Horas)</h3>
-                        <p>Ciclo Total, Espera Campo, Carga e Espera Fábrica</p>
-                    </div>
-                </div>
-                <div id="rrChartOpTempos" class="rr-chart-box"></div>
-            </div>
-        </div>
-
-        <!-- Comparativo Mês Atual vs Mês Anterior + Ofensores -->
+        <!-- Comparativo Semanal (Esquerda) x Comparativo Mensal (Direita) -->
         <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-calendar-week" style="color: #38bdf8;"></i> Evolução Semanal (Últimos 7d × 7d Ant.)</h3>
+                        <p id="rrOpCompSemSubtitulo">Comparativo semanal para acompanhamento de reunião</p>
+                    </div>
+                    <span id="rrOpCompSemPeriodoBadge" class="rr-pill info">—</span>
+                </div>
+                <div class="pa-table-wrap" style="border: none; background: transparent;">
+                    <table class="pa-table">
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th style="text-align: right;">7d Anteriores</th>
+                                <th style="text-align: right;">Últimos 7d</th>
+                                <th style="text-align: right;">Evolução</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rrOpCompSemTbody">
+                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <div class="rr-card">
                 <div class="rr-card-head">
                     <div>
@@ -478,15 +481,157 @@
                     </table>
                 </div>
             </div>
+        </div>
+
+        <!-- Projeção de Fechamento de Volume (Transporte x Carregamento) -->
+        <div class="rr-charts-grid">
+            <div class="rr-card" style="border-left: 4px solid #38bdf8;">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-chart-line" style="color: #38bdf8;"></i> Projeção de Fechamento — Transporte (m³)</h3>
+                        <p id="rrOpProjTranspSub">Tendência mensal baseada no ritmo diário atual</p>
+                    </div>
+                    <span id="rrOpProjTranspBadge" class="rr-pill info">—</span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Realizado</span>
+                        <strong id="rrOpProjTranspReal" style="font-size:1.02rem; color:#38bdf8;">0 m³</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Projeção Mês</span>
+                        <strong id="rrOpProjTranspEst" style="font-size:1.02rem; color:#f8fafc;">0 m³</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Mês Anterior</span>
+                        <strong id="rrOpProjTranspAnt" style="font-size:1.02rem; color:#94a3b8;">0 m³</strong>
+                    </div>
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#94a3b8; margin-bottom:5px;">
+                        <span id="rrOpProjTranspRitmo">Ritmo: 0 m³/dia</span>
+                        <strong id="rrOpProjTranspPct" style="color:#38bdf8;">0%</strong>
+                    </div>
+                    <div class="pa-progress-track" style="height: 8px;">
+                        <div id="rrOpProjTranspBar" class="pa-progress-fill" style="width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rr-card" style="border-left: 4px solid #10b981;">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-tractor" style="color: #34d399;"></i> Projeção de Fechamento — Carregamento (m³)</h3>
+                        <p id="rrOpProjCarregSub">Tendência mensal baseada no ritmo diário atual</p>
+                    </div>
+                    <span id="rrOpProjCarregBadge" class="rr-pill info">—</span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Realizado</span>
+                        <strong id="rrOpProjCarregReal" style="font-size:1.02rem; color:#34d399;">0 m³</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Projeção Mês</span>
+                        <strong id="rrOpProjCarregEst" style="font-size:1.02rem; color:#f8fafc;">0 m³</strong>
+                    </div>
+                    <div style="background: rgba(15,23,42,0.7); border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 10px 12px;">
+                        <span style="display:block; font-size:0.68rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Mês Anterior</span>
+                        <strong id="rrOpProjCarregAnt" style="font-size:1.02rem; color:#94a3b8;">0 m³</strong>
+                    </div>
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#94a3b8; margin-bottom:5px;">
+                        <span id="rrOpProjCarregRitmo">Ritmo: 0 m³/dia</span>
+                        <strong id="rrOpProjCarregPct" style="color:#34d399;">0%</strong>
+                    </div>
+                    <div class="pa-progress-track" style="height: 8px;">
+                        <div id="rrOpProjCarregBar" class="pa-progress-fill" style="width: 0%; background: linear-gradient(90deg, #059669, #34d399);"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráficos Operacionais -->
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-cubes" style="color: #38bdf8;"></i> Volume Diário (m³): Transporte × Carregamento</h3>
+                        <p>Evolução física diária no mês de referência</p>
+                    </div>
+                </div>
+                <div id="rrChartOpVolDiario" class="rr-chart-box"></div>
+            </div>
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-stopwatch" style="color: #fbbf24;"></i> Tempos Operacionais vs. Meta (Horas)</h3>
+                        <p>Ciclo Total, Espera Campo, Carga e Espera Fábrica</p>
+                    </div>
+                </div>
+                <div id="rrChartOpTempos" class="rr-chart-box"></div>
+            </div>
+        </div>
+
+        <!-- Desempenho por Grua + Responsabilidade das Perdas -->
+        <div class="rr-charts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-tractor" style="color: #34d399;"></i> Desempenho por Grua — Volume Carregado (m³)</h3>
+                        <p>Ranking das gruas próprias no período (volume e cargas)</p>
+                    </div>
+                </div>
+                <div id="rrChartOpGruas" class="rr-chart-box"></div>
+            </div>
 
             <div class="rr-card">
                 <div class="rr-card-head">
                     <div>
-                        <h3><i class="fas fa-exclamation-circle" style="color: #f87171;"></i> Principais Ofensores Operacionais</h3>
-                        <p>Tempo parado e volume comprometido (sem exposição de R$)</p>
+                        <h3><i class="fas fa-balance-scale" style="color: #f87171;"></i> Responsabilidade das Perdas (Cliente × Serrana)</h3>
+                        <p>Distribuição proporcional do tempo parado no período</p>
                     </div>
+                    <span id="rrOpPerdasRespBadge" class="rr-pill danger">00:00</span>
                 </div>
-                <div id="rrOpListaPerdas" class="rr-insight-list"></div>
+                <div id="rrChartOpPerdasResp" class="rr-chart-box" style="height: 220px;"></div>
+                <div id="rrOpPerdasRespResumo" style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;"></div>
+            </div>
+        </div>
+
+        <!-- Principais Ofensores Operacionais -->
+        <div class="rr-card">
+            <div class="rr-card-head">
+                <div>
+                    <h3><i class="fas fa-exclamation-circle" style="color: #f87171;"></i> Principais Ofensores Operacionais</h3>
+                    <p>Tempo parado e volume comprometido (sem exposição de R$)</p>
+                </div>
+            </div>
+            <div id="rrOpListaPerdas" class="rr-insight-list"></div>
+        </div>
+
+        <!-- Extremos de Produtividade da Frota (Top 5 x Bottom 5 Placas) -->
+        <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-trophy" style="color: #34d399;"></i> Top 5 Placas — Maior Produtividade</h3>
+                        <p>Veículos com maior volume transportado no período</p>
+                    </div>
+                    <span class="rr-pill ok">Destaque</span>
+                </div>
+                <div id="rrOpTopPlacas" class="rr-insight-list"></div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-arrow-down" style="color: #f87171;"></i> Bottom 5 Placas — Menor Produtividade</h3>
+                        <p>Veículos com menor volume transportado no período (cruzar com manutenção/filas)</p>
+                    </div>
+                    <span class="rr-pill warn">Atenção</span>
+                </div>
+                <div id="rrOpBottomPlacas" class="rr-insight-list"></div>
             </div>
         </div>
     </section>

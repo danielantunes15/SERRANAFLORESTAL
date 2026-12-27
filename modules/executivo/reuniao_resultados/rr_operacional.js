@@ -1,7 +1,7 @@
 // ==================== modules/executivo/reuniao_resultados/rr_operacional.js ====================
 // Pilar 2: Indicadores Executivos Operacionais (SEM VALORES FINANCEIROS / R$)
-// Inclui Volume Transportado + Volume Carregado + Produtividade + Comparativo Mês Atual vs Anterior
-// Integrado às novas colunas de Perdas: status (EM_ABERTO), evento_id, causa_raiz e status_plano_acao
+// Inclui: Evolução Semanal x Mensal, Projeção de Fechamento, Desempenho por Grua,
+// Responsabilidade das Perdas (Cliente x Serrana) e Extremos de Produtividade (Top 5 x Bottom 5 Placas)
 
 window.rrOpHelpers = {
     num(val) {
@@ -96,10 +96,40 @@ window.carregarPilarOperacional = async function(filtros) {
     const dataInicioAnt = H.fmtDataISO(dtAntIni);
     const dataFimAnt = H.fmtDataISO(dtAntFim);
 
+    // Calcula janela do mês atual cheio (para Evolução Mensal e Projeção não distorcerem no D-7 / D-1)
+    const dtMesAtIni = new Date(ano, mes - 1, 1);
+    const dtMesAtFim = new Date(ano, mes, 0);
+    const dataMesAtIni = H.fmtDataISO(dtMesAtIni);
+    const dataMesAtFim = H.fmtDataISO(dtMesAtFim);
+
+    // Calcula janela semanal: Últimos 7 dias fechados (até D-1 se mês vigente) × 7 dias anteriores
+    const hojeZero = new Date();
+    hojeZero.setHours(0, 0, 0, 0);
+    const ontemZero = new Date(hojeZero);
+    ontemZero.setDate(ontemZero.getDate() - 1);
+
+    const dtFimFiltro = new Date(dataFim + 'T00:00:00');
+    const dtSemAtFim = dtFimFiltro >= hojeZero ? ontemZero : dtFimFiltro;
+    const dtSemAtIni = new Date(dtSemAtFim);
+    dtSemAtIni.setDate(dtSemAtIni.getDate() - 6);
+
+    const dtSemAntFim = new Date(dtSemAtIni);
+    dtSemAntFim.setDate(dtSemAntFim.getDate() - 1);
+    const dtSemAntIni = new Date(dtSemAntFim);
+    dtSemAntIni.setDate(dtSemAntIni.getDate() - 6);
+
+    const dataSemAtIni = H.fmtDataISO(dtSemAtIni);
+    const dataSemAtFim = H.fmtDataISO(dtSemAtFim);
+    const dataSemAntIni = H.fmtDataISO(dtSemAntIni);
+    const dataSemAntFim = H.fmtDataISO(dtSemAntFim);
+
+    // Garante que a busca no banco cubra tanto o filtro atual quanto o mês cheio
+    const dataFimBusca = dataFim > dataMesAtFim ? dataFim : dataMesAtFim;
+
     // Busca única cobrindo mês anterior + mês atual com margem de segurança
     const dtIniMargem = new Date(dtAntIni);
     dtIniMargem.setDate(dtIniMargem.getDate() - 10);
-    const dtFimMargem = new Date(dataFim + 'T23:59:59');
+    const dtFimMargem = new Date(dataFimBusca + 'T23:59:59');
     dtFimMargem.setDate(dtFimMargem.getDate() + 8);
     const minISO = `${H.fmtDataISO(dtIniMargem)}T00:00:00`;
     const maxISO = `${H.fmtDataISO(dtFimMargem)}T23:59:59`;
@@ -110,7 +140,7 @@ window.carregarPilarOperacional = async function(filtros) {
             .from('logistica_controle_perdas')
             .select('id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl, status_plano_acao')
             .gte('data', dataInicioAnt)
-            .lte('data', dataFim)
+            .lte('data', dataFimBusca)
             .limit(6000)),
         window.supabaseClient.from('config_gruas').select('codigos, tipo_frente'),
         filialId !== 'TODAS'
@@ -150,13 +180,31 @@ window.carregarPilarOperacional = async function(filtros) {
 
     const perdasAll = resPerdas.data || [];
     const atual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicio, dataFim, gruasProprias, filialId);
+    const mesAtual = (dataInicio === dataMesAtIni && dataFim === dataMesAtFim)
+        ? atual
+        : window.processarMetricasOperacionaisRR(viagens, perdasAll, dataMesAtIni, dataMesAtFim, gruasProprias, filialId);
     const anterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicioAnt, dataFimAnt, gruasProprias, filialId);
+    const semAtual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAtIni, dataSemAtFim, gruasProprias, filialId);
+    const semAnterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAntIni, dataSemAntFim, gruasProprias, filialId);
 
     const nomesMes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const labelAtual = `${nomesMes[mes - 1]}/${String(ano).slice(2)}`;
     const labelAnterior = `${nomesMes[dtAntIni.getMonth()]}/${String(dtAntIni.getFullYear()).slice(2)}`;
 
-    window.renderizarPilarOperacional(atual, anterior, resMetasGlob?.data || null, filtros, labelAtual, labelAnterior);
+    const fmtCurta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+    const labelSemAtual = `${fmtCurta(dataSemAtIni)} a ${fmtCurta(dataSemAtFim)}`;
+    const labelSemAnterior = `${fmtCurta(dataSemAntIni)} a ${fmtCurta(dataSemAntFim)}`;
+
+    window.renderizarPilarOperacional(
+        atual,
+        anterior,
+        resMetasGlob?.data || null,
+        filtros,
+        labelAtual,
+        labelAnterior,
+        { atual: semAtual, anterior: semAnterior, labelAtual: labelSemAtual, labelAnterior: labelSemAnterior },
+        mesAtual
+    );
 };
 
 window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, dIni, dFim, gruasProprias, filialId) {
@@ -168,6 +216,8 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
     };
 
     const mapaDia = {};
+    const porGrua = {};
+    const porPlaca = {};
     let viagTransp = 0, viagCarreg = 0, volTransp = 0, volCarreg = 0;
     let somaDmt = 0, somaAsf = 0, somaTer = 0, somaPbtcTon = 0, qtdPbtc = 0;
     let somaRpv = 0, qtdRpv = 0;
@@ -200,7 +250,12 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
             mapaDia[dtKey].viagTransp++;
 
             const pl = String(r.placa || '').trim().toUpperCase();
-            if (pl && pl !== '-' && pl !== 'N/A') placasAtivas.add(pl);
+            if (pl && pl !== '-' && pl !== 'N/A') {
+                placasAtivas.add(pl);
+                if (!porPlaca[pl]) porPlaca[pl] = { placa: pl, viagens: 0, vol: 0 };
+                porPlaca[pl].viagens++;
+                porPlaca[pl].vol += vol;
+            }
 
             let pBruto = H.num(r.peso_na_entrada);
             if (pBruto > 0) {
@@ -231,10 +286,18 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
             viagCarreg++;
             volCarreg += vol;
             mapaDia[dtKey].volCarreg += vol;
+
+            const gLabel = String(r.grua || '').trim().toUpperCase();
+            if (gLabel && gLabel !== '-') {
+                if (!porGrua[gLabel]) porGrua[gLabel] = { nome: gLabel, cargas: 0, vol: 0 };
+                porGrua[gLabel].cargas++;
+                porGrua[gLabel].vol += vol;
+            }
         }
     });
 
     const diasComProd = Math.max(1, Object.values(mapaDia).filter(d => d.volTransp > 0).length);
+    const diasComCarreg = Math.max(1, Object.values(mapaDia).filter(d => d.volCarreg > 0).length);
     const prodHoraMedia = placasAtivas.size > 0 ? (volTransp / diasComProd / placasAtivas.size / 24) : 0;
 
     let totalMinParados = 0;
@@ -285,6 +348,8 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         }
     });
 
+    const minOutros = Math.max(0, totalMinParados - minCliente - minSrl);
+
     const topMotivos = Object.values(porMotivo)
         .sort((a, b) => b.mins - a.mins)
         .slice(0, 6)
@@ -300,6 +365,9 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
             };
         });
 
+    const gruasRanking = Object.values(porGrua).sort((a, b) => b.vol - a.vol);
+    const placasRanking = Object.values(porPlaca).sort((a, b) => b.vol - a.vol);
+
     return {
         mapaDia,
         viagTransp,
@@ -307,6 +375,7 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         volTransp,
         volCarreg,
         volDiaMedio: volTransp / diasComProd,
+        volCarregDiaMedio: volCarreg / diasComCarreg,
         caixaMedia: viagTransp > 0 ? volTransp / viagTransp : 0,
         dmtMedia: viagTransp > 0 ? somaDmt / viagTransp : 0,
         asfMedia: viagTransp > 0 ? somaAsf / viagTransp : 0,
@@ -322,12 +391,15 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         totalMinParados,
         minCliente,
         minSrl,
+        minOutros,
         volPerdidoTotal,
         qtdPerdas,
         qtdEventosPerda: eventosUnicos.size,
         qtdAbertas,
         planosPendentes,
-        topMotivos
+        topMotivos,
+        gruasRanking,
+        placasRanking
     };
 };
 
@@ -342,9 +414,10 @@ window.rrCalcBadgeVariacao = function(atual, anterior, menorMelhor = false) {
     return { texto: `${seta} ${Math.abs(pct).toFixed(1)}%`, cls };
 };
 
-window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, labelAtual, labelAnterior) {
+window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, labelAtual, labelAnterior, semanal = null, mesAtual = null) {
     const H = window.rrOpHelpers;
-    const { dataInicio, dataFim } = filtros;
+    const { ano, mes, dataInicio, dataFim } = filtros;
+    const mAt = mesAtual || at;
     const fmt = (v, d = 1) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
     const setBadge = (id, vAt, vAnt, menorMelhor = false) => {
@@ -394,7 +467,78 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
     }
     setBadge('rrOpPerdasVar', at.totalMinParados, ant.totalMinParados, true);
 
-    // 2. Gráfico Volume Diário (Transporte × Carregamento)
+    // 2. Tabelas Comparativas (Semanal na Esquerda + Mensal na Direita)
+    const preencherTabelaComp = (tbodyId, cAt, cAnt) => {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody || !cAt || !cAnt) return;
+        const linhas = [
+            { nome: 'Viagens Transporte', antStr: cAnt.viagTransp.toLocaleString('pt-BR'), atStr: cAt.viagTransp.toLocaleString('pt-BR'), vAt: cAt.viagTransp, vAnt: cAnt.viagTransp, menorMelhor: false },
+            { nome: 'Volume Transportado', antStr: `${fmt(cAnt.volTransp, 1)} m³`, atStr: `${fmt(cAt.volTransp, 1)} m³`, vAt: cAt.volTransp, vAnt: cAnt.volTransp, menorMelhor: false },
+            { nome: 'Volume Carregado', antStr: `${fmt(cAnt.volCarreg, 1)} m³`, atStr: `${fmt(cAt.volCarreg, 1)} m³`, vAt: cAt.volCarreg, vAnt: cAnt.volCarreg, menorMelhor: false },
+            { nome: 'Caixa Média', antStr: `${fmt(cAnt.caixaMedia, 2)} m³`, atStr: `${fmt(cAt.caixaMedia, 2)} m³`, vAt: cAt.caixaMedia, vAnt: cAnt.caixaMedia, menorMelhor: false },
+            { nome: 'DMT Média', antStr: `${fmt(cAnt.dmtMedia, 1)} km`, atStr: `${fmt(cAt.dmtMedia, 1)} km`, vAt: cAt.dmtMedia, vAnt: cAnt.dmtMedia, menorMelhor: true },
+            { nome: 'Ciclo Médio Total', antStr: H.fmtHoras(cAnt.cicloMedio), atStr: H.fmtHoras(cAt.cicloMedio), vAt: cAt.cicloMedio, vAnt: cAnt.cicloMedio, menorMelhor: true },
+            { nome: 'Produtividade (Vg/Placa)', antStr: `${fmt(cAnt.viagPorPlaca, 1)}`, atStr: `${fmt(cAt.viagPorPlaca, 1)}`, vAt: cAt.viagPorPlaca, vAnt: cAnt.viagPorPlaca, menorMelhor: false },
+            { nome: 'Tempo Parado (Perdas)', antStr: H.fmtMinHHMM(cAnt.totalMinParados), atStr: H.fmtMinHHMM(cAt.totalMinParados), vAt: cAt.totalMinParados, vAnt: cAnt.totalMinParados, menorMelhor: true }
+        ];
+
+        tbody.innerHTML = linhas.map(l => {
+            const b = window.rrCalcBadgeVariacao(l.vAt, l.vAnt, l.menorMelhor);
+            return `
+                <tr>
+                    <td style="font-weight: 600; color: #f8fafc;">${l.nome}</td>
+                    <td style="text-align: right; color: #94a3b8; font-family: monospace;">${l.antStr}</td>
+                    <td style="text-align: right; color: #fff; font-weight: 700; font-family: monospace;">${l.atStr}</td>
+                    <td style="text-align: right;"><span class="rr-pill ${b.cls}">${b.texto}</span></td>
+                </tr>
+            `;
+        }).join('');
+    };
+
+    if (semanal) {
+        window.rrSetText('rrOpCompSemPeriodoBadge', `${semanal.labelAnterior} → ${semanal.labelAtual}`);
+        preencherTabelaComp('rrOpCompSemTbody', semanal.atual, semanal.anterior);
+    }
+
+    window.rrSetText('rrOpCompPeriodoBadge', `${labelAnterior} → ${labelAtual}`);
+    preencherTabelaComp('rrOpCompTbody', mAt, ant);
+
+    // 3. Projeção de Fechamento de Volume (Transporte x Carregamento)
+    const hoje = new Date();
+    const diasNoMes = new Date(ano, mes, 0).getDate();
+    const ehMesCorrente = (ano === hoje.getFullYear() && mes === (hoje.getMonth() + 1));
+    const diasDecorridos = ehMesCorrente ? Math.max(1, Math.min(diasNoMes, hoje.getDate() > 1 ? hoje.getDate() - 1 : 1)) : diasNoMes;
+
+    const renderProjecao = (prefixo, realizado, realizadoAnt) => {
+        const mediaDia = diasDecorridos > 0 ? (realizado / diasDecorridos) : 0;
+        const projecao = ehMesCorrente ? (mediaDia * diasNoMes) : realizado;
+        const pctVsAnt = realizadoAnt > 0 ? (projecao / realizadoAnt) * 100 : 100;
+        const badge = window.rrCalcBadgeVariacao(projecao, realizadoAnt, false);
+
+        window.rrSetText(`${prefixo}Sub`, ehMesCorrente
+            ? `Baseado em ${diasDecorridos}/${diasNoMes} dias fechados de ${labelAtual}`
+            : `Período fechado (${labelAtual}) comparado a ${labelAnterior}`);
+        window.rrSetText(`${prefixo}Real`, `${fmt(realizado, 0)} m³`);
+        window.rrSetText(`${prefixo}Est`, `${fmt(projecao, 0)} m³`);
+        window.rrSetText(`${prefixo}Ant`, `${fmt(realizadoAnt, 0)} m³`);
+        window.rrSetText(`${prefixo}Ritmo`, `Ritmo: ${fmt(mediaDia, 0)} m³/dia`);
+        window.rrSetText(`${prefixo}Pct`, `${pctVsAnt.toFixed(1)}% vs ${labelAnterior}`);
+
+        const elBadge = document.getElementById(`${prefixo}Badge`);
+        if (elBadge) {
+            elBadge.className = `rr-pill ${badge.cls}`;
+            elBadge.textContent = badge.texto;
+        }
+        const elBar = document.getElementById(`${prefixo}Bar`);
+        if (elBar) {
+            elBar.style.width = `${Math.min(100, Math.max(0, pctVsAnt)).toFixed(1)}%`;
+        }
+    };
+
+    renderProjecao('rrOpProjTransp', mAt.volTransp, ant.volTransp);
+    renderProjecao('rrOpProjCarreg', mAt.volCarreg, ant.volCarreg);
+
+    // 4. Gráfico Volume Diário (Transporte × Carregamento)
     const labelsDias = [];
     const serieVolT = [];
     const serieVolC = [];
@@ -420,7 +564,7 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
         ]
     });
 
-    // 3. Gráfico Tempos Operacionais vs Meta
+    // 5. Gráfico Tempos Operacionais vs Meta
     const mCiclo = metasGlobais ? H.num(metasGlobais.meta_ciclo) : 0;
     const mCpo = metasGlobais ? H.num(metasGlobais.meta_fila_campo) : 0;
     const mCar = metasGlobais ? H.num(metasGlobais.meta_carga) : 0;
@@ -439,35 +583,81 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
         ]
     });
 
-    // 4. Tabela Comparativa Mês Atual × Mês Anterior
-    window.rrSetText('rrOpCompPeriodoBadge', `${labelAnterior} → ${labelAtual}`);
-    const tbodyComp = document.getElementById('rrOpCompTbody');
-    if (tbodyComp) {
-        const linhas = [
-            { nome: 'Viagens Transporte', antStr: ant.viagTransp.toLocaleString('pt-BR'), atStr: at.viagTransp.toLocaleString('pt-BR'), vAt: at.viagTransp, vAnt: ant.viagTransp, menorMelhor: false },
-            { nome: 'Volume Transportado', antStr: `${fmt(ant.volTransp, 1)} m³`, atStr: `${fmt(at.volTransp, 1)} m³`, vAt: at.volTransp, vAnt: ant.volTransp, menorMelhor: false },
-            { nome: 'Volume Carregado', antStr: `${fmt(ant.volCarreg, 1)} m³`, atStr: `${fmt(at.volCarreg, 1)} m³`, vAt: at.volCarreg, vAnt: ant.volCarreg, menorMelhor: false },
-            { nome: 'Caixa Média', antStr: `${fmt(ant.caixaMedia, 2)} m³`, atStr: `${fmt(at.caixaMedia, 2)} m³`, vAt: at.caixaMedia, vAnt: ant.caixaMedia, menorMelhor: false },
-            { nome: 'DMT Média', antStr: `${fmt(ant.dmtMedia, 1)} km`, atStr: `${fmt(at.dmtMedia, 1)} km`, vAt: at.dmtMedia, vAnt: ant.dmtMedia, menorMelhor: true },
-            { nome: 'Ciclo Médio Total', antStr: H.fmtHoras(ant.cicloMedio), atStr: H.fmtHoras(at.cicloMedio), vAt: at.cicloMedio, vAnt: ant.cicloMedio, menorMelhor: true },
-            { nome: 'Produtividade (Vg/Placa)', antStr: `${fmt(ant.viagPorPlaca, 1)}`, atStr: `${fmt(at.viagPorPlaca, 1)}`, vAt: at.viagPorPlaca, vAnt: ant.viagPorPlaca, menorMelhor: false },
-            { nome: 'Tempo Parado (Perdas)', antStr: H.fmtMinHHMM(ant.totalMinParados), atStr: H.fmtMinHHMM(at.totalMinParados), vAt: at.totalMinParados, vAnt: ant.totalMinParados, menorMelhor: true }
-        ];
+    // 6. Gráfico Desempenho por Grua (Carregamento)
+    const topGruas = (at.gruasRanking || []).slice(0, 8).reverse();
+    window.rrInitChart('opGruas', 'rrChartOpGruas', {
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            backgroundColor: '#0f172a',
+            borderColor: '#334155',
+            textStyle: { color: '#f8fafc' },
+            formatter: (params) => {
+                const p = Array.isArray(params) ? params[0] : params;
+                const g = topGruas[p.dataIndex];
+                if (!g) return `${p.name}: ${fmt(p.value, 1)} m³`;
+                const media = g.cargas > 0 ? g.vol / g.cargas : 0;
+                return `<strong>${H.esc(g.nome)}</strong><br/>Volume: <strong>${fmt(g.vol, 1)} m³</strong><br/>Cargas: ${g.cargas.toLocaleString('pt-BR')} (Média: ${fmt(media, 1)} m³/carga)`;
+            }
+        },
+        grid: { left: '3%', right: '18%', top: '8%', bottom: '6%', containLabel: true },
+        xAxis: { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+        yAxis: { type: 'category', data: topGruas.map(g => g.nome), axisLabel: { color: '#e2e8f0', fontSize: 11, fontWeight: 700 }, axisLine: { lineStyle: { color: '#334155' } } },
+        series: [{
+            type: 'bar',
+            barMaxWidth: 22,
+            data: topGruas.map(g => Number(g.vol.toFixed(1))),
+            itemStyle: { color: '#10b981', borderRadius: [0, 5, 5, 0] },
+            label: { show: true, position: 'right', color: '#f8fafc', fontSize: 10, formatter: p => `${fmt(p.value, 0)} m³` }
+        }]
+    });
 
-        tbodyComp.innerHTML = linhas.map(l => {
-            const b = window.rrCalcBadgeVariacao(l.vAt, l.vAnt, l.menorMelhor);
-            return `
-                <tr>
-                    <td style="font-weight: 600; color: #f8fafc;">${l.nome}</td>
-                    <td style="text-align: right; color: #94a3b8; font-family: monospace;">${l.antStr}</td>
-                    <td style="text-align: right; color: #fff; font-weight: 700; font-family: monospace;">${l.atStr}</td>
-                    <td style="text-align: right;"><span class="rr-pill ${b.cls}">${b.texto}</span></td>
-                </tr>
-            `;
-        }).join('');
+    // 7. Gráfico Responsabilidade das Perdas (Cliente × Serrana)
+    window.rrSetText('rrOpPerdasRespBadge', H.fmtMinHHMM(at.totalMinParados));
+    const dadosResp = [];
+    if (at.minCliente > 0) dadosResp.push({ name: 'Cliente', value: at.minCliente, itemStyle: { color: '#f59e0b' } });
+    if (at.minSrl > 0) dadosResp.push({ name: 'Serrana', value: at.minSrl, itemStyle: { color: '#ef4444' } });
+    if (at.minOutros > 0) dadosResp.push({ name: 'Outros', value: at.minOutros, itemStyle: { color: '#64748b' } });
+
+    window.rrInitChart('opPerdasResp', 'rrChartOpPerdasResp', {
+        title: {
+            text: H.fmtMinHHMM(at.totalMinParados),
+            subtext: 'Total Parado',
+            left: 'center',
+            top: '38%',
+            textStyle: { color: '#ffffff', fontSize: 20, fontWeight: 800 },
+            subtextStyle: { color: '#94a3b8', fontSize: 10 }
+        },
+        tooltip: {
+            trigger: 'item',
+            backgroundColor: '#0f172a',
+            borderColor: '#334155',
+            textStyle: { color: '#f8fafc' },
+            formatter: p => `<strong>${p.name}</strong><br/>Tempo: ${H.fmtMinHHMM(p.value)} (${p.percent}%)`
+        },
+        legend: { bottom: 0, textStyle: { color: '#94a3b8', fontSize: 11 } },
+        series: [{
+            type: 'pie',
+            radius: ['52%', '76%'],
+            center: ['50%', '46%'],
+            itemStyle: { borderRadius: 6, borderColor: '#1e293b', borderWidth: 3 },
+            label: { show: false },
+            data: dadosResp.length ? dadosResp : [{ name: 'Sem Perdas', value: 0, itemStyle: { color: '#10b981' } }]
+        }]
+    });
+
+    const elRespResumo = document.getElementById('rrOpPerdasRespResumo');
+    if (elRespResumo) {
+        const pctCli = at.totalMinParados > 0 ? ((at.minCliente / at.totalMinParados) * 100).toFixed(1) : '0.0';
+        const pctSrl = at.totalMinParados > 0 ? ((at.minSrl / at.totalMinParados) * 100).toFixed(1) : '0.0';
+        elRespResumo.innerHTML = `
+            <span class="rr-pill warn">Cliente: ${H.fmtMinHHMM(at.minCliente)} (${pctCli}%)</span>
+            <span class="rr-pill danger">Serrana: ${H.fmtMinHHMM(at.minSrl)} (${pctSrl}%)</span>
+            ${at.minOutros > 0 ? `<span class="rr-pill info">Outros: ${H.fmtMinHHMM(at.minOutros)}</span>` : ''}
+        `;
     }
 
-    // 5. Principais Ofensores Operacionais (com Causa Raiz, Eventos x Frotas e Alertas de Pendências)
+    // 8. Principais Ofensores Operacionais (com Causa Raiz, Eventos x Frotas e Alertas de Pendências)
     const elPerdasOp = document.getElementById('rrOpListaPerdas');
     if (elPerdasOp) {
         if (at.topMotivos.length === 0) {
@@ -503,4 +693,39 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
             }).join('');
         }
     }
+
+    // 9. Extremos de Produtividade da Frota (Top 5 × Bottom 5 Placas)
+    const renderRankingPlacas = (elId, lista, pillCls) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (!lista || lista.length === 0) {
+            el.innerHTML = `<div style="text-align:center; padding:18px; color:#64748b; font-size:0.8rem;">Sem registros de transporte no período.</div>`;
+            return;
+        }
+        el.innerHTML = lista.map((p, idx) => {
+            const caixa = p.viagens > 0 ? p.vol / p.viagens : 0;
+            return `
+                <div class="rr-insight-item">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                        <span style="width:22px; height:22px; border-radius:6px; background:rgba(56,189,248,0.14); color:#38bdf8; font-size:0.72rem; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            ${idx + 1}º
+                        </span>
+                        <div>
+                            <strong>${H.esc(p.placa)}</strong>
+                            <span>${p.viagens} viagem(ns) • Caixa média: ${fmt(caixa, 2)} m³</span>
+                        </div>
+                    </div>
+                    <span class="rr-pill ${pillCls}">${fmt(p.vol, 1)} m³</span>
+                </div>
+            `;
+        }).join('');
+    };
+
+    const top5Placas = (at.placasRanking || []).slice(0, 5);
+    const bottom5Placas = (at.placasRanking || []).length > 5
+        ? [...at.placasRanking].reverse().slice(0, 5)
+        : [...(at.placasRanking || [])].reverse();
+
+    renderRankingPlacas('rrOpTopPlacas', top5Placas, 'ok');
+    renderRankingPlacas('rrOpBottomPlacas', bottom5Placas, 'danger');
 };
