@@ -19,10 +19,20 @@ window.isAdminOuSuperAcessos = function() {
     );
 };
 
+window.isSuperAdminOuMatrizAcessos = function() {
+    if (!window.currentUser) return false;
+    return (
+        window.currentUser.role === 'SuperAdmin' ||
+        window.currentUser.filial_id === null ||
+        window.currentUser.is_global_session === true ||
+        String(window.currentUser.filial_id) === '4'
+    );
+};
+
 // Verifica se o operador logado pode ver/atribuir um determinado setor na matriz
 window.podeGerenciarSetorAcesso = function(setor) {
     if (setor === 'Tecnologia') return window.isSuperAdminAcessos();
-    if (setor === 'Executivo') return window.isAdminOuSuperAcessos();
+    if (setor === 'Executivo') return window.isSuperAdminOuMatrizAcessos();
     if (setor === 'Gerencial') return window.isUsuarioGlobalAcessos();
     return true;
 };
@@ -417,7 +427,7 @@ window.carregarCheckboxesPermissoes = async function() {
         if (setor === 'Global') return;
 
         if (setor === 'Tecnologia' && !window.isSuperAdminAcessos()) return;
-        if (setor === 'Executivo' && !window.isAdminOuSuperAcessos()) return;
+        if (setor === 'Executivo' && !window.isSuperAdminOuMatrizAcessos()) return;
 
         const podeEditarSetor = window.podeGerenciarSetorAcesso(setor);
         const masterDisabled = (!alvo || !podeEditarSetor) ? 'disabled' : '';
@@ -425,7 +435,7 @@ window.carregarCheckboxesPermissoes = async function() {
 
         let badgeSetor = '';
         if (setor === 'Tecnologia') badgeSetor = `<span class="badge-restrito">SuperAdmin</span>`;
-        else if (setor === 'Executivo') badgeSetor = `<span class="badge-restrito">Admin</span>`;
+        else if (setor === 'Executivo') badgeSetor = `<span class="badge-restrito">SuperAdmin / Matriz</span>`;
 
         html += `
         <div class="permissao-card" id="card-setor-${index}" data-setor="${setor}">

@@ -109,7 +109,12 @@ window.renderizarMenu = async function(opcoes = {}) {
 
     const usuarioPodeVerMenu = (menu) => {
         if (menu.setor === 'Tecnologia') return isSuperAdmin;
-        if (menu.setor === 'Executivo') return isAdmin;
+        if (menu.setor === 'Executivo') {
+            if (menu.id === 'gerencial_reuniao_resultados') {
+                return meusMenus.includes(menu.id) || isAdmin;
+            }
+            return isAdmin;
+        }
         if (menu.id === 'gestao_usuarios') {
             return meusMenus.includes('gestao_usuarios') || meusMenus.includes('gestao_acessos') || isAdmin;
         }

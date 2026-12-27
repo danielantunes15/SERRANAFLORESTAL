@@ -19,6 +19,107 @@ window.rrIsAdminOuSuper = function() {
     );
 };
 
+window.rrPodeVerFinanceiro = function() {
+    const user = window.currentUser;
+    if (!user) return false;
+
+    // SuperAdmin e Admin possuem acesso irrestrito
+    if (user.role === 'SuperAdmin' || user.role === 'Admin') {
+        return true;
+    }
+
+    const moduloId = 'gerencial_reuniao_resultados';
+
+    // 1. Verifica pelo motor RBAC oficial (core/js/permissoes.js)
+    if (typeof window.podeExecutar === 'function') {
+        if (window.podeExecutar(moduloId, 'aprovar') || window.podeExecutar(moduloId, 'assinar')) {
+            return true;
+        }
+        return false;
+    }
+
+    // 2. Fallback caso exista helper alternativo
+    const chavesModulo = [
+        'gerencial_reuniao_resultados',
+        'reuniao_resultados',
+        'executivo_reuniao_resultados',
+        'executivo'
+    ];
+
+    if (typeof window.temPermissao === 'function') {
+        for (const mod of chavesModulo) {
+            if (window.temPermissao(mod, 'aprovar') || window.temPermissao(mod, 'assinar')) {
+                return true;
+            }
+        }
+    }
+
+    // 3. Fallback direto no objeto de permissões do usuário logado
+    const perms = user.permissoes || user.permissions || null;
+    if (perms && typeof perms === 'object') {
+        if (Array.isArray(perms)) {
+            const norm = perms.map(p => String(p || '').toLowerCase());
+            if (norm.some(p => p.includes('aprovar') || p.includes('assinar'))) {
+                return true;
+            }
+        } else {
+            for (const mod of chavesModulo) {
+                const pMod = perms[mod];
+                if (!pMod) continue;
+                if (Array.isArray(pMod)) {
+                    const norm = pMod.map(p => String(p || '').toLowerCase());
+                    if (norm.includes('aprovar') || norm.includes('assinar')) return true;
+                } else if (typeof pMod === 'object') {
+                    if (
+                        pMod.aprovar === true ||
+                        pMod.assinar === true ||
+                        pMod.pode_aprovar === true ||
+                        pMod.pode_assinar === true
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Flags diretas no objeto do usuário
+    if (
+        user.pode_aprovar === true ||
+        user.pode_assinar === true ||
+        user.aprovar === true ||
+        user.assinar === true
+    ) {
+        return true;
+    }
+
+    return false;
+};
+
+window.rrAplicarPermissoesAbas = function() {
+    const podeVerFin = window.rrPodeVerFinanceiro();
+    const btnFin = document.getElementById('rrTabBtn-financeiro');
+    const paneFin = document.getElementById('rrPane-financeiro');
+
+    if (btnFin) {
+        btnFin.style.display = podeVerFin ? '' : 'none';
+    }
+
+    if (!podeVerFin) {
+        if (paneFin) {
+            paneFin.classList.remove('active');
+            paneFin.style.display = 'none';
+        }
+        if (window.rrState.abaAtiva === 'financeiro') {
+            window.rrState.abaAtiva = 'rh_ssma';
+            document.getElementById('rrTabBtn-rh_ssma')?.classList.add('active');
+            document.getElementById('rrPane-rh_ssma')?.classList.add('active');
+        }
+    } else if (paneFin) {
+        paneFin.style.display = '';
+    }
+};
+
 window.rrObterFilialLogada = function() {
     if (window.currentUser && window.currentUser.filial_id && window.currentUser.filial_id !== 'CENTRAL') {
         return String(window.currentUser.filial_id);
@@ -41,6 +142,9 @@ window.initGerencialReuniaoResultados = async function() {
         // Sempre abre no Mês Vigente
         window.rrState.modoPeriodo = 'MES';
         window.rrAtualizarUIPeriodo('MES');
+
+        // Aplica controle de visibilidade da aba Financeiro (somente Aprovar ou Assinar)
+        window.rrAplicarPermissoesAbas();
 
         window.rrState.abasCarregadas = {};
         await window.carregarFiliaisRR(true);
@@ -82,6 +186,10 @@ window.rrAplicarFiltroRapido = async function(modo) {
 
 // ==================== NAVEGAÇÃO ENTRE PILARES ====================
 window.alternarAbaRR = async function(aba) {
+    if (aba === 'financeiro' && !window.rrPodeVerFinanceiro()) {
+        aba = 'rh_ssma';
+    }
+
     window.rrState.abaAtiva = aba;
     ['rh_ssma', 'operacional', 'manutencao', 'financeiro', 'plano_acao'].forEach(nome => {
         document.getElementById(`rrTabBtn-${nome}`)?.classList.toggle('active', nome === aba);
@@ -96,11 +204,16 @@ window.alternarAbaRR = async function(aba) {
 };
 
 window.carregarDadosReuniaoResultados = async function() {
+    window.rrAplicarPermissoesAbas();
     window.rrState.abasCarregadas = {};
     await window.carregarAbaEspecificaRR(window.rrState.abaAtiva || 'rh_ssma');
 };
 
 window.carregarAbaEspecificaRR = async function(aba) {
+    if (aba === 'financeiro' && !window.rrPodeVerFinanceiro()) {
+        return;
+    }
+
     const filtros = window.rrObterFiltros();
 
     try {

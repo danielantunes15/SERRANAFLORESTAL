@@ -185,7 +185,7 @@ window.navegarPara = async function(pagina, elementoClicado) {
         }
     }
 
-    if (menuDestino && menuDestino.setor === 'Executivo') {
+    if (menuDestino && menuDestino.setor === 'Executivo' && menuDestino.id !== 'gerencial_reuniao_resultados') {
         const isAdminOuSuper = (
             typeof currentUser !== 'undefined' &&
             currentUser &&
