@@ -3,9 +3,9 @@
 let __listaFornecedores = [];
 let __paginaAtualForn = 1;
 let __totalFiltradosForn = 0;
-let __modoExibicaoForn = 'aguardando'; // 'aguardando' | 'busca' | 'recentes'
+let __modoExibicaoForn = 'recentes'; // 'aguardando' | 'busca' | 'recentes'
 let __timerBuscaForn = null;
-let __ordenacaoForn = { campo: 'razao_social', asc: true };
+let __ordenacaoForn = { campo: 'id', asc: false };
 let __fornecedorFichaAtual = null;
 let __registroDuplicadoForn = null;
 const ITENS_POR_PAGINA_FORN = 50;
@@ -42,6 +42,22 @@ function getSupabaseFornecedores() {
     return null;
 }
 
+function usuarioPodeExcluirFornecedor() {
+    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : window.currentUser;
+    if (!user) return false;
+    const nivel = String(user.nivel_acesso || user.role || user.perfil || user.tipo || '').toLowerCase();
+    const username = String(user.username || '').toUpperCase();
+    if (username === 'DANIEL.RIBEIRO') return true;
+    return Boolean(
+        user.is_admin ||
+        user.superadmin ||
+        nivel.includes('superadmin') ||
+        nivel.includes('admin') ||
+        nivel.includes('diretor') ||
+        nivel.includes('gerente')
+    );
+}
+
 function escaparHtmlForn(str) {
     return String(str || '')
         .replace(/&/g, '&amp;')
@@ -56,6 +72,18 @@ function obterIniciaisEmpresa(nome) {
     if (partes.length === 0) return '--';
     if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
     return (partes[0][0] + partes[1][0]).toUpperCase();
+}
+
+function formatarMoedaForn(valor) {
+    const num = Number(valor || 0);
+    return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function formatarDataCurtaForn(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString('pt-BR');
 }
 
 function notificarForn(msg, tipo = 'info') {
@@ -761,10 +789,8 @@ window.limparFiltrosFornecedores = function () {
     if (c) c.value = '';
     if (s) s.value = '';
 
-    __modoExibicaoForn = 'aguardando';
     atualizarBotaoLimparFiltros();
-    atualizarDestaqueKpi('');
-    renderizarEstadoAguardandoBusca();
+    window.verUltimosFornecedores();
 };
 
 window.ordenarFornecedores = function (campo) {
@@ -864,20 +890,55 @@ window.mudarPaginaFornecedores = function (delta) {
     executarConsultaFornecedores(novaPag);
 };
 
+// ==================== CONSTRUÇÃO DA QUERY COM FILTROS ATIVOS ====================
+function montarQueryFornecedores(client, incluirCount = true) {
+    const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
+    const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
+    const categoria = document.getElementById('filtroFornCategoria')?.value || '';
+    const status = document.getElementById('filtroFornStatus')?.value || '';
+
+    let query = client
+        .from('suprimentos_fornecedores')
+        .select('*', incluirCount ? { count: 'exact' } : undefined);
+
+    if (termo) {
+        const seguro = termo.replace(/[,()]/g, ' ').trim();
+        const condicoes = [
+            `razao_social.ilike.%${seguro}%`,
+            `nome_fantasia.ilike.%${seguro}%`,
+            `cpf_cnpj.ilike.%${seguro}%`,
+            `cidade_uf.ilike.%${seguro}%`,
+            `contato_nome.ilike.%${seguro}%`
+        ];
+        if (/^\d+$/.test(seguro)) {
+            condicoes.push(`id.eq.${seguro}`);
+            condicoes.push(`codigo_legado.eq.${seguro}`);
+        }
+        query = query.or(condicoes.join(','));
+    }
+
+    if (modalidade) query = query.contains('modalidades', [modalidade]);
+    if (categoria) query = query.eq('categoria', categoria);
+    if (status) query = query.eq('status', status);
+
+    query = query.order(__ordenacaoForn.campo, { ascending: __ordenacaoForn.asc });
+    return query;
+}
+
 // ==================== INICIALIZAÇÃO E CONSULTA GLOBAL ====================
 window.initSuprimentosFornecedores = async function () {
-    __modoExibicaoForn = 'aguardando';
     __paginaAtualForn = 1;
     atualizarBotaoLimparFiltros();
-    atualizarDestaqueKpi('');
-    renderizarEstadoAguardandoBusca();
-    await carregarKPIsFornecedoresBanco();
+    await Promise.all([
+        carregarKPIsFornecedoresBanco(),
+        window.verUltimosFornecedores()
+    ]);
 };
 
 window.carregarFornecedores = async function () {
     await carregarKPIsFornecedoresBanco();
     if (__modoExibicaoForn === 'aguardando') {
-        renderizarEstadoAguardandoBusca();
+        await window.verUltimosFornecedores();
     } else {
         await executarConsultaFornecedores(__paginaAtualForn);
     }
@@ -904,8 +965,7 @@ window.filtrarFornecedores = function () {
 
         const temAlgumFiltro = Boolean(termo || modalidade || categoria || status);
         if (!temAlgumFiltro) {
-            __modoExibicaoForn = 'aguardando';
-            renderizarEstadoAguardandoBusca();
+            window.verUltimosFornecedores();
             return;
         }
 
@@ -917,7 +977,18 @@ window.filtrarFornecedores = function () {
 async function executarConsultaFornecedores(pagina = 1) {
     const tbody = document.getElementById('tabelaFornecedoresBody');
     const client = getSupabaseFornecedores();
-    if (!client) return;
+    if (!client) {
+        if (tbody) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" style="padding: 36px; text-align: center; color: #fbbf24;">
+                        Conexão com o banco de dados não inicializada. Recarregue a página.
+                    </td>
+                </tr>
+            `;
+        }
+        return;
+    }
 
     __paginaAtualForn = pagina;
     const from = (pagina - 1) * ITENS_POR_PAGINA_FORN;
@@ -934,37 +1005,7 @@ async function executarConsultaFornecedores(pagina = 1) {
     }
 
     try {
-        const termo = (document.getElementById('filtroFornBusca')?.value || '').trim();
-        const modalidade = document.getElementById('filtroFornModalidade')?.value || '';
-        const categoria = document.getElementById('filtroFornCategoria')?.value || '';
-        const status = document.getElementById('filtroFornStatus')?.value || '';
-
-        let query = client
-            .from('suprimentos_fornecedores')
-            .select('*', { count: 'exact' });
-
-        if (termo) {
-            const seguro = termo.replace(/[,()]/g, ' ').trim();
-            const condicoes = [
-                `razao_social.ilike.%${seguro}%`,
-                `nome_fantasia.ilike.%${seguro}%`,
-                `cpf_cnpj.ilike.%${seguro}%`,
-                `cidade_uf.ilike.%${seguro}%`,
-                `contato_nome.ilike.%${seguro}%`
-            ];
-            if (/^\d+$/.test(seguro)) {
-                condicoes.push(`id.eq.${seguro}`);
-                condicoes.push(`codigo_legado.eq.${seguro}`);
-            }
-            query = query.or(condicoes.join(','));
-        }
-
-        if (modalidade) query = query.contains('modalidades', [modalidade]);
-        if (categoria) query = query.eq('categoria', categoria);
-        if (status) query = query.eq('status', status);
-
-        query = query.order(__ordenacaoForn.campo, { ascending: __ordenacaoForn.asc });
-
+        const query = montarQueryFornecedores(client, true);
         const { data, count, error } = await query.range(from, to);
         if (error) throw error;
 
@@ -1010,6 +1051,8 @@ function renderizarTabelaFornecedores(lista) {
         return;
     }
 
+    const podeExcluir = usuarioPodeExcluirFornecedor();
+
     tbody.innerHTML = lista.map(f => {
         let stBg = 'rgba(14, 165, 233, 0.14)', stColor = '#38bdf8', stBorder = 'rgba(56, 189, 248, 0.3)';
         if (f.status === 'Inativo') { stBg = 'rgba(100, 116, 139, 0.2)'; stColor = '#cbd5e1'; stBorder = '#475569'; }
@@ -1034,6 +1077,12 @@ function renderizarTabelaFornecedores(lista) {
         const codExibir = f.codigo_legado ? f.codigo_legado : f.id;
         const isAtivo = f.status === 'Ativo';
         const iniciais = obterIniciaisEmpresa(f.razao_social);
+
+        const btnExcluirHtml = podeExcluir
+            ? `<button type="button" onclick="excluirFornecedor(${f.id})" class="forn-action-btn rose" title="Excluir definitivamente (Admin)">
+                    <i class="fas fa-trash-alt"></i>
+               </button>`
+            : '';
 
         return `
             <tr>
@@ -1073,55 +1122,199 @@ function renderizarTabelaFornecedores(lista) {
                     <button type="button" onclick="alternarStatusFornecedor(${f.id})" class="forn-action-btn ${isAtivo ? 'amber' : 'sky'}" title="${isAtivo ? 'Inativar cadastro' : 'Reativar cadastro'}">
                         <i class="fas ${isAtivo ? 'fa-ban' : 'fa-check-circle'}"></i>
                     </button>
-                    <button type="button" onclick="excluirFornecedor(${f.id})" class="forn-action-btn rose" title="Excluir definitivamente">
-                        <i class="fas fa-trash-alt"></i>
-                    </button>
+                    ${btnExcluirHtml}
                 </td>
             </tr>
         `;
     }).join('');
 }
 
-// ==================== EXPORTAÇÃO CSV ====================
-window.exportarFornecedoresCSV = function () {
-    if (!__listaFornecedores || __listaFornecedores.length === 0) {
-        notificarForn('Carregue ou filtre algum cadastro antes de exportar.', 'info');
+// ==================== EXPORTAÇÃO COMPLETA EM EXCEL (.XLSX) ====================
+async function buscarTodosFiltradosParaExportacao() {
+    const client = getSupabaseFornecedores();
+    if (!client) return [];
+
+    const todos = [];
+    const passo = 1000;
+    let inicio = 0;
+
+    while (true) {
+        const query = montarQueryFornecedores(client, false);
+        const { data, error } = await query.range(inicio, inicio + passo - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        todos.push(...data);
+        if (data.length < passo || todos.length >= 10000) break;
+        inicio += passo;
+    }
+
+    return todos;
+}
+
+window.exportarFornecedoresExcel = async function () {
+    const btn = document.getElementById('btnExportarExcelForn');
+    const htmlOriginal = btn ? btn.innerHTML : '';
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin" style="color: #10b981;"></i> <span>Exportando...</span>';
+    }
+
+    try {
+        const registros = await buscarTodosFiltradosParaExportacao();
+        if (!registros || registros.length === 0) {
+            notificarForn('Nenhum registro encontrado para exportar.', 'info');
+            return;
+        }
+
+        const linhasObj = registros.map(f => ({
+            'Código': f.codigo_legado || f.id,
+            'Tipo Pessoa': f.tipo_pessoa || '',
+            'Razão Social': f.razao_social || '',
+            'Nome Fantasia': f.nome_fantasia || '',
+            'CPF / CNPJ': f.cpf_cnpj || '',
+            'Modalidades': obterModalidadesRegistro(f).join(' / '),
+            'Categoria': f.categoria || '',
+            'Status': f.status || '',
+            'Contato': f.contato_nome || '',
+            'Telefone': f.telefone || '',
+            'Celular / WhatsApp': f.celular || '',
+            'E-mail Principal': f.email || '',
+            'E-mail Financeiro': f.email_secundario || '',
+            'CEP': f.cep || '',
+            'Endereço': f.endereco || '',
+            'Número': f.numero || '',
+            'Bairro': f.bairro || '',
+            'Cidade / UF': f.cidade_uf || '',
+            'Inscrição Estadual': f.inscricao_estadual || '',
+            'Inscrição Municipal': f.inscricao_municipal || '',
+            'RNTRC': f.rntrc || '',
+            'Chave PIX': f.chave_pix || '',
+            'Banco': [f.banco_codigo, f.banco_nome].filter(Boolean).join(' - '),
+            'Agência': f.banco_agencia || '',
+            'Conta': f.banco_conta || '',
+            'Titular': f.banco_titular || ''
+        }));
+
+        const dataArq = new Date().toISOString().slice(0, 10);
+
+        if (typeof XLSX !== 'undefined') {
+            const ws = XLSX.utils.json_to_sheet(linhasObj);
+            ws['!cols'] = [
+                { wch: 10 }, { wch: 12 }, { wch: 36 }, { wch: 24 }, { wch: 20 },
+                { wch: 24 }, { wch: 22 }, { wch: 12 }, { wch: 20 }, { wch: 16 },
+                { wch: 16 }, { wch: 26 }, { wch: 26 }, { wch: 12 }, { wch: 30 },
+                { wch: 10 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 16 },
+                { wch: 14 }, { wch: 24 }, { wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 28 }
+            ];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Clientes e Fornecedores');
+            XLSX.writeFile(wb, `clientes_fornecedores_${dataArq}.xlsx`);
+            notificarForn(`${registros.length.toLocaleString('pt-BR')} registros exportados para Excel (.xlsx)!`, 'success');
+        } else {
+            // Fallback CSV caso XLSX não esteja carregado
+            const cabecalho = Object.keys(linhasObj[0]);
+            const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
+            const linhasCsv = linhasObj.map(row => cabecalho.map(k => escCsv(row[k])).join(';'));
+            const csv = '\uFEFF' + [cabecalho.map(escCsv).join(';'), ...linhasCsv].join('\r\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `clientes_fornecedores_${dataArq}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            notificarForn(`${registros.length.toLocaleString('pt-BR')} registros exportados para CSV!`, 'success');
+        }
+    } catch (err) {
+        console.error('[Exportar Fornecedores] Erro:', err);
+        notificarForn('Erro ao exportar planilha: ' + err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = htmlOriginal;
+        }
+    }
+};
+
+// Mantém compatibilidade caso algum botão antigo chame o nome anterior
+window.exportarFornecedoresCSV = window.exportarFornecedoresExcel;
+
+// ==================== HISTÓRICO DE ORDENS DE COMPRA NA FICHA ====================
+async function carregarHistoricoOCFornecedor(fornecedorId) {
+    const container = document.getElementById('fichaFornHistoricoOC');
+    if (!container) return;
+
+    const client = getSupabaseFornecedores();
+    if (!client || !fornecedorId) {
+        container.innerHTML = '<div style="font-size: 12px; color: #64748b;">Não foi possível consultar o histórico de compras.</div>';
         return;
     }
 
-    const cabecalho = [
-        'Código', 'Tipo Pessoa', 'Razão Social', 'Nome Fantasia', 'CPF/CNPJ',
-        'Modalidades', 'Categoria', 'Status', 'Contato', 'Telefone', 'Celular',
-        'E-mail', 'E-mail Financeiro', 'CEP', 'Endereço', 'Número', 'Bairro',
-        'Cidade/UF', 'IE', 'IM', 'RNTRC', 'Chave PIX', 'Banco', 'Agência', 'Conta', 'Titular'
-    ];
+    try {
+        const { data, error } = await client
+            .from('suprimentos_ordens_compra')
+            .select('id, numero_oc, status, valor_total, created_at, data_emissao')
+            .eq('fornecedor_id', fornecedorId)
+            .order('id', { ascending: false })
+            .limit(8);
 
-    const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
+        if (error) throw error;
 
-    const linhas = __listaFornecedores.map(f => [
-        f.codigo_legado || f.id, f.tipo_pessoa, f.razao_social, f.nome_fantasia, f.cpf_cnpj,
-        obterModalidadesRegistro(f).join(' / '), f.categoria, f.status, f.contato_nome,
-        f.telefone, f.celular, f.email, f.email_secundario, f.cep, f.endereco, f.numero,
-        f.bairro, f.cidade_uf, f.inscricao_estadual, f.inscricao_municipal, f.rntrc,
-        f.chave_pix, [f.banco_codigo, f.banco_nome].filter(Boolean).join(' - '),
-        f.banco_agencia, f.banco_conta, f.banco_titular
-    ].map(escCsv).join(';'));
+        if (!data || data.length === 0) {
+            container.innerHTML = '<div style="font-size: 12px; color: #64748b;">Nenhuma Ordem de Compra registrada para este fornecedor.</div>';
+            return;
+        }
 
-    const csv = '\uFEFF' + [cabecalho.map(escCsv).join(';'), ...linhas].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `clientes_fornecedores_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+        const totalAcumulado = data.reduce((acc, oc) => acc + Number(oc.valor_total || 0), 0);
 
-    notificarForn(`${__listaFornecedores.length} registros exportados para CSV!`, 'success');
-};
+        const linhasHtml = data.map(oc => {
+            const num = oc.numero_oc || `#${oc.id}`;
+            const dt = formatarDataCurtaForn(oc.data_emissao || oc.created_at);
+            const st = String(oc.status || 'Pendente');
+            let corSt = '#94a3b8';
+            if (/aprovad|conclu|finaliz/i.test(st)) corSt = '#34d399';
+            else if (/cancel|rejeit|reprov/i.test(st)) corSt = '#fb7185';
+            else if (/aguard|pendente|analise/i.test(st)) corSt = '#fbbf24';
 
-// ==================== MODAL FICHA DE VISUALIZAÇÃO & IMPRESSÃO ====================
+            return `
+                <tr>
+                    <td style="font-family: ui-monospace, monospace; font-weight: 600; color: #38bdf8;">${escaparHtmlForn(num)}</td>
+                    <td>${dt}</td>
+                    <td><span style="color: ${corSt}; font-weight: 600;">${escaparHtmlForn(st)}</span></td>
+                    <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;">${formatarMoedaForn(oc.valor_total)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <div style="overflow-x: auto; border: 1px solid #1e293b; border-radius: 8px;">
+                <table class="forn-oc-table">
+                    <thead>
+                        <tr>
+                            <th>Ordem de Compra</th>
+                            <th>Data</th>
+                            <th>Status</th>
+                            <th style="text-align: right;">Valor Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>${linhasHtml}</tbody>
+                </table>
+            </div>
+            <div style="margin-top: 8px; font-size: 11.5px; color: #94a3b8; display: flex; justify-content: space-between;">
+                <span>Exibindo últimas ${data.length} OC(s)</span>
+                <span>Subtotal exibido: <strong style="color: #f8fafc;">${formatarMoedaForn(totalAcumulado)}</strong></span>
+            </div>
+        `;
+    } catch (err) {
+        console.warn('[Histórico OC Fornecedor] Aviso:', err);
+        container.innerHTML = '<div style="font-size: 12px; color: #64748b;">Histórico de Ordens de Compra indisponível no momento.</div>';
+    }
+}
+
+// ==================== MODAL FICHA DE VISUALIZAÇÃO & IMPRESSÃO (IFRAME) ====================
 window.abrirFichaFornecedor = function (id) {
     const forn = __listaFornecedores.find(f => Number(f.id) === Number(id));
     if (forn) window.abrirFichaFornecedorObj(forn);
@@ -1174,7 +1367,7 @@ window.abrirFichaFornecedorObj = function (f) {
 
     conteudo.innerHTML = `
         <div class="forn-ficha-secao">
-            <div class="forn-ficha-titulo"><i class="fas fa-building"></i> Identificação</div>
+            <div class="forn-ficha-titulo"><span><i class="fas fa-building"></i> Identificação</span></div>
             <div class="forn-grid-3">
                 ${itemHtml('Razão Social / Nome', f.razao_social)}
                 ${itemHtml('Nome Fantasia', f.nome_fantasia)}
@@ -1186,7 +1379,7 @@ window.abrirFichaFornecedorObj = function (f) {
         </div>
 
         <div class="forn-ficha-secao">
-            <div class="forn-ficha-titulo"><i class="fas fa-map-marker-alt"></i> Endereço & Contato</div>
+            <div class="forn-ficha-titulo"><span><i class="fas fa-map-marker-alt"></i> Endereço & Contato</span></div>
             <div class="forn-grid-3" style="margin-bottom: 12px;">
                 ${itemHtml('Pessoa de Contato', f.contato_nome)}
                 ${itemHtml('Telefone Fixo', f.telefone, 'Telefone')}
@@ -1206,7 +1399,7 @@ window.abrirFichaFornecedorObj = function (f) {
         </div>
 
         <div class="forn-ficha-secao">
-            <div class="forn-ficha-titulo"><i class="fas fa-university"></i> Dados Bancários & Financeiro</div>
+            <div class="forn-ficha-titulo"><span><i class="fas fa-university"></i> Dados Bancários & Financeiro</span></div>
             <div class="forn-grid-3" style="margin-bottom: 12px;">
                 ${itemHtml('Chave PIX', f.chave_pix, 'Chave PIX')}
                 ${itemHtml('Banco', bancoResumo)}
@@ -1220,7 +1413,7 @@ window.abrirFichaFornecedorObj = function (f) {
         </div>
 
         <div class="forn-ficha-secao">
-            <div class="forn-ficha-titulo"><i class="fas fa-file-invoice"></i> Dados Fiscais & Transporte</div>
+            <div class="forn-ficha-titulo"><span><i class="fas fa-file-invoice"></i> Dados Fiscais & Transporte</span></div>
             <div class="forn-grid-3">
                 ${itemHtml('Inscrição Estadual (IE)', f.inscricao_estadual, 'IE')}
                 ${itemHtml('Inscrição Municipal (IM)', f.inscricao_municipal)}
@@ -1231,15 +1424,24 @@ window.abrirFichaFornecedorObj = function (f) {
             </div>
         </div>
 
+        <div class="forn-ficha-secao">
+            <div class="forn-ficha-titulo"><span><i class="fas fa-shopping-cart"></i> Histórico de Ordens de Compra</span></div>
+            <div id="fichaFornHistoricoOC" style="font-size: 12px; color: #94a3b8;">
+                <i class="fas fa-circle-notch fa-spin" style="margin-right: 6px; color: #38bdf8;"></i> Buscando histórico de compras...
+            </div>
+        </div>
+
         ${f.observacoes ? `
         <div class="forn-ficha-secao">
-            <div class="forn-ficha-titulo"><i class="fas fa-sticky-note"></i> Observações Gerais</div>
+            <div class="forn-ficha-titulo"><span><i class="fas fa-sticky-note"></i> Observações Gerais</span></div>
             <div style="font-size: 12.5px; color: #cbd5e1; white-space: pre-line; line-height: 1.55;">${escaparHtmlForn(f.observacoes)}</div>
         </div>` : ''}
     `;
 
     meta.textContent = f.criado_por ? `Cadastrado por: ${f.criado_por}` : 'Base Corporativa Unificada';
     modal.classList.add('aberto');
+
+    carregarHistoricoOCFornecedor(f.id);
 };
 
 window.fecharFichaFornecedor = function () {
@@ -1359,19 +1561,37 @@ window.imprimirFichaFornecedor = function () {
         <span>Documento gerado eletronicamente pelo SGC — Serranalog Florestal</span>
         <span>Cadastrado por: ${val(f.criado_por)}</span>
     </div>
-
-    <script>window.onload = function() { window.print(); };<\/script>
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=900,height=720');
-    if (!win) {
-        notificarForn('Permita pop-ups no navegador para imprimir a ficha.', 'error');
-        return;
+    const modalPrint = document.getElementById('modalImpressaoFichaFornecedor');
+    const iframe = document.getElementById('iframeImpressaoFichaFornecedor');
+    const tituloPrint = document.getElementById('printFornTitulo');
+
+    if (modalPrint && iframe) {
+        if (tituloPrint) {
+            tituloPrint.innerHTML = `<i class="fas fa-print" style="color: #38bdf8;"></i> Ficha Cadastral #${cod} — ${escaparHtmlForn(f.razao_social)}`;
+        }
+        iframe.srcdoc = html;
+        modalPrint.classList.add('aberto');
+    } else {
+        notificarForn('Modal de impressão não encontrado.', 'error');
     }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+};
+
+window.fecharModalImpressaoFornecedor = function () {
+    const modalPrint = document.getElementById('modalImpressaoFichaFornecedor');
+    const iframe = document.getElementById('iframeImpressaoFichaFornecedor');
+    if (modalPrint) modalPrint.classList.remove('aberto');
+    if (iframe) iframe.srcdoc = '';
+};
+
+window.acionarImpressaoIframeFornecedor = function () {
+    const iframe = document.getElementById('iframeImpressaoFichaFornecedor');
+    if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+    }
 };
 
 // ==================== MODAL WIZARD E CRUD ====================
@@ -1630,8 +1850,42 @@ window.alternarStatusFornecedor = async function (id) {
 };
 
 window.excluirFornecedor = async function (id) {
+    if (!usuarioPodeExcluirFornecedor()) {
+        notificarForn('Apenas administradores podem excluir cadastros definitivamente. Use a opção Inativar.', 'error');
+        return;
+    }
+
     const forn = __listaFornecedores.find(f => Number(f.id) === Number(id));
     if (!forn) return;
+
+    const client = getSupabaseFornecedores();
+    if (!client) return;
+
+    // Verifica se há vínculo em Ordens de Compra antes de permitir exclusão
+    try {
+        const { count, error: errCheck } = await client
+            .from('suprimentos_ordens_compra')
+            .select('id', { count: 'exact', head: true })
+            .eq('fornecedor_id', id);
+
+        if (!errCheck && Number(count || 0) > 0) {
+            if (typeof Swal !== 'undefined') {
+                await Swal.fire({
+                    title: 'Exclusão bloqueada',
+                    text: `Este cadastro possui ${count} Ordem(ns) de Compra vinculada(s). Para preservar o histórico fiscal e financeiro, apenas inative o cadastro.`,
+                    icon: 'warning',
+                    confirmButtonColor: '#0284c7',
+                    background: '#0f172a',
+                    color: '#f8fafc'
+                });
+            } else {
+                notificarForn(`Exclusão bloqueada: existem ${count} OC(s) vinculadas. Apenas inative o cadastro.`, 'error');
+            }
+            return;
+        }
+    } catch (e) {
+        console.warn('[Excluir Fornecedor] Verificação de vínculo OC ignorada:', e);
+    }
 
     let confirmado = false;
     if (typeof Swal !== 'undefined') {
@@ -1653,9 +1907,6 @@ window.excluirFornecedor = async function (id) {
     }
 
     if (!confirmado) return;
-
-    const client = getSupabaseFornecedores();
-    if (!client) return;
 
     try {
         const { error } = await client

@@ -93,12 +93,16 @@
         transition: all 0.16s ease;
         white-space: nowrap;
     }
+    .forn-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
     .forn-btn-ghost {
         background: #0f172a;
         border-color: #334155;
         color: #cbd5e1;
     }
-    .forn-btn-ghost:hover {
+    .forn-btn-ghost:hover:not(:disabled) {
         background: #1e293b;
         color: #f8fafc;
         border-color: #475569;
@@ -108,7 +112,7 @@
         border-color: rgba(56, 189, 248, 0.35);
         color: #38bdf8;
     }
-    .forn-btn-outline-sky:hover {
+    .forn-btn-outline-sky:hover:not(:disabled) {
         background: rgba(14, 165, 233, 0.16);
         border-color: #38bdf8;
     }
@@ -117,14 +121,14 @@
         color: #ffffff;
         box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
     }
-    .forn-btn-primary:hover {
+    .forn-btn-primary:hover:not(:disabled) {
         background: #0ea5e9;
     }
     .forn-btn-save {
         background: #0f766e;
         color: #ffffff;
     }
-    .forn-btn-save:hover {
+    .forn-btn-save:hover:not(:disabled) {
         background: #0d9488;
     }
 
@@ -438,7 +442,7 @@
         color: #94a3b8;
     }
 
-    /* ==================== MODAIS (WIZARD & FICHA) ==================== */
+    /* ==================== MODAIS (WIZARD, FICHA & IMPRESSÃO) ==================== */
     .forn-modal-backdrop {
         position: fixed;
         inset: 0;
@@ -453,6 +457,9 @@
     .forn-modal-backdrop.aberto {
         display: flex;
     }
+    .forn-modal-backdrop.print-layer {
+        z-index: 10050;
+    }
     .forn-modal-box {
         width: 100%;
         max-width: 840px;
@@ -466,7 +473,11 @@
         overflow: hidden;
     }
     .forn-modal-box.ficha-box {
-        max-width: 900px;
+        max-width: 920px;
+    }
+    .forn-modal-box.print-box {
+        max-width: 960px;
+        height: 90vh;
     }
     .forn-modal-header {
         padding: 16px 22px;
@@ -690,7 +701,7 @@
         text-align: center;
     }
 
-    /* Ficha de Visualização */
+    /* Ficha de Visualização e Histórico de OCs */
     .forn-ficha-secao {
         background: #0a1120;
         border: 1px solid #1e293b;
@@ -706,6 +717,7 @@
         margin-bottom: 12px;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 7px;
     }
     .forn-ficha-item {
@@ -742,6 +754,42 @@
     .forn-copy-btn:hover {
         color: #38bdf8;
         border-color: #38bdf8;
+    }
+    .forn-oc-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+    }
+    .forn-oc-table th {
+        text-align: left;
+        padding: 7px 10px;
+        font-size: 10.5px;
+        text-transform: uppercase;
+        color: #94a3b8;
+        border-bottom: 1px solid #1e293b;
+        background: #070d1a;
+    }
+    .forn-oc-table td {
+        padding: 8px 10px;
+        color: #e2e8f0;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.6);
+    }
+    .forn-oc-table tr:last-child td {
+        border-bottom: none;
+    }
+    .forn-iframe-wrap {
+        flex: 1;
+        background: #1e293b;
+        padding: 12px;
+        overflow: hidden;
+        display: flex;
+    }
+    .forn-iframe-print {
+        width: 100%;
+        height: 100%;
+        border: none;
+        border-radius: 8px;
+        background: #ffffff;
     }
 
     /* Responsividade */
@@ -804,9 +852,9 @@
                 <i class="fas fa-sync-alt"></i>
                 <span>Atualizar</span>
             </button>
-            <button type="button" onclick="exportarFornecedoresCSV()" class="forn-btn forn-btn-ghost" title="Exportar listagem atual para CSV/Excel">
-                <i class="fas fa-file-csv" style="color: #38bdf8;"></i>
-                <span>Exportar CSV</span>
+            <button type="button" id="btnExportarExcelForn" onclick="exportarFornecedoresExcel()" class="forn-btn forn-btn-ghost" title="Exportar todos os registros filtrados para Excel (.xlsx)">
+                <i class="fas fa-file-excel" style="color: #10b981;"></i>
+                <span>Exportar Excel</span>
             </button>
             <button type="button" onclick="abrirImportacaoCartaoCnpj()" class="forn-btn forn-btn-outline-sky" title="Importar PDF do Cartão CNPJ">
                 <i class="fas fa-file-pdf"></i>
@@ -954,7 +1002,7 @@
     </div>
 </div>
 
-<!-- Modal Ficha de Visualização e Impressão -->
+<!-- Modal Ficha de Visualização -->
 <div id="modalFichaFornecedor" class="forn-modal-backdrop" onclick="if(event.target === this) fecharFichaFornecedor()">
     <div class="forn-modal-box ficha-box">
         <div class="forn-modal-header">
@@ -983,6 +1031,33 @@
                 </button>
                 <button type="button" onclick="imprimirFichaFornecedor()" class="forn-btn forn-btn-primary" style="height: 34px; font-size: 12.5px;">
                     <i class="fas fa-print"></i> Imprimir / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Pré-visualização e Impressão da Ficha (Iframe Embutido) -->
+<div id="modalImpressaoFichaFornecedor" class="forn-modal-backdrop print-layer" onclick="if(event.target === this) fecharModalImpressaoFornecedor()">
+    <div class="forn-modal-box print-box">
+        <div class="forn-modal-header">
+            <h3 id="printFornTitulo" style="margin: 0; font-size: 15.5px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-print" style="color: #38bdf8;"></i>
+                Pré-visualização da Ficha Cadastral
+            </h3>
+            <button type="button" onclick="fecharModalImpressaoFornecedor()" class="forn-modal-close">&times;</button>
+        </div>
+        <div class="forn-iframe-wrap">
+            <iframe id="iframeImpressaoFichaFornecedor" class="forn-iframe-print" title="Ficha Cadastral para Impressão"></iframe>
+        </div>
+        <div class="forn-modal-footer">
+            <span style="font-size: 12px; color: #94a3b8;">Use o botão ao lado para imprimir ou salvar em PDF.</span>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" onclick="fecharModalImpressaoFornecedor()" class="forn-btn forn-btn-ghost" style="height: 34px; font-size: 12.5px;">
+                    Fechar
+                </button>
+                <button type="button" onclick="acionarImpressaoIframeFornecedor()" class="forn-btn forn-btn-primary" style="height: 34px; font-size: 12.5px;">
+                    <i class="fas fa-print"></i> Imprimir / Salvar PDF
                 </button>
             </div>
         </div>
