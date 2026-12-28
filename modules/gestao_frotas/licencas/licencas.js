@@ -2,6 +2,7 @@
    MÓDULO: LICENÇAS — AET Federal e Estadual (CORE & UI)
    - Tabelas Planificadas, Parse Seguro de JSON e Modal Detalhado
    - Agrupamento visual por Turno de Operação
+   - Filtro por Filial para visão Administrador / Global
    - Importação em Lote (Federal e Estadual) com pré-visualização
    - Proteção contra duplicados (só aceita se validade for mais recente)
    - Exportação em ZIP de todas as licenças (Federal + Estadual)
@@ -67,13 +68,36 @@ window.initFrotaLicencas = function() {
     const normPlaca = (p) => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
     const normTurno = (t) => String(t || 'DIURNA').toUpperCase().trim();
 
+    function getSupabaseClient() {
+        return window.supabaseClient || (typeof supabase !== 'undefined' ? supabase : (typeof db !== 'undefined' && db.supabase ? db.supabase : null));
+    }
+
     function isUsuarioGlobal() {
         return !!(window.currentUser && (
             window.currentUser.role === 'SuperAdmin' ||
+            window.currentUser.role === 'Admin' ||
             window.currentUser.filial_id === null ||
             window.currentUser.is_global_session === true
         ));
     }
+
+    function obterFiltroFilialSelecionado() {
+        if (!isUsuarioGlobal()) {
+            return window.currentUser?.filial_id ? String(window.currentUser.filial_id) : 'TODAS';
+        }
+        return document.getElementById('filtroFilialAet')?.value || 'TODAS';
+    }
+
+    function filtrarListaPorFilial(lista) {
+        const filialSel = obterFiltroFilialSelecionado();
+        if (filialSel === 'TODAS') return lista;
+        return lista.filter(a => String(a.filial_id) === String(filialSel));
+    }
+
+    window.aplicarFiltroFilialAet = function() {
+        renderizarTabelaFed();
+        renderizarTabelaEst();
+    };
 
     function encontrarAetFed(numero, filialId) {
         return listaAetFed.find(a =>
@@ -137,22 +161,24 @@ window.initFrotaLicencas = function() {
     }
 
     window.exportarTodasLicencasAetZip = async function() {
-        const totalCadastradas = listaAetFed.length + listaAetEst.length;
+        const fedBase = filtrarListaPorFilial(listaAetFed);
+        const estBase = filtrarListaPorFilial(listaAetEst);
+        const totalCadastradas = fedBase.length + estBase.length;
         if (totalCadastradas === 0) {
             if (typeof Swal !== 'undefined') {
                 return Swal.fire({
                     icon: 'info',
                     title: 'Sem licenças',
-                    text: 'Nenhuma AET Federal ou Estadual cadastrada para exportar.',
+                    text: 'Nenhuma AET Federal ou Estadual cadastrada para o filtro selecionado.',
                     background: '#1e293b',
                     color: '#f8fafc'
                 });
             }
-            return alert('Nenhuma AET Federal ou Estadual cadastrada para exportar.');
+            return alert('Nenhuma AET Federal ou Estadual cadastrada para o filtro selecionado.');
         }
 
-        const fedComPdf = listaAetFed.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'FEDERAL' }));
-        const estComPdf = listaAetEst.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'ESTADUAL' }));
+        const fedComPdf = fedBase.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'FEDERAL' }));
+        const estComPdf = estBase.filter(a => !!a.pdf_url).map(a => ({ ...a, _tipoExport: 'ESTADUAL' }));
         const todasComPdf = [...fedComPdf, ...estComPdf];
         const semPdfCount = totalCadastradas - todasComPdf.length;
 
@@ -161,27 +187,27 @@ window.initFrotaLicencas = function() {
                 return Swal.fire({
                     icon: 'warning',
                     title: 'Nenhum PDF anexado',
-                    text: 'As licenças cadastradas ainda não possuem arquivos PDF vinculados.',
+                    text: 'As licenças selecionadas ainda não possuem arquivos PDF vinculados.',
                     background: '#1e293b',
                     color: '#f8fafc'
                 });
             }
-            return alert('As licenças cadastradas ainda não possuem arquivos PDF vinculados.');
+            return alert('As licenças selecionadas ainda não possuem arquivos PDF vinculados.');
         }
 
         if (typeof Swal !== 'undefined') {
             const confirmacao = await Swal.fire({
-                title: '<span style="color:#f8fafc; font-size:1.2rem;">Exportar Todas as Licenças (ZIP)</span>',
+                title: '<span style="color:#f8fafc; font-size:1.2rem;">Exportar Licenças (ZIP)</span>',
                 html: `
                     <p style="color:#cbd5e1; font-size:0.92rem; margin:8px 0 0 0;">
-                        Serão exportadas <strong>${todasComPdf.length}</strong> licença(s) de uma vez em um único arquivo <strong>.zip</strong>:<br>
+                        Serão exportadas <strong>${todasComPdf.length}</strong> licença(s) em um único arquivo <strong>.zip</strong>:<br>
                         <span style="color:#60a5fa;">• AET Federal: <strong>${fedComPdf.length}</strong> arquivo(s)</span><br>
                         <span style="color:#34d399;">• AET Estadual: <strong>${estComPdf.length}</strong> arquivo(s)</span>
                     </p>
                 `,
                 icon: 'question',
                 showCancelButton: true,
-                confirmButtonText: '<i class="fas fa-file-archive"></i> Exportar Tudo em ZIP',
+                confirmButtonText: '<i class="fas fa-file-archive"></i> Exportar em ZIP',
                 cancelButtonText: 'Cancelar',
                 confirmButtonColor: '#2563eb',
                 background: '#1e293b',
@@ -332,7 +358,6 @@ window.initFrotaLicencas = function() {
         const turnoNovo = normTurno(dadosNovos.turnoOperacao);
         const dataNova = parseDataBR(dadosNovos.validadeFim);
 
-        // 1. Verifica se já existe exatamente o mesmo Nº AET
         const porNumero = lista.find(a => String(a.numero_aet || '').trim() === numeroNovo);
         if (porNumero) {
             const dataAtual = parseDataBR(porNumero.validade_fim || porNumero.validadeFim);
@@ -361,7 +386,6 @@ window.initFrotaLicencas = function() {
             };
         }
 
-        // 2. Verifica se o mesmo Cavalo + Turno já possui AET cadastrada (com outro número)
         const mesmoCavalo = lista.filter(a => {
             const placaExist = normPlaca(tipo === 'FEDERAL' ? a.u1_placa : a.placasCavalo);
             const turnoExist = normTurno(a.turnoOperacao || a.turno_operacao);
@@ -369,7 +393,6 @@ window.initFrotaLicencas = function() {
         });
 
         if (mesmoCavalo.length > 0) {
-            // Pega a AET mais recente atualmente cadastrada para esse cavalo/turno
             let maisRecente = mesmoCavalo[0];
             let maiorData = parseDataBR(maisRecente.validade_fim || maisRecente.validadeFim);
 
@@ -407,7 +430,6 @@ window.initFrotaLicencas = function() {
         };
     }
 
-    // Helper robusto para converter JSON do Supabase com segurança
     function safeParseArray(val) {
         if (!val) return [];
         if (typeof val === 'string') {
@@ -421,16 +443,31 @@ window.initFrotaLicencas = function() {
     }
 
     async function carregarMapaFiliais() {
+        const isGlobal = isUsuarioGlobal();
         let filiais = [];
         try {
-            if (isUsuarioGlobal() && typeof db.getTodasFiliaisAdmin === "function") {
+            if (isGlobal && typeof db.getTodasFiliaisAdmin === "function") {
                 filiais = await db.getTodasFiliaisAdmin();
             } else if (typeof db.getFiliais === "function") {
                 filiais = await db.getFiliais();
             }
         } catch (e) { console.error("Erro filiais:", e); }
+
         mapaFiliais = {};
         (filiais || []).forEach(f => { mapaFiliais[f.id] = f.nome; });
+
+        const wrapFiltro = document.getElementById('wrapFiltroFilialAet');
+        const selFiltro = document.getElementById('filtroFilialAet');
+        if (wrapFiltro && selFiltro) {
+            if (isGlobal) {
+                wrapFiltro.style.display = 'flex';
+                selFiltro.innerHTML = '<option value="TODAS">Todas as Filiais</option>' +
+                    (filiais || []).map(f => `<option value="${f.id}">${f.nome}</option>`).join('');
+            } else {
+                wrapFiltro.style.display = 'none';
+                selFiltro.innerHTML = '<option value="TODAS">Todas as Filiais</option>';
+            }
+        }
     }
 
     function agruparPorTurno(lista) {
@@ -639,7 +676,7 @@ window.initFrotaLicencas = function() {
 
         const turnoModo = document.getElementById('turnoLoteAetSelect')?.value || 'AUTO';
         const resultados = [];
-        const aceitosPorChave = new Map(); // Chave: placa_cavalo + turno
+        const aceitosPorChave = new Map();
 
         for (const file of files) {
             try {
@@ -689,7 +726,6 @@ window.initFrotaLicencas = function() {
                     motivo: validacao.motivo
                 };
 
-                // Trata duplicadas dentro do próprio lote (mantém somente a mais recente)
                 if (item.aceito) {
                     const chaveLote = `${placaCavalo}_${item.turno}`;
                     if (aceitosPorChave.has(chaveLote)) {
@@ -805,7 +841,6 @@ window.initFrotaLicencas = function() {
 
         for (const item of aceitos) {
             try {
-                // Se for renovação (novo número mais recente para o mesmo cavalo), remove a antiga
                 if (item.aetAntigaSubstituir) {
                     await db.deleteAet(item.aetAntigaSubstituir.numero_aet, tipoLoteAetAtivo, item.aetAntigaSubstituir.filial_id);
                 }
@@ -1243,12 +1278,14 @@ window.initFrotaLicencas = function() {
         if (!tbody) return;
         tbody.innerHTML = "";
 
-        if (listaAetFed.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhuma AET Federal cadastrada.</td></tr>`;
+        const listaFiltrada = filtrarListaPorFilial(listaAetFed);
+
+        if (listaFiltrada.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhuma AET Federal cadastrada para o filtro selecionado.</td></tr>`;
             return;
         }
 
-        const grupos = agruparPorTurno(listaAetFed);
+        const grupos = agruparPorTurno(listaFiltrada);
 
         gruposTurnoConfig.forEach(config => {
             const itens = grupos[config.chave];
@@ -1320,12 +1357,14 @@ window.initFrotaLicencas = function() {
         if (!tbody) return;
         tbody.innerHTML = "";
 
-        if (listaAetEst.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhuma AET Estadual cadastrada.</td></tr>`;
+        const listaFiltrada = filtrarListaPorFilial(listaAetEst);
+
+        if (listaFiltrada.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-secondary);">Nenhuma AET Estadual cadastrada para o filtro selecionado.</td></tr>`;
             return;
         }
 
-        const grupos = agruparPorTurno(listaAetEst);
+        const grupos = agruparPorTurno(listaFiltrada);
 
         gruposTurnoConfig.forEach(config => {
             const itens = grupos[config.chave];
@@ -1611,7 +1650,17 @@ window.initFrotaLicencas = function() {
     // =====================================================
     async function carregarListas() {
         try {
-            const todasAsAets = await db.getAets();
+            let todasAsAets = [];
+            const sb = getSupabaseClient();
+            if (isUsuarioGlobal() && sb) {
+                const { data, error } = await sb
+                    .from('aet_licencas')
+                    .select('*, filiais(nome)');
+                if (error) throw error;
+                todasAsAets = data || [];
+            } else {
+                todasAsAets = await db.getAets();
+            }
             
             listaAetFed = todasAsAets.filter(a => a.tipo === 'FEDERAL').map(a => ({
                 ...a,

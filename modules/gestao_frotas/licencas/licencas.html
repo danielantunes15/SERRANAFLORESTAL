@@ -398,9 +398,19 @@ textarea.form-control {
     </div>
 </div>
 
-<div class="custom-tabs" style="margin-bottom: 20px; display: flex; gap: 10px;">
-    <button id="btnAbaFederal" class="btn-primary-blue" onclick="window.alternarAbaAet('federal')">AET Federal</button>
-    <button id="btnAbaEstadual" class="btn-secondary-dark" onclick="window.alternarAbaAet('estadual')">AET Estadual</button>
+<div class="custom-tabs" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+    <div style="display: flex; gap: 10px;">
+        <button id="btnAbaFederal" class="btn-primary-blue" onclick="window.alternarAbaAet('federal')">AET Federal</button>
+        <button id="btnAbaEstadual" class="btn-secondary-dark" onclick="window.alternarAbaAet('estadual')">AET Estadual</button>
+    </div>
+    <div id="wrapFiltroFilialAet" style="display: none; align-items: center; gap: 8px;">
+        <label for="filtroFilialAet" style="font-size: 0.82rem; color: #9ca3af; font-weight: 600; white-space: nowrap;">
+            <i class="fas fa-building" style="color: #60a5fa; margin-right: 4px;"></i> Filial:
+        </label>
+        <select id="filtroFilialAet" class="form-control" style="min-width: 210px; padding: 8px 12px;" onchange="window.aplicarFiltroFilialAet()">
+            <option value="TODAS">Todas as Filiais</option>
+        </select>
+    </div>
 </div>
 
 <!-- ================= AET FEDERAL ================= -->

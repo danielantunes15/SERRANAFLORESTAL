@@ -45,6 +45,7 @@ window.initFrotaCadastros = function () {
     function isUsuarioGlobal() {
         return !!(window.currentUser && (
             window.currentUser.role === "SuperAdmin" ||
+            window.currentUser.role === "Admin" ||
             window.currentUser.filial_id === null ||
             window.currentUser.is_global_session === true
         ));
@@ -671,7 +672,17 @@ window.initFrotaCadastros = function () {
     async function carregarListaVeiculos() {
         let lista = [];
         try {
-            lista = typeof db.getFrotasDocumentos === "function" ? (await db.getFrotasDocumentos()) || [] : [];
+            const sb = getSupabaseClient();
+            if (isUsuarioGlobal() && sb) {
+                const { data, error } = await sb
+                    .from("frotas_documentos")
+                    .select("*, filiais(nome)")
+                    .order("atualizado_em", { ascending: false });
+                if (error) throw error;
+                lista = data || [];
+            } else {
+                lista = typeof db.getFrotasDocumentos === "function" ? (await db.getFrotasDocumentos()) || [] : [];
+            }
         } catch (e) {
             console.error("Erro ao ler do Supabase:", e);
         }
@@ -681,7 +692,6 @@ window.initFrotaCadastros = function () {
         listaPendenciasMemoria = modImportacao.calcularPendenciasCRLV(listaManutencaoMemoria, listaVeiculosMemoria);
 
         await modTransferencias.carregarTransferencias();
-        atualizarKPIs(listaVeiculosMemoria);
         window.aplicarFiltrosTabelaCRLV();
     }
 
@@ -771,6 +781,11 @@ window.initFrotaCadastros = function () {
         });
 
         listaVeiculosFiltradosMemoria = filtrados;
+
+        const baseKpiFilial = (filtroFilial !== "TODAS")
+            ? listaVeiculosMemoria.filter(v => String(v.filial_id) === String(filtroFilial))
+            : listaVeiculosMemoria;
+        atualizarKPIs(baseKpiFilial);
 
         const pendenciasFiltradas = listaPendenciasMemoria.filter(p => {
             if (filtroFilial !== "TODAS" && String(p.filial_id) !== String(filtroFilial)) return false;
