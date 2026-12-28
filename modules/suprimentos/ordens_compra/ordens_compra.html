@@ -949,7 +949,20 @@
     <div class="oc-toolbar">
         <div class="oc-search-wrap">
             <i class="fas fa-search"></i>
-            <input type="text" id="filtroOcBusca" oninput="filtrarOrdensCompra()" placeholder="Buscar por Nº ordem, fornecedor/cliente, solicitante, placa, OS, CC ou NF..." class="oc-input oc-search-input" autocomplete="off">
+            <input
+                type="search"
+                id="filtroOcBusca"
+                name="oc_filtro_pesquisa_livre"
+                readonly
+                onfocus="this.removeAttribute('readonly')"
+                onblur="this.setAttribute('readonly', 'readonly')"
+                oninput="filtrarOrdensCompra()"
+                placeholder="Buscar por Nº ordem, fornecedor/cliente, solicitante, placa, OS, CC ou NF..."
+                class="oc-input oc-search-input"
+                autocomplete="new-password"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false">
         </div>
 
         <select id="filtroOcTipo" onchange="filtrarOrdensCompra()" class="oc-select">
