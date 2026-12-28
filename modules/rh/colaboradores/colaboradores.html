@@ -746,7 +746,7 @@
                 </div>
                 <div class="form-group-dark">
                     <label>Tipo de Contrato *</label>
-                    <select id="colTipoContrato" class="dark-select">
+                    <select id="colTipoContrato" class="dark-select" onchange="window.atualizarVisibilidadeSalarioRH()">
                         <option value="CLT">CLT</option>
                         <option value="Temporário">Temporário (Experiência)</option>
                         <option value="Estagiário">Estagiário</option>
@@ -809,7 +809,7 @@
                     </select>
                 </div>
                 
-                <div class="form-group-dark"><label>Salário Base (R$)</label><input type="text" id="colSalario" placeholder="R$ 0,00" oninput="window.mascaraMoeda(this)"></div>
+                <div class="form-group-dark" id="wrapColSalario"><label>Salário Base (R$)</label><input type="text" id="colSalario" placeholder="R$ 0,00" oninput="window.mascaraMoeda(this)"></div>
                 <div class="form-group-dark"><label>E-mail Corporativo</label><input type="email" id="colEmailCorp" placeholder="nome@empresa.com.br"></div>
             </div>
 
@@ -1213,7 +1213,7 @@
                 </div>
                 <div class="form-group-dark">
                     <label>Tipo de Contrato *</label>
-                    <select id="reativarTipoContrato" class="dark-select">
+                    <select id="reativarTipoContrato" class="dark-select" onchange="window.atualizarVisibilidadeSalarioReativarRH()">
                         <option value="CLT">CLT</option>
                         <option value="Temporário">Temporário (Experiência)</option>
                         <option value="Estagiário">Estagiário</option>
@@ -1232,7 +1232,7 @@
                     <label>Cargo / Função (rh_cargos)</label>
                     <select id="reativarFuncao" class="dark-select" onchange="window.aoMudarFuncaoReativacaoRH()"></select>
                 </div>
-                <div class="form-group-dark">
+                <div class="form-group-dark" id="wrapReativarSalario">
                     <label>Salário Base (R$)</label>
                     <input type="text" id="reativarSalario" placeholder="R$ 0,00" oninput="window.mascaraMoeda(this)">
                 </div>

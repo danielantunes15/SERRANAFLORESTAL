@@ -41,6 +41,31 @@ window.isFuncaoMotorista = function(funcao) {
     return window.normalizarTextoRH(funcao).includes('motorista');
 };
 
+window.isContratoPJRH = function(tipoContrato) {
+    const norm = window.normalizarTextoRH(tipoContrato);
+    return norm === 'pj' || norm.includes('terceirizado');
+};
+
+window.atualizarVisibilidadeSalarioRH = function() {
+    const tipo = document.getElementById('colTipoContrato')?.value || '';
+    const wrap = document.getElementById('wrapColSalario');
+    const input = document.getElementById('colSalario');
+    const ehPJ = window.isContratoPJRH(tipo);
+
+    if (wrap) wrap.style.display = ehPJ ? 'none' : '';
+    if (ehPJ && input) input.value = '';
+};
+
+window.atualizarVisibilidadeSalarioReativarRH = function() {
+    const tipo = document.getElementById('reativarTipoContrato')?.value || '';
+    const wrap = document.getElementById('wrapReativarSalario');
+    const input = document.getElementById('reativarSalario');
+    const ehPJ = window.isContratoPJRH(tipo);
+
+    if (wrap) wrap.style.display = ehPJ ? 'none' : '';
+    if (ehPJ && input) input.value = '';
+};
+
 window.atualizarObrigatoriedadeToxicologico = function(funcao) {
     const lbl = document.getElementById('lblToxicologico');
     const hint = document.getElementById('hintToxicologico');
@@ -66,6 +91,10 @@ window.aoAlterarFuncaoRH = function(valor) {
     const headerCargo = document.getElementById('displayCargoHeader');
     if (headerCargo) headerCargo.innerText = valor || 'Função a definir';
     window.atualizarObrigatoriedadeToxicologico(valor);
+
+    // Não preenche salário automaticamente quando o contrato for Terceirizado / PJ
+    const tipoContrato = document.getElementById('colTipoContrato')?.value || '';
+    if (window.isContratoPJRH(tipoContrato)) return;
 
     // Preenche automaticamente o Salário Base a partir de rh_cargos se o campo estiver vazio ou zerado
     const elSalario = document.getElementById('colSalario');
@@ -245,6 +274,7 @@ window.mudarAbaFichaRH = function(abaId) {
         window.carregarEscalaDossieColaborador(document.getElementById('colaboradorId').value);
     }
     if (abaId === 'tabProfissional') {
+        window.atualizarVisibilidadeSalarioRH();
         window.carregarHistoricoVinculosRH(document.getElementById('colaboradorId').value);
     }
 };
@@ -785,13 +815,14 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colTelefone').value = c.telefone || '';
         if (c.telefone) window.mascaraTelefone(document.getElementById('colTelefone'));
 
-        if (c.salario_base !== null && c.salario_base !== undefined && c.salario_base !== "") {
+        if (!window.isContratoPJRH(c.tipo_contrato) && c.salario_base !== null && c.salario_base !== undefined && c.salario_base !== "") {
             let elSalario = document.getElementById('colSalario');
             elSalario.value = (parseFloat(c.salario_base) * 100).toFixed(0);
             window.mascaraMoeda(elSalario);
         } else {
             document.getElementById('colSalario').value = '';
         }
+        window.atualizarVisibilidadeSalarioRH();
 
         document.getElementById('colCep').value = c.cep || '';
         if (c.cep) window.mascaraCEP(document.getElementById('colCep'));
@@ -888,6 +919,7 @@ window.abrirFichaCompleta = async function(id = null) {
         document.getElementById('colStatus').value = 'Ativo';
         document.getElementById('colTipoContrato').value = 'CLT';
         window.atualizarBadgeStatusHeader();
+        window.atualizarVisibilidadeSalarioRH();
 
         document.getElementById('colSetorId').value = '';
         window.filtrarCargosPorSetor('');
@@ -983,6 +1015,7 @@ window.salvarColaboradorFicha = async function() {
         cidadeVal && ufVal ? `${cidadeVal} - ${ufVal}` : (cidadeVal || ufVal)
     ].filter(Boolean).join(', ');
 
+    const tipoContratoVal = getValue('colTipoContrato');
     const funcaoSelecionada = getValue('colFuncao');
     const cargoEncontrado = (window.cargosCadastradosDb || []).find(c => c.nome === funcaoSelecionada);
 
@@ -990,7 +1023,7 @@ window.salvarColaboradorFicha = async function() {
         setor_id: getValue('colSetorId') ? parseInt(getValue('colSetorId')) : null,
         cargo_id: cargoEncontrado ? cargoEncontrado.id : null,
         status: getValue('colStatus'),
-        tipo_contrato: getValue('colTipoContrato'),
+        tipo_contrato: tipoContratoVal,
         plano_saude: getValue('colPlanoSaude'),
         ativo_sindicato: getValue('colSindicato'),
         nome: nomeLimpo,
@@ -1004,7 +1037,7 @@ window.salvarColaboradorFicha = async function() {
         motivo_desligamento: document.getElementById('colMotivoDesligamento') ? (document.getElementById('colMotivoDesligamento').value || null) : null,
         funcao: funcaoSelecionada,
         telefone: getValue('colTelefone'),
-        salario_base: window.parseMoeda(getValue('colSalario')),
+        salario_base: window.isContratoPJRH(tipoContratoVal) ? null : window.parseMoeda(getValue('colSalario')),
         cep: getValue('colCep'),
         logradouro: logradouroVal || null,
         numero: numeroVal || null,
@@ -1189,12 +1222,13 @@ window.abrirModalReativarColaborador = async function(id) {
     await window.aoMudarFilialReativacaoRH(colab.setor_id, colab.funcao);
 
     const elSalario = document.getElementById('reativarSalario');
-    if (colab.salario_base && parseFloat(colab.salario_base) > 0) {
+    if (!window.isContratoPJRH(colab.tipo_contrato) && colab.salario_base && parseFloat(colab.salario_base) > 0) {
         elSalario.value = (parseFloat(colab.salario_base) * 100).toFixed(0);
         window.mascaraMoeda(elSalario);
     } else {
         elSalario.value = '';
     }
+    window.atualizarVisibilidadeSalarioReativarRH();
 
     document.getElementById('modalReativarColaborador').classList.add('show');
 };
@@ -1244,6 +1278,9 @@ window.aoMudarSetorReativacaoRH = function(funcaoPreSelecionada = null) {
 };
 
 window.aoMudarFuncaoReativacaoRH = function() {
+    const tipoContrato = document.getElementById('reativarTipoContrato')?.value || '';
+    if (window.isContratoPJRH(tipoContrato)) return;
+
     const funcao = document.getElementById('reativarFuncao')?.value || '';
     const elSalario = document.getElementById('reativarSalario');
     if (!elSalario || !funcao) return;
@@ -1265,7 +1302,8 @@ window.confirmarReativacaoColaborador = async function() {
     const novaFilialId = parseInt(document.getElementById('reativarFilialId').value, 10);
     const novoSetorId = document.getElementById('reativarSetorId').value ? parseInt(document.getElementById('reativarSetorId').value, 10) : null;
     const novaFuncao = document.getElementById('reativarFuncao').value || '';
-    const novoSalario = window.parseMoeda(document.getElementById('reativarSalario').value);
+    const ehPJ = window.isContratoPJRH(tipoContrato);
+    const novoSalario = ehPJ ? null : window.parseMoeda(document.getElementById('reativarSalario').value);
     const obsReadm = document.getElementById('reativarObservacao').value.trim();
 
     if (!id) return;
@@ -1330,7 +1368,7 @@ window.confirmarReativacaoColaborador = async function() {
             cargo_id: cargoObj ? cargoObj.id : null,
             funcao: novaFuncao || colab.funcao,
             tipo_contrato: tipoContrato,
-            salario_base: novoSalario > 0 ? novoSalario : (parseFloat(colab.salario_base) || 0),
+            salario_base: ehPJ ? null : (novoSalario > 0 ? novoSalario : (parseFloat(colab.salario_base) || 0)),
             data_admissao: novaAdmissao,
             vencimento_experiencia: novoVencExp,
             data_desligamento: null,

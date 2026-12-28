@@ -645,6 +645,16 @@ window.gerarHtmlFichaColaborador = function(colaboradores) {
             }
         }
 
+        const ehPJ = typeof window.isContratoPJRH === 'function'
+            ? window.isContratoPJRH(c.tipo_contrato)
+            : (String(c.tipo_contrato || '').toUpperCase().includes('PJ') || String(c.tipo_contrato || '').toLowerCase().includes('terceirizado'));
+
+        const salarioExibir = ehPJ
+            ? 'Negociação externa (PJ)'
+            : (c.salario_base !== null && c.salario_base !== undefined && c.salario_base !== ''
+                ? Number(c.salario_base).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                : '-');
+
         html += `
         <div class="page-break">
             <div class="header">
@@ -686,7 +696,7 @@ window.gerarHtmlFichaColaborador = function(colaboradores) {
             <div class="row">
                 <div class="col"><span class="label">Sindicato</span><span class="val">${c.ativo_sindicato || '-'}</span></div>
                 <div class="col"><span class="label">Plano de Saúde</span><span class="val">${c.plano_saude || '-'}</span></div>
-                <div class="col"><span class="label">Salário Base</span><span class="val">R$ ${c.salario_base || '-'}</span></div>
+                <div class="col"><span class="label">Salário Base</span><span class="val">${salarioExibir}</span></div>
             </div>
 
             <div class="section-title">Dados Bancários & Contato de Emergência</div>
