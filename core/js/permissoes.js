@@ -70,14 +70,13 @@
         return !!(window.currentUser && window.currentUser.role === 'SuperAdmin');
     }
 
-    function usuarioEhAdminOuGlobal() {
+    // Apenas SuperAdmin e Admin possuem acesso irrestrito.
+    // Usuários da Matriz / Corporativo Global (filial_id === null) respeitam a matriz de permissões.
+    function usuarioEhAdmin() {
         if (!window.currentUser) return false;
         return (
             window.currentUser.role === 'SuperAdmin' ||
-            window.currentUser.role === 'Admin' ||
-            window.currentUser.filial_base_id === null ||
-            window.currentUser.filial_id === null ||
-            window.currentUser.is_global_session === true
+            window.currentUser.role === 'Admin'
         );
     }
 
@@ -97,8 +96,8 @@
             return mapaFull;
         }
 
-        const isAdminGlobal = usuarioEhAdminOuGlobal();
-        const isGestorRole = isAdminGlobal || ['Gerente', 'Diretor', 'Coordenador'].some(r => String(user.role || '').includes(r));
+        const isAdmin = usuarioEhAdmin();
+        const isGestorRole = isAdmin || ['Gerente', 'Diretor', 'Coordenador'].some(r => String(user.role || '').includes(r));
 
         // 1. Busca matriz granular em permissoes_acoes (usuario > cargo)
         let mapaGranular = null;
@@ -163,7 +162,7 @@
         }
 
         window.__permissoesEfetivasUsuario = efetivo;
-        window.__origemPermissoesUsuario = isAdminGlobal ? 'admin' : origem;
+        window.__origemPermissoesUsuario = isAdmin ? 'admin' : origem;
         return efetivo;
     };
 
@@ -175,15 +174,14 @@
         if (!mod || mod === 'home') return true;
         if (usuarioEhSuperAdmin()) return true;
 
-        // Restrições absolutas de setor
+        // Restrição absoluta de Tecnologia (somente SuperAdmin)
         const menuDef = (window.MAPA_MENUS || []).find(m => m.id === mod);
         if (SETOR_TECNOLOGIA_IDS.has(mod) || (menuDef && menuDef.setor === 'Tecnologia')) {
             return false;
         }
-        if ((SETOR_EXECUTIVO_IDS.has(mod) || (menuDef && menuDef.setor === 'Executivo')) && mod !== 'gerencial_reuniao_resultados') {
-            return usuarioEhAdminOuGlobal();
-        }
-        if (usuarioEhAdminOuGlobal()) {
+
+        // Admin (role === 'Admin') tem acesso total aos demais módulos
+        if (usuarioEhAdmin()) {
             return true;
         }
 
