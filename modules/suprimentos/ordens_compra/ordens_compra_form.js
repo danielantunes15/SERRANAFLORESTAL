@@ -1,7 +1,21 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_form.js ====================
-// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Anexos, Itens e Cálculo de Totais
+// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Anexos, Itens, Cálculo e Proteção contra Saída Acidental
 
 let __timerBuscaParceiroOc = null;
+let __ocFormSujo = false;
+let __ocConfirmandoFechamento = false;
+
+function marcarFormularioOcSujo() {
+    __ocFormSujo = true;
+}
+
+function vincularMonitorAlteracoesFormOc() {
+    const form = document.getElementById('formOrdemCompra');
+    if (!form || form.dataset.dirtyBound === '1') return;
+    form.dataset.dirtyBound = '1';
+    form.addEventListener('input', marcarFormularioOcSujo);
+    form.addEventListener('change', marcarFormularioOcSujo);
+}
 
 // ==================== COMBOBOX DE PARCEIROS (INTEGRAÇÃO FORNECEDORES) ====================
 window.atualizarRotuloParceiroOc = function () {
@@ -77,6 +91,7 @@ window.selecionarParceiroOc = function (encoded) {
         document.getElementById('ocParceiroNome').value = p.nome || '';
         document.getElementById('ocParceiroDoc').value = p.doc || '';
         document.getElementById('ocParceiroContato').value = p.contato || '';
+        marcarFormularioOcSujo();
     } catch (e) { /* silencioso */ }
     document.getElementById('menuParceirosOc')?.classList.remove('aberto');
 };
@@ -114,7 +129,7 @@ async function enviarAnexoOcStorage(file, pasta, numeroOrdem) {
 }
 
 // ==================== ITENS DINÂMICOS E CÁLCULO ====================
-window.adicionarLinhaItemOc = function (item = null) {
+window.adicionarLinhaItemOc = function (item = null, silencioso = false) {
     const tbody = document.getElementById('ocItensBody');
     if (!tbody) return;
 
@@ -158,6 +173,7 @@ window.adicionarLinhaItemOc = function (item = null) {
         </td>
     `;
     tbody.appendChild(tr);
+    if (!silencioso) marcarFormularioOcSujo();
     window.atualizarRegimeFinanceiroOc(false);
 };
 
@@ -169,6 +185,7 @@ window.removerLinhaItemOc = function (btn) {
         return;
     }
     btn.closest('tr')?.remove();
+    marcarFormularioOcSujo();
     window.recalcularTotaisOc();
 };
 
@@ -305,6 +322,9 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
     const tbody = document.getElementById('ocItensBody');
     if (!modal || !form || !tbody) return;
 
+    vincularMonitorAlteracoesFormOc();
+    __ocFormSujo = false;
+
     form.reset();
     tbody.innerHTML = '';
     document.getElementById('ocId').value = '';
@@ -365,7 +385,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         }
 
         const itens = Array.isArray(ordem.itens) && ordem.itens.length > 0 ? ordem.itens : [null];
-        itens.forEach(it => window.adicionarLinhaItemOc(it));
+        itens.forEach(it => window.adicionarLinhaItemOc(it, true));
 
         if (typeof window.carregarAlcadaOc === 'function') {
             await window.carregarAlcadaOc({
@@ -410,7 +430,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocObservacoes').value = ordem.observacoes || '';
 
         const itens = Array.isArray(ordem.itens) && ordem.itens.length > 0 ? ordem.itens : [null];
-        itens.forEach(it => window.adicionarLinhaItemOc(it));
+        itens.forEach(it => window.adicionarLinhaItemOc(it, true));
 
         if (typeof window.carregarAlcadaOc === 'function') {
             await window.carregarAlcadaOc({
@@ -421,6 +441,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
             });
         }
         if (btnAssinSolic) btnAssinSolic.style.display = 'inline-flex';
+        __ocFormSujo = true;
         notificarOc(`Ordem ${ordem.numero_ordem} clonada como novo rascunho. Revise e salve.`, 'info');
     } else {
         titulo.innerHTML = `<i class="fas fa-file-invoice-dollar" style="color: #38bdf8;"></i> Nova Ordem de Compra / Serviço`;
@@ -430,7 +451,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         if (elRegNovo) elRegNovo.value = 'Com Custo';
         document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
         if (elSolic) elSolic.value = usuarioLogado;
-        window.adicionarLinhaItemOc();
+        window.adicionarLinhaItemOc(null, true);
         if (typeof window.carregarAlcadaOc === 'function') {
             await window.carregarAlcadaOc({});
         }
@@ -439,11 +460,47 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
 
     window.atualizarRotuloParceiroOc();
     window.atualizarRegimeFinanceiroOc(false);
+    if (!modoDuplicar) __ocFormSujo = false;
     modal.classList.add('aberto');
 };
 
-window.fecharModalOrdemCompra = function () {
-    document.getElementById('modalOrdemCompra')?.classList.remove('aberto');
+window.fecharModalOrdemCompra = async function (forcar = false) {
+    const modal = document.getElementById('modalOrdemCompra');
+    if (!modal || !modal.classList.contains('aberto')) return;
+
+    if (!forcar && __ocFormSujo) {
+        if (__ocConfirmandoFechamento) return;
+        __ocConfirmandoFechamento = true;
+        let confirmarSaida = false;
+
+        try {
+            if (typeof Swal !== 'undefined') {
+                const res = await Swal.fire({
+                    title: 'Descartar alterações?',
+                    text: 'Você preencheu dados nesta ordem que ainda não foram salvos. Deseja realmente sair e perder o preenchimento?',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#e11d48',
+                    cancelButtonColor: '#334155',
+                    confirmButtonText: 'Sim, sair e descartar',
+                    cancelButtonText: 'Continuar preenchendo',
+                    reverseButtons: true,
+                    background: '#0f172a',
+                    color: '#f8fafc'
+                });
+                confirmarSaida = !!res.isConfirmed;
+            } else {
+                confirmarSaida = confirm('Você tem dados não salvos nesta ordem. Deseja realmente sair e descartar?');
+            }
+        } finally {
+            __ocConfirmandoFechamento = false;
+        }
+
+        if (!confirmarSaida) return;
+    }
+
+    __ocFormSujo = false;
+    modal.classList.remove('aberto');
     if (typeof window.garantirBuscaOcLimpa === 'function') window.garantirBuscaOcLimpa();
 };
 
@@ -680,7 +737,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
             if (!assinarAposSalvar) notificarOc('Rascunho salvo! Assine como Solicitante para enviar ao Gerente.', 'success');
         }
 
-        window.fecharModalOrdemCompra();
+        await window.fecharModalOrdemCompra(true);
         await window.carregarOrdensCompra();
         if (typeof window.atualizarIndicadorAssinaturaHeader === 'function') {
             window.atualizarIndicadorAssinaturaHeader();

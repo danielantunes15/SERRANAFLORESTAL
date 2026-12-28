@@ -1,5 +1,5 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_ficha.js ====================
-// FICHA EXECUTIVA: Visualização da Ordem, Alteração Rápida de Status e Impressão / PDF
+// FICHA EXECUTIVA: Visualização da Ordem, Alteração Rápida de Previsão/Status e Impressão / PDF
 
 window.abrirFichaOc = async function (id) {
     const client = getSupabaseOc();
@@ -56,6 +56,15 @@ window.abrirFichaOc = async function (id) {
         btnEditar.style.display = podeEd ? 'inline-flex' : 'none';
     }
 
+    const podeAlterarPrevisao = !['Cancelada', 'Concluída'].includes(oc.status)
+        && (niveis.isAdmin || niveis.aprovar || niveis.editar || usuarioEhDonoDaOrdemOc(oc));
+
+    const btnEditarPrevisaoHtml = podeAlterarPrevisao
+        ? `<button type="button" onclick="alterarPrevisaoEntregaOc(${oc.id})" class="oc-action-btn sky" style="width:24px; height:24px; font-size:10px; margin-left:6px; vertical-align:middle;" title="Alterar Previsão de Entrega / Execução (sem precisar assinar novamente)">
+               <i class="fas fa-pen"></i>
+           </button>`
+        : '';
+
     const regime = obterRegimeOc(oc);
     const semValor = regime === 'Garantia / Sem Custo' || regime === 'Valor a Definir';
     const txtSemValor = regime === 'Garantia / Sem Custo' ? 'Sem custo' : 'A definir';
@@ -102,7 +111,7 @@ window.abrirFichaOc = async function (id) {
             </div>
             <div>
                 <div class="oc-ficha-lbl">Emissão / Previsão</div>
-                <div class="oc-ficha-val">${formatarDataBrOc(oc.data_emissao)} <span style="color:#64748b;">/</span> ${formatarDataBrOc(oc.data_previsao)}</div>
+                <div class="oc-ficha-val">${formatarDataBrOc(oc.data_emissao)} <span style="color:#64748b;">/</span> ${formatarDataBrOc(oc.data_previsao)}${btnEditarPrevisaoHtml}</div>
             </div>
             <div>
                 <div class="oc-ficha-lbl">Status / Prioridade</div>
@@ -170,6 +179,71 @@ window.abrirFichaOc = async function (id) {
     `;
 
     modal.classList.add('aberto');
+};
+
+window.alterarPrevisaoEntregaOc = async function (id) {
+    const oc = (window.__ordemFichaAtual && Number(window.__ordemFichaAtual.id) === Number(id))
+        ? window.__ordemFichaAtual
+        : (window.__listaOrdensCompra || []).find(o => Number(o.id) === Number(id));
+    const client = getSupabaseOc();
+    if (!oc || !client) return;
+
+    const dataAtual = oc.data_previsao ? String(oc.data_previsao).slice(0, 10) : '';
+    let novaData = null;
+
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: `Previsão de Entrega / Execução`,
+            html: `
+                <div style="text-align:left; font-size:12.5px; color:#94a3b8; margin-bottom:12px;">
+                    Ordem <strong style="color:#38bdf8;">${escaparHtmlOc(oc.numero_ordem)}</strong> — ${escaparHtmlOc(oc.parceiro_nome)}.<br>
+                    Alterar a previsão <strong>não invalida</strong> as assinaturas digitais existentes.
+                </div>
+                <input type="date" id="swalNovaPrevisaoOc" value="${escaparHtmlOc(dataAtual)}" class="oc-input" style="width:100%; height:40px; font-size:14px;">
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Salvar Previsão',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#0284c7',
+            cancelButtonColor: '#334155',
+            background: '#0f172a',
+            color: '#f8fafc',
+            preConfirm: () => document.getElementById('swalNovaPrevisaoOc')?.value || ''
+        });
+        if (!res.isConfirmed) return;
+        novaData = res.value || null;
+    } else {
+        const val = prompt('Informe a nova data de previsão (AAAA-MM-DD):', dataAtual);
+        if (val === null) return;
+        novaData = val.trim() || null;
+    }
+
+    try {
+        const { error } = await client
+            .from('suprimentos_ordens_compra')
+            .update({
+                data_previsao: novaData,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', oc.id);
+        if (error) throw error;
+
+        if (typeof window.registrarLogAuditoria === 'function') {
+            window.registrarLogAuditoria(
+                'Suprimentos',
+                'Alteração de Previsão (OC)',
+                `Previsão de entrega/execução da ordem ${oc.numero_ordem} alterada de "${formatarDataBrOc(dataAtual)}" para "${formatarDataBrOc(novaData)}" (assinaturas mantidas).`,
+                'Info'
+            );
+        }
+
+        oc.data_previsao = novaData;
+        notificarOc('Previsão de entrega/execução atualizada com sucesso!', 'success');
+        await window.carregarOrdensCompra();
+        await window.abrirFichaOc(oc.id);
+    } catch (err) {
+        notificarOc('Erro ao atualizar previsão: ' + err.message, 'error');
+    }
 };
 
 window.fecharFichaOc = function () {
