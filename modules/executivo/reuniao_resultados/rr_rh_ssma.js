@@ -5,7 +5,10 @@ const RR_ABS_DIAS_BASE = 22; // Base mensal de dias úteis para cálculo da Taxa
 
 window.rrAcoesCampoCache = {
     registros: [],
-    participantes: []
+    participantes: [],
+    desviosAbertos: [],
+    lightboxFotos: [],
+    lightboxIndex: 0
 };
 
 window.carregarPilarRHSSMA = async function(filtros) {
@@ -31,7 +34,7 @@ window.carregarPilarRHSSMA = async function(filtros) {
         f(window.supabaseClient.from('ssma_config_painel').select('*')),
         window.supabaseClient.from('ssma_tipos_documentos').select('*').eq('ativo', true),
         f(window.supabaseClient.from('ssma_colaborador_documentos').select('*')),
-        f(window.supabaseClient.from('ssma_desvios_incidentes').select('id, status, gravidade, filial_id')),
+        f(window.supabaseClient.from('ssma_desvios_incidentes').select('*').order('id', { ascending: false })),
         f(window.supabaseClient.from('rh_vagas').select('*')),
         window.supabaseClient.from('centro_custo').select('id, codigo, nome'),
         f(window.supabaseClient
@@ -54,10 +57,8 @@ window.carregarPilarRHSSMA = async function(filtros) {
     const idsAcoes = new Set(acoesCampo.map(a => a.id));
     const acoesParticipantes = (resAcoesPart.data || []).filter(p => idsAcoes.has(p.dds_id));
 
-    window.rrAcoesCampoCache = {
-        registros: acoesCampo,
-        participantes: acoesParticipantes
-    };
+    window.rrAcoesCampoCache.registros = acoesCampo;
+    window.rrAcoesCampoCache.participantes = acoesParticipantes;
 
     const dados = {
         colabsTodos,
@@ -172,6 +173,13 @@ window.rrEscHTML = function(str) {
         .replace(/'/g, '&#39;');
 };
 
+window.rrFmtDataBR = function(dataIso) {
+    if (!dataIso) return '-';
+    const limpo = String(dataIso).slice(0, 10);
+    if (!limpo.includes('-')) return limpo;
+    return limpo.split('-').reverse().join('/');
+};
+
 window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -241,7 +249,13 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
 
     const aptos = Math.max(0, totalAtivos - inaptosSet.size);
     const conformidadePct = totalAtivos > 0 ? ((aptos / totalAtivos) * 100) : 100;
-    const desviosAbertos = d.ssmaDesvios.filter(x => x.status !== 'CONCLUIDO').length;
+
+    const desviosAbertosLista = d.ssmaDesvios.filter(x => {
+        const st = String(x.status || '').toUpperCase().trim();
+        return st !== 'CONCLUIDO' && st !== 'CONCLUÍDO' && st !== 'FECHADO';
+    });
+    const desviosAbertos = desviosAbertosLista.length;
+    window.rrAcoesCampoCache.desviosAbertos = desviosAbertosLista;
 
     // Visitas ao Campo & Campanhas/DDS no Período
     const visitasCampo = (d.acoesCampo || []).filter(a => a.tipo_registro === 'VISITA_CAMPO');
@@ -330,6 +344,15 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
     window.rrSetText('rrConformidadeSSMA', `${conformidadePct.toFixed(1)}%`);
     window.rrSetText('rrMetaConformidade', `${metaConformidade.toFixed(0)}%`);
     window.rrSetText('rrDesviosAbertos', desviosAbertos);
+
+    const elDesviosStrip = document.getElementById('rrDesviosAbertos');
+    if (elDesviosStrip) {
+        const boxStrip = elDesviosStrip.closest('.rr-safety-mini') || elDesviosStrip;
+        boxStrip.style.cursor = 'pointer';
+        boxStrip.title = 'Clique para visualizar os desvios em aberto';
+        boxStrip.onclick = () => window.abrirModalDesviosAbertosRR();
+        elDesviosStrip.style.color = desviosAbertos > 0 ? '#fbbf24' : '#34d399';
+    }
 
     window.rrSetText('rrKpiEquipeApta', `${conformidadePct.toFixed(1)}%`);
     window.rrSetText('rrKpiEquipeAptaSub', `${aptos} de ${totalAtivos} colaboradores aptos`);
@@ -434,6 +457,7 @@ window.renderizarPilarRHSSMA = function(d, ano, mes, chaveMes) {
         docsVencidos,
         docsVencendo,
         desviosAbertos,
+        desviosAbertosLista,
         visitasCount: visitasCampo.length,
         campanhasCount: campanhasDds.length
     });
@@ -499,8 +523,13 @@ window.abrirModalAcaoCampoRR = function(id) {
     if (!acao) return;
 
     const parts = (window.rrAcoesCampoCache.participantes || []).filter(p => p.dds_id === acao.id);
-    const fotos = Array.isArray(acao.fotos_urls) ? acao.fotos_urls : [];
+    const fotos = (Array.isArray(acao.fotos_urls) ? acao.fotos_urls : [])
+        .map(f => (typeof f === 'string' ? f : f?.url))
+        .filter(Boolean);
     const dataBr = acao.data_dds ? String(acao.data_dds).slice(0, 10).split('-').reverse().join('/') : '-';
+
+    window.rrAcoesCampoCache.lightboxFotos = fotos;
+    window.rrAcoesCampoCache.lightboxIndex = 0;
 
     const labelTipo = {
         VISITA_CAMPO: 'Visita de Campo',
@@ -520,14 +549,21 @@ window.abrirModalAcaoCampoRR = function(id) {
 
     const fotosHtml = fotos.length > 0 ? `
         <div>
-            <div style="font-size:0.74rem; text-transform:uppercase; color:#94a3b8; font-weight:700; margin-bottom:8px;">Registro Fotográfico (${fotos.length})</div>
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
-                ${fotos.map(f => {
-                    const url = typeof f === 'string' ? f : f.url;
-                    return `<a href="${url}" target="_blank" rel="noopener" style="display:block; border-radius:10px; overflow:hidden; border:1px solid #334155;">
-                        <img src="${url}" style="width:100%; height:190px; object-fit:cover; display:block;" alt="Foto da ação">
-                    </a>`;
-                }).join('')}
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:0.74rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Registro Fotográfico (${fotos.length})</span>
+                <span style="font-size:0.72rem; color:#38bdf8;"><i class="fas fa-search-plus" style="margin-right:4px;"></i>Clique na foto para ampliar</span>
+            </div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(${fotos.length === 1 ? '320px' : '220px'}, 1fr)); gap:12px;">
+                ${fotos.map((url, idx) => `
+                    <div onclick="window.abrirLightboxFotoAcaoRR(${idx})"
+                         title="Clique para ampliar a foto inteira"
+                         style="position:relative; border-radius:10px; overflow:hidden; border:1px solid #334155; background:#0b1120; cursor:zoom-in; display:flex; align-items:center; justify-content:center; min-height:220px;">
+                        <img src="${url}" style="width:100%; max-height:${fotos.length === 1 ? '380px' : '260px'}; object-fit:contain; display:block;" alt="Foto da ação">
+                        <span style="position:absolute; bottom:8px; right:8px; background:rgba(15,23,42,0.85); color:#f8fafc; border:1px solid rgba(148,163,184,0.28); border-radius:6px; padding:4px 8px; font-size:0.7rem; font-weight:600; display:inline-flex; align-items:center; gap:5px;">
+                            <i class="fas fa-expand"></i> Ampliar
+                        </span>
+                    </div>
+                `).join('')}
             </div>
         </div>
     ` : '';
@@ -562,6 +598,209 @@ window.abrirModalAcaoCampoRR = function(id) {
 
 window.fecharModalAcaoCampoRR = function() {
     document.getElementById('modalDetalheAcaoCampoRR').style.display = 'none';
+};
+
+// ==================== LIGHTBOX: VISUALIZAR FOTO INTEIRA EM JANELA AMPLIADA ====================
+window.garantirLightboxFotoRR = function() {
+    let el = document.getElementById('modalLightboxFotoRR');
+    if (el) return el;
+
+    el = document.createElement('div');
+    el.id = 'modalLightboxFotoRR';
+    el.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(2,6,23,0.92); z-index:10050; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(4px);';
+    el.onclick = (e) => {
+        if (e.target === el) window.fecharLightboxFotoAcaoRR();
+    };
+
+    el.innerHTML = `
+        <div style="background:#0f172a; border:1px solid rgba(148,163,184,0.28); border-radius:14px; width:min(94vw, 1240px); max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 30px 70px rgba(0,0,0,0.75);">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid rgba(148,163,184,0.14); background:#1e293b;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fas fa-image" style="color:#38bdf8;"></i>
+                    <strong id="rrLightboxContador" style="color:#f8fafc; font-size:0.9rem;">Foto 1 de 1</strong>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <a id="rrLightboxAbrirNovaAba" href="#" target="_blank" rel="noopener" class="rr-btn" style="height:32px; padding:0 10px; font-size:0.76rem; text-decoration:none;">
+                        <i class="fas fa-external-link-alt"></i> Abrir Original
+                    </a>
+                    <button type="button" onclick="window.fecharLightboxFotoAcaoRR()" style="background:none; border:none; color:#cbd5e1; font-size:1.55rem; line-height:1; cursor:pointer; padding:0 6px;" title="Fechar (ESC)">&times;</button>
+                </div>
+            </div>
+            <div style="position:relative; flex:1; display:flex; align-items:center; justify-content:center; background:#020617; padding:14px; min-height:360px; overflow:hidden;">
+                <button id="rrLightboxPrev" type="button" onclick="window.navegarLightboxFotoRR(-1)"
+                        style="display:none; position:absolute; left:14px; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(15,23,42,0.85); color:#f8fafc; font-size:1rem; cursor:pointer; z-index:2;"
+                        title="Foto anterior">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <img id="rrLightboxImg" src="" alt="Foto ampliada"
+                     style="max-width:100%; max-height:78vh; width:auto; height:auto; object-fit:contain; border-radius:8px; display:block;">
+                <button id="rrLightboxNext" type="button" onclick="window.navegarLightboxFotoRR(1)"
+                        style="display:none; position:absolute; right:14px; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(15,23,42,0.85); color:#f8fafc; font-size:1rem; cursor:pointer; z-index:2;"
+                        title="Próxima foto">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(el);
+
+    if (!window._rrLightboxKeyBound) {
+        window._rrLightboxKeyBound = true;
+        document.addEventListener('keydown', (ev) => {
+            const lb = document.getElementById('modalLightboxFotoRR');
+            if (!lb || lb.style.display === 'none') return;
+            if (ev.key === 'Escape') window.fecharLightboxFotoAcaoRR();
+            else if (ev.key === 'ArrowLeft') window.navegarLightboxFotoRR(-1);
+            else if (ev.key === 'ArrowRight') window.navegarLightboxFotoRR(1);
+        });
+    }
+
+    return el;
+};
+
+window.abrirLightboxFotoAcaoRR = function(index) {
+    const fotos = window.rrAcoesCampoCache.lightboxFotos || [];
+    if (!fotos.length) return;
+
+    const idx = Math.max(0, Math.min(index || 0, fotos.length - 1));
+    window.rrAcoesCampoCache.lightboxIndex = idx;
+
+    const modal = window.garantirLightboxFotoRR();
+    const img = document.getElementById('rrLightboxImg');
+    const cont = document.getElementById('rrLightboxContador');
+    const link = document.getElementById('rrLightboxAbrirNovaAba');
+    const btnPrev = document.getElementById('rrLightboxPrev');
+    const btnNext = document.getElementById('rrLightboxNext');
+
+    if (img) img.src = fotos[idx];
+    if (cont) cont.textContent = `Foto ${idx + 1} de ${fotos.length}`;
+    if (link) link.href = fotos[idx];
+    if (btnPrev) btnPrev.style.display = fotos.length > 1 ? 'inline-flex' : 'none';
+    if (btnNext) btnNext.style.display = fotos.length > 1 ? 'inline-flex' : 'none';
+    if (btnPrev) { btnPrev.style.alignItems = 'center'; btnPrev.style.justifyContent = 'center'; }
+    if (btnNext) { btnNext.style.alignItems = 'center'; btnNext.style.justifyContent = 'center'; }
+
+    modal.style.display = 'flex';
+};
+
+window.navegarLightboxFotoRR = function(delta) {
+    const fotos = window.rrAcoesCampoCache.lightboxFotos || [];
+    if (fotos.length <= 1) return;
+    const novoIdx = (window.rrAcoesCampoCache.lightboxIndex + delta + fotos.length) % fotos.length;
+    window.abrirLightboxFotoAcaoRR(novoIdx);
+};
+
+window.fecharLightboxFotoAcaoRR = function() {
+    const modal = document.getElementById('modalLightboxFotoRR');
+    if (modal) modal.style.display = 'none';
+};
+
+// ==================== MODAL: DESVIOS DE SEGURANÇA EM ABERTO (SSMA) ====================
+window.garantirModalDesviosAbertosRR = function() {
+    let el = document.getElementById('modalDesviosAbertosSSMARR');
+    if (el) return el;
+
+    el = document.createElement('div');
+    el.id = 'modalDesviosAbertosSSMARR';
+    el.className = 'modal-overlay';
+    el.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:10020; align-items:center; justify-content:center; padding:16px;';
+    el.onclick = (e) => {
+        if (e.target === el) window.fecharModalDesviosAbertosRR();
+    };
+
+    el.innerHTML = `
+        <div class="custom-modal" style="background:#1e293b; border:1px solid rgba(148,163,184,0.22); border-radius:14px; width:100%; max-width:860px; padding:24px; max-height:88vh; display:flex; flex-direction:column; gap:14px; box-shadow:0 25px 50px rgba(0,0,0,0.65);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid rgba(148,163,184,0.14); padding-bottom:12px; gap:12px;">
+                <div>
+                    <h3 style="margin:0; color:#f8fafc; font-size:1.12rem; font-weight:800; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-exclamation-triangle" style="color:#fbbf24;"></i>
+                        <span id="rrDesviosModalTitulo">Desvios de Segurança em Aberto</span>
+                    </h3>
+                    <p style="margin:4px 0 0 0; font-size:0.78rem; color:#94a3b8;">Ocorrências registradas no SSMA aguardando tratativa ou encerramento</p>
+                </div>
+                <button type="button" onclick="window.fecharModalDesviosAbertosRR()" style="background:none; border:none; color:#94a3b8; font-size:1.5rem; cursor:pointer;">&times;</button>
+            </div>
+            <div id="rrDesviosModalCorpo" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:10px; padding-right:4px;"></div>
+            <div style="display:flex; justify-content:flex-end; border-top:1px solid rgba(148,163,184,0.14); padding-top:12px;">
+                <button type="button" class="rr-btn" onclick="window.fecharModalDesviosAbertosRR()">Fechar</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(el);
+    return el;
+};
+
+window.rrExtrairInfoDesvio = function(item) {
+    const titulo = item.titulo || item.tipo_ocorrencia || item.tipo || item.categoria || item.classificacao || `Desvio #${item.id}`;
+    const descricao = item.descricao || item.detalhes || item.observacoes || item.relato || '';
+    const local = item.local_ocorrencia || item.local_frente || item.local || item.setor || '';
+    const responsavel = item.responsavel_acao || item.responsavel || item.reportado_por || item.colaborador_nome || '';
+    const dataOcor = item.data_ocorrencia || item.data_registro || item.data || item.created_at || '';
+    const prazo = item.prazo_acao || item.data_prazo || item.prazo || '';
+    const plano = item.acao_corretiva || item.plano_acao || item.tratativa || '';
+    const gravidade = String(item.gravidade || item.risco || 'MEDIA').toUpperCase();
+    const status = String(item.status || 'ABERTO').replace(/_/g, ' ');
+
+    const gravCls = (gravidade.includes('CRIT') || gravidade.includes('ALTA') || gravidade.includes('GRAVE'))
+        ? 'danger'
+        : (gravidade.includes('MED') || gravidade.includes('MOD') ? 'warn' : 'info');
+
+    return { titulo, descricao, local, responsavel, dataOcor, prazo, plano, gravidade, status, gravCls };
+};
+
+window.abrirModalDesviosAbertosRR = function() {
+    const modal = window.garantirModalDesviosAbertosRR();
+    const lista = window.rrAcoesCampoCache.desviosAbertos || [];
+    const tituloEl = document.getElementById('rrDesviosModalTitulo');
+    const corpoEl = document.getElementById('rrDesviosModalCorpo');
+
+    if (tituloEl) {
+        tituloEl.textContent = `Desvios de Segurança em Aberto (${lista.length})`;
+    }
+
+    if (corpoEl) {
+        if (lista.length === 0) {
+            corpoEl.innerHTML = `
+                <div style="text-align:center; padding:28px 16px; color:#34d399; font-size:0.9rem; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:10px;">
+                    <i class="fas fa-check-circle" style="font-size:1.6rem; display:block; margin-bottom:8px;"></i>
+                    Nenhum desvio de segurança em aberto no momento.
+                </div>
+            `;
+        } else {
+            corpoEl.innerHTML = lista.map(item => {
+                const d = window.rrExtrairInfoDesvio(item);
+                const metaPartes = [];
+                if (d.dataOcor) metaPartes.push(`Data: ${window.rrFmtDataBR(d.dataOcor)}`);
+                if (d.local) metaPartes.push(`Local: ${window.rrEscHTML(d.local)}`);
+                if (d.responsavel) metaPartes.push(`Responsável: ${window.rrEscHTML(d.responsavel)}`);
+                if (d.prazo) metaPartes.push(`Prazo: ${window.rrFmtDataBR(d.prazo)}`);
+
+                return `
+                    <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.16); border-left:4px solid ${d.gravCls === 'danger' ? '#ef4444' : '#f59e0b'}; border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:8px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+                            <strong style="color:#f8fafc; font-size:0.92rem;">#${item.id} — ${window.rrEscHTML(d.titulo)}</strong>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <span class="rr-pill ${d.gravCls}">${window.rrEscHTML(d.gravidade)}</span>
+                                <span class="rr-pill warn">${window.rrEscHTML(d.status)}</span>
+                            </div>
+                        </div>
+                        ${d.descricao ? `<div style="font-size:0.83rem; color:#e2e8f0; line-height:1.45; white-space:pre-line;">${window.rrEscHTML(d.descricao)}</div>` : ''}
+                        ${d.plano ? `<div style="font-size:0.78rem; color:#cbd5e1; background:rgba(30,41,59,0.85); padding:8px 10px; border-radius:6px; border-left:3px solid #38bdf8;"><strong style="color:#38bdf8;">Plano / Ação:</strong> ${window.rrEscHTML(d.plano)}</div>` : ''}
+                        ${metaPartes.length ? `<div style="font-size:0.74rem; color:#94a3b8;">${metaPartes.join(' • ')}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.fecharModalDesviosAbertosRR = function() {
+    const modal = document.getElementById('modalDesviosAbertosSSMARR');
+    if (modal) modal.style.display = 'none';
 };
 
 // ==================== VAGAS EXECUTIVAS (RH) ====================
@@ -765,6 +1004,27 @@ window.renderizarInsightsRHSSMA = function(m) {
     const elSSMA = document.getElementById('rrInsightsSSMA');
 
     if (elSSMA) {
+        const listaDesvios = m.desviosAbertosLista || [];
+        const previewDesviosHtml = listaDesvios.length > 0
+            ? `
+                <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px; width:100%;">
+                    ${listaDesvios.slice(0, 3).map(item => {
+                        const d = window.rrExtrairInfoDesvio(item);
+                        const resumoDesc = d.descricao ? ` — ${d.descricao.length > 75 ? d.descricao.slice(0, 75) + '...' : d.descricao}` : '';
+                        return `
+                            <div style="background:rgba(30,41,59,0.85); border-left:3px solid ${d.gravCls === 'danger' ? '#ef4444' : '#f59e0b'}; border-radius:6px; padding:6px 9px; font-size:0.74rem; color:#e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span style="color:#e2e8f0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                    <strong style="display:inline; font-size:0.75rem; color:#fbbf24;">${window.rrEscHTML(d.titulo)}</strong>${window.rrEscHTML(resumoDesc)}
+                                </span>
+                                <span class="rr-pill ${d.gravCls}" style="font-size:0.62rem;">${window.rrEscHTML(d.gravidade)}</span>
+                            </div>
+                        `;
+                    }).join('')}
+                    ${listaDesvios.length > 3 ? `<span style="font-size:0.72rem; color:#38bdf8; font-weight:600;">+ ${listaDesvios.length - 3} outro(s) desvio(s) — clique para ver todos</span>` : ''}
+                </div>
+            `
+            : '';
+
         elSSMA.innerHTML = `
             <div class="rr-insight-item">
                 <div>
@@ -780,12 +1040,17 @@ window.renderizarInsightsRHSSMA = function(m) {
                 </div>
                 <span class="rr-pill ${m.docsVencidos > 0 ? 'danger' : (m.docsVencendo > 0 ? 'warn' : 'ok')}">${m.docsVencidos} crítico(s)</span>
             </div>
-            <div class="rr-insight-item">
-                <div>
-                    <strong>Desvios de Segurança em Aberto</strong>
-                    <span>Ocorrências registradas aguardando fechamento de plano de ação.</span>
+            <div class="rr-insight-item" onclick="window.abrirModalDesviosAbertosRR()"
+                 style="cursor:pointer; flex-direction:column; align-items:stretch; border-color:${m.desviosAbertos > 0 ? 'rgba(245,158,11,0.35)' : 'rgba(148,163,184,0.1)'};"
+                 title="Clique para ver detalhes completos dos desvios em aberto">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                    <div>
+                        <strong>Desvios de Segurança em Aberto</strong>
+                        <span>${m.desviosAbertos > 0 ? 'Clique para visualizar todos os detalhes e tratativas.' : 'Nenhuma ocorrência em aberto no momento.'}</span>
+                    </div>
+                    <span class="rr-pill ${m.desviosAbertos > 0 ? 'warn' : 'ok'}">${m.desviosAbertos} aberto(s)</span>
                 </div>
-                <span class="rr-pill ${m.desviosAbertos > 0 ? 'warn' : 'ok'}">${m.desviosAbertos} aberto(s)</span>
+                ${previewDesviosHtml}
             </div>
             <div class="rr-insight-item">
                 <div>
