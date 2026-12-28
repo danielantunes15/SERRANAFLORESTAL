@@ -49,6 +49,40 @@ window.sanitizeString = function(str) {
     return String(str).replace(/\0/g, '').trim();
 };
 
+// Consulta otimizada: busca no banco apenas as chaves presentes na planilha (lotes de 200)
+window.buscarChavesExistentesEmLote = async function(tabela, coluna, listaValores, opcoes = {}) {
+    const existentes = new Set();
+    const valoresUnicos = [...new Set((listaValores || []).filter(v => v !== null && v !== undefined && String(v).trim() !== ''))];
+    if (valoresUnicos.length === 0) return existentes;
+
+    const batchSize = opcoes.batchSize || 200;
+    for (let i = 0; i < valoresUnicos.length; i += batchSize) {
+        const lote = valoresUnicos.slice(i, i + batchSize);
+        let query = window.supabaseClient
+            .from(tabela)
+            .select(coluna)
+            .in(coluna, lote);
+
+        if (opcoes.filialId !== undefined && opcoes.filialId !== null) {
+            query = query.eq('filial_id', opcoes.filialId);
+        } else if (opcoes.usarFiltroFilialGlobal && typeof window.aplicarFiltroFilial === 'function') {
+            query = window.aplicarFiltroFilial(query);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (Array.isArray(data)) {
+            data.forEach(row => {
+                if (row[coluna] !== null && row[coluna] !== undefined) {
+                    existentes.add(row[coluna]);
+                }
+            });
+        }
+    }
+
+    return existentes;
+};
+
 // =========================================================================
 // VALIDAÇÃO OBRIGATÓRIA DE KM ASFALTO / TERRA ZERADOS POR UP
 // =========================================================================
@@ -338,23 +372,13 @@ window.processarImportacaoBracell = async function(input) {
             });
             dadosCompletosParaSalvar = unicos;
 
-            // Busca chaves existentes paginada (Evita Erro 400 da URL limite)
-            let chavesJaNoBanco = new Set();
-            let startBusca = 0; 
-            const stepBusca = 1000;
-            while (true) {
-                const { data: dbData, error: errBusca } = await window.supabaseClient
-                    .from('historico_viagens')
-                    .select('chave_unica')
-                    .eq('filial_id', 5)
-                    .range(startBusca, startBusca + stepBusca - 1);
-                
-                if (errBusca) throw errBusca;
-                if (!dbData || dbData.length === 0) break;
-                dbData.forEach(d => { if(d.chave_unica) chavesJaNoBanco.add(d.chave_unica); });
-                if (dbData.length < stepBusca) break;
-                startBusca += stepBusca;
-            }
+            // Busca otimizada apenas das chaves presentes na planilha
+            const chavesJaNoBanco = await window.buscarChavesExistentesEmLote(
+                'historico_viagens',
+                'chave_unica',
+                dadosCompletosParaSalvar.map(r => r.chave_unica),
+                { filialId: 5 }
+            );
 
             const registrosNovos = dadosCompletosParaSalvar.filter(r => !chavesJaNoBanco.has(r.chave_unica));
             const qtdRepetidos = dadosCompletosParaSalvar.length - registrosNovos.length;
@@ -810,25 +834,15 @@ window.processAndSaveFile = async function(file) {
         });
         operacaoRows = unicos;
 
-        let existingIds = [];
-        let startVia = 0; const stepVia = 1000;
-        while (true) {
-            let queryVia = window.supabaseClient.from('historico_viagens').select('movimento').range(startVia, startVia + stepVia - 1);
-            if (typeof window.aplicarFiltroFilial === 'function') {
-                queryVia = window.aplicarFiltroFilial(queryVia);
-            }
-            const { data: dbData, error: selErr } = await queryVia;
-            
-            if (selErr) throw selErr;
-            if (!dbData || dbData.length === 0) break;
-            existingIds.push(...dbData);
-            if (dbData.length < stepVia) break;
-            startVia += stepVia;
-        }
-        
-        const existingSet = new Set(existingIds.map(e => e.movimento));
+        // Busca otimizada apenas dos movimentos presentes na planilha
+        const existingSet = await window.buscarChavesExistentesEmLote(
+            'historico_viagens',
+            'movimento',
+            operacaoRows.map(r => r.movimento),
+            { usarFiltroFilialGlobal: true }
+        );
+
         let duplicadasIgnoradas = 0;
-        
         const viagensNovasArray = operacaoRows.filter(item => {
             if (existingSet.has(item.movimento)) { duplicadasIgnoradas++; return false; } 
             else { existingSet.add(item.movimento); return true; }
@@ -961,8 +975,6 @@ window.processarImportacaoVeracel = async function(input) {
     const identificarOperacaoVeracel = (fornecedorRaw) => {
         if (!fornecedorRaw) return 'BA';
         const fornUpper = String(fornecedorRaw).trim().toUpperCase();
-        // SERRANALOG TRANSPORTES LTDA. (com ponto no final) = MG
-        // SERRANALOG TRANSPORTES LTDA (sem ponto no final) = BA
         if (fornUpper === 'SERRANALOG TRANSPORTES LTDA.' || fornUpper.endsWith('LTDA.')) {
             return 'MG';
         }
@@ -998,7 +1010,6 @@ window.processarImportacaoVeracel = async function(input) {
                 const operacaoDetectada = identificarOperacaoVeracel(fornecedorLimpo);
                 const tipoConjuntoLimpo = row['Dcr Tipo Conjunto'] ? window.sanitizeString(row['Dcr Tipo Conjunto']) : null;
 
-                // HIGIENIZAÇÃO DA CHAVE: Evita Erro 400 da API removendo barras e espaços
                 const safeGuia = window.sanitizeString(guiaStr).replace(/[^a-zA-Z0-9]/g, '');
                 const safeCavalo = window.sanitizeString(cavaloStr).replace(/[^a-zA-Z0-9]/g, '');
                 const safeData = window.sanitizeString(dataBaseExcel).replace(/[^a-zA-Z0-9]/g, '');
@@ -1046,7 +1057,6 @@ window.processarImportacaoVeracel = async function(input) {
                 throw new Error('Nenhum dado válido encontrado. Verifique se as colunas estão corretas e possuem valores de peso/volume.');
             }
 
-            // Desduplicação Interna (Impede que planilhas com dados repetidos quebrem o lote)
             const unicos = [];
             const setChaves = new Set();
             dadosCompletosParaSalvar.forEach(r => {
@@ -1057,23 +1067,13 @@ window.processarImportacaoVeracel = async function(input) {
             });
             dadosCompletosParaSalvar = unicos;
 
-            // Busca as chaves do banco de forma segura para não estourar a URL (Erro 400 evitado)
-            let chavesJaNoBanco = new Set();
-            let startBusca = 0; 
-            const stepBusca = 1000;
-            while (true) {
-                const { data: dbData, error: errBusca } = await window.supabaseClient
-                    .from('historico_viagens')
-                    .select('chave_unica')
-                    .eq('filial_id', 6)
-                    .range(startBusca, startBusca + stepBusca - 1);
-                
-                if (errBusca) throw errBusca;
-                if (!dbData || dbData.length === 0) break;
-                dbData.forEach(d => { if(d.chave_unica) chavesJaNoBanco.add(d.chave_unica); });
-                if (dbData.length < stepBusca) break;
-                startBusca += stepBusca;
-            }
+            // Busca otimizada apenas das chaves presentes na planilha
+            const chavesJaNoBanco = await window.buscarChavesExistentesEmLote(
+                'historico_viagens',
+                'chave_unica',
+                dadosCompletosParaSalvar.map(r => r.chave_unica),
+                { filialId: 6 }
+            );
 
             const registrosNovos = dadosCompletosParaSalvar.filter(r => !chavesJaNoBanco.has(r.chave_unica));
             const qtdRepetidos = dadosCompletosParaSalvar.length - registrosNovos.length;
@@ -1097,7 +1097,7 @@ window.processarImportacaoVeracel = async function(input) {
                     return;
                 }
 
-                const insertBatchSize = 500; // Reduzido para evitar sobrecarga (Timeout 400)
+                const insertBatchSize = 500;
                 for (let i = 0; i < registrosNovos.length; i += insertBatchSize) {
                     const loteInsert = registrosNovos.slice(i, i + insertBatchSize);
                     const { error: errInsert } = await window.supabaseClient
@@ -1153,7 +1153,6 @@ window.processarImportacaoVeracel = async function(input) {
 
         } catch (err) {
             console.error("Erro na importação Veracel:", err);
-            // Captura profunda do erro para não retornar apenas [Object]
             let msgErro = "Erro desconhecido.";
             if (err.message) msgErro = err.message;
             else if (err.details || err.hint) msgErro = `${err.details || ''} ${err.hint || ''}`;
