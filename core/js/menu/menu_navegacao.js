@@ -189,13 +189,14 @@ window.navegarPara = async function(pagina, elementoClicado) {
         const isAdminOuSuper = (
             typeof currentUser !== 'undefined' &&
             currentUser &&
-            (currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin' || currentUser.filial_id === null || currentUser.is_global_session === true)
+            (currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin')
         );
-        if (!isAdminOuSuper) {
+        const temMenuPermitido = (window.__menusPermitidosAtual || []).some(m => m.id === menuDestino.id);
+        if (!isAdminOuSuper && !temMenuPermitido) {
             if (typeof window.mostrarToast === 'function') {
-                window.mostrarToast('Acesso restrito apenas para Administradores e SuperAdmin.', 'error');
+                window.mostrarToast('Você não tem permissão para acessar este módulo executivo.', 'error');
             } else {
-                alert('Acesso restrito apenas para Administradores e SuperAdmin.');
+                alert('Você não tem permissão para acessar este módulo executivo.');
             }
             return;
         }

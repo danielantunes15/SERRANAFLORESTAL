@@ -98,9 +98,10 @@ window.renderizarMenu = async function(opcoes = {}) {
         meusMenus = [...permissoesAtuais[userKey]];
     }
 
+    // Apenas SuperAdmin e Admin têm acesso irrestrito aos menus.
+    // Usuários da Matriz / Corporativo Global (filial_id === null) respeitam suas permissões definidas.
     const isSuperAdmin = (currentUser && currentUser.role === 'SuperAdmin');
-    const isGlobalAdmin = (currentUser && (currentUser.role === 'SuperAdmin' || currentUser.filial_id === null || currentUser.is_global_session === true));
-    const isAdmin = isGlobalAdmin || userRole === 'Admin';
+    const isAdmin = isSuperAdmin || userRole === 'Admin';
 
     if (isAdmin) {
         if (!meusMenus.includes('tarifador')) meusMenus.push('tarifador');
@@ -110,10 +111,7 @@ window.renderizarMenu = async function(opcoes = {}) {
     const usuarioPodeVerMenu = (menu) => {
         if (menu.setor === 'Tecnologia') return isSuperAdmin;
         if (menu.setor === 'Executivo') {
-            if (menu.id === 'gerencial_reuniao_resultados') {
-                return meusMenus.includes(menu.id) || isAdmin;
-            }
-            return isAdmin;
+            return meusMenus.includes(menu.id) || isAdmin;
         }
         if (menu.id === 'gestao_usuarios') {
             return meusMenus.includes('gestao_usuarios') || meusMenus.includes('gestao_acessos') || isAdmin;
