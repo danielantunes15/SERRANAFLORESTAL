@@ -50,23 +50,35 @@
     window.obterNivelCargoUsuario = function (user = null) {
         const u = user || window.currentUser || null;
         if (!u) return 'OPERACIONAL';
-        if (u.role === 'SuperAdmin' || u.role === 'Admin') return 'ADMIN';
 
-        const texto = `${u.cargo_nome || ''} ${u.role || ''} ${u.cargo_nivel_hierarquico || ''}`
+        const textoCargo = `${u.cargo_nome || ''} ${u.cargo_nivel_hierarquico || ''}`
             .toUpperCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '');
 
-        if (/(GERENTE|DIRETOR|SUPERINTENDENTE|GERENCIA|DIRETORIA)/.test(texto)) return 'GERENTE';
-        if (/(COORDENADOR|COORDENACAO)/.test(texto)) return 'COORDENADOR';
-        if (/(SUPERVISOR|ENCARREGADO|SUPERVISAO|LIDER)/.test(texto)) return 'SUPERVISOR';
+        // Prioriza sempre o cargo real cadastrado no usuário
+        if (/(SUPERVISOR|ENCARREGADO|SUPERVISAO|LIDER)/.test(textoCargo)) return 'SUPERVISOR';
+        if (/(COORDENADOR|COORDENACAO)/.test(textoCargo)) return 'COORDENADOR';
+        if (/(GERENTE|DIRETOR|SUPERINTENDENTE|GERENCIA|DIRETORIA)/.test(textoCargo)) return 'GERENTE';
+
+        // Fallback pelo perfil (role) somente quando não há cargo específico
+        if (u.role === 'SuperAdmin' || u.role === 'Admin') return 'ADMIN';
+
+        const textoRole = String(u.role || '')
+            .toUpperCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+
+        if (/(GERENTE|DIRETOR|SUPERINTENDENTE|GERENCIA|DIRETORIA)/.test(textoRole)) return 'GERENTE';
+        if (/(COORDENADOR|COORDENACAO)/.test(textoRole)) return 'COORDENADOR';
+        if (/(SUPERVISOR|ENCARREGADO|SUPERVISAO|LIDER)/.test(textoRole)) return 'SUPERVISOR';
         return 'OPERACIONAL';
     };
 
     window.obterNiveisOc = function () {
         const u = window.currentUser || null;
         const isSuper = !!(u && u.role === 'SuperAdmin');
-        const isAdmin = !!(u && (u.role === 'SuperAdmin' || u.role === 'Admin' || u.filial_base_id === null || u.is_global_session === true));
+        const isAdmin = !!(u && (u.role === 'SuperAdmin' || u.role === 'Admin'));
         const nivelCargo = window.obterNivelCargoUsuario(u);
 
         const check = (acao, fallback) => {
@@ -225,7 +237,7 @@
             };
 
             preencher(selSup, supervisores, 'Qualquer Supervisor da Filial', selecionados.supervisorId || '');
-            preencher(selGer, gerentes, 'Qualquer Gerente / Aprovador', selecionados.gerenteId || '');
+            preencher(selGer, gerentes, 'Qualquer Gerente / Aprovador da Filial', selecionados.gerenteId || '');
 
             const usarCoord = selecionados.exigeCoordenador !== undefined
                 ? Boolean(selecionados.exigeCoordenador)
@@ -248,7 +260,6 @@
                 }
                 if (hiddenExigeCoord) hiddenExigeCoord.value = usarCoord ? '1' : '0';
             } else {
-                // Filial não possui Coordenador: oculta o campo e segue direto Supervisor -> Gerente
                 if (boxCoord) boxCoord.style.display = 'none';
                 if (selCoord) selCoord.innerHTML = '<option value="__SEM_COORD__" selected>Sem Coordenador na filial</option>';
                 if (hiddenExigeCoord) hiddenExigeCoord.value = '0';
@@ -259,7 +270,7 @@
         } catch (e) {
             console.warn('[OC Workflow] Aviso ao carregar alçadas:', e.message || e);
             if (selSup) selSup.innerHTML = '<option value="">Qualquer Supervisor da Filial</option>';
-            if (selGer) selGer.innerHTML = '<option value="">Qualquer Gerente / Aprovador</option>';
+            if (selGer) selGer.innerHTML = '<option value="">Qualquer Gerente / Aprovador da Filial</option>';
             if (boxCoord) boxCoord.style.display = 'none';
             if (hiddenExigeCoord) hiddenExigeCoord.value = '0';
             if (avisoFluxo) {
@@ -355,7 +366,6 @@
 
         let acoesHtml = '';
         if (!isCancelada) {
-            // ETAPA 1: Solicitante
             if (!solicAssinado || oc.status === 'Rascunho' || isReprovada) {
                 if (niveis.assinarSolicitante && isDonoOuAdmin) {
                     const rotuloSolic = niveis.nivelCargo === 'SUPERVISOR'
@@ -368,9 +378,7 @@
                 } else {
                     acoesHtml += `<span style="font-size:12px; color:#fbbf24;"><i class="fas fa-clock"></i> Aguardando assinatura do solicitante (${esc(oc.solicitante || oc.criado_por || '—')}).</span>`;
                 }
-            }
-            // ETAPA 2: Supervisor
-            else if (oc.status === 'Aguardando Supervisor') {
+            } else if (oc.status === 'Aguardando Supervisor') {
                 if (niveis.assinarSupervisor) {
                     const proxLabel = temCoord ? 'Coordenador' : 'Gerente';
                     acoesHtml += `
@@ -384,9 +392,7 @@
                     const supDest = oc.supervisor_destino_nome ? ` (${esc(oc.supervisor_destino_nome)})` : '';
                     acoesHtml += `<span style="font-size:12px; color:#38bdf8;"><i class="fas fa-user-check"></i> Assinada pelo solicitante. Aguardando confirmação e assinatura do Supervisor${supDest}.</span>`;
                 }
-            }
-            // ETAPA 3 (Opcional): Coordenador
-            else if (oc.status === 'Aguardando Coordenador') {
+            } else if (oc.status === 'Aguardando Coordenador') {
                 if (niveis.assinarCoordenador) {
                     acoesHtml += `
                         <button type="button" onclick="window.assinarOcComoCoordenador(${oc.id})" class="oc-btn" style="background:#4f46e5; border-color:#818cf8; color:#fff; height:36px;">
@@ -399,9 +405,7 @@
                     const cDest = oc.coordenador_destino_nome ? ` (${esc(oc.coordenador_destino_nome)})` : '';
                     acoesHtml += `<span style="font-size:12px; color:#a5b4fc;"><i class="fas fa-user-tie"></i> Validada pelo Supervisor. Aguardando confirmação e assinatura do Coordenador${cDest}.</span>`;
                 }
-            }
-            // ETAPA 4: Aprovação do Gerente
-            else if (oc.status === 'Aguardando Aprovação') {
+            } else if (oc.status === 'Aguardando Aprovação') {
                 if (niveis.aprovar) {
                     acoesHtml += `
                         <button type="button" onclick="window.aprovarOcGerente(${oc.id})" class="oc-btn" style="background:#0f766e; border-color:#14b8a6; color:#fff; height:36px;">
@@ -414,9 +418,7 @@
                     const gDest = oc.gerente_destino_nome ? ` (${esc(oc.gerente_destino_nome)})` : '';
                     acoesHtml += `<span style="font-size:12px; color:#fbbf24;"><i class="fas fa-hourglass-half"></i> Validada pela liderança. Aguardando aprovação do Gerente${gDest}.</span>`;
                 }
-            }
-            // ETAPA 5: Confirmação e Assinatura do Gerente
-            else if (oc.status === 'Aguardando Assinatura') {
+            } else if (oc.status === 'Aguardando Assinatura') {
                 if (niveis.assinarGerente) {
                     acoesHtml += `
                         <button type="button" onclick="window.assinarOcComoGerente(${oc.id})" class="oc-btn" style="background:#7c3aed; border-color:#a855f7; color:#fff; height:36px; box-shadow:0 0 14px rgba(168,85,247,0.35);">
@@ -429,9 +431,7 @@
                 } else {
                     acoesHtml += `<span style="font-size:12px; color:#c084fc;"><i class="fas fa-signature"></i> Aprovada por <strong>${esc(oc.aprovado_por || 'Gerência')}</strong>. Aguardando confirmação de assinatura digital do Gerente.</span>`;
                 }
-            }
-            // ETAPA FINAL: Liberada
-            else if (['Aprovada', 'Em Execução', 'Concluída'].includes(oc.status) && stepGerAssinDone) {
+            } else if (['Aprovada', 'Em Execução', 'Concluída'].includes(oc.status) && stepGerAssinDone) {
                 acoesHtml += `<span style="font-size:12px; color:#34d399; font-weight:600;"><i class="fas fa-shield-alt"></i> Ordem validada com todas as assinaturas digitais obrigatórias.</span>`;
                 if (niveis.aprovar && oc.status === 'Aprovada') {
                     acoesHtml += `
@@ -490,7 +490,6 @@
                 </div>`;
         };
 
-        // Monta o Stepper dinamicamente (4 etapas sem Coordenador / 5 etapas com Coordenador)
         const steps = [
             {
                 done: step1Done,
@@ -545,7 +544,6 @@
             </div>
         `).join('');
 
-        // Cards de Assinatura (omite Coordenador quando a ordem/filial não usa Coordenador)
         const cardsHtml = [
             cardAssinatura(
                 '1. Solicitante',
@@ -656,7 +654,6 @@
 
         if (!assinatura || !assinatura.codigo_verificacao) return;
 
-        // Lê o registro já atualizado pela trigger do banco
         const { data: ocAtualizada } = await client
             .from('suprimentos_ordens_compra')
             .select('*')
@@ -665,7 +662,6 @@
 
         const ocPos = ocAtualizada || oc;
 
-        // Encaminha automaticamente para a caixa "Pendentes" do próximo nível direcionado
         if (typeof window.criarPendenciaAssinatura === 'function') {
             if (ocPos.status === 'Aguardando Supervisor' && ocPos.supervisor_destino_id) {
                 await window.criarPendenciaAssinatura({
@@ -755,7 +751,6 @@
 
         const ocPos = ocAtualizada || oc;
 
-        // Se exigir Coordenador e houver um direcionado, envia para a caixa Pendentes dele
         if (ocPos.status === 'Aguardando Coordenador' && ocPos.coordenador_destino_id && typeof window.criarPendenciaAssinatura === 'function') {
             await window.criarPendenciaAssinatura({
                 usuarioId: Number(ocPos.coordenador_destino_id),
@@ -1105,7 +1100,7 @@
 
     window.reprovarOcGerente = (ocId) => window.reprovarOcWorkflow(ocId, 'GERENTE');
 
-    // ==================== IMPRESSÃO / PDF MONOCROMÁTICO (OMITE COORDENADOR QUANDO NÃO HÁ) ====================
+    // ==================== IMPRESSÃO / PDF MONOCROMÁTICO ====================
     window.renderizarBlocoAssinaturasImpressaoOc = function (oc, assinaturas = []) {
         const ativas = (assinaturas || []).filter(a => !a.revogada);
         const temCoord = window.ordemUsaCoordenadorOc(oc, ativas);
@@ -1148,7 +1143,6 @@
             montarColunaDigital('Supervisor', assSup, oc.supervisor_nome || oc.supervisor_destino_nome, 'Aguardando confirmação Supervisor')
         ];
 
-        // Só imprime o campo Coordenador se a ordem/filial realmente possuir Coordenador!
         if (temCoord) {
             colunas.push(
                 montarColunaDigital('Coordenador', assCoord, oc.coordenador_nome || oc.coordenador_destino_nome, 'Aguardando confirmação Coordenador')
