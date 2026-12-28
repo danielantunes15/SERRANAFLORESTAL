@@ -1,5 +1,5 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_form.js ====================
-// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Hospedagem/Alimentação, Anexos, Itens e Cálculo
+// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Hospedagem/Alimentação, Serviço de Lavador, Anexos, Itens e Cálculo
 
 let __timerBuscaParceiroOc = null;
 let __ocFormSujo = false;
@@ -17,43 +17,52 @@ function vincularMonitorAlteracoesFormOc() {
     form.addEventListener('change', marcarFormularioOcSujo);
 }
 
-// ==================== COMBOBOX DE PARCEIROS & HOSPEDAGEM ====================
+// ==================== COMBOBOX DE PARCEIROS, HOSPEDAGEM & LAVADOR ====================
 window.atualizarRotuloParceiroOc = function () {
     const tipo = document.getElementById('ocTipo')?.value || '';
     const lbl = document.getElementById('lblOcParceiro');
     const lblPlaca = document.getElementById('lblOcPlaca');
     const lblLocal = document.getElementById('lblOcLocalEntrega');
     const secHosp = document.getElementById('ocSecaoHospedagem');
+    const secLav = document.getElementById('ocSecaoLavador');
     const elDias = document.getElementById('ocHospQtdDias');
     const elPessoas = document.getElementById('ocHospQtdPessoas');
+    const elSemanas = document.getElementById('ocLavQtdSemanas');
 
     const ehHosp = tipo === 'Hospedagem / Alimentação';
+    const ehLav = tipo === 'Serviço de Lavador';
 
     if (lbl) {
         if (tipo === 'Serviço Prestado') lbl.textContent = 'Cliente (Tomador do Serviço) *';
         else if (tipo === 'Serviço Contratado') lbl.textContent = 'Prestador / Oficina Terceira *';
         else if (ehHosp) lbl.textContent = 'Hotel / Pousada / Restaurante *';
+        else if (ehLav) lbl.textContent = 'Lavador / Lava-Jato / Prestador *';
         else lbl.textContent = 'Fornecedor *';
     }
 
     if (lblPlaca) {
-        lblPlaca.textContent = ehHosp ? 'Placa / Veículo da Equipe' : 'Placa / Equipamento';
+        if (ehHosp) lblPlaca.textContent = 'Placa / Veículo da Equipe';
+        else if (ehLav) lblPlaca.textContent = 'Placas / Frota Atendida';
+        else lblPlaca.textContent = 'Placa / Equipamento';
     }
     if (lblLocal) {
-        lblLocal.textContent = ehHosp ? 'Cidade / Local da Estadia' : 'Local de Entrega / Execução';
+        if (ehHosp) lblLocal.textContent = 'Cidade / Local da Estadia';
+        else if (ehLav) lblLocal.textContent = 'Pátio / Local da Lavagem';
+        else lblLocal.textContent = 'Local de Entrega / Execução';
     }
 
-    if (secHosp) {
-        secHosp.style.display = ehHosp ? 'flex' : 'none';
-    }
+    if (secHosp) secHosp.style.display = ehHosp ? 'flex' : 'none';
+    if (secLav) secLav.style.display = ehLav ? 'flex' : 'none';
+
     if (elDias) elDias.required = ehHosp;
     if (elPessoas) elPessoas.required = ehHosp;
+    if (elSemanas) elSemanas.required = ehLav;
 
-    if (ehHosp) {
-        window.atualizarResumoHospedagemOc();
-    }
+    if (ehHosp) window.atualizarResumoHospedagemOc();
+    if (ehLav) window.atualizarResumoLavadorOc();
 };
 
+// -------------------- HOSPEDAGEM / ALIMENTAÇÃO --------------------
 window.calcularDiasHospedagemOc = function () {
     const ini = document.getElementById('ocHospCheckin')?.value || '';
     const fim = document.getElementById('ocHospCheckout')?.value || '';
@@ -182,6 +191,139 @@ function preencherDadosHospedagemFormOc(dados) {
     window.atualizarResumoHospedagemOc();
 }
 
+// -------------------- SERVIÇO DE LAVADOR --------------------
+window.atualizarResumoLavadorOc = function () {
+    const elResumo = document.getElementById('ocLavResumoCalculo');
+    if (!elResumo) return;
+
+    const semanas = Math.max(1, parseInt(document.getElementById('ocLavQtdSemanas')?.value || '1', 10) || 1);
+    const camSem = Math.max(0, parseInt(document.getElementById('ocLavQtdCaminhoes')?.value || '0', 10) || 0);
+    const vlrCam = Math.max(0, parseFloat(document.getElementById('ocLavVlrCaminhao')?.value || '0') || 0);
+    const levSem = Math.max(0, parseInt(document.getElementById('ocLavQtdLeves')?.value || '0', 10) || 0);
+    const vlrLev = Math.max(0, parseFloat(document.getElementById('ocLavVlrLeve')?.value || '0') || 0);
+
+    const totalCam = camSem * semanas;
+    const totalLev = levSem * semanas;
+    const subCam = totalCam * vlrCam;
+    const subLev = totalLev * vlrLev;
+    const totalGeral = subCam + subLev;
+
+    if (totalCam === 0 && totalLev === 0) {
+        elResumo.innerHTML = `<i class="fas fa-calculator" style="color: #22d3ee; margin-right: 6px;"></i>Informe a quantidade semanal de <strong>Caminhões</strong> e/ou <strong>Carros Leves</strong> para montar o orçamento.`;
+        return;
+    }
+
+    const partes = [];
+    if (totalCam > 0) {
+        partes.push(`<strong style="color:#f8fafc;">${totalCam}</strong> lav. caminhão (${camSem}/sem × ${semanas} sem)`);
+    }
+    if (totalLev > 0) {
+        partes.push(`<strong style="color:#f8fafc;">${totalLev}</strong> lav. carro leve (${levSem}/sem × ${semanas} sem)`);
+    }
+
+    elResumo.innerHTML = `<i class="fas fa-calculator" style="color: #22d3ee; margin-right: 6px;"></i>Orçamento: ${partes.join(' + ')} = <strong style="color:#22d3ee;">${formatarMoedaOc(totalGeral)}</strong>`;
+};
+
+window.lancarLavadorNosItensOc = function () {
+    const semanas = Math.max(1, parseInt(document.getElementById('ocLavQtdSemanas')?.value || '1', 10) || 1);
+    const camSem = Math.max(0, parseInt(document.getElementById('ocLavQtdCaminhoes')?.value || '0', 10) || 0);
+    const vlrCam = Math.max(0, parseFloat(document.getElementById('ocLavVlrCaminhao')?.value || '0') || 0);
+    const levSem = Math.max(0, parseInt(document.getElementById('ocLavQtdLeves')?.value || '0', 10) || 0);
+    const vlrLev = Math.max(0, parseFloat(document.getElementById('ocLavVlrLeve')?.value || '0') || 0);
+
+    if (camSem <= 0 && levSem <= 0) {
+        notificarOc('Informe ao menos 1 caminhão/semana ou 1 carro leve/semana antes de lançar nos itens.', 'warning');
+        return;
+    }
+
+    const tipoLav = document.getElementById('ocLavTipoLavagem')?.value || 'Lavagem Completa';
+    const semTxt = `${semanas} ${semanas === 1 ? 'semana' : 'semanas'}`;
+    const novosItens = [];
+
+    if (camSem > 0) {
+        novosItens.push({
+            descricao: `${tipoLav} — Caminhão (${camSem}/sem × ${semTxt})`,
+            unidade: 'LAV',
+            quantidade: camSem * semanas,
+            valor_unitario: vlrCam
+        });
+    }
+    if (levSem > 0) {
+        novosItens.push({
+            descricao: `${tipoLav} — Carro Leve (${levSem}/sem × ${semTxt})`,
+            unidade: 'LAV',
+            quantidade: levSem * semanas,
+            valor_unitario: vlrLev
+        });
+    }
+
+    const tbody = document.getElementById('ocItensBody');
+    const linhas = tbody ? tbody.querySelectorAll('.oc-item-row') : [];
+
+    // Se houver apenas 1 linha vazia, remove antes de inserir os itens do lavador
+    if (linhas.length === 1) {
+        const descAtual = (linhas[0].querySelector('.oc-item-desc')?.value || '').trim();
+        if (!descAtual) {
+            linhas[0].remove();
+        }
+    }
+
+    novosItens.forEach(item => window.adicionarLinhaItemOc(item));
+    window.recalcularTotaisOc();
+    notificarOc('Orçamento do serviço de lavador lançado nos itens!', 'success');
+};
+
+function lerDadosLavadorFormOc() {
+    const tipo = document.getElementById('ocTipo')?.value || '';
+    if (tipo !== 'Serviço de Lavador') return null;
+
+    const semanas = Math.max(1, parseInt(document.getElementById('ocLavQtdSemanas')?.value || '1', 10) || 1);
+    const camSem = Math.max(0, parseInt(document.getElementById('ocLavQtdCaminhoes')?.value || '0', 10) || 0);
+    const vlrCam = Math.max(0, parseFloat(document.getElementById('ocLavVlrCaminhao')?.value || '0') || 0);
+    const levSem = Math.max(0, parseInt(document.getElementById('ocLavQtdLeves')?.value || '0', 10) || 0);
+    const vlrLev = Math.max(0, parseFloat(document.getElementById('ocLavVlrLeve')?.value || '0') || 0);
+
+    return {
+        tipo_lavagem: document.getElementById('ocLavTipoLavagem')?.value || 'Lavagem Completa (Externa + Interna + Chassi)',
+        periodicidade: document.getElementById('ocLavPeriodicidade')?.value || 'Semanal',
+        qtd_semanas: semanas,
+        caminhoes_semana: camSem,
+        valor_unit_caminhao: vlrCam,
+        leves_semana: levSem,
+        valor_unit_leve: vlrLev,
+        total_lavagens_caminhoes: camSem * semanas,
+        total_lavagens_leves: levSem * semanas,
+        total_orcamento: Number(((camSem * semanas * vlrCam) + (levSem * semanas * vlrLev)).toFixed(2)),
+        descricao_detalhada: (document.getElementById('ocLavDescricao')?.value || '').trim() || null
+    };
+}
+
+function preencherDadosLavadorFormOc(dados) {
+    const l = (dados && typeof dados === 'string')
+        ? (() => { try { return JSON.parse(dados); } catch (e) { return null; } })()
+        : (dados && typeof dados === 'object' ? dados : null);
+
+    const elTipo = document.getElementById('ocLavTipoLavagem');
+    const elPer = document.getElementById('ocLavPeriodicidade');
+    const elSem = document.getElementById('ocLavQtdSemanas');
+    const elCam = document.getElementById('ocLavQtdCaminhoes');
+    const elVCam = document.getElementById('ocLavVlrCaminhao');
+    const elLev = document.getElementById('ocLavQtdLeves');
+    const elVLev = document.getElementById('ocLavVlrLeve');
+    const elDesc = document.getElementById('ocLavDescricao');
+
+    if (elTipo) elTipo.value = l?.tipo_lavagem || 'Lavagem Completa (Externa + Interna + Chassi)';
+    if (elPer) elPer.value = l?.periodicidade || 'Semanal';
+    if (elSem) elSem.value = l?.qtd_semanas ?? 1;
+    if (elCam) elCam.value = l?.caminhoes_semana ?? 0;
+    if (elVCam) elVCam.value = l?.valor_unit_caminhao ?? 0;
+    if (elLev) elLev.value = l?.leves_semana ?? 0;
+    if (elVLev) elVLev.value = l?.valor_unit_leve ?? 0;
+    if (elDesc) elDesc.value = l?.descricao_detalhada || '';
+
+    window.atualizarResumoLavadorOc();
+}
+
 window.buscarParceirosOc = function (termo) {
     clearTimeout(__timerBuscaParceiroOc);
     const menu = document.getElementById('menuParceirosOc');
@@ -297,11 +439,13 @@ window.adicionarLinhaItemOc = function (item = null, silencioso = false) {
     tr.className = 'oc-item-row';
     tr.innerHTML = `
         <td>
-            <input type="text" class="oc-input oc-item-desc" required value="${escaparHtmlOc(desc)}" placeholder="Ex: Filtro de óleo / Diária Hotel / Marmita...">
+            <input type="text" class="oc-input oc-item-desc" required value="${escaparHtmlOc(desc)}" placeholder="Ex: Filtro de óleo / Lavagem Caminhão / Diária Hotel...">
         </td>
         <td>
             <select class="oc-select oc-item-unid">
                 <option value="UN" ${unid === 'UN' ? 'selected' : ''}>UN</option>
+                <option value="LAV" ${unid === 'LAV' ? 'selected' : ''}>LAV</option>
+                <option value="SEM" ${unid === 'SEM' ? 'selected' : ''}>SEM</option>
                 <option value="DIARIA" ${unid === 'DIARIA' ? 'selected' : ''}>DIÁRIA</option>
                 <option value="REF" ${unid === 'REF' ? 'selected' : ''}>REF</option>
                 <option value="MES" ${unid === 'MES' ? 'selected' : ''}>MÊS</option>
@@ -525,6 +669,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
 
         preencherDadosHospedagemFormOc(ordem.dados_hospedagem);
+        preencherDadosLavadorFormOc(ordem.dados_lavador);
 
         const elRegEdit = document.getElementById('ocRegimeFinanceiro');
         if (elRegEdit) elRegEdit.value = ordem.regime_financeiro || 'Com Custo';
@@ -581,6 +726,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
 
         preencherDadosHospedagemFormOc(ordem.dados_hospedagem);
+        preencherDadosLavadorFormOc(ordem.dados_lavador);
 
         const elRegDup = document.getElementById('ocRegimeFinanceiro');
         if (elRegDup) elRegDup.value = ordem.regime_financeiro || 'Com Custo';
@@ -614,6 +760,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
         if (elSolic) elSolic.value = usuarioLogado;
         preencherDadosHospedagemFormOc(null);
+        preencherDadosLavadorFormOc(null);
         window.adicionarLinhaItemOc(null, true);
         if (typeof window.carregarAlcadaOc === 'function') {
             await window.carregarAlcadaOc({});
@@ -706,6 +853,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
     }
 
     const dadosHospedagem = lerDadosHospedagemFormOc();
+    const dadosLavador = lerDadosLavadorFormOc();
     const regimeFinanceiro = document.getElementById('ocRegimeFinanceiro')?.value || 'Com Custo';
     const semValorRegime = regimeFinanceiro === 'Garantia / Sem Custo' || regimeFinanceiro === 'Valor a Definir';
 
@@ -769,9 +917,10 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         const parceiroMudou = String(ordemAnterior.parceiro_nome || '').trim() !== parceiroNome;
         const regimeMudou = String(ordemAnterior.regime_financeiro || 'Com Custo') !== regimeFinanceiro;
         const hospMudou = JSON.stringify(ordemAnterior.dados_hospedagem || null) !== JSON.stringify(dadosHospedagem || null);
+        const lavMudou = JSON.stringify(ordemAnterior.dados_lavador || null) !== JSON.stringify(dadosLavador || null);
         const jaTinhaAssinatura = Boolean(ordemAnterior.solicitante_assinado_em || ordemAnterior.supervisor_assinado_em || ordemAnterior.coordenador_assinado_em || ordemAnterior.gerente_assinado_em);
 
-        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou || regimeMudou || hospMudou)) {
+        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou || regimeMudou || hospMudou || lavMudou)) {
             invalidouAssinaturas = true;
             statusFinal = 'Rascunho';
         } else if (ordemAnterior.status === 'Reprovada') {
@@ -823,6 +972,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
             numero_os: document.getElementById('ocNumeroOs').value.trim() || null,
             local_entrega: document.getElementById('ocLocalEntrega').value.trim() || null,
             dados_hospedagem: dadosHospedagem,
+            dados_lavador: dadosLavador,
 
             supervisor_destino_id: supervisorDestinoId,
             supervisor_destino_nome: supervisorDestinoNome,

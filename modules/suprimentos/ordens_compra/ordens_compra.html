@@ -121,6 +121,15 @@
         background: rgba(16, 185, 129, 0.2);
         border-color: #34d399;
     }
+    .oc-btn-outline-cyan {
+        background: rgba(6, 182, 212, 0.1);
+        border-color: rgba(34, 211, 238, 0.38);
+        color: #22d3ee;
+    }
+    .oc-btn-outline-cyan:hover {
+        background: rgba(6, 182, 212, 0.2);
+        border-color: #22d3ee;
+    }
     .oc-btn-primary {
         background: #0284c7;
         color: #ffffff;
@@ -550,6 +559,26 @@
         font-size: 12px;
         color: #cbd5e1;
     }
+    .oc-section-lavador {
+        background: linear-gradient(180deg, rgba(8, 51, 68, 0.28) 0%, rgba(10, 17, 32, 0.96) 100%);
+        border-color: rgba(6, 182, 212, 0.38);
+    }
+    .oc-section-lavador .oc-section-title {
+        color: #22d3ee;
+    }
+    .oc-lavador-calc-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: rgba(2, 6, 23, 0.65);
+        border: 1px solid rgba(6, 182, 212, 0.3);
+        border-radius: 9px;
+        padding: 10px 12px;
+        font-size: 12px;
+        color: #cbd5e1;
+    }
     .oc-section-title {
         font-size: 11px;
         font-weight: 700;
@@ -896,7 +925,7 @@
                     </span>
                 </div>
                 <p class="oc-header-sub">
-                    Solicitações de compra de materiais, serviços contratados de terceiros, serviços prestados externos e hospedagem/alimentação de campo.
+                    Solicitações de compra de materiais, serviços contratados de terceiros, serviços prestados externos, serviço de lavador e hospedagem/alimentação de campo.
                 </p>
             </div>
         </div>
@@ -986,7 +1015,7 @@
                 onfocus="this.removeAttribute('readonly')"
                 onblur="this.setAttribute('readonly', 'readonly')"
                 oninput="filtrarOrdensCompra()"
-                placeholder="Buscar por Nº ordem, fornecedor/hotel, solicitante, placa, OS, CC ou NF..."
+                placeholder="Buscar por Nº ordem, fornecedor/hotel/lavador, solicitante, placa, OS, CC ou NF..."
                 class="oc-input oc-search-input"
                 autocomplete="new-password"
                 autocorrect="off"
@@ -1000,6 +1029,7 @@
             <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
             <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
             <option value="Hospedagem / Alimentação">Hospedagem / Alimentação</option>
+            <option value="Serviço de Lavador">Serviço de Lavador</option>
         </select>
 
         <select id="filtroOcStatus" onchange="filtrarOrdensCompra()" class="oc-select">
@@ -1123,6 +1153,7 @@
                                 <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
                                 <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
                                 <option value="Hospedagem / Alimentação">Hospedagem / Alimentação (Equipe de Campo)</option>
+                                <option value="Serviço de Lavador">Serviço de Lavador (Frota / Pátio)</option>
                             </select>
                         </div>
                         <div class="oc-field">
@@ -1305,6 +1336,77 @@
                     <div class="oc-field">
                         <label>Relação de Colaboradores / Equipe (Opcional)</label>
                         <textarea id="ocHospColaboradores" rows="2" placeholder="Ex: João Silva, Carlos Souza, Marcos Oliveira... (ajuda na conferência da fatura do hotel/restaurante)" class="oc-input"></textarea>
+                    </div>
+                </div>
+
+                <!-- 2C. DETALHES DE SERVIÇO DE LAVADOR (EXIBIDO APENAS QUANDO TIPO = Serviço de Lavador) -->
+                <div id="ocSecaoLavador" class="oc-section oc-section-lavador" style="display: none;">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-tint" style="margin-right: 6px;"></i> Orçamento &amp; Programação — Serviço de Lavador</span>
+                        <span style="font-size: 10.5px; color: #94a3b8; text-transform: none; font-weight: 500;">
+                            Defina a programação semanal de caminhões e carros leves e lance automaticamente nos itens
+                        </span>
+                    </div>
+
+                    <div class="oc-grid-3">
+                        <div class="oc-field">
+                            <label>Tipo de Lavagem *</label>
+                            <select id="ocLavTipoLavagem" class="oc-select" onchange="atualizarResumoLavadorOc()">
+                                <option value="Lavagem Completa (Externa + Interna + Chassi)">Lavagem Completa (Externa + Interna + Chassi)</option>
+                                <option value="Lavagem Externa + Chassi">Lavagem Externa + Chassi</option>
+                                <option value="Lavagem Simples (Externa)">Lavagem Simples (Externa)</option>
+                                <option value="Lavagem + Desengraxe / Lubrificação">Lavagem + Desengraxe / Lubrificação</option>
+                                <option value="Higienização Interna">Higienização Interna</option>
+                                <option value="Pacote Fechado (Semanal / Mensal)">Pacote Fechado (Semanal / Mensal)</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Periodicidade / Vigência</label>
+                            <select id="ocLavPeriodicidade" class="oc-select" onchange="atualizarResumoLavadorOc()">
+                                <option value="Semanal">Semanal</option>
+                                <option value="Quinzenal">Quinzenal (2 semanas)</option>
+                                <option value="Mensal">Mensal (4 semanas)</option>
+                                <option value="Avulso / Pontual">Avulso / Pontual</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Qtd. de Semanas do Orçamento *</label>
+                            <input type="number" id="ocLavQtdSemanas" min="1" step="1" value="1" placeholder="Ex: 1 ou 4" class="oc-input" oninput="atualizarResumoLavadorOc()">
+                        </div>
+                    </div>
+
+                    <div class="oc-grid-4">
+                        <div class="oc-field">
+                            <label>Caminhões / Semana</label>
+                            <input type="number" id="ocLavQtdCaminhoes" min="0" step="1" value="0" placeholder="Ex: 5" class="oc-input" oninput="atualizarResumoLavadorOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Vlr. Unit. Caminhão (R$)</label>
+                            <input type="number" id="ocLavVlrCaminhao" min="0" step="0.01" value="0" placeholder="Ex: 180.00" class="oc-input" oninput="atualizarResumoLavadorOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Carros Leves / Semana</label>
+                            <input type="number" id="ocLavQtdLeves" min="0" step="1" value="0" placeholder="Ex: 4" class="oc-input" oninput="atualizarResumoLavadorOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Vlr. Unit. Carro Leve (R$)</label>
+                            <input type="number" id="ocLavVlrLeve" min="0" step="0.01" value="0" placeholder="Ex: 70.00" class="oc-input" oninput="atualizarResumoLavadorOc()">
+                        </div>
+                    </div>
+
+                    <div class="oc-lavador-calc-bar">
+                        <div id="ocLavResumoCalculo">
+                            <i class="fas fa-calculator" style="color: #22d3ee; margin-right: 6px;"></i>
+                            Informe a quantidade semanal de <strong>Caminhões</strong> e/ou <strong>Carros Leves</strong> para montar o orçamento.
+                        </div>
+                        <button type="button" onclick="lancarLavadorNosItensOc()" class="oc-btn oc-btn-outline-cyan" style="height: 30px; padding: 0 11px; font-size: 11.5px;">
+                            <i class="fas fa-magic"></i> Lançar nos Itens (Orçamento)
+                        </button>
+                    </div>
+
+                    <div class="oc-field">
+                        <label>Descrição Detalhada do Serviço / Placas / Dias da Semana</label>
+                        <textarea id="ocLavDescricao" rows="2" placeholder="Ex: Lavagem toda segunda e quinta no pátio Mucuri; inclui chassi dos Tritrens, cabine e carros de apoio (placas ABC-1D23, DEF-4G56)..." class="oc-input"></textarea>
                     </div>
                 </div>
 

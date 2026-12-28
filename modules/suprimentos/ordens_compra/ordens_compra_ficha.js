@@ -1,5 +1,5 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_ficha.js ====================
-// FICHA EXECUTIVA: Visualização da Ordem, Hospedagem/Alimentação, Alteração Rápida de Previsão/Status e Impressão / PDF
+// FICHA EXECUTIVA: Visualização da Ordem, Hospedagem/Alimentação, Serviço de Lavador, Alteração Rápida de Previsão/Status e Impressão / PDF
 
 function lerDadosHospFichaOc(oc) {
     if (typeof obterDadosHospedagemOc === 'function') return obterDadosHospedagemOc(oc);
@@ -8,6 +8,15 @@ function lerDadosHospFichaOc(oc) {
         try { return JSON.parse(oc.dados_hospedagem); } catch (e) { return null; }
     }
     return typeof oc.dados_hospedagem === 'object' ? oc.dados_hospedagem : null;
+}
+
+function lerDadosLavFichaOc(oc) {
+    if (typeof obterDadosLavadorOc === 'function') return obterDadosLavadorOc(oc);
+    if (!oc || !oc.dados_lavador) return null;
+    if (typeof oc.dados_lavador === 'string') {
+        try { return JSON.parse(oc.dados_lavador); } catch (e) { return null; }
+    }
+    return typeof oc.dados_lavador === 'object' ? oc.dados_lavador : null;
 }
 
 window.abrirFichaOc = async function (id) {
@@ -122,6 +131,37 @@ window.abrirFichaOc = async function (id) {
         </div>`;
     }
 
+    const l = lerDadosLavFichaOc(oc);
+    let blocoLavadorHtml = '';
+    if (l) {
+        const sem = Number(l.qtd_semanas || 1);
+        const camSem = Number(l.caminhoes_semana || 0);
+        const levSem = Number(l.leves_semana || 0);
+        const totCam = Number(l.total_lavagens_caminhoes ?? (camSem * sem));
+        const totLev = Number(l.total_lavagens_leves ?? (levSem * sem));
+
+        blocoLavadorHtml = `
+        <div class="oc-section oc-section-lavador">
+            <div class="oc-section-title">
+                <span><i class="fas fa-tint" style="margin-right:6px;"></i> Programação &amp; Orçamento — Serviço de Lavador</span>
+            </div>
+            <div class="oc-grid-4">
+                <div style="grid-column: span 2;"><div class="oc-ficha-lbl">Tipo de Lavagem</div><div class="oc-ficha-val" style="font-weight:600; color:#22d3ee;">${escaparHtmlOc(l.tipo_lavagem || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Periodicidade</div><div class="oc-ficha-val">${escaparHtmlOc(l.periodicidade || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Qtd. de Semanas</div><div class="oc-ficha-val" style="font-weight:700;">${sem}</div></div>
+                <div><div class="oc-ficha-lbl">Caminhões / Semana</div><div class="oc-ficha-val" style="font-weight:700;">${camSem} <span style="color:#64748b; font-weight:400;">(${totCam} total)</span></div></div>
+                <div><div class="oc-ficha-lbl">Vlr. Unit. Caminhão</div><div class="oc-ficha-val">${formatarMoedaOc(l.valor_unit_caminhao)}</div></div>
+                <div><div class="oc-ficha-lbl">Carros Leves / Semana</div><div class="oc-ficha-val" style="font-weight:700;">${levSem} <span style="color:#64748b; font-weight:400;">(${totLev} total)</span></div></div>
+                <div><div class="oc-ficha-lbl">Vlr. Unit. Carro Leve</div><div class="oc-ficha-val">${formatarMoedaOc(l.valor_unit_leve)}</div></div>
+            </div>
+            ${l.descricao_detalhada ? `
+                <div style="border-top:1px solid rgba(6,182,212,0.22); padding-top:8px;">
+                    <div class="oc-ficha-lbl">Descrição Detalhada / Placas / Dias da Semana</div>
+                    <div class="oc-ficha-val" style="white-space:pre-line; color:#cbd5e1;">${escaparHtmlOc(l.descricao_detalhada)}</div>
+                </div>` : ''}
+        </div>`;
+    }
+
     const blocoAnexosHtml = (oc.anexo_cotacao_url || oc.anexo_nf_url) ? `
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-paperclip" style="margin-right:6px;"></i> Documentos Anexados</span></div>
@@ -173,9 +213,9 @@ window.abrirFichaOc = async function (id) {
             <div class="oc-section-title"><span><i class="fas fa-truck" style="margin-right:6px;"></i> 2. Aplicação & Condições Financeiras</span></div>
             <div class="oc-grid-4">
                 <div><div class="oc-ficha-lbl">Centro de Custo</div><div class="oc-ficha-val">${escaparHtmlOc(oc.centro_custo || '—')}</div></div>
-                <div><div class="oc-ficha-lbl">${h ? 'Placa / Veículo Equipe' : 'Placa / Equipamento'}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.placa_equipamento || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">${h ? 'Placa / Veículo Equipe' : (l ? 'Placas / Frota Atendida' : 'Placa / Equipamento')}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.placa_equipamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Nº OS Vinculada</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_os || '—')}</div></div>
-                <div><div class="oc-ficha-lbl">${h ? 'Cidade / Local Estadia' : 'Local Entrega / Execução'}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.local_entrega || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">${h ? 'Cidade / Local Estadia' : (l ? 'Pátio / Local Lavagem' : 'Local Entrega / Execução')}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.local_entrega || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Forma de Pagamento</div><div class="oc-ficha-val">${escaparHtmlOc(oc.forma_pagamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Condição / Prazo</div><div class="oc-ficha-val">${escaparHtmlOc(oc.condicao_pagamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Nº Nota Fiscal</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_nf || '—')}</div></div>
@@ -184,6 +224,7 @@ window.abrirFichaOc = async function (id) {
         </div>
 
         ${blocoHospedagemHtml}
+        ${blocoLavadorHtml}
 
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-list" style="margin-right:6px;"></i> 3. Itens e Serviços (${itens.length})</span></div>
@@ -416,6 +457,56 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-cell" style="grid-column: span 4; border-bottom: none;">
                     <div class="kv-lbl">Relação de Colaboradores / Equipe</div>
                     <div class="kv-val" style="white-space: pre-line; font-weight: 500;">${escaparHtmlOc(h.colaboradores)}</div>
+                </div>` : ''}
+            </div>
+        </div>`;
+    }
+
+    const l = lerDadosLavFichaOc(oc);
+    let secaoLavadorPrintHtml = '';
+    if (l) {
+        const sem = Number(l.qtd_semanas || 1);
+        const camSem = Number(l.caminhoes_semana || 0);
+        const levSem = Number(l.leves_semana || 0);
+        const totCam = Number(l.total_lavagens_caminhoes ?? (camSem * sem));
+        const totLev = Number(l.total_lavagens_leves ?? (levSem * sem));
+
+        secaoLavadorPrintHtml = `
+        <div class="sec">
+            <div class="sec-head">Programação &amp; Orçamento — Serviço de Lavador</div>
+            <div class="kv-grid-4">
+                <div class="kv-cell" style="grid-column: span 2;">
+                    <div class="kv-lbl">Tipo de Lavagem</div>
+                    <div class="kv-val">${val(l.tipo_lavagem)}</div>
+                </div>
+                <div class="kv-cell">
+                    <div class="kv-lbl">Periodicidade</div>
+                    <div class="kv-val">${val(l.periodicidade)}</div>
+                </div>
+                <div class="kv-cell">
+                    <div class="kv-lbl">Qtd. de Semanas</div>
+                    <div class="kv-val">${sem}</div>
+                </div>
+                <div class="kv-cell" style="${l.descricao_detalhada ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Caminhões / Semana</div>
+                    <div class="kv-val">${camSem} (${totCam} lav. total)</div>
+                </div>
+                <div class="kv-cell" style="${l.descricao_detalhada ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Vlr. Unit. Caminhão</div>
+                    <div class="kv-val">${formatarMoedaOc(l.valor_unit_caminhao)}</div>
+                </div>
+                <div class="kv-cell" style="${l.descricao_detalhada ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Carros Leves / Semana</div>
+                    <div class="kv-val">${levSem} (${totLev} lav. total)</div>
+                </div>
+                <div class="kv-cell" style="${l.descricao_detalhada ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Vlr. Unit. Carro Leve</div>
+                    <div class="kv-val">${formatarMoedaOc(l.valor_unit_leve)}</div>
+                </div>
+                ${l.descricao_detalhada ? `
+                <div class="kv-cell" style="grid-column: span 4; border-bottom: none;">
+                    <div class="kv-lbl">Descrição Detalhada / Placas / Dias da Semana</div>
+                    <div class="kv-val" style="white-space: pre-line; font-weight: 500;">${escaparHtmlOc(l.descricao_detalhada)}</div>
                 </div>` : ''}
             </div>
         </div>`;
@@ -759,7 +850,7 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-val">${val(oc.centro_custo)}</div>
             </div>
             <div class="kv-cell">
-                <div class="kv-lbl">${h ? 'Placa / Veículo Equipe' : 'Placa / Equipamento'}</div>
+                <div class="kv-lbl">${h ? 'Placa / Veículo Equipe' : (l ? 'Placas / Frota Atendida' : 'Placa / Equipamento')}</div>
                 <div class="kv-val">${val(oc.placa_equipamento)}</div>
             </div>
             <div class="kv-cell">
@@ -771,7 +862,7 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-val">${val(oc.numero_nf)}</div>
             </div>
             <div class="kv-cell" style="grid-column: span 2; border-bottom: none;">
-                <div class="kv-lbl">${h ? 'Cidade / Local da Estadia' : 'Local de Entrega / Execução'}</div>
+                <div class="kv-lbl">${h ? 'Cidade / Local da Estadia' : (l ? 'Pátio / Local da Lavagem' : 'Local de Entrega / Execução')}</div>
                 <div class="kv-val">${val(oc.local_entrega)}</div>
             </div>
             <div class="kv-cell" style="border-bottom: none;">
@@ -786,6 +877,7 @@ window.imprimirFichaOc = async function () {
     </div>
 
     ${secaoHospedagemPrintHtml}
+    ${secaoLavadorPrintHtml}
 
     <div class="sec">
         <div class="sec-head">3. Discriminação dos Itens / Serviços</div>

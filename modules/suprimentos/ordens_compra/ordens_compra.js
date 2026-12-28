@@ -92,6 +92,27 @@ function formatarResumoHospedagemOc(oc) {
     return partes.join(' • ');
 }
 
+function obterDadosLavadorOc(oc) {
+    if (!oc || !oc.dados_lavador) return null;
+    if (typeof oc.dados_lavador === 'string') {
+        try { return JSON.parse(oc.dados_lavador); } catch (e) { return null; }
+    }
+    return typeof oc.dados_lavador === 'object' ? oc.dados_lavador : null;
+}
+
+function formatarResumoLavadorOc(oc) {
+    const l = obterDadosLavadorOc(oc);
+    if (!l) return '';
+    const partes = [];
+    const cam = Number(l.caminhoes_semana || 0);
+    const lev = Number(l.leves_semana || 0);
+    const sem = Number(l.qtd_semanas || 0);
+    if (cam > 0) partes.push(`${cam} ${cam === 1 ? 'caminhão' : 'caminhões'}/sem`);
+    if (lev > 0) partes.push(`${lev} ${lev === 1 ? 'leve' : 'leves'}/sem`);
+    if (sem > 0) partes.push(`${sem} ${sem === 1 ? 'semana' : 'semanas'}`);
+    return partes.join(' • ');
+}
+
 function obterIniciaisOc(nome) {
     const limpo = String(nome || '').replace(/[._-]+/g, ' ').trim();
     const partes = limpo.split(/\s+/).filter(Boolean);
@@ -508,6 +529,7 @@ function renderizarTabelaOrdensCompra(lista) {
         if (oc.tipo_ordem === 'Serviço Contratado') { tBg = 'rgba(245, 158, 11, 0.12)'; tCor = '#fcd34d'; tBd = 'rgba(251, 191, 36, 0.3)'; }
         if (oc.tipo_ordem === 'Serviço Prestado') { tBg = 'rgba(99, 102, 241, 0.14)'; tCor = '#a5b4fc'; tBd = 'rgba(129, 140, 248, 0.3)'; }
         if (oc.tipo_ordem === 'Hospedagem / Alimentação') { tBg = 'rgba(16, 185, 129, 0.14)'; tCor = '#34d399'; tBd = 'rgba(52, 211, 153, 0.35)'; }
+        if (oc.tipo_ordem === 'Serviço de Lavador') { tBg = 'rgba(6, 182, 212, 0.14)'; tCor = '#22d3ee'; tBd = 'rgba(34, 211, 238, 0.38)'; }
 
         let sBg = 'rgba(148, 163, 184, 0.15)', sCor = '#cbd5e1', sBd = '#475569';
         if (oc.status === 'Aguardando Supervisor') { sBg = 'rgba(14, 165, 233, 0.14)'; sCor = '#7dd3fc'; sBd = 'rgba(56, 189, 248, 0.38)'; }
@@ -550,6 +572,7 @@ function renderizarTabelaOrdensCompra(lista) {
             : '<span style="color:#475569;">—</span>';
 
         const resumoHosp = formatarResumoHospedagemOc(oc);
+        const resumoLav = formatarResumoLavadorOc(oc);
         const aplicacao = [
             oc.centro_custo,
             oc.placa_equipamento ? `Frota: ${oc.placa_equipamento}` : '',
@@ -558,7 +581,8 @@ function renderizarTabelaOrdensCompra(lista) {
 
         const aplicacaoHtml = [
             aplicacao ? `<div>${escaparHtmlOc(aplicacao)}</div>` : '',
-            resumoHosp ? `<div style="font-size:11.5px; color:#34d399; margin-top:2px;"><i class="fas fa-hotel" style="margin-right:4px; font-size:10px;"></i>${escaparHtmlOc(resumoHosp)}</div>` : ''
+            resumoHosp ? `<div style="font-size:11.5px; color:#34d399; margin-top:2px;"><i class="fas fa-hotel" style="margin-right:4px; font-size:10px;"></i>${escaparHtmlOc(resumoHosp)}</div>` : '',
+            resumoLav ? `<div style="font-size:11.5px; color:#22d3ee; margin-top:2px;"><i class="fas fa-tint" style="margin-right:4px; font-size:10px;"></i>${escaparHtmlOc(resumoLav)}</div>` : ''
         ].filter(Boolean).join('') || '<span style="color:#475569;">—</span>';
 
         return `
@@ -648,12 +672,14 @@ window.exportarOrdensCompraCSV = function () {
         'Nº Ordem', 'Tipo', 'Regime Financeiro', 'Status', 'Prioridade', 'Parceiro', 'CNPJ/CPF',
         'Solicitante', 'Emissão', 'Previsão', 'Centro Custo', 'Placa', 'OS',
         'Modalidade Hosp.', 'Período Estadia', 'Qtd. Dias', 'Qtd. Pessoas', 'Frente / Fazenda',
+        'Tipo Lavagem', 'Caminhões/Sem', 'Carros Leves/Sem', 'Qtd. Semanas',
         'Forma Pagto', 'NF', 'Valor Total'
     ];
     const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
 
     const rows = window.__listaOrdensCompra.map(o => {
         const h = obterDadosHospedagemOc(o);
+        const l = obterDadosLavadorOc(o);
         const periodoHosp = (h && h.data_checkin && h.data_checkout)
             ? `${formatarDataBrOc(h.data_checkin)} a ${formatarDataBrOc(h.data_checkout)}`
             : '';
@@ -663,6 +689,7 @@ window.exportarOrdensCompraCSV = function () {
             o.parceiro_cpf_cnpj, o.solicitante || o.criado_por, formatarDataBrOc(o.data_emissao), formatarDataBrOc(o.data_previsao),
             o.centro_custo, o.placa_equipamento, o.numero_os,
             h?.modalidade || '', periodoHosp, h?.qtd_dias || '', h?.qtd_pessoas || '', h?.frente_fazenda || '',
+            l?.tipo_lavagem || '', l?.caminhoes_semana || '', l?.leves_semana || '', l?.qtd_semanas || '',
             o.forma_pagamento, o.numero_nf,
             obterRegimeOc(o) === 'Com Custo' ? Number(o.valor_total || 0).toFixed(2).replace('.', ',') : formatarValorRegimeTextoOc(o)
         ].map(esc).join(';');
