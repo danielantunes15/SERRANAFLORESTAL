@@ -1,5 +1,5 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_form.js ====================
-// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Anexos, Itens, Cálculo e Proteção contra Saída Acidental
+// FORMULÁRIO: Cadastro/Edição/Duplicação, Combobox de Parceiros, Hospedagem/Alimentação, Anexos, Itens e Cálculo
 
 let __timerBuscaParceiroOc = null;
 let __ocFormSujo = false;
@@ -17,15 +17,170 @@ function vincularMonitorAlteracoesFormOc() {
     form.addEventListener('change', marcarFormularioOcSujo);
 }
 
-// ==================== COMBOBOX DE PARCEIROS (INTEGRAÇÃO FORNECEDORES) ====================
+// ==================== COMBOBOX DE PARCEIROS & HOSPEDAGEM ====================
 window.atualizarRotuloParceiroOc = function () {
     const tipo = document.getElementById('ocTipo')?.value || '';
     const lbl = document.getElementById('lblOcParceiro');
-    if (!lbl) return;
-    if (tipo === 'Serviço Prestado') lbl.textContent = 'Cliente (Tomador do Serviço) *';
-    else if (tipo === 'Serviço Contratado') lbl.textContent = 'Prestador / Oficina Terceira *';
-    else lbl.textContent = 'Fornecedor *';
+    const lblPlaca = document.getElementById('lblOcPlaca');
+    const lblLocal = document.getElementById('lblOcLocalEntrega');
+    const secHosp = document.getElementById('ocSecaoHospedagem');
+    const elDias = document.getElementById('ocHospQtdDias');
+    const elPessoas = document.getElementById('ocHospQtdPessoas');
+
+    const ehHosp = tipo === 'Hospedagem / Alimentação';
+
+    if (lbl) {
+        if (tipo === 'Serviço Prestado') lbl.textContent = 'Cliente (Tomador do Serviço) *';
+        else if (tipo === 'Serviço Contratado') lbl.textContent = 'Prestador / Oficina Terceira *';
+        else if (ehHosp) lbl.textContent = 'Hotel / Pousada / Restaurante *';
+        else lbl.textContent = 'Fornecedor *';
+    }
+
+    if (lblPlaca) {
+        lblPlaca.textContent = ehHosp ? 'Placa / Veículo da Equipe' : 'Placa / Equipamento';
+    }
+    if (lblLocal) {
+        lblLocal.textContent = ehHosp ? 'Cidade / Local da Estadia' : 'Local de Entrega / Execução';
+    }
+
+    if (secHosp) {
+        secHosp.style.display = ehHosp ? 'flex' : 'none';
+    }
+    if (elDias) elDias.required = ehHosp;
+    if (elPessoas) elPessoas.required = ehHosp;
+
+    if (ehHosp) {
+        window.atualizarResumoHospedagemOc();
+    }
 };
+
+window.calcularDiasHospedagemOc = function () {
+    const ini = document.getElementById('ocHospCheckin')?.value || '';
+    const fim = document.getElementById('ocHospCheckout')?.value || '';
+    const elDias = document.getElementById('ocHospQtdDias');
+
+    if (ini && fim && elDias) {
+        const d1 = new Date(`${ini}T00:00:00`);
+        const d2 = new Date(`${fim}T00:00:00`);
+        if (!isNaN(d1.getTime()) && !isNaN(d2.getTime()) && d2 >= d1) {
+            const diff = Math.round((d2 - d1) / 86400000);
+            elDias.value = Math.max(1, diff);
+        }
+    }
+    window.atualizarResumoHospedagemOc();
+};
+
+window.atualizarResumoHospedagemOc = function () {
+    const elResumo = document.getElementById('ocHospResumoCalculo');
+    if (!elResumo) return;
+
+    const dias = parseInt(document.getElementById('ocHospQtdDias')?.value || '0', 10) || 0;
+    const pessoas = parseInt(document.getElementById('ocHospQtdPessoas')?.value || '0', 10) || 0;
+    const modalidade = document.getElementById('ocHospModalidade')?.value || '';
+    const ehRefeicao = modalidade.toLowerCase().includes('somente alimentação');
+    const unidadeTxt = ehRefeicao ? 'refeições/diárias' : 'diárias';
+
+    if (dias > 0 && pessoas > 0) {
+        const total = dias * pessoas;
+        elResumo.innerHTML = `<i class="fas fa-calculator" style="color: #34d399; margin-right: 6px;"></i>Memória de cálculo: <strong style="color:#f8fafc;">${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'} × ${dias} ${dias === 1 ? 'dia' : 'dias'}</strong> = <strong style="color:#34d399;">${total.toLocaleString('pt-BR')} ${unidadeTxt}</strong>`;
+    } else {
+        elResumo.innerHTML = `<i class="fas fa-calculator" style="color: #34d399; margin-right: 6px;"></i>Informe <strong>Qtd. de Dias</strong> e <strong>Qtd. de Pessoas</strong> para calcular o total de diárias/refeições.`;
+    }
+};
+
+window.lancarHospedagemNosItensOc = function () {
+    const dias = parseInt(document.getElementById('ocHospQtdDias')?.value || '0', 10) || 0;
+    const pessoas = parseInt(document.getElementById('ocHospQtdPessoas')?.value || '0', 10) || 0;
+
+    if (dias <= 0 || pessoas <= 0) {
+        notificarOc('Informe a Quantidade de Dias e a Quantidade de Pessoas antes de lançar nos itens.', 'warning');
+        return;
+    }
+
+    const modalidade = document.getElementById('ocHospModalidade')?.value || 'Hospedagem';
+    const checkin = document.getElementById('ocHospCheckin')?.value || '';
+    const checkout = document.getElementById('ocHospCheckout')?.value || '';
+    const frente = (document.getElementById('ocHospFrenteFazenda')?.value || '').trim();
+
+    const periodoTxt = (checkin && checkout)
+        ? ` | ${formatarDataBrOc(checkin)} a ${formatarDataBrOc(checkout)}`
+        : '';
+    const frenteTxt = frente ? ` | ${frente}` : '';
+    const descricao = `${modalidade} (${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'} × ${dias} ${dias === 1 ? 'dia' : 'dias'}${periodoTxt}${frenteTxt})`;
+    const unidade = modalidade.toLowerCase().includes('somente alimentação') ? 'REF' : 'DIARIA';
+    const quantidade = pessoas * dias;
+
+    const tbody = document.getElementById('ocItensBody');
+    const linhas = tbody ? tbody.querySelectorAll('.oc-item-row') : [];
+
+    if (linhas.length === 1) {
+        const descAtual = (linhas[0].querySelector('.oc-item-desc')?.value || '').trim();
+        if (!descAtual) {
+            linhas[0].querySelector('.oc-item-desc').value = descricao;
+            linhas[0].querySelector('.oc-item-unid').value = unidade;
+            linhas[0].querySelector('.oc-item-qtd').value = quantidade;
+            marcarFormularioOcSujo();
+            window.recalcularTotaisOc();
+            notificarOc('Item de hospedagem/alimentação preenchido! Informe o valor unitário da diária/refeição.', 'success');
+            linhas[0].querySelector('.oc-item-vlr')?.focus();
+            return;
+        }
+    }
+
+    window.adicionarLinhaItemOc({
+        descricao,
+        unidade,
+        quantidade,
+        valor_unitario: 0
+    });
+    notificarOc('Item adicionado! Informe o valor unitário da diária/refeição.', 'success');
+};
+
+function lerDadosHospedagemFormOc() {
+    const tipo = document.getElementById('ocTipo')?.value || '';
+    if (tipo !== 'Hospedagem / Alimentação') return null;
+
+    const dias = parseInt(document.getElementById('ocHospQtdDias')?.value || '0', 10) || null;
+    const pessoas = parseInt(document.getElementById('ocHospQtdPessoas')?.value || '0', 10) || null;
+
+    return {
+        modalidade: document.getElementById('ocHospModalidade')?.value || 'Hospedagem + Café da Manhã',
+        tipo_quarto: document.getElementById('ocHospTipoQuarto')?.value || null,
+        frente_fazenda: (document.getElementById('ocHospFrenteFazenda')?.value || '').trim() || null,
+        data_checkin: document.getElementById('ocHospCheckin')?.value || null,
+        data_checkout: document.getElementById('ocHospCheckout')?.value || null,
+        qtd_dias: dias,
+        qtd_pessoas: pessoas,
+        total_diarias: (dias && pessoas) ? (dias * pessoas) : null,
+        colaboradores: (document.getElementById('ocHospColaboradores')?.value || '').trim() || null
+    };
+}
+
+function preencherDadosHospedagemFormOc(dados) {
+    const h = (dados && typeof dados === 'string')
+        ? (() => { try { return JSON.parse(dados); } catch (e) { return null; } })()
+        : (dados && typeof dados === 'object' ? dados : null);
+
+    const elMod = document.getElementById('ocHospModalidade');
+    const elQuarto = document.getElementById('ocHospTipoQuarto');
+    const elFrente = document.getElementById('ocHospFrenteFazenda');
+    const elIn = document.getElementById('ocHospCheckin');
+    const elOut = document.getElementById('ocHospCheckout');
+    const elDias = document.getElementById('ocHospQtdDias');
+    const elPess = document.getElementById('ocHospQtdPessoas');
+    const elColab = document.getElementById('ocHospColaboradores');
+
+    if (elMod) elMod.value = h?.modalidade || 'Hospedagem + Café da Manhã';
+    if (elQuarto) elQuarto.value = h?.tipo_quarto || 'Misto (Conforme disponibilidade)';
+    if (elFrente) elFrente.value = h?.frente_fazenda || '';
+    if (elIn) elIn.value = h?.data_checkin ? String(h.data_checkin).slice(0, 10) : '';
+    if (elOut) elOut.value = h?.data_checkout ? String(h.data_checkout).slice(0, 10) : '';
+    if (elDias) elDias.value = h?.qtd_dias || '';
+    if (elPess) elPess.value = h?.qtd_pessoas || '';
+    if (elColab) elColab.value = h?.colaboradores || '';
+
+    window.atualizarResumoHospedagemOc();
+}
 
 window.buscarParceirosOc = function (termo) {
     clearTimeout(__timerBuscaParceiroOc);
@@ -142,11 +297,14 @@ window.adicionarLinhaItemOc = function (item = null, silencioso = false) {
     tr.className = 'oc-item-row';
     tr.innerHTML = `
         <td>
-            <input type="text" class="oc-input oc-item-desc" required value="${escaparHtmlOc(desc)}" placeholder="Ex: Filtro de óleo / Mão de obra mecânica...">
+            <input type="text" class="oc-input oc-item-desc" required value="${escaparHtmlOc(desc)}" placeholder="Ex: Filtro de óleo / Diária Hotel / Marmita...">
         </td>
         <td>
             <select class="oc-select oc-item-unid">
                 <option value="UN" ${unid === 'UN' ? 'selected' : ''}>UN</option>
+                <option value="DIARIA" ${unid === 'DIARIA' ? 'selected' : ''}>DIÁRIA</option>
+                <option value="REF" ${unid === 'REF' ? 'selected' : ''}>REF</option>
+                <option value="MES" ${unid === 'MES' ? 'selected' : ''}>MÊS</option>
                 <option value="SV" ${unid === 'SV' ? 'selected' : ''}>SV</option>
                 <option value="H" ${unid === 'H' ? 'selected' : ''}>H</option>
                 <option value="L" ${unid === 'L' ? 'selected' : ''}>L</option>
@@ -366,6 +524,8 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocNumeroOs').value = ordem.numero_os || '';
         document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
 
+        preencherDadosHospedagemFormOc(ordem.dados_hospedagem);
+
         const elRegEdit = document.getElementById('ocRegimeFinanceiro');
         if (elRegEdit) elRegEdit.value = ordem.regime_financeiro || 'Com Custo';
         document.getElementById('ocDesconto').value = ordem.desconto || 0;
@@ -420,6 +580,8 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         document.getElementById('ocNumeroOs').value = ordem.numero_os || '';
         document.getElementById('ocLocalEntrega').value = ordem.local_entrega || '';
 
+        preencherDadosHospedagemFormOc(ordem.dados_hospedagem);
+
         const elRegDup = document.getElementById('ocRegimeFinanceiro');
         if (elRegDup) elRegDup.value = ordem.regime_financeiro || 'Com Custo';
         document.getElementById('ocDesconto').value = ordem.desconto || 0;
@@ -451,6 +613,7 @@ window.abrirModalOrdemCompra = async function (ordem = null, modoDuplicar = fals
         if (elRegNovo) elRegNovo.value = 'Com Custo';
         document.getElementById('ocDataEmissao').value = new Date().toISOString().slice(0, 10);
         if (elSolic) elSolic.value = usuarioLogado;
+        preencherDadosHospedagemFormOc(null);
         window.adicionarLinhaItemOc(null, true);
         if (typeof window.carregarAlcadaOc === 'function') {
             await window.carregarAlcadaOc({});
@@ -542,6 +705,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         return;
     }
 
+    const dadosHospedagem = lerDadosHospedagemFormOc();
     const regimeFinanceiro = document.getElementById('ocRegimeFinanceiro')?.value || 'Com Custo';
     const semValorRegime = regimeFinanceiro === 'Garantia / Sem Custo' || regimeFinanceiro === 'Valor a Definir';
 
@@ -604,9 +768,10 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
         const itensMudaram = JSON.stringify(ordemAnterior.itens || []) !== JSON.stringify(itens);
         const parceiroMudou = String(ordemAnterior.parceiro_nome || '').trim() !== parceiroNome;
         const regimeMudou = String(ordemAnterior.regime_financeiro || 'Com Custo') !== regimeFinanceiro;
+        const hospMudou = JSON.stringify(ordemAnterior.dados_hospedagem || null) !== JSON.stringify(dadosHospedagem || null);
         const jaTinhaAssinatura = Boolean(ordemAnterior.solicitante_assinado_em || ordemAnterior.supervisor_assinado_em || ordemAnterior.coordenador_assinado_em || ordemAnterior.gerente_assinado_em);
 
-        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou || regimeMudou)) {
+        if (jaTinhaAssinatura && (valorMudou || itensMudaram || parceiroMudou || regimeMudou || hospMudou)) {
             invalidouAssinaturas = true;
             statusFinal = 'Rascunho';
         } else if (ordemAnterior.status === 'Reprovada') {
@@ -657,6 +822,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
             placa_equipamento: document.getElementById('ocPlaca').value.trim() || null,
             numero_os: document.getElementById('ocNumeroOs').value.trim() || null,
             local_entrega: document.getElementById('ocLocalEntrega').value.trim() || null,
+            dados_hospedagem: dadosHospedagem,
 
             supervisor_destino_id: supervisorDestinoId,
             supervisor_destino_nome: supervisorDestinoNome,
@@ -716,7 +882,7 @@ window.salvarOrdemCompra = async function (event, assinarAposSalvar = false) {
                     .eq('documento_tipo', 'ORDEM_COMPRA')
                     .eq('documento_id', String(id))
                     .eq('status', 'PENDENTE');
-                notificarOc('Itens/valores alterados: a ordem voltou para Rascunho e exigirá novas assinaturas digitais.', 'warning');
+                notificarOc('Dados/valores alterados: a ordem voltou para Rascunho e exigirá novas assinaturas digitais.', 'warning');
             } else if (!assinarAposSalvar) {
                 notificarOc('Ordem atualizada com sucesso!', 'success');
             }

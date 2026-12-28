@@ -112,6 +112,15 @@
         background: rgba(14, 165, 233, 0.16);
         border-color: #38bdf8;
     }
+    .oc-btn-outline-emerald {
+        background: rgba(16, 185, 129, 0.1);
+        border-color: rgba(52, 211, 153, 0.38);
+        color: #34d399;
+    }
+    .oc-btn-outline-emerald:hover {
+        background: rgba(16, 185, 129, 0.2);
+        border-color: #34d399;
+    }
     .oc-btn-primary {
         background: #0284c7;
         color: #ffffff;
@@ -521,6 +530,26 @@
         flex-direction: column;
         gap: 12px;
     }
+    .oc-section-hosp {
+        background: linear-gradient(180deg, rgba(6, 78, 59, 0.18) 0%, rgba(10, 17, 32, 0.96) 100%);
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+    .oc-section-hosp .oc-section-title {
+        color: #34d399;
+    }
+    .oc-hosp-calc-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: rgba(2, 6, 23, 0.65);
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        border-radius: 9px;
+        padding: 9px 12px;
+        font-size: 12px;
+        color: #cbd5e1;
+    }
     .oc-section-title {
         font-size: 11px;
         font-weight: 700;
@@ -867,7 +896,7 @@
                     </span>
                 </div>
                 <p class="oc-header-sub">
-                    Solicitações de compra de materiais, serviços contratados de terceiros e serviços prestados externos.
+                    Solicitações de compra de materiais, serviços contratados de terceiros, serviços prestados externos e hospedagem/alimentação de campo.
                 </p>
             </div>
         </div>
@@ -957,7 +986,7 @@
                 onfocus="this.removeAttribute('readonly')"
                 onblur="this.setAttribute('readonly', 'readonly')"
                 oninput="filtrarOrdensCompra()"
-                placeholder="Buscar por Nº ordem, fornecedor/cliente, solicitante, placa, OS, CC ou NF..."
+                placeholder="Buscar por Nº ordem, fornecedor/hotel, solicitante, placa, OS, CC ou NF..."
                 class="oc-input oc-search-input"
                 autocomplete="new-password"
                 autocorrect="off"
@@ -970,6 +999,7 @@
             <option value="Ordem de Compra">Ordem de Compra</option>
             <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
             <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
+            <option value="Hospedagem / Alimentação">Hospedagem / Alimentação</option>
         </select>
 
         <select id="filtroOcStatus" onchange="filtrarOrdensCompra()" class="oc-select">
@@ -1024,7 +1054,7 @@
                         <th>Tipo</th>
                         <th>Fornecedor / Cliente</th>
                         <th>Solicitante</th>
-                        <th>Aplicação (CC / Placa / OS)</th>
+                        <th>Aplicação (CC / Placa / OS / Equipe)</th>
                         <th>Emissão / Previsão</th>
                         <th style="text-align: right;">Valor Total</th>
                         <th style="text-align: center;">Status</th>
@@ -1092,6 +1122,7 @@
                                 <option value="Ordem de Compra">Ordem de Compra (Materiais)</option>
                                 <option value="Serviço Contratado">Serviço Contratado (Terceiros)</option>
                                 <option value="Serviço Prestado">Serviço Prestado (Externo)</option>
+                                <option value="Hospedagem / Alimentação">Hospedagem / Alimentação (Equipe de Campo)</option>
                             </select>
                         </div>
                         <div class="oc-field">
@@ -1191,7 +1222,7 @@
                             <input type="text" id="ocCentroCusto" placeholder="Ex: Manutenção, Frota, Adm..." class="oc-input">
                         </div>
                         <div class="oc-field">
-                            <label>Placa / Equipamento</label>
+                            <label id="lblOcPlaca">Placa / Equipamento</label>
                             <input type="text" id="ocPlaca" placeholder="Ex: ABC-1D23 / Grua 04" class="oc-input">
                         </div>
                         <div class="oc-field">
@@ -1199,9 +1230,81 @@
                             <input type="text" id="ocNumeroOs" placeholder="Opcional (Ex: OS-1042)" class="oc-input">
                         </div>
                         <div class="oc-field">
-                            <label>Local de Entrega / Execução</label>
+                            <label id="lblOcLocalEntrega">Local de Entrega / Execução</label>
                             <input type="text" id="ocLocalEntrega" placeholder="Ex: Oficina Eunápolis / Campo" class="oc-input">
                         </div>
+                    </div>
+                </div>
+
+                <!-- 2B. DETALHES DE HOSPEDAGEM & ALIMENTAÇÃO (EXIBIDO APENAS QUANDO TIPO = Hospedagem / Alimentação) -->
+                <div id="ocSecaoHospedagem" class="oc-section oc-section-hosp" style="display: none;">
+                    <div class="oc-section-title">
+                        <span><i class="fas fa-hotel" style="margin-right: 6px;"></i> Detalhes de Hospedagem &amp; Alimentação (Equipe de Campo)</span>
+                        <span style="font-size: 10.5px; color: #94a3b8; text-transform: none; font-weight: 500;">
+                            Registrado no mesmo protocolo e protegido pela assinatura digital
+                        </span>
+                    </div>
+
+                    <div class="oc-grid-3">
+                        <div class="oc-field">
+                            <label>Modalidade / Regime *</label>
+                            <select id="ocHospModalidade" class="oc-select" onchange="atualizarResumoHospedagemOc()">
+                                <option value="Hospedagem + Café da Manhã">Hospedagem + Café da Manhã</option>
+                                <option value="Somente Hospedagem">Somente Hospedagem</option>
+                                <option value="Meia Pensão (Café + 1 Refeição)">Meia Pensão (Café + 1 Refeição)</option>
+                                <option value="Pensão Completa (Café + Almoço + Janta)">Pensão Completa (Café + Almoço + Janta)</option>
+                                <option value="Somente Alimentação (Marmitas / Refeições)">Somente Alimentação (Marmitas / Refeições)</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Acomodação / Tipo de Quarto</label>
+                            <select id="ocHospTipoQuarto" class="oc-select">
+                                <option value="Misto (Conforme disponibilidade)">Misto (Conforme disponibilidade)</option>
+                                <option value="Individual">Individual</option>
+                                <option value="Duplo">Duplo</option>
+                                <option value="Triplo">Triplo</option>
+                                <option value="Quádruplo / Alojamento">Quádruplo / Alojamento</option>
+                                <option value="Não se aplica (Somente Alimentação)">Não se aplica (Somente Alimentação)</option>
+                            </select>
+                        </div>
+                        <div class="oc-field">
+                            <label>Frente / Fazenda / Obra</label>
+                            <input type="text" id="ocHospFrenteFazenda" placeholder="Ex: Fazenda Santa Rita / Frente Grua 02" class="oc-input">
+                        </div>
+                    </div>
+
+                    <div class="oc-grid-4">
+                        <div class="oc-field">
+                            <label>Data Início (Check-in)</label>
+                            <input type="date" id="ocHospCheckin" class="oc-input" onchange="calcularDiasHospedagemOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Data Fim (Check-out)</label>
+                            <input type="date" id="ocHospCheckout" class="oc-input" onchange="calcularDiasHospedagemOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Qtd. de Dias *</label>
+                            <input type="number" id="ocHospQtdDias" min="1" step="1" placeholder="Ex: 22" class="oc-input" oninput="atualizarResumoHospedagemOc()">
+                        </div>
+                        <div class="oc-field">
+                            <label>Qtd. de Pessoas *</label>
+                            <input type="number" id="ocHospQtdPessoas" min="1" step="1" placeholder="Ex: 6" class="oc-input" oninput="atualizarResumoHospedagemOc()">
+                        </div>
+                    </div>
+
+                    <div class="oc-hosp-calc-bar">
+                        <div id="ocHospResumoCalculo">
+                            <i class="fas fa-calculator" style="color: #34d399; margin-right: 6px;"></i>
+                            Informe <strong>Qtd. de Dias</strong> e <strong>Qtd. de Pessoas</strong> para calcular o total de diárias/refeições.
+                        </div>
+                        <button type="button" onclick="lancarHospedagemNosItensOc()" class="oc-btn oc-btn-outline-emerald" style="height: 30px; padding: 0 11px; font-size: 11.5px;">
+                            <i class="fas fa-magic"></i> Lançar nos Itens (Pessoas × Dias)
+                        </button>
+                    </div>
+
+                    <div class="oc-field">
+                        <label>Relação de Colaboradores / Equipe (Opcional)</label>
+                        <textarea id="ocHospColaboradores" rows="2" placeholder="Ex: João Silva, Carlos Souza, Marcos Oliveira... (ajuda na conferência da fatura do hotel/restaurante)" class="oc-input"></textarea>
                     </div>
                 </div>
 
@@ -1235,7 +1338,7 @@
                             <thead>
                                 <tr>
                                     <th style="min-width: 240px;">Descrição do Produto / Serviço *</th>
-                                    <th style="width: 85px;">Unid.</th>
+                                    <th style="width: 95px;">Unid.</th>
                                     <th style="width: 95px;">Qtd.</th>
                                     <th style="width: 130px;">Vlr. Unit. (R$)</th>
                                     <th style="width: 125px; text-align: right;">Subtotal</th>
@@ -1317,7 +1420,7 @@
 
                     <div class="oc-field">
                         <label>Observações / Escopo Técnico / Garantia</label>
-                        <textarea id="ocObservacoes" rows="3" placeholder="Detalhes do serviço, especificações técnicas, prazos, garantia ou instruções para entrega..." class="oc-input"></textarea>
+                        <textarea id="ocObservacoes" rows="3" placeholder="Detalhes do serviço, especificações técnicas, prazos, garantia ou instruções para entrega/estadia..." class="oc-input"></textarea>
                     </div>
                 </div>
             </div>

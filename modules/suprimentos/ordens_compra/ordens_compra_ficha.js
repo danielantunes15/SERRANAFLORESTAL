@@ -1,5 +1,14 @@
 // ==================== modules/suprimentos/ordens_compra/ordens_compra_ficha.js ====================
-// FICHA EXECUTIVA: Visualização da Ordem, Alteração Rápida de Previsão/Status e Impressão / PDF
+// FICHA EXECUTIVA: Visualização da Ordem, Hospedagem/Alimentação, Alteração Rápida de Previsão/Status e Impressão / PDF
+
+function lerDadosHospFichaOc(oc) {
+    if (typeof obterDadosHospedagemOc === 'function') return obterDadosHospedagemOc(oc);
+    if (!oc || !oc.dados_hospedagem) return null;
+    if (typeof oc.dados_hospedagem === 'string') {
+        try { return JSON.parse(oc.dados_hospedagem); } catch (e) { return null; }
+    }
+    return typeof oc.dados_hospedagem === 'object' ? oc.dados_hospedagem : null;
+}
 
 window.abrirFichaOc = async function (id) {
     const client = getSupabaseOc();
@@ -81,6 +90,38 @@ window.abrirFichaOc = async function (id) {
         </tr>
     `).join('');
 
+    const h = lerDadosHospFichaOc(oc);
+    let blocoHospedagemHtml = '';
+    if (h) {
+        const periodoHosp = (h.data_checkin || h.data_checkout)
+            ? `${formatarDataBrOc(h.data_checkin)} a ${formatarDataBrOc(h.data_checkout)}`
+            : '—';
+        const diasNum = Number(h.qtd_dias || 0);
+        const pessoasNum = Number(h.qtd_pessoas || 0);
+        const totalDiarias = h.total_diarias || (diasNum > 0 && pessoasNum > 0 ? diasNum * pessoasNum : 0);
+
+        blocoHospedagemHtml = `
+        <div class="oc-section oc-section-hosp">
+            <div class="oc-section-title">
+                <span><i class="fas fa-hotel" style="margin-right:6px;"></i> Detalhes de Hospedagem &amp; Alimentação (Equipe de Campo)</span>
+            </div>
+            <div class="oc-grid-4">
+                <div><div class="oc-ficha-lbl">Modalidade / Regime</div><div class="oc-ficha-val" style="font-weight:600; color:#34d399;">${escaparHtmlOc(h.modalidade || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Acomodação / Quarto</div><div class="oc-ficha-val">${escaparHtmlOc(h.tipo_quarto || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Frente / Fazenda / Obra</div><div class="oc-ficha-val">${escaparHtmlOc(h.frente_fazenda || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">Período (Check-in / Out)</div><div class="oc-ficha-val">${escaparHtmlOc(periodoHosp)}</div></div>
+                <div><div class="oc-ficha-lbl">Qtd. de Dias</div><div class="oc-ficha-val" style="font-weight:700;">${diasNum > 0 ? diasNum.toLocaleString('pt-BR') : '—'}</div></div>
+                <div><div class="oc-ficha-lbl">Qtd. de Pessoas</div><div class="oc-ficha-val" style="font-weight:700;">${pessoasNum > 0 ? pessoasNum.toLocaleString('pt-BR') : '—'}</div></div>
+                <div style="grid-column: span 2;"><div class="oc-ficha-lbl">Total Calculado (Pessoas × Dias)</div><div class="oc-ficha-val" style="font-weight:700; color:#34d399;">${totalDiarias > 0 ? `${totalDiarias.toLocaleString('pt-BR')} diárias/refeições` : '—'}</div></div>
+            </div>
+            ${h.colaboradores ? `
+                <div style="border-top:1px solid rgba(16,185,129,0.22); padding-top:8px;">
+                    <div class="oc-ficha-lbl">Relação de Colaboradores / Equipe</div>
+                    <div class="oc-ficha-val" style="white-space:pre-line; color:#cbd5e1;">${escaparHtmlOc(h.colaboradores)}</div>
+                </div>` : ''}
+        </div>`;
+    }
+
     const blocoAnexosHtml = (oc.anexo_cotacao_url || oc.anexo_nf_url) ? `
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-paperclip" style="margin-right:6px;"></i> Documentos Anexados</span></div>
@@ -132,15 +173,17 @@ window.abrirFichaOc = async function (id) {
             <div class="oc-section-title"><span><i class="fas fa-truck" style="margin-right:6px;"></i> 2. Aplicação & Condições Financeiras</span></div>
             <div class="oc-grid-4">
                 <div><div class="oc-ficha-lbl">Centro de Custo</div><div class="oc-ficha-val">${escaparHtmlOc(oc.centro_custo || '—')}</div></div>
-                <div><div class="oc-ficha-lbl">Placa / Equipamento</div><div class="oc-ficha-val">${escaparHtmlOc(oc.placa_equipamento || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">${h ? 'Placa / Veículo Equipe' : 'Placa / Equipamento'}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.placa_equipamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Nº OS Vinculada</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_os || '—')}</div></div>
-                <div><div class="oc-ficha-lbl">Local Entrega / Execução</div><div class="oc-ficha-val">${escaparHtmlOc(oc.local_entrega || '—')}</div></div>
+                <div><div class="oc-ficha-lbl">${h ? 'Cidade / Local Estadia' : 'Local Entrega / Execução'}</div><div class="oc-ficha-val">${escaparHtmlOc(oc.local_entrega || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Forma de Pagamento</div><div class="oc-ficha-val">${escaparHtmlOc(oc.forma_pagamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Condição / Prazo</div><div class="oc-ficha-val">${escaparHtmlOc(oc.condicao_pagamento || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Nº Nota Fiscal</div><div class="oc-ficha-val">${escaparHtmlOc(oc.numero_nf || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Aprovado Por</div><div class="oc-ficha-val">${escaparHtmlOc(oc.aprovado_por || '—')}</div></div>
             </div>
         </div>
+
+        ${blocoHospedagemHtml}
 
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-list" style="margin-right:6px;"></i> 3. Itens e Serviços (${itens.length})</span></div>
@@ -326,6 +369,57 @@ window.imprimirFichaOc = async function () {
     const val = (v) => (v && String(v).trim()) ? escaparHtmlOc(v) : '—';
     const dataGeracao = new Date().toLocaleString('pt-BR');
     const logoUrl = new URL('assets/logo.png', window.location.href).href;
+
+    const h = lerDadosHospFichaOc(oc);
+    let secaoHospedagemPrintHtml = '';
+    if (h) {
+        const periodoHosp = (h.data_checkin || h.data_checkout)
+            ? `${formatarDataBrOc(h.data_checkin)} a ${formatarDataBrOc(h.data_checkout)}`
+            : '—';
+        const diasNum = Number(h.qtd_dias || 0);
+        const pessoasNum = Number(h.qtd_pessoas || 0);
+        const totalDiarias = h.total_diarias || (diasNum > 0 && pessoasNum > 0 ? diasNum * pessoasNum : 0);
+
+        secaoHospedagemPrintHtml = `
+        <div class="sec">
+            <div class="sec-head">Detalhes de Hospedagem &amp; Alimentação (Equipe de Campo)</div>
+            <div class="kv-grid-4">
+                <div class="kv-cell">
+                    <div class="kv-lbl">Modalidade / Regime</div>
+                    <div class="kv-val">${val(h.modalidade)}</div>
+                </div>
+                <div class="kv-cell">
+                    <div class="kv-lbl">Acomodação / Quarto</div>
+                    <div class="kv-val">${val(h.tipo_quarto)}</div>
+                </div>
+                <div class="kv-cell">
+                    <div class="kv-lbl">Frente / Fazenda / Obra</div>
+                    <div class="kv-val">${val(h.frente_fazenda)}</div>
+                </div>
+                <div class="kv-cell">
+                    <div class="kv-lbl">Período (Check-in / Out)</div>
+                    <div class="kv-val">${escaparHtmlOc(periodoHosp)}</div>
+                </div>
+                <div class="kv-cell" style="${h.colaboradores ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Qtd. de Dias</div>
+                    <div class="kv-val">${diasNum > 0 ? diasNum.toLocaleString('pt-BR') : '—'}</div>
+                </div>
+                <div class="kv-cell" style="${h.colaboradores ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Qtd. de Pessoas</div>
+                    <div class="kv-val">${pessoasNum > 0 ? pessoasNum.toLocaleString('pt-BR') : '—'}</div>
+                </div>
+                <div class="kv-cell" style="grid-column: span 2; ${h.colaboradores ? '' : 'border-bottom: none;'}">
+                    <div class="kv-lbl">Total Calculado (Pessoas × Dias)</div>
+                    <div class="kv-val">${totalDiarias > 0 ? `${totalDiarias.toLocaleString('pt-BR')} diárias/refeições` : '—'}</div>
+                </div>
+                ${h.colaboradores ? `
+                <div class="kv-cell" style="grid-column: span 4; border-bottom: none;">
+                    <div class="kv-lbl">Relação de Colaboradores / Equipe</div>
+                    <div class="kv-val" style="white-space: pre-line; font-weight: 500;">${escaparHtmlOc(h.colaboradores)}</div>
+                </div>` : ''}
+            </div>
+        </div>`;
+    }
 
     const linhas = itens.map((it, i) => `
         <tr>
@@ -665,7 +759,7 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-val">${val(oc.centro_custo)}</div>
             </div>
             <div class="kv-cell">
-                <div class="kv-lbl">Placa / Equipamento</div>
+                <div class="kv-lbl">${h ? 'Placa / Veículo Equipe' : 'Placa / Equipamento'}</div>
                 <div class="kv-val">${val(oc.placa_equipamento)}</div>
             </div>
             <div class="kv-cell">
@@ -677,7 +771,7 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-val">${val(oc.numero_nf)}</div>
             </div>
             <div class="kv-cell" style="grid-column: span 2; border-bottom: none;">
-                <div class="kv-lbl">Local de Entrega / Execução</div>
+                <div class="kv-lbl">${h ? 'Cidade / Local da Estadia' : 'Local de Entrega / Execução'}</div>
                 <div class="kv-val">${val(oc.local_entrega)}</div>
             </div>
             <div class="kv-cell" style="border-bottom: none;">
@@ -690,6 +784,8 @@ window.imprimirFichaOc = async function () {
             </div>
         </div>
     </div>
+
+    ${secaoHospedagemPrintHtml}
 
     <div class="sec">
         <div class="sec-head">3. Discriminação dos Itens / Serviços</div>
