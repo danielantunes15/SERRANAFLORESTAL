@@ -313,6 +313,7 @@ window.processarImportacaoBracell = async function(input) {
                             cte: row['CTE'] ? String(row['CTE']).trim() : null,
                             chave_acesso: null,
                             valor_cte: window.parseNumero(row['VALOR CTE']),
+                            centro_florestal: row['CENTRO FLORESTAL'] ? window.sanitizeString(row['CENTRO FLORESTAL']) : null,
                             
                             filial_id: 5,
                             chave_unica: `BRACELL_${chaveUnica}`
@@ -603,6 +604,7 @@ function parseSheetToData(sheet) {
     const transpKey = findKey(['transportadora', 'nome da transportadora']);
     const placaKey = findKey(['placa do cavalo', 'placa cavalo', 'placa']);
     const upKey = findKey(['up', 'u.p', 'u.p.', 'unidade de producao', 'unidade de produção', 'código up', 'codigo up']);
+    const centroFlorestalKey = findKey(['centro florestal', 'centro_florestal', 'centro flor', 'centro fl']);
     
     const pesoLiqKey = findKey(isLinhares ? ['líquido', 'liquido'] : ['peso liquido', 'peso líquido', 'peso_liquido']); 
     const pesoBrutoKey = findKey(isLinhares ? ['peso entr'] : ['Peso na Entrada', 'peso na entrada', 'peso bruto', 'pbtc']); 
@@ -710,6 +712,7 @@ function parseSheetToData(sheet) {
             
             grua: window.sanitizeString(getValue(gruaKey) || "-"),
             up: window.sanitizeString(getValue(upKey) || "-"),
+            centro_florestal: window.sanitizeString(getValue(centroFlorestalKey)),
             distanciaAsfalto: parserNum(getValue(distAsfaltoKey)),
             distanciaTerra: parserNum(getValue(distTerraKey)),
             
@@ -1028,6 +1031,7 @@ window.processarImportacaoVeracel = async function(input) {
                     projeto: row['Nom Projeto'] ? window.sanitizeString(row['Nom Projeto']) : null,
                     talhao: row['Cd Talhao'] ? window.sanitizeString(row['Cd Talhao']) : null,
                     grua: row['Dcr Equipamento'] ? window.sanitizeString(row['Dcr Equipamento']) : null,
+                    centro_florestal: row['Centro Florestal'] ? window.sanitizeString(row['Centro Florestal']) : null,
                     
                     filial_id: 6,
                     chave_unica: chaveUnica

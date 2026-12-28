@@ -35,6 +35,9 @@
             <button onclick="document.getElementById('inputArquivoQdp').click()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl border border-sky-500 transition-all shadow-md flex items-center gap-2 text-xs cursor-pointer">
                 <i class="fas fa-file-upload"></i> Importar QDP
             </button>
+            <button id="btnRelatorio2205Qdp" onclick="abrirModalRelatorio2205Qdp('TODOS')" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl border border-sky-400 transition-all shadow-md flex items-center gap-2 text-xs hidden cursor-pointer">
+                <i class="fas fa-file-invoice"></i> Relatório NF (Centro 2205) <span id="badgeQtd2205Header" class="bg-slate-900 px-1.5 py-0.5 rounded text-[10px] font-mono text-sky-300">0</span>
+            </button>
             <button id="btnResumoEmailQdp" onclick="abrirModalResumoEmailQdp()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl border border-indigo-500 transition-all shadow-md flex items-center gap-2 text-xs hidden cursor-pointer">
                 <i class="fas fa-envelope-open-text"></i> Resumo Executivo (E-mail / Tabela)
             </button>
@@ -107,6 +110,60 @@
                 <p class="text-[11px] font-mono text-amber-300/80" id="sub-divergentes">Distância, Tarifa, Reajuste ou Vol</p>
             </div>
             
+        </div>
+
+        <!-- PAINEL À PARTE: REGIME ESPECIAL CENTRO FLORESTAL 2205 (MUCURI - EMISSÃO DE NF) -->
+        <div id="bannerRegime2205Qdp" class="hidden bg-slate-900/90 border border-sky-500/40 rounded-2xl p-4 shadow-lg space-y-4">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 border-b border-slate-700/50 pb-3">
+                <div class="flex items-start gap-3">
+                    <div class="bg-sky-500/10 border border-sky-500/40 text-sky-400 p-2.5 rounded-xl">
+                        <i class="fas fa-file-invoice text-xl"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold text-sky-300 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                            Relatório à Parte — Centro Florestal 2205 (Regime Emissão de NF)
+                            <span class="bg-sky-500/10 text-sky-300 border border-sky-500/40 px-2 py-0.5 rounded text-[10px] font-mono">FORA DA DIFERENÇA DO QDP</span>
+                        </h4>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Viagens do mesmo período do QDP segregadas automaticamente por pertencerem ao código <strong class="text-white">2205</strong>. Clique em qualquer card para abrir a lista filtrada.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="abrirModalRelatorio2205Qdp('FALTA_NF')" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-2 cursor-pointer transition-all">
+                        <i class="fas fa-clock"></i> Só Falta Emitir NF
+                    </button>
+                    <button onclick="abrirModalRelatorio2205Qdp('TODOS')" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 shadow cursor-pointer transition-all">
+                        <i class="fas fa-list-alt"></i> Abrir Relatório (2205)
+                    </button>
+                    <button onclick="exportarRelatorio2205ParaExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 shadow cursor-pointer transition-all">
+                        <i class="fas fa-file-excel"></i> Exportar Excel NF (2205)
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div onclick="abrirModalRelatorio2205Qdp('TODOS')" class="bg-slate-800/60 hover:bg-slate-800 border border-slate-700/50 rounded-xl p-3 cursor-pointer transition-all">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Centro 2205 (Período)</p>
+                    <h4 id="banner2205ValSgc" class="text-base font-black text-white font-mono mt-1">R$ 0,00</h4>
+                    <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="banner2205Qtd">0</span> viagens | <span id="banner2205Vol">0,00 m³</span></p>
+                </div>
+                <div onclick="abrirModalRelatorio2205Qdp('FALTA_NF')" class="bg-slate-800/60 hover:bg-slate-800 border border-amber-500/40 rounded-xl p-3 cursor-pointer transition-all">
+                    <p class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">A Receber / Falta Emitir NF</p>
+                    <h4 id="banner2205FaltaVal" class="text-base font-black text-amber-400 font-mono mt-1">R$ 0,00</h4>
+                    <p class="text-[10px] font-mono text-amber-300/80 mt-0.5"><span id="banner2205FaltaQtd">0</span> viagens | <span id="banner2205FaltaVol">0,00 m³</span></p>
+                </div>
+                <div onclick="abrirModalRelatorio2205Qdp('NO_QDP')" class="bg-slate-800/60 hover:bg-slate-800 border border-sky-500/30 rounded-xl p-3 cursor-pointer transition-all">
+                    <p class="text-[10px] font-bold text-sky-300 uppercase tracking-wider">Já Consta no QDP (2205)</p>
+                    <h4 id="banner2205QdpVal" class="text-base font-black text-sky-400 font-mono mt-1">R$ 0,00</h4>
+                    <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="banner2205QdpQtd">0</span> viagens | <span id="banner2205QdpVol">0,00 m³</span></p>
+                </div>
+                <div onclick="abrirModalRelatorio2205Qdp('NF_SGC')" class="bg-slate-800/60 hover:bg-slate-800 border border-emerald-500/30 rounded-xl p-3 cursor-pointer transition-all">
+                    <p class="text-[10px] font-bold text-emerald-300 uppercase tracking-wider">Com NF / CT-e no SGC</p>
+                    <h4 id="banner2205DocVal" class="text-base font-black text-emerald-400 font-mono mt-1">R$ 0,00</h4>
+                    <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="banner2205DocQtd">0</span> viagens | <span id="banner2205DocVol">0,00 m³</span></p>
+                </div>
+            </div>
         </div>
 
         <!-- RESUMO FINANCEIRO PRINCIPAL -->
@@ -280,6 +337,143 @@
             </div>
         </div>
     </section>
+
+    <!-- MODAL RELATÓRIO À PARTE: CENTRO FLORESTAL 2205 (MUCURI - EMISSÃO DE NF) -->
+    <div id="modalRelatorio2205Qdp" class="fixed inset-0 z-[9998] bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-sky-500/40 rounded-2xl max-w-6xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center flex-wrap gap-2">
+                <div>
+                    <h3 class="text-white font-bold text-base flex items-center gap-2">
+                        <i class="fas fa-file-invoice text-sky-400"></i> Relatório à Parte — Centro Florestal 2205 (Regime Emissão de NF)
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Período do QDP: <strong id="modal2205Periodo" class="text-sky-300 font-mono">-</strong> • Valores fora da conta de diferença do QDP-DIF</p>
+                </div>
+                <button onclick="fecharModalRelatorio2205Qdp()" class="text-slate-400 hover:text-white text-xl font-bold px-2 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
+                <!-- Alerta de viagens sem tarifa -->
+                <div id="modal2205AlertaSemTarifa" class="hidden bg-rose-500/20 border border-rose-500/40 text-rose-300 rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center gap-2">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span id="modal2205AlertaSemTarifaTxt">Atenção: existem viagens sem tarifa vinculada no Tarifador (aparecendo com R$ 0,00).</span>
+                </div>
+
+                <!-- Cards KPIs 2205 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div onclick="filtrarStatusModal2205('TODOS')" class="bg-slate-800/70 hover:bg-slate-800 border border-slate-600/40 rounded-xl p-3.5 cursor-pointer transition-all">
+                        <p class="text-[10px] font-bold text-slate-300 uppercase">Total Centro 2205</p>
+                        <p id="modal2205TotalValor" class="text-xl font-black text-white font-mono mt-1">R$ 0,00</p>
+                        <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="modal2205TotalViagens">0</span> viagens | <span id="modal2205TotalVol">0,00 m³</span></p>
+                    </div>
+                    <div onclick="filtrarStatusModal2205('FALTA_NF')" class="bg-slate-800/70 hover:bg-slate-800 border border-amber-500/40 rounded-xl p-3.5 cursor-pointer transition-all">
+                        <p class="text-[10px] font-bold text-amber-300 uppercase">A Receber (Falta Emitir NF)</p>
+                        <p id="modal2205FaltaValor" class="text-xl font-black text-amber-400 font-mono mt-1">R$ 0,00</p>
+                        <p class="text-[10px] font-mono text-amber-300/80 mt-0.5"><span id="modal2205FaltaViagens">0</span> viagens | <span id="modal2205FaltaVol">0,00 m³</span></p>
+                    </div>
+                    <div onclick="filtrarStatusModal2205('NO_QDP')" class="bg-slate-800/70 hover:bg-slate-800 border border-sky-500/30 rounded-xl p-3.5 cursor-pointer transition-all">
+                        <p class="text-[10px] font-bold text-sky-300 uppercase">Já Consta no QDP</p>
+                        <p id="modal2205QdpValor" class="text-xl font-black text-sky-400 font-mono mt-1">R$ 0,00</p>
+                        <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="modal2205QdpViagens">0</span> viagens | <span id="modal2205QdpVol">0,00 m³</span></p>
+                    </div>
+                    <div onclick="filtrarStatusModal2205('NF_SGC')" class="bg-slate-800/70 hover:bg-slate-800 border border-emerald-500/30 rounded-xl p-3.5 cursor-pointer transition-all">
+                        <p class="text-[10px] font-bold text-emerald-300 uppercase">Com NF / CT-e no SGC</p>
+                        <p id="modal2205DocValor" class="text-xl font-black text-emerald-400 font-mono mt-1">R$ 0,00</p>
+                        <p class="text-[10px] font-mono text-slate-400 mt-0.5"><span id="modal2205DocViagens">0</span> viagens | <span id="modal2205DocVol">0,00 m³</span></p>
+                    </div>
+                </div>
+
+                <!-- Abas internas e filtros -->
+                <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex flex-wrap items-end justify-between gap-3">
+                    <div class="flex flex-wrap items-end gap-3">
+                        <div class="flex items-center gap-1.5">
+                            <button id="aba2205Btn-VIAGENS" onclick="alternarAbaModal2205('VIAGENS')" class="bg-sky-600 text-white font-bold px-3 py-1.5 rounded text-xs cursor-pointer transition-all">
+                                <i class="fas fa-truck mr-1"></i> Viagens
+                            </button>
+                            <button id="aba2205Btn-UPS" onclick="alternarAbaModal2205('UPS')" class="bg-slate-900 text-slate-300 border border-slate-600 font-bold px-3 py-1.5 rounded text-xs cursor-pointer transition-all">
+                                <i class="fas fa-map-marker-alt mr-1"></i> Resumo por UP
+                            </button>
+                        </div>
+
+                        <div class="flex flex-col min-w-[190px]">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Situação NF</label>
+                            <select id="filtroStatus2205Qdp" onchange="renderizarModal2205()" class="bg-slate-900 border border-slate-600 rounded px-2.5 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500 cursor-pointer">
+                                <option value="TODOS">Todas as Viagens (2205)</option>
+                                <option value="FALTA_NF">A Receber / Falta Emitir NF</option>
+                                <option value="NO_QDP">Já Consta no QDP</option>
+                                <option value="NF_SGC">Com NF / CT-e no SGC</option>
+                            </select>
+                        </div>
+
+                        <div class="flex flex-col min-w-[140px]">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">UP / Projeto</label>
+                            <select id="filtroUp2205Qdp" onchange="renderizarModal2205()" class="bg-slate-900 border border-slate-600 rounded px-2.5 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500 cursor-pointer">
+                                <option value="">Todas as UPs</option>
+                            </select>
+                        </div>
+
+                        <div class="flex flex-col min-w-[180px]">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Buscar</label>
+                            <input type="text" id="inputBusca2205Qdp" oninput="renderizarModal2205()" placeholder="Movimento, placa ou UP..." class="bg-slate-900 border border-slate-600 rounded px-2.5 py-1.5 text-white text-xs font-bold outline-none focus:border-sky-500">
+                        </div>
+                    </div>
+                    <span id="contadorLinhas2205Qdp" class="text-xs font-mono text-slate-300 bg-slate-900 px-3 py-1.5 rounded border border-slate-700">0 registros</span>
+                </div>
+
+                <!-- Aba: Viagens detalhadas -->
+                <div id="aba2205Pane-VIAGENS" class="overflow-x-auto max-h-[380px] overflow-y-auto custom-scrollbar border border-slate-700/60 rounded-xl">
+                    <table class="min-w-full text-xs text-left border-collapse">
+                        <thead class="bg-slate-950 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                            <tr class="divide-x divide-slate-800">
+                                <th class="px-3 py-2.5 text-center">Status NF</th>
+                                <th class="px-3 py-2.5 text-center">Nº Movimento</th>
+                                <th class="px-3 py-2.5 text-center">Data</th>
+                                <th class="px-3 py-2.5 text-center">Placa</th>
+                                <th class="px-3 py-2.5 text-center">UP</th>
+                                <th class="px-3 py-2.5 text-center">Doc. Fiscal / NF</th>
+                                <th class="px-3 py-2.5 text-center">Volume (m³)</th>
+                                <th class="px-3 py-2.5 text-center">Asf / Ter (km)</th>
+                                <th class="px-3 py-2.5 text-center text-emerald-400">Tarifa SGC</th>
+                                <th class="px-3 py-2.5 text-center text-emerald-400">Valor a Receber (SGC)</th>
+                                <th class="px-3 py-2.5 text-center text-sky-300">Valor QDP (Cond. / Líq.)</th>
+                                <th class="px-3 py-2.5 text-center">Origem</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyRelatorio2205Qdp" class="divide-y divide-slate-800/80 text-slate-300"></tbody>
+                    </table>
+                </div>
+
+                <!-- Aba: Resumo por UP -->
+                <div id="aba2205Pane-UPS" class="hidden overflow-x-auto max-h-[380px] overflow-y-auto custom-scrollbar border border-slate-700/60 rounded-xl">
+                    <table class="min-w-full text-xs text-left border-collapse">
+                        <thead class="bg-slate-950 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-700 sticky top-0 z-10">
+                            <tr class="divide-x divide-slate-800">
+                                <th class="px-3 py-2.5 text-center">UP / Projeto</th>
+                                <th class="px-3 py-2.5 text-center">Total Viagens</th>
+                                <th class="px-3 py-2.5 text-center">Volume (m³)</th>
+                                <th class="px-3 py-2.5 text-center text-amber-300">Falta Emitir NF (Qtd / R$)</th>
+                                <th class="px-3 py-2.5 text-center text-sky-300">Já no QDP (Qtd / R$)</th>
+                                <th class="px-3 py-2.5 text-center text-emerald-300">NF/CT-e SGC (Qtd / R$)</th>
+                                <th class="px-3 py-2.5 text-center text-emerald-400">Valor Total SGC (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyResumoUps2205Qdp" class="divide-y divide-slate-800/80 text-slate-300"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-800/60 border-t border-slate-700 flex justify-end gap-3 flex-wrap">
+                <button onclick="fecharModalRelatorio2205Qdp()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">
+                    Fechar
+                </button>
+                <button onclick="copiarResumo2205Faturamento()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 shadow-lg cursor-pointer">
+                    <i class="fas fa-copy"></i> Copiar Resumo p/ Faturamento
+                </button>
+                <button onclick="exportarRelatorio2205ParaExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2 rounded-xl text-xs flex items-center gap-2 shadow-lg cursor-pointer">
+                    <i class="fas fa-file-excel"></i> Exportar Excel NF (Centro 2205)
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL DE RESUMO EXECUTIVO PARA E-MAIL -->
     <div id="modalResumoEmailQdp" class="fixed inset-0 z-[9998] bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
