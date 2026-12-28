@@ -1,0 +1,743 @@
+<style>
+    /* ==================== PAINEL DE SUPRIMENTOS (ERP DARK MODERNO) ==================== */
+    .sup-page {
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        color: #f1f5f9;
+        font-family: inherit;
+    }
+    .sup-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 18px 22px;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(11, 18, 33, 0.98) 100%);
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .sup-header-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .sup-header-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(14, 165, 233, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
+    .sup-header-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+    .sup-header-sub {
+        margin: 3px 0 0 0;
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+    .sup-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .sup-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.16s ease;
+        white-space: nowrap;
+    }
+    .sup-btn-ghost {
+        background: #0f172a;
+        border-color: #334155;
+        color: #cbd5e1;
+    }
+    .sup-btn-ghost:hover {
+        background: #1e293b;
+        color: #f8fafc;
+    }
+    .sup-btn-outline-sky {
+        background: rgba(14, 165, 233, 0.08);
+        border-color: rgba(56, 189, 248, 0.35);
+        color: #38bdf8;
+    }
+    .sup-btn-outline-sky:hover {
+        background: rgba(14, 165, 233, 0.18);
+    }
+    .sup-btn-primary {
+        background: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    }
+    .sup-btn-primary:hover {
+        background: #0ea5e9;
+    }
+    .sup-btn-save {
+        background: #0f766e;
+        color: #ffffff;
+    }
+    .sup-btn-save:hover {
+        background: #0d9488;
+    }
+
+    /* Abas */
+    .sup-tabs-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 8px 12px;
+    }
+    .sup-tabs-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .sup-tab-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .sup-tab-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.55);
+    }
+    .sup-tab-btn.ativo {
+        background: rgba(14, 165, 233, 0.14);
+        border-color: rgba(56, 189, 248, 0.38);
+        color: #38bdf8;
+    }
+
+    /* Inputs e Selects */
+    .sup-input,
+    .sup-select {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        background: #020617;
+        border: 1px solid #293548;
+        border-radius: 9px;
+        color: #f1f5f9;
+        font-size: 13px;
+        outline: none;
+    }
+    textarea.sup-input {
+        height: auto;
+        padding: 10px 12px;
+        resize: vertical;
+    }
+    .sup-select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 32px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        background-size: 14px;
+        cursor: pointer;
+    }
+    .sup-input:focus,
+    .sup-select:focus {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+    }
+
+    /* KPIs */
+    .sup-kpis-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+    .sup-kpi-card {
+        position: relative;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        overflow: hidden;
+    }
+    .sup-kpi-card::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 12px;
+        bottom: 12px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #38bdf8;
+    }
+    .sup-kpi-card.kpi-emerald::before { background: #10b981; }
+    .sup-kpi-card.kpi-amber::before { background: #fbbf24; }
+    .sup-kpi-card.kpi-rose::before { background: #fb7185; }
+    .sup-kpi-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+    }
+    .sup-kpi-val {
+        font-size: 22px;
+        font-weight: 800;
+        color: #f8fafc;
+        margin-top: 4px;
+        font-variant-numeric: tabular-nums;
+    }
+    .sup-kpi-sub {
+        display: block;
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 4px;
+    }
+    .sup-kpi-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        flex-shrink: 0;
+    }
+
+    /* Cards Analíticos */
+    .sup-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+    .sup-card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .sup-card-title {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .sup-bar-row {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .sup-bar-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12.5px;
+        color: #e2e8f0;
+    }
+    .sup-bar-track {
+        width: 100%;
+        height: 8px;
+        background: #020617;
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid #1e293b;
+    }
+    .sup-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+
+    /* Toolbar e Tabela */
+    .sup-toolbar {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 13px;
+        padding: 12px 14px;
+        display: grid;
+        grid-template-columns: minmax(240px, 1.8fr) minmax(170px, 0.9fr) minmax(130px, 0.6fr) auto;
+        gap: 10px;
+        align-items: center;
+    }
+    .sup-table-card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        overflow: hidden;
+    }
+    .sup-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+    .sup-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+    }
+    .sup-table thead tr {
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+    }
+    .sup-table th {
+        padding: 12px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+        white-space: nowrap;
+    }
+    .sup-table tbody tr {
+        border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+    }
+    .sup-table tbody tr:last-child { border-bottom: none; }
+    .sup-table tbody tr:hover { background: rgba(30, 41, 59, 0.45); }
+    .sup-table td {
+        padding: 11px 14px;
+        font-size: 13px;
+        color: #e2e8f0;
+        vertical-align: middle;
+    }
+    .sup-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        background: #162033;
+        border: 1px solid #263449;
+        color: #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        cursor: pointer;
+        margin-left: 4px;
+    }
+    .sup-action-btn:hover { background: #1e293b; color: #f8fafc; }
+    .sup-action-btn.sky { color: #38bdf8; }
+    .sup-action-btn.emerald { color: #34d399; }
+    .sup-action-btn.rose { color: #fb7185; }
+
+    /* Modal */
+    .sup-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(2, 6, 23, 0.85);
+        backdrop-filter: blur(5px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+    .sup-modal-backdrop.aberto { display: flex; }
+    .sup-modal-box {
+        width: 100%;
+        max-width: 720px;
+        max-height: 92vh;
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 16px;
+        box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .sup-modal-header {
+        padding: 16px 22px;
+        background: #070d1a;
+        border-bottom: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .sup-modal-footer {
+        padding: 14px 22px;
+        background: #070d1a;
+        border-top: 1px solid #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+    .sup-field label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        color: #94a3b8;
+        margin-bottom: 5px;
+    }
+    .sup-combo-wrap { position: relative; width: 100%; }
+    .sup-combo-menu {
+        display: none;
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 90;
+        background: #0b1220;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        max-height: 220px;
+        overflow-y: auto;
+        padding: 4px;
+        box-shadow: 0 16px 32px rgba(0, 0, 0, 0.75);
+    }
+    .sup-combo-menu.aberto { display: block; }
+    .sup-combo-item {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 10px;
+        border: none;
+        background: transparent;
+        color: #f1f5f9;
+        text-align: left;
+        border-radius: 7px;
+        cursor: pointer;
+    }
+    .sup-combo-item:hover { background: rgba(14, 165, 233, 0.14); }
+
+    @media (max-width: 1100px) {
+        .sup-kpis-grid, .sup-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .sup-toolbar { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 720px) {
+        .sup-page { padding: 14px; }
+        .sup-kpis-grid, .sup-grid-2, .sup-toolbar { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="sup-page">
+    <!-- Cabeçalho -->
+    <div class="sup-header">
+        <div class="sup-header-left">
+            <div class="sup-header-icon">
+                <i class="fas fa-tachometer-alt"></i>
+            </div>
+            <div>
+                <h2 class="sup-header-title">Painel de Suprimentos</h2>
+                <p class="sup-header-sub">
+                    Monitoramento de ordens de pedido, saídas financeiras e tabela de serviços e preços por fornecedor.
+                </p>
+            </div>
+        </div>
+        <div class="sup-header-actions">
+            <button type="button" onclick="atualizarPainelSuprimentos()" class="sup-btn sup-btn-ghost">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+            <button type="button" onclick="navegarPara('suprimentos_fornecedores')" class="sup-btn sup-btn-ghost">
+                <i class="fas fa-address-book" style="color: #38bdf8;"></i> Fornecedores
+            </button>
+            <button type="button" onclick="navegarPara('suprimentos_ordens')" class="sup-btn sup-btn-outline-sky">
+                <i class="fas fa-file-invoice-dollar"></i> Ordens de Compra
+            </button>
+            <button type="button" onclick="abrirModalServicoFornecedor()" class="sup-btn sup-btn-primary">
+                <i class="fas fa-plus"></i> Cadastrar Serviço / Preço
+            </button>
+        </div>
+    </div>
+
+    <!-- Navegação por Abas -->
+    <div class="sup-tabs-bar">
+        <div class="sup-tabs-group">
+            <button type="button" id="tabBtnSupMonitor" onclick="alternarAbaSupPainel('monitoramento')" class="sup-tab-btn ativo">
+                <i class="fas fa-chart-pie"></i> Monitoramento (Pedidos &amp; Saídas)
+            </button>
+            <button type="button" id="tabBtnSupCatalogo" onclick="alternarAbaSupPainel('catalogo')" class="sup-tab-btn">
+                <i class="fas fa-tags"></i> Tabela de Serviços &amp; Preços
+                <span id="badgeQtdCatalogoSup" style="padding: 1px 7px; border-radius: 999px; font-size: 11px; background: #1e293b; color: #cbd5e1;">0</span>
+            </button>
+        </div>
+
+        <div id="wrapFiltroPeriodoSup" style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 12px; color: #94a3b8;">Período:</span>
+            <select id="filtroSupPainelPeriodo" onchange="carregarMonitoramentoSuprimentos()" class="sup-select" style="width: 170px; height: 34px; font-size: 12.5px;">
+                <option value="mes_atual" selected>Mês Atual</option>
+                <option value="30d">Últimos 30 dias</option>
+                <option value="90d">Últimos 90 dias</option>
+                <option value="ano">Ano Atual</option>
+                <option value="todos">Todo o Período</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- ABA 1: MONITORAMENTO -->
+    <div id="abaSupMonitoramento" style="display: flex; flex-direction: column; gap: 16px;">
+        <div class="sup-kpis-grid">
+            <div class="sup-kpi-card kpi-emerald">
+                <div>
+                    <span class="sup-kpi-label">Saídas Aprovadas / Concluídas</span>
+                    <div id="supKpiSaidasValor" class="sup-kpi-val" style="color: #34d399;">R$ 0,00</div>
+                    <span id="supKpiSaidasQtd" class="sup-kpi-sub">0 ordens no período</span>
+                </div>
+                <div class="sup-kpi-icon" style="background: rgba(16, 185, 129, 0.14); color: #34d399;">
+                    <i class="fas fa-wallet"></i>
+                </div>
+            </div>
+
+            <div class="sup-kpi-card">
+                <div>
+                    <span class="sup-kpi-label">Em Fluxo de Aprovação</span>
+                    <div id="supKpiPendentesValor" class="sup-kpi-val" style="color: #38bdf8;">R$ 0,00</div>
+                    <span id="supKpiPendentesQtd" class="sup-kpi-sub">0 aguardando aprovação/PIN</span>
+                </div>
+                <div class="sup-kpi-icon" style="background: rgba(56, 189, 248, 0.14); color: #38bdf8;">
+                    <i class="fas fa-hourglass-half"></i>
+                </div>
+            </div>
+
+            <div class="sup-kpi-card kpi-amber">
+                <div>
+                    <span class="sup-kpi-label">Total de Pedidos (Ativos)</span>
+                    <div id="supKpiTotalPedidos" class="sup-kpi-val" style="color: #fbbf24;">0</div>
+                    <span id="supKpiTicketMedio" class="sup-kpi-sub">Ticket médio: R$ 0,00</span>
+                </div>
+                <div class="sup-kpi-icon" style="background: rgba(251, 191, 36, 0.14); color: #fbbf24;">
+                    <i class="fas fa-shopping-cart"></i>
+                </div>
+            </div>
+
+            <div class="sup-kpi-card kpi-rose">
+                <div>
+                    <span class="sup-kpi-label">Ordens com Previsão Atrasada</span>
+                    <div id="supKpiAtrasadas" class="sup-kpi-val" style="color: #fb7185;">0</div>
+                    <span class="sup-kpi-sub">Atenção operacional</span>
+                </div>
+                <div class="sup-kpi-icon" style="background: rgba(244, 63, 94, 0.14); color: #fb7185;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="sup-grid-2">
+            <div class="sup-card">
+                <div class="sup-card-title">
+                    <span><i class="fas fa-layer-group" style="margin-right: 6px;"></i> Saídas por Tipo de Operação</span>
+                </div>
+                <div id="supGraficoTipos" style="display: flex; flex-direction: column; gap: 11px;">
+                    <div style="color: #64748b; font-size: 12.5px;">Carregando dados...</div>
+                </div>
+            </div>
+
+            <div class="sup-card">
+                <div class="sup-card-title">
+                    <span><i class="fas fa-trophy" style="margin-right: 6px;"></i> Top Fornecedores por Volume</span>
+                </div>
+                <div id="supRankingFornecedores" style="display: flex; flex-direction: column; gap: 11px;">
+                    <div style="color: #64748b; font-size: 12.5px;">Carregando dados...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sup-table-card">
+            <div style="padding: 13px 16px; background: #070d1a; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #38bdf8;">
+                    <i class="fas fa-clock" style="margin-right: 6px;"></i> Últimas Ordens de Pedido &amp; Saídas
+                </span>
+                <button type="button" onclick="navegarPara('suprimentos_ordens')" class="sup-btn sup-btn-ghost" style="height: 30px; font-size: 11.5px; padding: 0 10px;">
+                    Ver todas <i class="fas fa-arrow-right"></i>
+                </button>
+            </div>
+            <div class="sup-table-wrap">
+                <table class="sup-table">
+                    <thead>
+                        <tr>
+                            <th>Nº Ordem</th>
+                            <th>Tipo</th>
+                            <th>Fornecedor / Prestador</th>
+                            <th>Emissão</th>
+                            <th style="text-align: right;">Valor Total</th>
+                            <th style="text-align: center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="supUltimasOrdensBody">
+                        <tr><td colspan="6" style="padding: 30px; text-align: center; color: #64748b;">Carregando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 2: CATÁLOGO DE SERVIÇOS & PREÇOS POR FORNECEDOR -->
+    <div id="abaSupCatalogo" style="display: none; flex-direction: column; gap: 14px;">
+        <div class="sup-toolbar">
+            <input type="text" id="filtroSupCatBusca" oninput="filtrarCatalogoSup()" placeholder="Buscar por serviço, fornecedor ou observação..." class="sup-input" autocomplete="off">
+            <select id="filtroSupCatCategoria" onchange="filtrarCatalogoSup()" class="sup-select">
+                <option value="">Todas Categorias</option>
+                <option value="Serviço de Lavador">Serviço de Lavador</option>
+                <option value="Hospedagem / Alimentação">Hospedagem / Alimentação</option>
+                <option value="Peças e Materiais">Peças e Materiais</option>
+                <option value="Oficina Terceira">Oficina Terceira</option>
+                <option value="Borracharia / Pneus">Borracharia / Pneus</option>
+                <option value="Transportes / Frete">Transportes / Frete</option>
+                <option value="Serviços Gerais">Serviços Gerais</option>
+            </select>
+            <select id="filtroSupCatStatus" onchange="filtrarCatalogoSup()" class="sup-select">
+                <option value="">Todos Status</option>
+                <option value="Ativo" selected>Ativo</option>
+                <option value="Inativo">Inativo</option>
+            </select>
+            <button type="button" onclick="abrirModalServicoFornecedor()" class="sup-btn sup-btn-primary">
+                <i class="fas fa-plus"></i> Novo Serviço
+            </button>
+        </div>
+
+        <div class="sup-table-card">
+            <div class="sup-table-wrap">
+                <table class="sup-table">
+                    <thead>
+                        <tr>
+                            <th>Fornecedor / Prestador</th>
+                            <th>Serviço / Item Tabelado</th>
+                            <th>Categoria</th>
+                            <th style="text-align: center;">Unid.</th>
+                            <th style="text-align: right;">Valor Acordado</th>
+                            <th style="text-align: center;">Status</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="supCatalogoBody">
+                        <tr><td colspan="7" style="padding: 34px; text-align: center; color: #64748b;">Carregando catálogo...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cadastro / Edição de Serviço & Preço -->
+<div id="modalServicoFornecedorSup" class="sup-modal-backdrop" onclick="if(event.target === this) fecharModalServicoFornecedor()">
+    <div class="sup-modal-box">
+        <div class="sup-modal-header">
+            <h3 id="modalServFornTitulo" style="margin: 0; font-size: 16px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-tags" style="color: #38bdf8;"></i>
+                Cadastrar Serviço / Preço do Fornecedor
+            </h3>
+            <button type="button" onclick="fecharModalServicoFornecedor()" style="background:none; border:none; color:#94a3b8; font-size:22px; cursor:pointer;">&times;</button>
+        </div>
+
+        <form id="formServicoFornecedorSup" onsubmit="salvarServicoFornecedorSup(event)" autocomplete="off">
+            <input type="hidden" id="supServId">
+            <input type="hidden" id="supServFornecedorId">
+            <input type="hidden" id="supServFornecedorDoc">
+
+            <div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 70vh;">
+                <div class="sup-field">
+                    <label>Fornecedor / Prestador *</label>
+                    <div class="sup-combo-wrap" id="comboFornSupWrap">
+                        <input type="text" id="supServFornecedorNome" required onfocus="buscarFornecedoresCatalogoSup(this.value)" oninput="buscarFornecedoresCatalogoSup(this.value)" placeholder="Digite o nome ou CNPJ do fornecedor..." class="sup-input" autocomplete="new-password">
+                        <div id="menuFornSupCatalogo" class="sup-combo-menu"></div>
+                    </div>
+                </div>
+
+                <div class="sup-field">
+                    <label>Descrição do Serviço / Item *</label>
+                    <input type="text" id="supServDescricao" required placeholder="Ex: Lavagem Completa Caminhão Tritrem / Diária Hotel + Café..." class="sup-input">
+                </div>
+
+                <div class="sup-grid-2">
+                    <div class="sup-field">
+                        <label>Categoria *</label>
+                        <select id="supServCategoria" class="sup-select">
+                            <option value="Serviço de Lavador">Serviço de Lavador</option>
+                            <option value="Hospedagem / Alimentação">Hospedagem / Alimentação</option>
+                            <option value="Peças e Materiais">Peças e Materiais</option>
+                            <option value="Oficina Terceira">Oficina Terceira</option>
+                            <option value="Borracharia / Pneus">Borracharia / Pneus</option>
+                            <option value="Transportes / Frete">Transportes / Frete</option>
+                            <option value="Serviços Gerais">Serviços Gerais</option>
+                        </select>
+                    </div>
+                    <div class="sup-field">
+                        <label>Status</label>
+                        <select id="supServStatus" class="sup-select">
+                            <option value="Ativo">Ativo</option>
+                            <option value="Inativo">Inativo</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sup-grid-2">
+                    <div class="sup-field">
+                        <label>Unidade *</label>
+                        <select id="supServUnidade" class="sup-select">
+                            <option value="UN">UN (Unidade)</option>
+                            <option value="LAV">LAV (Lavagem)</option>
+                            <option value="SEM">SEM (Semana)</option>
+                            <option value="DIARIA">DIÁRIA</option>
+                            <option value="REF">REF (Refeição)</option>
+                            <option value="SV">SV (Serviço)</option>
+                            <option value="H">H (Hora)</option>
+                            <option value="MES">MÊS</option>
+                            <option value="L">L (Litro)</option>
+                            <option value="KG">KG</option>
+                        </select>
+                    </div>
+                    <div class="sup-field">
+                        <label>Valor Unitário Acordado (R$) *</label>
+                        <input type="number" id="supServValor" step="0.01" min="0" required placeholder="0.00" class="sup-input">
+                    </div>
+                </div>
+
+                <div class="sup-field">
+                    <label>Observações / Condições Combinadas</label>
+                    <textarea id="supServObs" rows="2" placeholder="Ex: Inclui lavagem de chassi e cabine; prazo de pagamento 15 dias..." class="sup-input"></textarea>
+                </div>
+            </div>
+
+            <div class="sup-modal-footer">
+                <button type="button" onclick="fecharModalServicoFornecedor()" class="sup-btn sup-btn-ghost" style="height: 36px;">Cancelar</button>
+                <button type="submit" id="btnSalvarServSup" class="sup-btn sup-btn-save" style="height: 36px;">
+                    <i class="fas fa-save"></i> Salvar na Tabela
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
