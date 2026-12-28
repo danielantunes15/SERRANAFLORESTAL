@@ -55,6 +55,16 @@ function normalizarNomeFuncaoCargoRH(str) {
         .toUpperCase();
 }
 
+function isContratoPJCargoRH(tipoContrato) {
+    const norm = normalizarNomeFuncaoCargoRH(tipoContrato);
+    return norm === 'PJ' || norm.includes('TERCEIRIZADO');
+}
+
+function cargoEhPJRH(cargo) {
+    const colabs = obterColaboradoresDoCargoRH(cargo);
+    return colabs.length > 0 && colabs.every(c => isContratoPJCargoRH(c.tipo_contrato));
+}
+
 function calcularRemuneracaoTotalCargoRH(salarioBase, periculosidade, insalubridadePerc, adicionalFuncao) {
     const base = parseFloat(salarioBase) || 0;
     const adic = parseFloat(adicionalFuncao) || 0;
@@ -123,10 +133,10 @@ window.carregarCargosRH = async function() {
         window.__rhCargosState.centrosCustoMap = centrosCustoMap;
         preencherSelectCentroCustoCargoRH(centrosCusto);
 
-        // 3. Carrega colaboradores ativos de rh_colaboradores
+        // 3. Carrega colaboradores ativos de rh_colaboradores (incluindo tipo_contrato para identificar PJ)
         let qColabs = client
             .from('rh_colaboradores')
-            .select('id, cod_funcionario, nome, funcao, cargo_id, salario_base, setor_id, status, data_desligamento')
+            .select('id, cod_funcionario, nome, funcao, cargo_id, salario_base, tipo_contrato, setor_id, status, data_desligamento')
             .order('nome', { ascending: true });
         if (filialId !== null) qColabs = qColabs.eq('filial_id', filialId);
         const { data: colabsData } = await qColabs;
@@ -218,20 +228,29 @@ function atualizarKPIsCargosRH() {
     const ativos = cargos.filter(c => c.status === 'Ativo');
 
     let somaBase = 0;
+    let qtdCargosComSalario = 0;
     let totalColabsVinculados = 0;
     let folhaEstimada = 0;
 
     ativos.forEach(c => {
         const base = parseFloat(c.salario_base) || 0;
         const total = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
-        const qtd = obterColaboradoresDoCargoRH(c).length;
+        const colabs = obterColaboradoresDoCargoRH(c);
+        const ehCargoPJ = cargoEhPJRH(c);
 
-        somaBase += base;
-        totalColabsVinculados += qtd;
-        folhaEstimada += (total * qtd);
+        totalColabsVinculados += colabs.length;
+
+        if (!ehCargoPJ) {
+            somaBase += base;
+            qtdCargosComSalario++;
+        }
+
+        // Na folha estimada, contabiliza apenas colaboradores não-PJ
+        const qtdNaoPJ = colabs.filter(col => !isContratoPJCargoRH(col.tipo_contrato)).length;
+        folhaEstimada += (total * qtdNaoPJ);
     });
 
-    const media = ativos.length > 0 ? (somaBase / ativos.length) : 0;
+    const media = qtdCargosComSalario > 0 ? (somaBase / qtdCargosComSalario) : 0;
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setTxt('rhCargosKpiTotal', ativos.length);
@@ -276,11 +295,22 @@ window.renderizarTabelaCargosRH = function() {
         const ccNome = c.centro_custo_id ? (centrosCustoMap[String(c.centro_custo_id)] || '') : '';
         const remunTotal = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
         const qtdColabs = obterColaboradoresDoCargoRH(c).length;
+        const ehPJ = cargoEhPJRH(c);
 
         const badgesAdic = [];
-        if (c.adicional_periculosidade) badgesAdic.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Peric. 30%</span>');
-        if (parseInt(c.percentual_insalubridade, 10) > 0) badgesAdic.push(`<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 text-[10px] font-bold">Insal. ${c.percentual_insalubridade}%</span>`);
-        if (parseFloat(c.adicional_funcao) > 0) badgesAdic.push(`<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold">+${formatarMoedaBRLCargoRH(c.adicional_funcao)}</span>`);
+        if (!ehPJ) {
+            if (c.adicional_periculosidade) badgesAdic.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Peric. 30%</span>');
+            if (parseInt(c.percentual_insalubridade, 10) > 0) badgesAdic.push(`<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 text-[10px] font-bold">Insal. ${c.percentual_insalubridade}%</span>`);
+            if (parseFloat(c.adicional_funcao) > 0) badgesAdic.push(`<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold">+${formatarMoedaBRLCargoRH(c.adicional_funcao)}</span>`);
+        }
+
+        const salarioBaseHtml = ehPJ
+            ? '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-semibold">PJ / Externo</span>'
+            : formatarMoedaBRLCargoRH(c.salario_base);
+
+        const remunTotalHtml = ehPJ
+            ? '<span class="text-slate-500 text-[11px] font-semibold">Negociação PJ</span>'
+            : formatarMoedaBRLCargoRH(remunTotal);
 
         const badgeStatus = c.status === 'Ativo'
             ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">Ativo</span>'
@@ -298,13 +328,13 @@ window.renderizarTabelaCargosRH = function() {
                 ${ccNome ? `<div class="text-[10px] text-sky-400">${ccNome}</div>` : ''}
             </td>
             <td class="px-4 py-3 text-center text-sky-300 font-bold">${c.carga_horaria_semanal || 42}h/sem</td>
-            <td class="px-4 py-3 text-right text-slate-200 font-semibold">${formatarMoedaBRLCargoRH(c.salario_base)}</td>
+            <td class="px-4 py-3 text-right text-slate-200 font-semibold">${salarioBaseHtml}</td>
             <td class="px-4 py-3 text-center">
                 <div class="flex flex-wrap items-center justify-center gap-1">
                     ${badgesAdic.length > 0 ? badgesAdic.join('') : '<span class="text-slate-500">-</span>'}
                 </div>
             </td>
-            <td class="px-4 py-3 text-right text-emerald-300 font-extrabold">${formatarMoedaBRLCargoRH(remunTotal)}</td>
+            <td class="px-4 py-3 text-right text-emerald-300 font-extrabold">${remunTotalHtml}</td>
             <td class="px-4 py-3 text-center">
                 <button onclick="abrirModalEfetivoCargoRH(${c.id})" class="px-2.5 py-0.5 rounded-full bg-slate-800 hover:bg-purple-600/30 border border-slate-700 hover:border-purple-400 text-white font-bold transition cursor-pointer" title="Clique para ver os colaboradores vinculados">
                     ${qtdColabs}
@@ -331,11 +361,13 @@ window.abrirModalEfetivoCargoRH = function(cargoId) {
     const colabs = obterColaboradoresDoCargoRH(cargo);
     const { setoresMap } = window.__rhCargosState;
     const pisoCargo = parseFloat(cargo.salario_base) || 0;
+    const ehCargoPJ = cargoEhPJRH(cargo);
 
     document.getElementById('modalEfetivoCargoTitulo').innerHTML =
         `<i class="fas fa-users text-purple-400"></i> Efetivo: ${cargo.nome}`;
-    document.getElementById('modalEfetivoCargoSubtitulo').textContent =
-        `Salário Base do Cargo: ${formatarMoedaBRLCargoRH(pisoCargo)} • Carga Horária: ${cargo.carga_horaria_semanal || 42}h/sem`;
+    document.getElementById('modalEfetivoCargoSubtitulo').textContent = ehCargoPJ
+        ? `Contrato: Terceirizado / PJ (Negociação externa) • Carga Horária: ${cargo.carga_horaria_semanal || 42}h/sem`
+        : `Salário Base do Cargo: ${formatarMoedaBRLCargoRH(pisoCargo)} • Carga Horária: ${cargo.carga_horaria_semanal || 42}h/sem`;
 
     const tbody = document.getElementById('tbodyEfetivoCargoRH');
     if (colabs.length === 0) {
@@ -344,10 +376,16 @@ window.abrirModalEfetivoCargoRH = function(cargoId) {
         tbody.innerHTML = colabs.map(col => {
             const mat = col.cod_funcionario ? String(col.cod_funcionario).padStart(4, '0') : '-';
             const setor = col.setor_id ? (setoresMap[String(col.setor_id)] || '-') : '-';
+            const colEhPJ = isContratoPJCargoRH(col.tipo_contrato);
             const salAtual = parseFloat(col.salario_base) || 0;
 
+            let salarioColHtml = formatarMoedaBRLCargoRH(salAtual);
             let badgeComp = '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">Alinhado</span>';
-            if (pisoCargo > 0 && Math.abs(salAtual - pisoCargo) > 0.01) {
+
+            if (colEhPJ) {
+                salarioColHtml = '<span class="text-slate-400 italic">Negociação PJ</span>';
+                badgeComp = '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold">Terceirizado / PJ</span>';
+            } else if (pisoCargo > 0 && Math.abs(salAtual - pisoCargo) > 0.01) {
                 badgeComp = salAtual < pisoCargo
                     ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30 text-[10px] font-bold">Abaixo do Piso</span>'
                     : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Acima do Piso</span>';
@@ -357,7 +395,7 @@ window.abrirModalEfetivoCargoRH = function(cargoId) {
                 <td class="px-3 py-2.5 font-mono text-sky-400 font-bold">${mat}</td>
                 <td class="px-3 py-2.5 text-white font-semibold">${col.nome}</td>
                 <td class="px-3 py-2.5 text-slate-300">${setor}</td>
-                <td class="px-3 py-2.5 text-right text-slate-200 font-semibold">${formatarMoedaBRLCargoRH(salAtual)}</td>
+                <td class="px-3 py-2.5 text-right text-slate-200 font-semibold">${salarioColHtml}</td>
                 <td class="px-3 py-2.5 text-center">${badgeComp}</td>
             </tr>`;
         }).join('');
@@ -582,6 +620,7 @@ window.exportarCargosRHExcel = function() {
         const ccNome = c.centro_custo_id ? (centrosCustoMap[String(c.centro_custo_id)] || '-') : '-';
         const remunTotal = calcularRemuneracaoTotalCargoRH(c.salario_base, c.adicional_periculosidade, c.percentual_insalubridade, c.adicional_funcao);
         const qtd = obterColaboradoresDoCargoRH(c).length;
+        const ehPJ = cargoEhPJRH(c);
 
         html += `<tr>
             <td><strong>${c.nome || ''}</strong></td>
@@ -590,11 +629,11 @@ window.exportarCargosRHExcel = function() {
             <td>${setorNome}</td>
             <td>${ccNome}</td>
             <td class="center">${c.carga_horaria_semanal || 42}h/sem</td>
-            <td class="num">${formatarMoedaBRLCargoRH(c.salario_base)}</td>
-            <td class="center">${c.adicional_periculosidade ? '30%' : 'Não'}</td>
-            <td class="center">${c.percentual_insalubridade || 0}%</td>
-            <td class="num">${formatarMoedaBRLCargoRH(c.adicional_funcao)}</td>
-            <td class="num"><strong>${formatarMoedaBRLCargoRH(remunTotal)}</strong></td>
+            <td class="num">${ehPJ ? 'PJ / Negociação Externa' : formatarMoedaBRLCargoRH(c.salario_base)}</td>
+            <td class="center">${ehPJ ? '-' : (c.adicional_periculosidade ? '30%' : 'Não')}</td>
+            <td class="center">${ehPJ ? '-' : `${c.percentual_insalubridade || 0}%`}</td>
+            <td class="num">${ehPJ ? '-' : formatarMoedaBRLCargoRH(c.adicional_funcao)}</td>
+            <td class="num"><strong>${ehPJ ? 'PJ / Negociação Externa' : formatarMoedaBRLCargoRH(remunTotal)}</strong></td>
             <td class="center">${qtd}</td>
             <td class="center">${c.status}</td>
         </tr>`;
