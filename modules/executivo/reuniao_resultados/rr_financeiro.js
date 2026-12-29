@@ -326,24 +326,63 @@ window.carregarPilarFinanceiro = async function(filtros) {
             .lte('created_at', maxISO))
     ]);
 
-    // 2. Busca as viagens do período
+    // 2. Busca as viagens do período (com controle de concorrência, retry e cache em memória)
+    const cacheKeyViagensFin = `${filialId}|${minISO}|${maxISO}`;
+    if (!window.rrFinCache.viagensCache) window.rrFinCache.viagensCache = { key: '', data: [], ts: 0 };
+
     let viagens = [];
-    const totalCount = resCount.count || 0;
-    if (totalCount > 0) {
-        const step = 1000;
-        const promises = [];
-        for (let from = 0; from < totalCount; from += step) {
-            promises.push(
-                f(window.supabaseClient
-                    .from('historico_viagens')
-                    .select('filial_id, transportadora, fornecedor, operacao, tipo_conjunto, placa, grua, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, distancia_total, valor_cte, dtFimDescarFabrica, dataDaBaseExcel, created_at')
-                    .gte('created_at', minISO)
-                    .lte('created_at', maxISO)
-                    .range(from, from + step - 1))
-            );
+    const cacheFinValido = window.rrFinCache.viagensCache.key === cacheKeyViagensFin && (Date.now() - window.rrFinCache.viagensCache.ts) < 180000;
+
+    if (cacheFinValido) {
+        viagens = window.rrFinCache.viagensCache.data;
+    } else {
+        const totalCount = resCount.count || 0;
+        if (totalCount > 0) {
+            const step = 1000;
+            const selectCols = 'filial_id, transportadora, fornecedor, operacao, tipo_conjunto, placa, grua, pesoLiquido, volumeReal, distanciaAsfalto, distanciaTerra, distancia_total, valor_cte, dtFimDescarFabrica, dataDaBaseExcel, created_at';
+
+            const buscarLoteComRetry = async (fromIdx) => {
+                for (let tentativa = 1; tentativa <= 3; tentativa++) {
+                    try {
+                        const { data, error } = await f(
+                            window.supabaseClient
+                                .from('historico_viagens')
+                                .select(selectCols)
+                                .gte('created_at', minISO)
+                                .lte('created_at', maxISO)
+                                .range(fromIdx, fromIdx + step - 1)
+                        );
+                        if (!error && Array.isArray(data)) return data;
+                        console.warn(`[RR Financeiro] Tentativa ${tentativa} falhou (offset ${fromIdx}):`, error?.message || 'sem dados');
+                    } catch (err) {
+                        console.warn(`[RR Financeiro] Erro na tentativa ${tentativa} (offset ${fromIdx}):`, err);
+                    }
+                    if (tentativa < 3) {
+                        await new Promise(resolve => setTimeout(resolve, 600 * tentativa));
+                    }
+                }
+                return [];
+            };
+
+            // Controle de concorrência: máximo 3 requisições simultâneas (evita erro 500 / statement timeout no Supabase)
+            const offsets = [];
+            for (let from = 0; from < totalCount; from += step) {
+                offsets.push(from);
+            }
+
+            const CONCORRENCIA_MAX = 3;
+            for (let i = 0; i < offsets.length; i += CONCORRENCIA_MAX) {
+                const bloco = offsets.slice(i, i + CONCORRENCIA_MAX);
+                const resultados = await Promise.all(bloco.map(buscarLoteComRetry));
+                resultados.forEach(lote => {
+                    if (lote.length > 0) viagens = viagens.concat(lote);
+                });
+            }
+
+            if (viagens.length > 0) {
+                window.rrFinCache.viagensCache = { key: cacheKeyViagensFin, data: viagens, ts: Date.now() };
+            }
         }
-        const resAll = await Promise.all(promises);
-        resAll.forEach(r => { if (r.data) viagens = viagens.concat(r.data); });
     }
 
     // 3. Por último, carrega tarifadores sequencialmente (sem concorrência no Postgres)

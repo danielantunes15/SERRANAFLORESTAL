@@ -234,11 +234,11 @@ window.carregarPilarOperacional = async function(filtros) {
     // Garante que a busca no banco cubra tanto o filtro atual quanto o mês cheio
     const dataFimBusca = dataFim > dataMesAtFim ? dataFim : dataMesAtFim;
 
-    // Busca única cobrindo mês anterior + mês atual com margem de segurança
+    // Busca única cobrindo mês anterior + mês atual com margem de segurança enxuta
     const dtIniMargem = new Date(dtAntIni);
-    dtIniMargem.setDate(dtIniMargem.getDate() - 10);
+    dtIniMargem.setDate(dtIniMargem.getDate() - 5);
     const dtFimMargem = new Date(dataFimBusca + 'T23:59:59');
-    dtFimMargem.setDate(dtFimMargem.getDate() + 8);
+    dtFimMargem.setDate(dtFimMargem.getDate() + 3);
     const minISO = `${H.fmtDataISO(dtIniMargem)}T00:00:00`;
     const maxISO = `${H.fmtDataISO(dtFimMargem)}T23:59:59`;
 
@@ -281,23 +281,63 @@ window.carregarPilarOperacional = async function(filtros) {
         }
     });
 
+    // Cache em memória para evitar refazer dezenas de requisições ao alternar filtros no mesmo mês
+    const cacheKeyViagens = `${filialId}|${minISO}|${maxISO}`;
+    if (!window.rrOpViagensCache) window.rrOpViagensCache = { key: '', data: [], ts: 0 };
+
     let viagens = [];
-    const totalCount = resCount.count || 0;
-    if (totalCount > 0) {
-        const step = 1000;
-        const promises = [];
-        for (let from = 0; from < totalCount; from += step) {
-            promises.push(
-                f(window.supabaseClient
-                    .from('historico_viagens')
-                    .select('filial_id, transportadora, fornecedor, operacao, tipo_conjunto, placa, grua, pesoLiquido, volumeReal, peso_na_entrada, distanciaAsfalto, distanciaTerra, distancia_total, valor_cte, cicloHoras, filaCampoHoras, tempoCarregamentoHoras, filaFabricaHoras, rpv, dtFimDescarFabrica, dataDaBaseExcel, created_at')
-                    .gte('created_at', minISO)
-                    .lte('created_at', maxISO)
-                    .range(from, from + step - 1))
-            );
+    const cacheValido = window.rrOpViagensCache.key === cacheKeyViagens && (Date.now() - window.rrOpViagensCache.ts) < 180000;
+
+    if (cacheValido) {
+        viagens = window.rrOpViagensCache.data;
+    } else {
+        const totalCount = resCount.count || 0;
+        if (totalCount > 0) {
+            const step = 1000;
+            const selectCols = 'filial_id, transportadora, fornecedor, operacao, tipo_conjunto, placa, grua, pesoLiquido, volumeReal, peso_na_entrada, distanciaAsfalto, distanciaTerra, distancia_total, valor_cte, cicloHoras, filaCampoHoras, tempoCarregamentoHoras, filaFabricaHoras, rpv, dtFimDescarFabrica, dataDaBaseExcel, created_at';
+
+            const buscarLoteComRetry = async (fromIdx) => {
+                for (let tentativa = 1; tentativa <= 3; tentativa++) {
+                    try {
+                        const { data, error } = await f(
+                            window.supabaseClient
+                                .from('historico_viagens')
+                                .select(selectCols)
+                                .gte('created_at', minISO)
+                                .lte('created_at', maxISO)
+                                .range(fromIdx, fromIdx + step - 1)
+                        );
+                        if (!error && Array.isArray(data)) return data;
+                        console.warn(`[RR Operacional] Tentativa ${tentativa} falhou (offset ${fromIdx}):`, error?.message || 'sem dados');
+                    } catch (err) {
+                        console.warn(`[RR Operacional] Erro na tentativa ${tentativa} (offset ${fromIdx}):`, err);
+                    }
+                    if (tentativa < 3) {
+                        await new Promise(resolve => setTimeout(resolve, 600 * tentativa));
+                    }
+                }
+                return [];
+            };
+
+            // Controle de concorrência: máximo 3 requisições simultâneas (evita erro 500 / statement timeout no Supabase)
+            const offsets = [];
+            for (let from = 0; from < totalCount; from += step) {
+                offsets.push(from);
+            }
+
+            const CONCORRENCIA_MAX = 3;
+            for (let i = 0; i < offsets.length; i += CONCORRENCIA_MAX) {
+                const bloco = offsets.slice(i, i + CONCORRENCIA_MAX);
+                const resultados = await Promise.all(bloco.map(buscarLoteComRetry));
+                resultados.forEach(lote => {
+                    if (lote.length > 0) viagens = viagens.concat(lote);
+                });
+            }
+
+            if (viagens.length > 0) {
+                window.rrOpViagensCache = { key: cacheKeyViagens, data: viagens, ts: Date.now() };
+            }
         }
-        const resAll = await Promise.all(promises);
-        resAll.forEach(r => { if (r.data) viagens = viagens.concat(r.data); });
     }
 
     const perdasAll = resPerdas.data || [];
@@ -764,20 +804,142 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
     }
     setBadge('rrOpPerdasVar', at.totalMinParados, ant.totalMinParados, true);
 
-    // 2. Tabelas Comparativas (Semanal na Esquerda + Mensal na Direita)
-    const preencherTabelaComp = (tbodyId, cAt, cAnt) => {
+    // 2. Tabelas Comparativas (Semanal na Esquerda + Mensal na Direita) com Coluna de Meta
+    const hojeRef = new Date();
+    const diasNoMesRef = new Date(ano, mes, 0).getDate();
+    const ehMesCorrenteRef = (ano === hojeRef.getFullYear() && mes === (hojeRef.getMonth() + 1));
+    const diasDecorridosRef = ehMesCorrenteRef ? Math.max(1, Math.min(diasNoMesRef, hojeRef.getDate() > 1 ? hojeRef.getDate() - 1 : 1)) : diasNoMesRef;
+
+    const volProgDia = metasGlobais ? H.num(metasGlobais.vol_prog) : 0;
+    const cxProgMeta = metasGlobais ? H.num(metasGlobais.cx_prog) : 0;
+    const cicloMeta = metasGlobais ? H.num(metasGlobais.meta_ciclo) : 0;
+    const tamFrotaMeta = metasGlobais ? H.num(metasGlobais.tamanho_frota) : 0;
+
+    const renderCelulaMeta = (valorAtual, valorMeta, metaStr, menorMelhor = false, tooltipMeta = '') => {
+        if (!valorMeta || valorMeta <= 0 || !metaStr) {
+            return `<td style="text-align: right; color: #64748b; font-family: monospace;">—</td>`;
+        }
+        const bateu = menorMelhor ? (valorAtual <= valorMeta) : (valorAtual >= valorMeta);
+        const cor = bateu ? '#34d399' : '#f87171';
+        const icone = bateu ? 'fa-check-circle' : 'fa-times-circle';
+        const statusTxt = bateu ? 'Na Meta' : (menorMelhor ? 'Acima da Meta' : 'Abaixo da Meta');
+        const titleTxt = tooltipMeta ? `${statusTxt} • ${tooltipMeta}` : statusTxt;
+        return `
+            <td style="text-align: right; font-family: monospace; white-space: nowrap;" title="${H.esc(titleTxt)}">
+                <span style="color: #cbd5e1;">${metaStr}</span>
+                <i class="fas ${icone}" style="color: ${cor}; margin-left: 5px; font-size: 0.78rem;"></i>
+            </td>
+        `;
+    };
+
+    const preencherTabelaComp = (tbodyId, cAt, cAnt, diasBaseMeta) => {
         const tbody = document.getElementById(tbodyId);
         if (!tbody || !cAt || !cAnt) return;
+
+        const metaVolPeriodo = volProgDia > 0 ? (volProgDia * diasBaseMeta) : 0;
+        const metaViagPeriodo = (metaVolPeriodo > 0 && cxProgMeta > 0) ? Math.round(metaVolPeriodo / cxProgMeta) : 0;
+        const metaProdPeriodo = (metaViagPeriodo > 0 && tamFrotaMeta > 0) ? (metaViagPeriodo / tamFrotaMeta) : 0;
+
         const linhas = [
-            { nome: 'Viagens Transporte', antStr: cAnt.viagTransp.toLocaleString('pt-BR'), atStr: cAt.viagTransp.toLocaleString('pt-BR'), vAt: cAt.viagTransp, vAnt: cAnt.viagTransp, menorMelhor: false },
-            { nome: 'Volume Transportado', antStr: `${fmt(cAnt.volTransp, 1)} m³`, atStr: `${fmt(cAt.volTransp, 1)} m³`, vAt: cAt.volTransp, vAnt: cAnt.volTransp, menorMelhor: false },
-            { nome: 'Volume Carregado', antStr: `${fmt(cAnt.volCarreg, 1)} m³`, atStr: `${fmt(cAt.volCarreg, 1)} m³`, vAt: cAt.volCarreg, vAnt: cAnt.volCarreg, menorMelhor: false },
-            { nome: 'Caixa Média', antStr: `${fmt(cAnt.caixaMedia, 2)} m³`, atStr: `${fmt(cAt.caixaMedia, 2)} m³`, vAt: cAt.caixaMedia, vAnt: cAnt.caixaMedia, menorMelhor: false },
-            { nome: 'DMT Média', antStr: `${fmt(cAnt.dmtMedia, 1)} km`, atStr: `${fmt(cAt.dmtMedia, 1)} km`, vAt: cAt.dmtMedia, vAnt: cAnt.dmtMedia, menorMelhor: false },
-            { nome: 'Tarifa Média', antStr: `${money(cAnt.tarifaMedia)}/m³`, atStr: `${money(cAt.tarifaMedia)}/m³`, vAt: cAt.tarifaMedia, vAnt: cAnt.tarifaMedia, menorMelhor: false },
-            { nome: 'Ciclo Médio Total', antStr: H.fmtHoras(cAnt.cicloMedio), atStr: H.fmtHoras(cAt.cicloMedio), vAt: cAt.cicloMedio, vAnt: cAnt.cicloMedio, menorMelhor: true },
-            { nome: 'Produtividade (Vg/Placa)', antStr: `${fmt(cAnt.viagPorPlaca, 1)}`, atStr: `${fmt(cAt.viagPorPlaca, 1)}`, vAt: cAt.viagPorPlaca, vAnt: cAnt.viagPorPlaca, menorMelhor: false },
-            { nome: 'Tempo Parado (Perdas)', antStr: H.fmtMinHHMM(cAnt.totalMinParados), atStr: H.fmtMinHHMM(cAt.totalMinParados), vAt: cAt.totalMinParados, vAnt: cAnt.totalMinParados, menorMelhor: true }
+            {
+                nome: 'Viagens Transporte',
+                antStr: cAnt.viagTransp.toLocaleString('pt-BR'),
+                atStr: cAt.viagTransp.toLocaleString('pt-BR'),
+                vAt: cAt.viagTransp,
+                vAnt: cAnt.viagTransp,
+                metaVal: metaViagPeriodo,
+                metaStr: metaViagPeriodo > 0 ? metaViagPeriodo.toLocaleString('pt-BR') : '',
+                metaTip: metaViagPeriodo > 0 ? `Baseado em ${diasBaseMeta}d × ${fmt(volProgDia, 0)} m³/dia ÷ ${fmt(cxProgMeta, 1)} m³` : '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Volume Transportado',
+                antStr: `${fmt(cAnt.volTransp, 1)} m³`,
+                atStr: `${fmt(cAt.volTransp, 1)} m³`,
+                vAt: cAt.volTransp,
+                vAnt: cAnt.volTransp,
+                metaVal: metaVolPeriodo,
+                metaStr: metaVolPeriodo > 0 ? `${fmt(metaVolPeriodo, 1)} m³` : '',
+                metaTip: metaVolPeriodo > 0 ? `Meta diária: ${fmt(volProgDia, 0)} m³/dia × ${diasBaseMeta}d` : '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Volume Carregado',
+                antStr: `${fmt(cAnt.volCarreg, 1)} m³`,
+                atStr: `${fmt(cAt.volCarreg, 1)} m³`,
+                vAt: cAt.volCarreg,
+                vAnt: cAnt.volCarreg,
+                metaVal: 0,
+                metaStr: '',
+                metaTip: '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Caixa Média',
+                antStr: `${fmt(cAnt.caixaMedia, 2)} m³`,
+                atStr: `${fmt(cAt.caixaMedia, 2)} m³`,
+                vAt: cAt.caixaMedia,
+                vAnt: cAnt.caixaMedia,
+                metaVal: cxProgMeta,
+                metaStr: cxProgMeta > 0 ? `${fmt(cxProgMeta, 2)} m³` : '',
+                metaTip: 'Caixa Programada (Metas Globais)',
+                menorMelhor: false
+            },
+            {
+                nome: 'DMT Média',
+                antStr: `${fmt(cAnt.dmtMedia, 1)} km`,
+                atStr: `${fmt(cAt.dmtMedia, 1)} km`,
+                vAt: cAt.dmtMedia,
+                vAnt: cAnt.dmtMedia,
+                metaVal: 0,
+                metaStr: '',
+                metaTip: '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Tarifa Média',
+                antStr: `${money(cAnt.tarifaMedia)}/m³`,
+                atStr: `${money(cAt.tarifaMedia)}/m³`,
+                vAt: cAt.tarifaMedia,
+                vAnt: cAnt.tarifaMedia,
+                metaVal: 0,
+                metaStr: '',
+                metaTip: '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Ciclo Médio Total',
+                antStr: H.fmtHoras(cAnt.cicloMedio),
+                atStr: H.fmtHoras(cAt.cicloMedio),
+                vAt: cAt.cicloMedio,
+                vAnt: cAnt.cicloMedio,
+                metaVal: cicloMeta,
+                metaStr: cicloMeta > 0 ? H.fmtHoras(cicloMeta) : '',
+                metaTip: 'Meta de Ciclo Total (Metas Globais)',
+                menorMelhor: true
+            },
+            {
+                nome: 'Produtividade (Vg/Placa)',
+                antStr: `${fmt(cAnt.viagPorPlaca, 1)}`,
+                atStr: `${fmt(cAt.viagPorPlaca, 1)}`,
+                vAt: cAt.viagPorPlaca,
+                vAnt: cAnt.viagPorPlaca,
+                metaVal: metaProdPeriodo,
+                metaStr: metaProdPeriodo > 0 ? `${fmt(metaProdPeriodo, 1)}` : '',
+                metaTip: metaProdPeriodo > 0 ? `Meta de viagens ÷ ${tamFrotaMeta} placas` : '',
+                menorMelhor: false
+            },
+            {
+                nome: 'Tempo Parado (Perdas)',
+                antStr: H.fmtMinHHMM(cAnt.totalMinParados),
+                atStr: H.fmtMinHHMM(cAt.totalMinParados),
+                vAt: cAt.totalMinParados,
+                vAnt: cAnt.totalMinParados,
+                metaVal: 0,
+                metaStr: '',
+                metaTip: '',
+                menorMelhor: true
+            }
         ];
 
         tbody.innerHTML = linhas.map(l => {
@@ -787,6 +949,7 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
                     <td style="font-weight: 600; color: #f8fafc;">${l.nome}</td>
                     <td style="text-align: right; color: #94a3b8; font-family: monospace;">${l.antStr}</td>
                     <td style="text-align: right; color: #fff; font-weight: 700; font-family: monospace;">${l.atStr}</td>
+                    ${renderCelulaMeta(l.vAt, l.metaVal, l.metaStr, l.menorMelhor, l.metaTip)}
                     <td style="text-align: right;"><span class="rr-pill ${b.cls}">${b.texto}</span></td>
                 </tr>
             `;
@@ -795,11 +958,11 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
 
     if (semanal) {
         window.rrSetText('rrOpCompSemPeriodoBadge', `${semanal.labelAnterior} → ${semanal.labelAtual}`);
-        preencherTabelaComp('rrOpCompSemTbody', semanal.atual, semanal.anterior);
+        preencherTabelaComp('rrOpCompSemTbody', semanal.atual, semanal.anterior, 7);
     }
 
     window.rrSetText('rrOpCompPeriodoBadge', `${labelAnterior} → ${labelAtual}`);
-    preencherTabelaComp('rrOpCompTbody', mAt, ant);
+    preencherTabelaComp('rrOpCompTbody', mAt, ant, diasDecorridosRef);
 
     // 3. Projeção de Fechamento de Volume (Transporte x Carregamento)
     const hoje = new Date();

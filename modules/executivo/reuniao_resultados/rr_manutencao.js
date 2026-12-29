@@ -93,6 +93,26 @@ window.carregarPilarManutencao = async function(filtros) {
     const dtAtIni = new Date(dataInicio + 'T00:00:00');
     const dtAtFim = new Date(dataFim + 'T23:59:59');
 
+    // Janela do mês atual cheio (para Evolução Mensal não distorcer quando filtro global está em D-7 ou D-1)
+    const dtMesAtIni = new Date(ano, mes - 1, 1, 0, 0, 0);
+    const dtMesAtFim = new Date(ano, mes, 0, 23, 59, 59);
+
+    // Janela Semanal: Últimos 7 dias fechados (até D-1 se mês vigente) × 7 dias anteriores
+    const hojeZero = new Date();
+    hojeZero.setHours(0, 0, 0, 0);
+    const ontemFim = new Date(hojeZero);
+    ontemFim.setDate(ontemFim.getDate() - 1);
+    ontemFim.setHours(23, 59, 59, 999);
+
+    const dtFimFiltroZero = new Date(dataFim + 'T00:00:00');
+    const dtSemAtFim = dtFimFiltroZero >= hojeZero
+        ? ontemFim
+        : new Date(dataFim + 'T23:59:59');
+
+    const dtSemAtIni = new Date(dtSemAtFim.getFullYear(), dtSemAtFim.getMonth(), dtSemAtFim.getDate() - 6, 0, 0, 0);
+    const dtSemAntFim = new Date(dtSemAtIni.getFullYear(), dtSemAtIni.getMonth(), dtSemAtIni.getDate() - 1, 23, 59, 59);
+    const dtSemAntIni = new Date(dtSemAntFim.getFullYear(), dtSemAntFim.getMonth(), dtSemAntFim.getDate() - 6, 0, 0, 0);
+
     const [resDocs, resAlmox] = await Promise.all([
         f(window.supabaseClient.from('frotas_documentos').select('id, placa, apelido, numero_go, tipo_veiculo, status_operacional, ativo, data_entrada, filial_id')),
         f(window.supabaseClient.from('almoxarifado_pecas').select('id, nome, codigo, quantidade, estoque_minimo, preco_medio, categoria'))
@@ -118,10 +138,13 @@ window.carregarPilarManutencao = async function(filtros) {
 
     const ordens = ordensTodas.filter(o => o.inativa !== 1 && o.inativa !== true);
 
+    const dtMinBusca = dtSemAntIni < dtAntIni ? dtSemAntIni : dtAntIni;
+    const dtMaxBusca = dtMesAtFim > dtAtFim ? dtMesAtFim : dtAtFim;
+
     const osDoisMesesIds = ordens
         .filter(o => {
             const dt = MH.parseLocal(o.data_abertura);
-            return dt && dt >= dtAntIni && dt <= dtAtFim;
+            return dt && dt >= dtMinBusca && dt <= dtMaxBusca;
         })
         .map(o => o.id);
 
@@ -156,6 +179,10 @@ window.carregarPilarManutencao = async function(filtros) {
     const labelAtual = `${nomesMes[mes - 1]}/${String(ano).slice(2)}`;
     const labelAnterior = `${nomesMes[dtAntIni.getMonth()]}/${String(dtAntIni.getFullYear()).slice(2)}`;
 
+    const fmtCurta = (dt) => `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const labelSemAtual = `${fmtCurta(dtSemAtIni)} a ${fmtCurta(dtSemAtFim)}`;
+    const labelSemAnterior = `${fmtCurta(dtSemAntIni)} a ${fmtCurta(dtSemAntFim)}`;
+
     window.renderizarPilarManutencao({
         ordens,
         frotasAtivas,
@@ -163,10 +190,18 @@ window.carregarPilarManutencao = async function(filtros) {
         almoxPecas,
         dtAtIni,
         dtAtFim,
+        dtMesAtIni,
+        dtMesAtFim,
         dtAntIni,
         dtAntFim,
+        dtSemAtIni,
+        dtSemAtFim,
+        dtSemAntIni,
+        dtSemAntFim,
         labelAtual,
-        labelAnterior
+        labelAnterior,
+        labelSemAtual,
+        labelSemAnterior
     });
 };
 
@@ -225,7 +260,12 @@ window.rrCalcDMPeriodoManut = function(frotas, ordens, dtIni, dtFim, categoriaAl
 
 window.renderizarPilarManutencao = function(ctx) {
     const MH = window.rrManHelpers;
-    const { ordens, frotasAtivas, pecasUsadas, almoxPecas, dtAtIni, dtAtFim, dtAntIni, dtAntFim, labelAtual, labelAnterior } = ctx;
+    const {
+        ordens, frotasAtivas, pecasUsadas, almoxPecas,
+        dtAtIni, dtAtFim, dtMesAtIni, dtMesAtFim,
+        dtAntIni, dtAntFim, dtSemAtIni, dtSemAtFim, dtSemAntIni, dtSemAntFim,
+        labelAtual, labelAnterior, labelSemAtual, labelSemAnterior
+    } = ctx;
     const hoje = new Date();
 
     const mapAlmox = {};
@@ -302,6 +342,11 @@ window.renderizarPilarManutencao = function(ctx) {
 
     const at = resumirPeriodo(dtAtIni, dtAtFim);
     const ant = resumirPeriodo(dtAntIni, dtAntFim);
+    const mesAt = (dtAtIni.getTime() === dtMesAtIni.getTime() && dtAtFim.getTime() === dtMesAtFim.getTime())
+        ? at
+        : resumirPeriodo(dtMesAtIni, dtMesAtFim);
+    const semAt = resumirPeriodo(dtSemAtIni, dtSemAtFim);
+    const semAnt = resumirPeriodo(dtSemAntIni, dtSemAntFim);
 
     const abertasAgora = ordens.filter(o => o.status !== 'Concluída' && o.status !== 'Agendada');
     const atrasadasAgora = abertasAgora.filter(o => {
@@ -445,19 +490,19 @@ window.renderizarPilarManutencao = function(ctx) {
         }]
     });
 
-    // 6. Tabela Comparativa Mensal
-    window.rrSetText('rrManCompPeriodoBadge', `${labelAnterior} → ${labelAtual}`);
-    const tbodyComp = document.getElementById('rrManCompTbody');
-    if (tbodyComp) {
+    // 6. Tabelas Comparativas (Semanal D-7 + Mensal)
+    const preencherTabelaCompManut = (tbodyId, cAt, cAnt, labelOs) => {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
         const linhas = [
-            { nome: 'DM Frota (Tritrem)', antStr: `${ant.dmFrota.toFixed(1)}%`, atStr: `${at.dmFrota.toFixed(1)}%`, vAt: at.dmFrota, vAnt: ant.dmFrota, menorMelhor: false },
-            { nome: 'DM Gruas', antStr: `${ant.dmGrua.toFixed(1)}%`, atStr: `${at.dmGrua.toFixed(1)}%`, vAt: at.dmGrua, vAnt: ant.dmGrua, menorMelhor: false },
-            { nome: 'O.S. Abertas no Mês', antStr: String(ant.totalOS), atStr: String(at.totalOS), vAt: at.totalOS, vAnt: ant.totalOS, menorMelhor: true },
-            { nome: 'O.S. Concluídas', antStr: String(ant.concluidasCount), atStr: String(at.concluidasCount), vAt: at.concluidasCount, vAnt: ant.concluidasCount, menorMelhor: false },
-            { nome: 'MTTR (Tempo Médio O.S.)', antStr: MH.fmtHoras(ant.mttrHoras), atStr: MH.fmtHoras(at.mttrHoras), vAt: at.mttrHoras, vAnt: ant.mttrHoras, menorMelhor: true },
-            { nome: 'Custo Peças Aplicadas', antStr: MH.fmtMoney(ant.custoPecas), atStr: MH.fmtMoney(at.custoPecas), vAt: at.custoPecas, vAnt: ant.custoPecas, menorMelhor: true }
+            { nome: 'DM Frota (Tritrem)', antStr: `${cAnt.dmFrota.toFixed(1)}%`, atStr: `${cAt.dmFrota.toFixed(1)}%`, vAt: cAt.dmFrota, vAnt: cAnt.dmFrota, menorMelhor: false },
+            { nome: 'DM Gruas', antStr: `${cAnt.dmGrua.toFixed(1)}%`, atStr: `${cAt.dmGrua.toFixed(1)}%`, vAt: cAt.dmGrua, vAnt: cAnt.dmGrua, menorMelhor: false },
+            { nome: labelOs, antStr: String(cAnt.totalOS), atStr: String(cAt.totalOS), vAt: cAt.totalOS, vAnt: cAnt.totalOS, menorMelhor: true },
+            { nome: 'O.S. Concluídas', antStr: String(cAnt.concluidasCount), atStr: String(cAt.concluidasCount), vAt: cAt.concluidasCount, vAnt: cAnt.concluidasCount, menorMelhor: false },
+            { nome: 'MTTR (Tempo Médio O.S.)', antStr: MH.fmtHoras(cAnt.mttrHoras), atStr: MH.fmtHoras(cAt.mttrHoras), vAt: cAt.mttrHoras, vAnt: cAnt.mttrHoras, menorMelhor: true },
+            { nome: 'Custo Peças Aplicadas', antStr: MH.fmtMoney(cAnt.custoPecas), atStr: MH.fmtMoney(cAt.custoPecas), vAt: cAt.custoPecas, vAnt: cAnt.custoPecas, menorMelhor: true }
         ];
-        tbodyComp.innerHTML = linhas.map(l => {
+        tbody.innerHTML = linhas.map(l => {
             const b = typeof window.rrCalcBadgeVariacao === 'function'
                 ? window.rrCalcBadgeVariacao(l.vAt, l.vAnt, l.menorMelhor)
                 : { texto: '—', cls: 'info' };
@@ -470,7 +515,13 @@ window.renderizarPilarManutencao = function(ctx) {
                 </tr>
             `;
         }).join('');
-    }
+    };
+
+    window.rrSetText('rrManCompSemPeriodoBadge', `${labelSemAnterior} → ${labelSemAtual}`);
+    preencherTabelaCompManut('rrManCompSemTbody', semAt, semAnt, 'O.S. Abertas (7d)');
+
+    window.rrSetText('rrManCompPeriodoBadge', `${labelAnterior} → ${labelAtual}`);
+    preencherTabelaCompManut('rrManCompTbody', mesAt, ant, 'O.S. Abertas no Mês');
 
     // 7. Alertas Críticos — Oficina & Almoxarifado
     const elAlertas = document.getElementById('rrManAlertasLista');
@@ -670,4 +721,19 @@ window.abrirModalRankingManutRR = function(categoria, chave) {
 
 window.fecharModalRankingManutRR = function() {
     document.getElementById('modalDetalhesRankingManutRR').style.display = 'none';
+};
+
+window.toggleTop7ManutencaoRR = function() {
+    const body = document.getElementById('rrManTop7Body');
+    const btn = document.getElementById('rrManTop7ToggleBtn');
+    if (!body) return;
+
+    const abrir = body.style.display === 'none' || !body.style.display;
+    body.style.display = abrir ? 'grid' : 'none';
+
+    if (btn) {
+        btn.innerHTML = abrir
+            ? '<i class="fas fa-chevron-up"></i> Ocultar'
+            : '<i class="fas fa-chevron-down"></i> Visualizar';
+    }
 };

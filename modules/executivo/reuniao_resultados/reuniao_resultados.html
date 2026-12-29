@@ -447,11 +447,12 @@
                                 <th>Indicador</th>
                                 <th style="text-align: right;">7d Anteriores</th>
                                 <th style="text-align: right;">Últimos 7d</th>
+                                <th style="text-align: right;">Meta</th>
                                 <th style="text-align: right;">Evolução</th>
                             </tr>
                         </thead>
                         <tbody id="rrOpCompSemTbody">
-                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                            <tr><td colspan="5" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -472,11 +473,12 @@
                                 <th>Indicador</th>
                                 <th style="text-align: right;">Mês Anterior</th>
                                 <th style="text-align: right;">Mês Atual</th>
+                                <th style="text-align: right;">Meta</th>
                                 <th style="text-align: right;">Evolução</th>
                             </tr>
                         </thead>
                         <tbody id="rrOpCompTbody">
-                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                            <tr><td colspan="5" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -713,6 +715,59 @@
             </div>
         </div>
 
+        <!-- Comparativo Semanal (Esquerda) x Comparativo Mensal (Direita) -->
+        <div class="rr-alerts-grid">
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-calendar-week" style="color: #38bdf8;"></i> Evolução Semanal (Últimos 7d × 7d Ant.)</h3>
+                        <p>Comparativo semanal D-7 de confiabilidade, O.S. e custos</p>
+                    </div>
+                    <span id="rrManCompSemPeriodoBadge" class="rr-pill info">—</span>
+                </div>
+                <div class="pa-table-wrap" style="border: none; background: transparent;">
+                    <table class="pa-table">
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th style="text-align: right;">7d Anteriores</th>
+                                <th style="text-align: right;">Últimos 7d</th>
+                                <th style="text-align: right;">Evolução</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rrManCompSemTbody">
+                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="rr-card">
+                <div class="rr-card-head">
+                    <div>
+                        <h3><i class="fas fa-exchange-alt" style="color: #34d399;"></i> Evolução Mensal (Atual × Anterior)</h3>
+                        <p>Comparativo de confiabilidade, backlog e custos de oficina</p>
+                    </div>
+                    <span id="rrManCompPeriodoBadge" class="rr-pill info">—</span>
+                </div>
+                <div class="pa-table-wrap" style="border: none; background: transparent;">
+                    <table class="pa-table">
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th style="text-align: right;">Mês Anterior</th>
+                                <th style="text-align: right;">Mês Atual</th>
+                                <th style="text-align: right;">Evolução</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rrManCompTbody">
+                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <!-- 4 Gráficos Executivos -->
         <div class="rr-charts-grid">
             <div class="rr-card">
@@ -756,57 +811,35 @@
             </div>
         </div>
 
-        <!-- Comparativo Mensal + Alertas Oficina & Almoxarifado -->
-        <div class="rr-alerts-grid">
-            <div class="rr-card">
-                <div class="rr-card-head">
-                    <div>
-                        <h3><i class="fas fa-exchange-alt" style="color: #34d399;"></i> Evolução Mensal (Atual × Anterior)</h3>
-                        <p>Comparativo de confiabilidade, backlog e custos de oficina</p>
-                    </div>
-                    <span id="rrManCompPeriodoBadge" class="rr-pill info">—</span>
-                </div>
-                <div class="pa-table-wrap" style="border: none; background: transparent;">
-                    <table class="pa-table">
-                        <thead>
-                            <tr>
-                                <th>Indicador</th>
-                                <th style="text-align: right;">Mês Anterior</th>
-                                <th style="text-align: right;">Mês Atual</th>
-                                <th style="text-align: right;">Evolução</th>
-                            </tr>
-                        </thead>
-                        <tbody id="rrManCompTbody">
-                            <tr><td colspan="4" style="text-align:center; padding:18px; color:#94a3b8;">Carregando comparativo...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="rr-card">
-                <div class="rr-card-head">
-                    <div>
-                        <h3><i class="fas fa-exclamation-triangle" style="color: #f87171;"></i> Pontos de Atenção — Oficina &amp; Almoxarifado</h3>
-                        <p>Pendências críticas de manutenção e reposição de estoque</p>
-                    </div>
-                </div>
-                <div id="rrManAlertasLista" class="rr-insight-list"></div>
-            </div>
-        </div>
-
-        <!-- Painel Inferior: Top 7 Ofensores -->
+        <!-- Alertas Oficina & Almoxarifado -->
         <div class="rr-card">
             <div class="rr-card-head">
                 <div>
-                    <h3><i class="fas fa-trophy" style="color: #fbbf24;"></i> Top 7 Abertura de O.S. Corretivas — Máquinas &amp; Colaboradores</h3>
-                    <p>Clique sobre qualquer frota, grua, motorista ou operador para ver o histórico de problemas e horas paradas (desconsidera Preventiva, Revisão e S.O.S)</p>
+                    <h3><i class="fas fa-exclamation-triangle" style="color: #f87171;"></i> Pontos de Atenção — Oficina &amp; Almoxarifado</h3>
+                    <p>Pendências críticas de manutenção e reposição de estoque</p>
                 </div>
-                <span class="rr-pill warn" style="font-size: 0.74rem; padding: 4px 10px;">
-                    Somente Corretivas / Não Programadas
-                </span>
+            </div>
+            <div id="rrManAlertasLista" class="rr-insight-list"></div>
+        </div>
+
+        <!-- Painel Inferior: Top 7 Ofensores (Inicia Fechado com opção de Abrir) -->
+        <div class="rr-card">
+            <div class="rr-card-head" onclick="window.toggleTop7ManutencaoRR()" style="cursor: pointer; align-items: center; user-select: none;" title="Clique para expandir ou recolher o Top 7">
+                <div>
+                    <h3><i class="fas fa-trophy" style="color: #fbbf24;"></i> Top 7 Abertura de O.S. Corretivas — Máquinas &amp; Colaboradores</h3>
+                    <p>Clique para expandir e ver o histórico de problemas e horas paradas (desconsidera Preventiva, Revisão e S.O.S)</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                    <span class="rr-pill warn" style="font-size: 0.74rem; padding: 4px 10px;">
+                        Somente Corretivas / Não Programadas
+                    </span>
+                    <button type="button" id="rrManTop7ToggleBtn" class="rr-btn" style="height: 32px; padding: 0 12px; font-size: 0.78rem;">
+                        <i class="fas fa-chevron-down"></i> Visualizar
+                    </button>
+                </div>
             </div>
 
-            <div class="rr-charts-grid" style="margin-top: 6px;">
+            <div id="rrManTop7Body" class="rr-charts-grid" style="display: none; margin-top: 6px;">
                 <div class="rr-card" style="background: rgba(15, 23, 42, 0.55);">
                     <div class="rr-card-head">
                         <div>
