@@ -1,5 +1,5 @@
 // ==========================================
-// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (VIAGEM INDIVIDUAL + CÁLCULO EXATO + VIGÊNCIA HISTÓRICA)
+// js/producao-frota.js - PRODUÇÃO E FATURAMENTO (ALTA PERFORMANCE + SEM FLICKER + VIGÊNCIA HISTÓRICA)
 // ==========================================
 if(typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
     Chart.register(ChartDataLabels);
@@ -43,6 +43,11 @@ const tarifaCache = new Map();
 var cacheJanelaMin = null;
 var cacheJanelaMax = null;
 var cacheFilialId = undefined;
+
+// Controle de concorrência e paginação da tabela
+var processamentoSeqId = 0;
+var tabelaRenderLimite = 200;
+const TABELA_LOTE_TAMANHO = 200;
 
 function getSupabaseClient() {
     if (typeof window.supabaseClient !== 'undefined') return window.supabaseClient;
@@ -130,7 +135,6 @@ function calcularIntervaloMensal(ano, mes, diaInicio, diaFim) {
 
 function obterIntervaloMensalVigente(dataBase, diaInicio, diaFim) {
     const hojeTs = new Date(dataBase.getFullYear(), dataBase.getMonth(), dataBase.getDate()).getTime();
-    // Testa mês atual, próximo e anterior para cobrir ciclos que viram o mês (ex: 25 a 24) ou mês fechado (1 a 31)
     const offsets = [0, 1, -1];
     for (const offset of offsets) {
         const ref = new Date(dataBase.getFullYear(), dataBase.getMonth() + offset, 1);
@@ -214,7 +218,6 @@ function getFastTime(dataStr) {
     return getFastDateInfo(dataStr).ts;
 }
 
-// Reutiliza a instância do ECharts se o elemento DOM for o mesmo (Evita travamento de dispose/init)
 function obterInstanciaECharts(domElement, instanciaAtual) {
     if (!domElement) return null;
     if (instanciaAtual && instanciaAtual.getDom() === domElement && !instanciaAtual.isDisposed()) {
@@ -226,9 +229,62 @@ function obterInstanciaECharts(domElement, instanciaAtual) {
     return echarts.init(domElement);
 }
 
-window.initProducaoFrota = async function() {
+function toggleLoadingOverlay(mostrar, mensagem = 'Carregando dados do período...') {
     const overlay = document.getElementById('loadingOverlay');
-    if (overlay) overlay.classList.add('hidden');
+    if (!overlay) return;
+    if (mostrar) {
+        const p = overlay.querySelector('p');
+        if (p) p.textContent = mensagem;
+        overlay.classList.remove('hidden');
+    } else {
+        overlay.classList.add('hidden');
+    }
+}
+
+// Pré-indexa cada tabela de tarifador uma única vez para cálculo instantâneo
+function indexarTabelaTarifador(tabela) {
+    if (!tabela || !Array.isArray(tabela.dados) || tabela.dados.length === 0) {
+        tabela._indexada = true;
+        tabela._isRaio = false;
+        return;
+    }
+    const dados = tabela.dados;
+    const isRaio = Boolean(dados[0].is_raio || dados[0].raio_inicial !== undefined);
+    tabela._isRaio = isRaio;
+
+    if (isRaio) {
+        tabela._faixasRaio = dados
+            .map(t => ({
+                rIni: parseFloat(t.raio_inicial) || 0,
+                rFim: parseFloat(t.raio_final) || 0,
+                tarifa: parseFloat(t.tarifa) || 0
+            }))
+            .sort((a, b) => a.rFim - b.rFim);
+    } else {
+        const setAsfalto = new Set();
+        const setTerra = new Set();
+        const mapa = new Map();
+
+        for (let i = 0; i < dados.length; i++) {
+            const a = parseFloat(dados[i].asfalto);
+            const t = parseFloat(dados[i].terra);
+            const val = parseFloat(dados[i].tarifa) || 0;
+            if (!isNaN(a)) setAsfalto.add(a);
+            if (!isNaN(t)) setTerra.add(t);
+            mapa.set(`${a}_${t}`, val);
+        }
+
+        tabela._asfaltoLimites = Array.from(setAsfalto).sort((a, b) => a - b);
+        tabela._asfaltoLimitesDesc = [...tabela._asfaltoLimites].reverse();
+        tabela._terraLimites = Array.from(setTerra).sort((a, b) => a - b);
+        tabela._mapaTarifa = mapa;
+    }
+
+    tabela._indexada = true;
+}
+
+window.initProducaoFrota = async function() {
+    toggleLoadingOverlay(true, 'Carregando metas, tarifadores e base...');
     
     cacheJanelaMin = null;
     cacheJanelaMax = null;
@@ -236,14 +292,16 @@ window.initProducaoFrota = async function() {
     
     configurarEventos();
          
+    // Carrega tudo em paralelo na abertura (metas + tarifadores + UPs + gruas)
     await Promise.all([
         carregarMetas(),
         buscarTarifadorAtivo(),
-        mapearFazendasUPs()
+        mapearFazendasUPs(),
+        carregarGruasProprias()
     ]);
     
     popularDropdownQuinzenas();
-    await buscarTodosDadosSupabase();
+    await processarFiltrosEExibir(true);
 
     function configurarEventos() {
         const btnFiltros = document.getElementById('btnAplicarFiltros');
@@ -278,22 +336,22 @@ window.initProducaoFrota = async function() {
         document.getElementById('dataInicioCarreg')?.addEventListener('change', resetDropdown);
         document.getElementById('dataFimCarreg')?.addEventListener('change', resetDropdown);
 
-        window.addEventListener('resize', () => {
-            if (chartTransporteEvoObj) chartTransporteEvoObj.resize();
-            if (chartCarregamentoEvoObj) chartCarregamentoEvoObj.resize();
-            if (chartVolumesObj) chartVolumesObj.resize();
-            if (chart7DiasObj) chart7DiasObj.resize(); 
-        });
+        if (!window._prodFrotaResizeBound) {
+            window.addEventListener('resize', () => {
+                if (chartTransporteEvoObj && !chartTransporteEvoObj.isDisposed()) chartTransporteEvoObj.resize();
+                if (chartCarregamentoEvoObj && !chartCarregamentoEvoObj.isDisposed()) chartCarregamentoEvoObj.resize();
+                if (chartVolumesObj && !chartVolumesObj.isDisposed()) chartVolumesObj.resize();
+                if (chart7DiasObj && !chart7DiasObj.isDisposed()) chart7DiasObj.resize(); 
+            });
+            window._prodFrotaResizeBound = true;
+        }
     }
 
-    // Deixa o navegador fechar o dropdown/calendário suavemente antes de atualizar a tela
     function agendarProcessamento(forcarRecarga) {
         const tStatus = document.getElementById('tabelaStatus');
         if (tStatus) tStatus.innerText = "Atualizando...";
         requestAnimationFrame(() => {
-            setTimeout(() => {
-                processarFiltrosEExibir(forcarRecarga);
-            }, 10);
+            processarFiltrosEExibir(forcarRecarga);
         });
     }
 
@@ -415,7 +473,6 @@ window.initProducaoFrota = async function() {
 
         aplicarDatasNosInputs(select.value);
 
-        // Se um modelo for quinzenal e o outro mensal, garante que o lado mensal respeite o ciclo vigente de HOJE
         if (tipoPeriodoTransp !== tipoPeriodoCarreg) {
             if (tipoPeriodoCarreg === 'mensal') {
                 const cicloAtualCarreg = obterIntervaloMensalVigente(hoje, diaCorteCarreg1, diaCorteCarreg2);
@@ -512,7 +569,6 @@ window.initProducaoFrota = async function() {
         if (!client) return;
                  
         try {
-            // 1. Busca primeiro apenas os metadados (sem a coluna pesada 'dados')
             let query = client
                 .from('tarifadores')
                 .select('id, nome, preco_carregamento, data_importacao, data_inicio, data_fim, ativo, filial_id, operacao')
@@ -525,14 +581,21 @@ window.initProducaoFrota = async function() {
             if (error) throw error;
                          
             if (data && data.length > 0) {
-                // 2. Carrega a coluna 'dados' uma tabela por vez para evitar statement timeout
+                // Carrega os detalhes em paralelo (muito mais rápido que sequencial)
+                const detalhes = await Promise.all(
+                    data.map(item =>
+                        client
+                            .from('tarifadores')
+                            .select('dados')
+                            .eq('id', item.id)
+                            .single()
+                    )
+                );
+
                 for (let i = 0; i < data.length; i++) {
-                    const { data: det, error: errDet } = await client
-                        .from('tarifadores')
-                        .select('dados')
-                        .eq('id', data[i].id)
-                        .single();
-                    data[i].dados = (!errDet && det && Array.isArray(det.dados)) ? det.dados : [];
+                    const resDet = detalhes[i];
+                    data[i].dados = (!resDet.error && resDet.data && Array.isArray(resDet.data.dados)) ? resDet.data.dados : [];
+                    indexarTabelaTarifador(data[i]);
                 }
 
                 tarifadoresTodosLista = data;
@@ -572,6 +635,34 @@ window.initProducaoFrota = async function() {
         }
     }
 
+    async function carregarGruasProprias() {
+        const client = getSupabaseClient();
+        if (!client) return;
+        try {
+            const { data: gruasData } = await client.from('config_gruas').select('codigos, tipo_frente, ordem, frente');
+            gruasPropriasCache = new Map();
+            if (gruasData) {
+                gruasData.forEach(g => {
+                    const tipo = String(g.tipo_frente || '').toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    if (tipo.includes('PROPRIA') && g.codigos) {
+                        g.codigos.split(',').forEach(c => {
+                            const cod = c.trim().toUpperCase().replace(/[-\s]/g, '');
+                            if (cod && cod !== 'OUTRAS' && cod !== 'OUTROS' && cod !== '0') {
+                                gruasPropriasCache.set(cod, {
+                                    ordem: g.ordem || 'CX',
+                                    frente: g.frente || 'FRENTE DESCONHECIDA',
+                                    tipo_frente: g.tipo_frente
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+        } catch (e) {
+            console.error("[PRODUCAO] Erro ao carregar gruas:", e);
+        }
+    }
+
     function tabelaVigenteNaData(t, dataKey) {
         if (!dataKey) return true;
         const ini = t.data_inicio
@@ -605,7 +696,6 @@ window.initProducaoFrota = async function() {
 
         const ordenada = ordenarMaisRecente(listaBase);
 
-        // REGRA EXCLUSIVA FILIAL 6 (EUNÁPOLIS): BA TRITREM, MG BITREM, MG TRITREM
         if (filialAtual === '6') {
             const opAlvo = opStr === 'MG' ? 'MG' : 'BA';
             const termoF6 = opAlvo === 'BA' ? 'TRITREM' : (termoBusca || 'TRITREM');
@@ -652,7 +742,6 @@ window.initProducaoFrota = async function() {
     function selecionarTabelaTarifador(tipoConjunto = '', operacao = '', dataViagemKey = '') {
         if (!tarifadoresTodosLista || tarifadoresTodosLista.length === 0) return tarifadorAtivoGlobal;
 
-        // 1. Prioridade máxima: tabela vigente exatamente na data da viagem (ativa ou histórico)
         if (dataViagemKey) {
             const vigentesNaData = tarifadoresTodosLista.filter(t => tabelaVigenteNaData(t, dataViagemKey));
             if (vigentesNaData.length > 0) {
@@ -661,13 +750,11 @@ window.initProducaoFrota = async function() {
             }
         }
 
-        // 2. Fallback: tabela ativa atual (para viagens anteriores à primeira data_inicio cadastrada)
         if (tarifadoresAtivosLista.length > 0) {
             const ativa = selecionarNaLista(tarifadoresAtivosLista, tipoConjunto, operacao);
             if (ativa) return ativa;
         }
 
-        // 3. Último fallback: qualquer tabela disponível
         return selecionarNaLista(tarifadoresTodosLista, tipoConjunto, operacao) || tarifadorAtivoGlobal;
     }
 
@@ -698,45 +785,6 @@ window.initProducaoFrota = async function() {
         }
     }
 
-    async function buscarTodosDadosSupabase() {
-        const client = getSupabaseClient();
-        const tStatus = document.getElementById('tabelaStatus');
-                 
-        if (!client) {
-            if(tStatus) tStatus.innerText = "Erro de conexão com o banco.";
-            return;
-        }
-                 
-        try {
-            const { data: gruasData } = await client.from('config_gruas').select('codigos, tipo_frente, ordem, frente');
-                         
-            gruasPropriasCache = new Map();
-            if (gruasData) {
-                gruasData.forEach(g => {
-                    const tipo = String(g.tipo_frente || '').toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-                    if (tipo.includes('PROPRIA') && g.codigos) {
-                        g.codigos.split(',').forEach(c => {
-                            const cod = c.trim().toUpperCase().replace(/[-\s]/g, '');
-                            if (cod && cod !== 'OUTRAS' && cod !== 'OUTROS' && cod !== '0') {
-                                gruasPropriasCache.set(cod, {
-                                    ordem: g.ordem || 'CX',
-                                    frente: g.frente || 'FRENTE DESCONHECIDA',
-                                    tipo_frente: g.tipo_frente
-                                });
-                            }
-                        });
-                    }
-                });
-            }
-                         
-            await processarFiltrosEExibir(true);
-                     
-        } catch (e) {
-            console.error("[PRODUCAO] Erro global na busca:", e);
-            if(tStatus) tStatus.innerText = "Erro ao carregar dados.";
-        }
-    }
-
     function popularDropdownTransportadoras(dados = []) {
         try {
             const select = document.getElementById('filtroTransportadora');
@@ -759,10 +807,12 @@ window.initProducaoFrota = async function() {
         } catch(e) {}
     }
 
-    // Cálculo de tarifa EXATO considerando a tabela vigente na data da viagem
+    // Cálculo de tarifa otimizado usando índices pré-construídos
     function calcularTarifaTransporte(asfalto, terra, distanciaTotalDb = 0, tipoConjunto = '', operacao = '', dataViagemKey = '') {
         const tabelaAlvo = selecionarTabelaTarifador(tipoConjunto, operacao, dataViagemKey);
         if (!tabelaAlvo || !Array.isArray(tabelaAlvo.dados) || tabelaAlvo.dados.length === 0) return 0;
+
+        if (!tabelaAlvo._indexada) indexarTabelaTarifador(tabelaAlvo);
 
         let asfaltoVal = typeof asfalto === 'number' ? asfalto : (parseFloat(String(asfalto).replace(',','.')) || 0);
         let terraVal = typeof terra === 'number' ? terra : (parseFloat(String(terra).replace(',','.')) || 0);
@@ -771,54 +821,43 @@ window.initProducaoFrota = async function() {
         const chaveCache = `${tabelaAlvo.id}_${asfaltoVal}_${terraVal}_${distTotalDbVal}`;
         if (tarifaCache.has(chaveCache)) return tarifaCache.get(chaveCache);
 
-        const dados = tabelaAlvo.dados;
-        const nomeTabela = String(tabelaAlvo.nome || '').toUpperCase();
-        const isTabelaRaio = dados[0].is_raio || dados[0].raio_inicial !== undefined;
         let resultado = 0;
 
-        if (isTabelaRaio) {
-            let distanciaTotal = (asfaltoVal + terraVal) > 0 ? (asfaltoVal + terraVal) : distTotalDbVal;
-            let distArredondada = Math.round(distanciaTotal * 100) / 100;
-            
-            let tarifaEncontrada = dados.find(t => {
-                const rIni = parseFloat(t.raio_inicial);
-                const rFim = parseFloat(t.raio_final);
-                return distArredondada >= rIni && distArredondada <= rFim;
-            });
-            
-            if (!tarifaEncontrada) {
-                let ordenados = [...dados].sort((a,b) => parseFloat(a.raio_final) - parseFloat(b.raio_final));
-                tarifaEncontrada = ordenados.find(t => parseFloat(t.raio_final) >= distArredondada);
-                if (!tarifaEncontrada) tarifaEncontrada = ordenados[ordenados.length - 1];
+        if (tabelaAlvo._isRaio) {
+            const distanciaTotal = (asfaltoVal + terraVal) > 0 ? (asfaltoVal + terraVal) : distTotalDbVal;
+            const distArredondada = Math.round(distanciaTotal * 100) / 100;
+            const faixas = tabelaAlvo._faixasRaio || [];
+
+            let tarifaEncontrada = faixas.find(f => distArredondada >= f.rIni && distArredondada <= f.rFim);
+            if (!tarifaEncontrada && faixas.length > 0) {
+                tarifaEncontrada = faixas.find(f => f.rFim >= distArredondada) || faixas[faixas.length - 1];
             }
-            resultado = tarifaEncontrada ? (parseFloat(tarifaEncontrada.tarifa) || 0) : 0;
+            resultado = tarifaEncontrada ? tarifaEncontrada.tarifa : 0;
         } else {
-            const asfaltoLimites = [...new Set(dados.map(d => parseFloat(d.asfalto)))].sort((a, b) => a - b);
-            const terraLimites = [...new Set(dados.map(d => parseFloat(d.terra)))].sort((a, b) => a - b);
+            const asfaltoLimites = tabelaAlvo._asfaltoLimites || [];
+            const asfaltoLimitesDesc = tabelaAlvo._asfaltoLimitesDesc || [];
+            const terraLimites = tabelaAlvo._terraLimites || [];
+            const nomeTabela = String(tabelaAlvo.nome || '').toUpperCase();
 
             const isLencois = (cacheFilialId === 5) ||
                               (window.currentUser && parseInt(window.currentUser.filial_id, 10) === 5) ||
                               nomeTabela.includes('LENÇÓIS') ||
                               nomeTabela.includes('LENCOIS');
 
-            let asfaltoFaixa;
-            if (isLencois) {
-                asfaltoFaixa = [...asfaltoLimites].reverse().find(limite => asfaltoVal >= limite);
-            } else {
-                asfaltoFaixa = asfaltoLimites.find(limite => asfaltoVal <= limite);
-            }
+            let asfaltoFaixa = isLencois
+                ? asfaltoLimitesDesc.find(limite => asfaltoVal >= limite)
+                : asfaltoLimites.find(limite => asfaltoVal <= limite);
 
             let terraFaixa = terraLimites.find(limite => terraVal <= limite);
 
-            if (asfaltoFaixa === undefined) {
+            if (asfaltoFaixa === undefined && asfaltoLimites.length > 0) {
                 asfaltoFaixa = isLencois ? asfaltoLimites[0] : asfaltoLimites[asfaltoLimites.length - 1];
             }
-            if (terraFaixa === undefined) {
+            if (terraFaixa === undefined && terraLimites.length > 0) {
                 terraFaixa = terraLimites[terraLimites.length - 1];
             }
 
-            const tarifaEncontrada = dados.find(t => parseFloat(t.asfalto) === asfaltoFaixa && parseFloat(t.terra) === terraFaixa);
-            resultado = tarifaEncontrada ? (parseFloat(tarifaEncontrada.tarifa) || 0) : 0;
+            resultado = (tabelaAlvo._mapaTarifa && tabelaAlvo._mapaTarifa.get(`${asfaltoFaixa}_${terraFaixa}`)) || 0;
         }
 
         tarifaCache.set(chaveCache, resultado);
@@ -847,13 +886,14 @@ window.initProducaoFrota = async function() {
             minTime >= cacheJanelaMin &&
             maxTime <= cacheJanelaMax
         ) {
-            return;
+            return false; // Já está em cache, não precisou ir ao banco
         }
 
+        // Margem reduzida e segura para não baixar meses desnecessários
         let minBusca = new Date(minTime);
-        minBusca.setDate(minBusca.getDate() - 30);
+        minBusca.setDate(minBusca.getDate() - 10);
         let maxBusca = new Date(maxTime);
-        maxBusca.setDate(maxBusca.getDate() + 15);
+        maxBusca.setDate(maxBusca.getDate() + 10);
 
         let strMinISO = minBusca.toISOString().split('T')[0] + 'T00:00:00';
         let strMaxISO = maxBusca.toISOString().split('T')[0] + 'T23:59:59';
@@ -928,10 +968,14 @@ window.initProducaoFrota = async function() {
         cacheJanelaMax = maxTime;
         cacheFilialId = filialQuery;
         popularDropdownTransportadoras(dadosHistoricoGlobal);
+        return true;
     }
 
     async function processarFiltrosEExibir(forcarRecarga = false) {
+        const meuSeqId = ++processamentoSeqId;
         const tStatus = document.getElementById('tabelaStatus');
+        let mostrouOverlay = false;
+
         try {
             if (forcarRecarga) {
                 cacheJanelaMin = null;
@@ -956,14 +1000,45 @@ window.initProducaoFrota = async function() {
             let timeInicioCarreg = new Date(strInicioCarreg.split('-')[0], parseInt(strInicioCarreg.split('-')[1]) - 1, strInicioCarreg.split('-')[2]).getTime();
             let timeFimCarreg = new Date(strFimCarreg.split('-')[0], parseInt(strFimCarreg.split('-')[1]) - 1, strFimCarreg.split('-')[2], 23, 59, 59).getTime();
                              
+            let dataHoje = new Date();
+            const dataOntem = new Date(dataHoje.getFullYear(), dataHoje.getMonth(), dataHoje.getDate() - 1);
+            const d1Key = formatarDataChave(dataOntem);
+            const hojeKey = formatarDataChave(dataHoje);
+
+            const minKeyFiltro = strInicioTransp < strInicioCarreg ? strInicioTransp : strInicioCarreg;
+            const maxKeyFiltro = strFimTransp > strFimCarreg ? strFimTransp : strFimCarreg;
+            const isCicloAtual = (d1Key >= minKeyFiltro && d1Key <= maxKeyFiltro) || (hojeKey >= minKeyFiltro && hojeKey <= maxKeyFiltro);
+
             let minTime = Math.min(timeInicioTransp, timeInicioCarreg);
             let maxTime = Math.max(timeFimTransp, timeFimCarreg);
-            let dataHoje = new Date();
-            let timeSeteDiasAtras = new Date(dataHoje.getFullYear(), dataHoje.getMonth(), dataHoje.getDate() - 7).getTime();
-            minTime = Math.min(minTime, timeSeteDiasAtras);
-            maxTime = Math.max(maxTime, dataHoje.getTime());
+
+            // Só expande a busca até hoje/7 dias atrás se o filtro for do ciclo atual (evita baixar vários meses ao puxar Outubro)
+            if (isCicloAtual) {
+                let timeSeteDiasAtras = new Date(dataHoje.getFullYear(), dataHoje.getMonth(), dataHoje.getDate() - 7).getTime();
+                minTime = Math.min(minTime, timeSeteDiasAtras);
+                maxTime = Math.max(maxTime, dataHoje.getTime());
+            }
+
+            const filialAtualCheck = (window.currentUser && window.currentUser.filial_id !== undefined && window.currentUser.filial_id !== null)
+                ? parseInt(window.currentUser.filial_id, 10)
+                : null;
+            const precisaBuscarNoBanco = forcarRecarga ||
+                dadosHistoricoGlobal.length === 0 ||
+                cacheFilialId !== filialAtualCheck ||
+                cacheJanelaMin === null ||
+                cacheJanelaMax === null ||
+                minTime < cacheJanelaMin ||
+                maxTime > cacheJanelaMax;
+
+            if (precisaBuscarNoBanco) {
+                toggleLoadingOverlay(true, 'Consultando viagens do período...');
+                mostrouOverlay = true;
+            }
 
             await carregarDadosDoServidor(minTime, maxTime);
+
+            // Se o usuário trocou o filtro enquanto esta busca rodava, aborta sem piscar valores antigos
+            if (meuSeqId !== processamentoSeqId) return;
                              
             let diasNoPeriodoTransp = Math.max(1, Math.ceil(Math.abs(timeFimTransp - timeInicioTransp) / (1000 * 60 * 60 * 24)));
             let diasNoPeriodoCarreg = Math.max(1, Math.ceil(Math.abs(timeFimCarreg - timeInicioCarreg) / (1000 * 60 * 60 * 24)));
@@ -1153,22 +1228,11 @@ window.initProducaoFrota = async function() {
                 }
             }
                              
-            let hojeTransporte = 0;
-            let hojeCarregamento = 0;
-                             
-            const dataOntem = new Date();
-            dataOntem.setDate(dataOntem.getDate() - 1);
-            const d1Key = formatarDataChave(dataOntem);
-                             
-            if (agrupamentoDiario[d1Key]) {
-                hojeTransporte = agrupamentoDiario[d1Key].recTransp;
-                hojeCarregamento = agrupamentoDiario[d1Key].recCarreg;
-            } else if (Object.keys(agrupamentoDiario).length > 0) {
-                const sortedKeys = Object.keys(agrupamentoDiario).sort();
-                const lastKey = sortedKeys[sortedKeys.length - 1];
-                hojeTransporte = agrupamentoDiario[lastKey].recTransp;
-                hojeCarregamento = agrupamentoDiario[lastKey].recCarreg;
-            }
+            const d1DentroTransp = d1Key >= strInicioTransp && d1Key <= strFimTransp;
+            const d1DentroCarreg = d1Key >= strInicioCarreg && d1Key <= strFimCarreg;
+
+            const hojeTransporte = (d1DentroTransp && agrupamentoDiario[d1Key]) ? agrupamentoDiario[d1Key].recTransp : 0;
+            const hojeCarregamento = (d1DentroCarreg && agrupamentoDiario[d1Key]) ? agrupamentoDiario[d1Key].recCarreg : 0;
                              
             const metaPeriodoTransporte = metaTransporteDiaria * diasNoPeriodoTransp;
             const metaPeriodoCarregamento = metaCarregamentoDiaria * diasNoPeriodoCarreg;
@@ -1194,19 +1258,40 @@ window.initProducaoFrota = async function() {
                              
             document.getElementById('valTranspReceita').innerText = formatMoney(tTranspRec);
             document.getElementById('valCarregReceita').innerText = formatMoney(tCarregRec);
-            document.getElementById('kpi-transporte-hoje').innerText = formatMoney(hojeTransporte);
-            document.getElementById('kpi-carregamento-hoje').innerText = formatMoney(hojeCarregamento);
             
             document.getElementById('desc-transporte-periodo').innerText = `Meta Atual (${diasDecorridosTransp}d): ${formatMoney(metaAteHojeTransporte)} | Total (${diasNoPeriodoTransp}d): ${formatMoney(metaPeriodoTransporte)}`;
             document.getElementById('desc-carregamento-periodo').innerText = `Meta Atual (${diasDecorridosCarreg}d): ${formatMoney(metaAteHojeCarregamento)} | Total (${diasNoPeriodoCarreg}d): ${formatMoney(metaPeriodoCarregamento)}`;
-            
-            document.getElementById('desc-transporte-hoje').innerText = `Meta Diária: ${formatMoney(metaTransporteDiaria)}`;
-            document.getElementById('desc-carregamento-hoje').innerText = `Meta Diária: ${formatMoney(metaCarregamentoDiaria)}`;
+
+            if (d1DentroTransp) {
+                document.getElementById('kpi-transporte-hoje').innerText = formatMoney(hojeTransporte);
+                document.getElementById('desc-transporte-hoje').innerText = `Meta Diária: ${formatMoney(metaTransporteDiaria)}`;
+                aplicarBadge('badge-transporte-hoje', percTransHoje);
+            } else {
+                document.getElementById('kpi-transporte-hoje').innerText = '—';
+                document.getElementById('desc-transporte-hoje').innerText = 'Fora do período (D-1)';
+                const elBadgeT = document.getElementById('badge-transporte-hoje');
+                if (elBadgeT) {
+                    elBadgeT.innerText = '—';
+                    elBadgeT.className = 'px-2 py-1 text-[11px] font-bold rounded shadow-sm border bg-slate-700/60 text-slate-400 border-slate-600/50';
+                }
+            }
+
+            if (d1DentroCarreg) {
+                document.getElementById('kpi-carregamento-hoje').innerText = formatMoney(hojeCarregamento);
+                document.getElementById('desc-carregamento-hoje').innerText = `Meta Diária: ${formatMoney(metaCarregamentoDiaria)}`;
+                aplicarBadge('badge-carregamento-hoje', percCarrHoje);
+            } else {
+                document.getElementById('kpi-carregamento-hoje').innerText = '—';
+                document.getElementById('desc-carregamento-hoje').innerText = 'Fora do período (D-1)';
+                const elBadgeC = document.getElementById('badge-carregamento-hoje');
+                if (elBadgeC) {
+                    elBadgeC.innerText = '—';
+                    elBadgeC.className = 'px-2 py-1 text-[11px] font-bold rounded shadow-sm border bg-slate-700/60 text-slate-400 border-slate-600/50';
+                }
+            }
                              
             aplicarBadge('badge-transporte-periodo', percTransPeriodo);
             aplicarBadge('badge-carregamento-periodo', percCarrPeriodo);
-            aplicarBadge('badge-transporte-hoje', percTransHoje);
-            aplicarBadge('badge-carregamento-hoje', percCarrHoje);
                              
             document.getElementById('valTranspViagens').innerText = tTranspViagens.toLocaleString('pt-BR');
             document.getElementById('valTranspVolume').innerText = tTranspVol.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' m³';
@@ -1237,15 +1322,24 @@ window.initProducaoFrota = async function() {
                 }
                 dataCorrente.setDate(dataCorrente.getDate() + 1);
             }
+
+            const fmtKeyCurto = (k) => {
+                if (!k || !k.includes('-')) return '';
+                const p = k.split('-');
+                return `${p[2]}/${p[1]}`;
+            };
+            const periodoLabel = `${fmtKeyCurto(minKeyFiltro)} a ${fmtKeyCurto(maxKeyFiltro)}`;
                              
             desenharGraficosEvolucao(dadosEvolucao);
-            desenharGrafico7DiasFixo();
+            desenharGrafico7DiasFixo(dadosEvolucao, isCicloAtual, periodoLabel);
                              
-            renderizarTabela(dadosAgrupadosAtual);
+            tabelaRenderLimite = TABELA_LOTE_TAMANHO;
+            renderizarTabela(dadosAgrupadosAtual, true);
                              
-            if(tStatus) tStatus.innerText = `${dadosAgrupadosAtual.length} viagens individuais`;
+            if(tStatus) tStatus.innerText = `${dadosAgrupadosAtual.length.toLocaleString('pt-BR')} viagens individuais`;
                          
         } catch (errInterface) {
+            if (meuSeqId !== processamentoSeqId) return;
             console.error("[PRODUCAO] Erro Crítico na montagem da tela:", errInterface);
             mostrarAlerta("Ocorreu um erro ao processar os dados financeiros.", "error");
             
@@ -1254,6 +1348,12 @@ window.initProducaoFrota = async function() {
                 tbody.innerHTML = `<tr><td colspan="10" class="text-center p-8 text-red-400 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Erro ao processar os dados do período selecionado. Verifique a conexão ou tente um período diferente.</td></tr>`;
             }
             if (tStatus) tStatus.innerText = "Falha no processamento.";
+        } finally {
+            if (meuSeqId === processamentoSeqId) {
+                toggleLoadingOverlay(false);
+            } else if (mostrouOverlay) {
+                // Outra requisição mais nova já assumiu o controle do overlay
+            }
         }
     }
 
@@ -1283,7 +1383,7 @@ window.initProducaoFrota = async function() {
             if (domTransporte) {
                 chartTransporteEvoObj = obterInstanciaECharts(domTransporte, chartTransporteEvoObj);
                 chartTransporteEvoObj.setOption({
-                    animationDurationUpdate: 200,
+                    animation: false,
                     backgroundColor: 'transparent',
                     tooltip: { 
                         trigger: 'axis', 
@@ -1347,7 +1447,7 @@ window.initProducaoFrota = async function() {
             if (domCarregamento) {
                 chartCarregamentoEvoObj = obterInstanciaECharts(domCarregamento, chartCarregamentoEvoObj);
                 chartCarregamentoEvoObj.setOption({
-                    animationDurationUpdate: 200,
+                    animation: false,
                     backgroundColor: 'transparent',
                     tooltip: { 
                         trigger: 'axis', 
@@ -1411,7 +1511,7 @@ window.initProducaoFrota = async function() {
             if (domVolumes) {
                 chartVolumesObj = obterInstanciaECharts(domVolumes, chartVolumesObj);
                 chartVolumesObj.setOption({
-                    animationDurationUpdate: 200,
+                    animation: false,
                     backgroundColor: 'transparent',
                     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: 'rgba(51, 65, 85, 0.8)', textStyle: { color: '#f8fafc' }, valueFormatter: (v) => v.toLocaleString('pt-BR') + ' m³' },
                     legend: { top: '0%', left: '0%', textStyle: { color: '#cbd5e1', fontSize: 12 } },
@@ -1464,215 +1564,275 @@ window.initProducaoFrota = async function() {
         }
     }
 
-    function desenharGrafico7DiasFixo() {
+    function desenharGrafico7DiasFixo(dadosEvolucao = [], isCicloAtual = true, periodoLabel = '') {
         try {
-            const hoje = new Date();
-            const dias7 = [];
-                         
-            for (let i = 7; i >= 1; i--) {
-                const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - i);
-                dias7.push(formatarDataChave(d));
-            }
-            const elFiltroTransp = document.getElementById('filtroTransportadora');
-            const filtroTransp = elFiltroTransp ? elFiltroTransp.value : '';
-            let agg7 = {};
-            dias7.forEach(k => agg7[k] = { recTransp: 0, recCarreg: 0 });
+            const dom7Dias = document.getElementById('chart7DiasFixo');
+            if (!dom7Dias) return;
 
-            for (let i = 0, len = dadosHistoricoGlobal.length; i < len; i++) {
-                const registro = dadosHistoricoGlobal[i];
-                const keyData = registro._keyData;
-                if (!keyData || !agg7[keyData]) continue;
-
-                const isSerrana = registro._isSerrana;
-                const isNossaGrua = registro._isNossaGrua;
-                if (!isSerrana && !isNossaGrua) continue;
-
-                const tr = registro.transportadora;
-                if (filtroTransp === 'SOMENTE_SERRANA' && !isSerrana) continue;
-                if (filtroTransp === 'SOMENTE_TERCEIROS' && isSerrana) continue;
-                if (filtroTransp !== '' && filtroTransp !== 'SOMENTE_SERRANA' && filtroTransp !== 'SOMENTE_TERCEIROS' && tr !== filtroTransp) continue;
-                
-                const v = registro.volumeReal;
-                let recTransporte = 0;
-                if (isSerrana && tarifadorAtivoGlobal) {
-                    recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra, registro.distanciaTotal, registro.tipoConjunto, registro.operacao, keyData) * v;
-                } else if (isSerrana) {
-                    recTransporte = registro.valor_cte;
+            const tituloEl = dom7Dias.parentElement ? dom7Dias.parentElement.querySelector('h3') : null;
+            if (tituloEl) {
+                if (isCicloAtual) {
+                    tituloEl.innerHTML = `<i class="fas fa-calendar-week text-amber-400 mr-3 text-xl"></i> Evolução Faturamento: Últimos 7 Dias (Ciclo Atual)`;
+                } else {
+                    const sufixoPeriodo = periodoLabel ? ` (${periodoLabel})` : '';
+                    tituloEl.innerHTML = `<i class="fas fa-chart-line text-amber-400 mr-3 text-xl"></i> Evolução Faturamento Total: Período Filtrado${sufixoPeriodo}`;
                 }
-                const precoCarregamentoViagem = obterPrecoCarregamentoViagem(registro.tipoConjunto, registro.operacao, keyData);
-                let recCarregamento = isNossaGrua ? (v * precoCarregamentoViagem) : 0;
-                agg7[keyData].recTransp += recTransporte;
-                agg7[keyData].recCarreg += recCarregamento;
             }
 
-            const labels = dias7.map(k => {
-                const p = k.split('-');
-                return `${p[2]}/${p[1]}`;
-            });
+            let labels = [];
+            let dataTotalDiario = [];
+
+            if (isCicloAtual) {
+                const hoje = new Date();
+                const dias7 = [];
+                for (let i = 7; i >= 1; i--) {
+                    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - i);
+                    dias7.push(formatarDataChave(d));
+                }
+
+                const elFiltroTransp = document.getElementById('filtroTransportadora');
+                const filtroTransp = elFiltroTransp ? elFiltroTransp.value : '';
+                let agg7 = {};
+                dias7.forEach(k => agg7[k] = { recTransp: 0, recCarreg: 0 });
+
+                for (let i = 0, len = dadosHistoricoGlobal.length; i < len; i++) {
+                    const registro = dadosHistoricoGlobal[i];
+                    const keyData = registro._keyData;
+                    if (!keyData || !agg7[keyData]) continue;
+
+                    const isSerrana = registro._isSerrana;
+                    const isNossaGrua = registro._isNossaGrua;
+                    if (!isSerrana && !isNossaGrua) continue;
+
+                    const tr = registro.transportadora;
+                    if (filtroTransp === 'SOMENTE_SERRANA' && !isSerrana) continue;
+                    if (filtroTransp === 'SOMENTE_TERCEIROS' && isSerrana) continue;
+                    if (filtroTransp !== '' && filtroTransp !== 'SOMENTE_SERRANA' && filtroTransp !== 'SOMENTE_TERCEIROS' && tr !== filtroTransp) continue;
+                    
+                    const v = registro.volumeReal;
+                    let recTransporte = 0;
+                    if (isSerrana && tarifadorAtivoGlobal) {
+                        recTransporte = calcularTarifaTransporte(registro.distanciaAsfalto, registro.distanciaTerra, registro.distanciaTotal, registro.tipoConjunto, registro.operacao, keyData) * v;
+                    } else if (isSerrana) {
+                        recTransporte = registro.valor_cte;
+                    }
+                    const precoCarregamentoViagem = obterPrecoCarregamentoViagem(registro.tipoConjunto, registro.operacao, keyData);
+                    let recCarregamento = isNossaGrua ? (v * precoCarregamentoViagem) : 0;
+                    agg7[keyData].recTransp += recTransporte;
+                    agg7[keyData].recCarreg += recCarregamento;
+                }
+
+                labels = dias7.map(k => {
+                    const p = k.split('-');
+                    return `${p[2]}/${p[1]}`;
+                });
+                dataTotalDiario = dias7.map(k => agg7[k].recTransp + agg7[k].recCarreg);
+            } else {
+                labels = dadosEvolucao.map(d => d.label);
+                dataTotalDiario = dadosEvolucao.map(d => d.recTransp + d.recCarreg);
+            }
                          
             const metaTotalVal = metaTransporteDiaria + metaCarregamentoDiaria;
-            const dataTotalDiario = dias7.map(k => agg7[k].recTransp + agg7[k].recCarreg);
-            const dataMetaCombinada = dias7.map(() => metaTotalVal);
-            const dom7Dias = document.getElementById('chart7DiasFixo');
-            if (dom7Dias) {
-                chart7DiasObj = obterInstanciaECharts(dom7Dias, chart7DiasObj);
-                chart7DiasObj.setOption({
-                    animationDurationUpdate: 200,
-                    backgroundColor: 'transparent',
-                    tooltip: {
-                        trigger: 'axis',
-                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                        borderColor: 'rgba(51, 65, 85, 0.8)',
-                        textStyle: { color: '#f8fafc' },
-                        padding: 12,
-                        formatter: function(params) {
-                            let html = `<div style="font-weight:900; color:#94a3b8; font-size: 11px; text-transform:uppercase; letter-spacing:1px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; margin-bottom: 12px;">  Data: ${params[0].axisValue}</div>`;
-                            let totalVal = 0;
-                                                         
-                            params.forEach(p => {
-                                if(p.seriesName === 'Faturamento Total (Transp + Carreg)') {
-                                    totalVal = p.value;
-                                }
-                            });
-                                                         
-                            let valFormatado = totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                            let metaFormatada = metaTotalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                                                         
-                            html += `<div style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px;">
-                                        <span style="color: #cbd5e1;"><span style="display:inline-block;margin-right:6px;border-radius:50%;width:8px;height:8px;background-color:#38bdf8;box-shadow:0 0 5px #38bdf8;"></span>Faturamento Total:</span>
-                                        <b style="color: #fff; font-size: 14px;">${valFormatado}</b>
-                                     </div>`;
-                                                                  
-                            html += `<div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px;">
-                                        <span style="color: #94a3b8;"><span style="display:inline-block;margin-right:6px;width:10px;height:3px;background-color:#fbbf24;"></span>Meta Combinada:</span>
-                                        <b style="color: #94a3b8;">${metaFormatada}</b>
-                                     </div>`;
-                                                         
-                            let perc = metaTotalVal > 0 ? ((totalVal / metaTotalVal) * 100).toFixed(1) : 0;
-                            let corPerc = totalVal >= metaTotalVal ? '#10b981' : '#ef4444'; 
-                            let icone = totalVal >= metaTotalVal ? '  Acima da Meta' : '  Abaixo da Meta';
-                            let bgAlert = totalVal >= metaTotalVal ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
-                                                         
-                            html += `<div style="background: ${bgAlert}; padding: 10px; border-radius: 8px; font-size: 13px; color: ${corPerc}; border: 1px solid ${corPerc}40; text-align: center;">
-                                <span style="font-size: 22px; font-weight: 900; display: block; margin-bottom: 2px; text-shadow: 0 0 10px ${corPerc}40;">${perc}%</span>
-                                <span style="font-size:11px; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">${icone}</span>
-                            </div>`;
-                                                         
-                            return html;
-                        }
-                    },
-                    grid: { top: 40, right: '4%', bottom: '5%', left: '5%', containLabel: true },
-                    xAxis: { 
-                        type: 'category', 
-                        boundaryGap: false, 
-                        data: labels, 
-                        axisLabel: { color: '#94a3b8', fontSize: 11, margin: 12 }, 
-                        axisLine: { lineStyle: { color: '#334155' } } 
-                    },
-                    yAxis: { 
-                        type: 'value', 
-                        axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => v >= 1000 ? (v / 1000) + 'k' : v }, 
-                        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } } 
-                    },
-                    series: [
-                        {
-                            name: 'Faturamento Total (Transp + Carreg)', 
-                            type: 'line', 
-                            data: dataTotalDiario,
-                            smooth: true, 
-                            symbol: 'circle',
-                            symbolSize: 8,
-                            showSymbol: true,
-                            label: {
-                                show: true,
-                                position: 'top',
-                                distance: 10,
-                                formatter: function(params) {
-                                    if (params.value === 0) return '';
-                                    return params.value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-                                },
-                                color: '#f8fafc',
-                                fontSize: 10,
-                                fontWeight: 'bold',
-                                backgroundColor: 'rgba(15, 23, 42, 0.8)',
-                                borderColor: 'rgba(56, 189, 248, 0.4)',
-                                borderWidth: 1,
-                                borderRadius: 6,
-                                padding: [4, 8],
-                                shadowColor: 'rgba(0, 0, 0, 0.5)',
-                                shadowBlur: 4,
-                                shadowOffsetY: 2
+            const dataMetaCombinada = labels.map(() => metaTotalVal);
+            const modoCompacto = labels.length > 12;
+
+            chart7DiasObj = obterInstanciaECharts(dom7Dias, chart7DiasObj);
+            chart7DiasObj.setOption({
+                animation: false,
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    borderColor: 'rgba(51, 65, 85, 0.8)',
+                    textStyle: { color: '#f8fafc' },
+                    padding: 12,
+                    formatter: function(params) {
+                        let html = `<div style="font-weight:900; color:#94a3b8; font-size: 11px; text-transform:uppercase; letter-spacing:1px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; margin-bottom: 12px;">  Data: ${params[0].axisValue}</div>`;
+                        let totalVal = 0;
+                                                     
+                        params.forEach(p => {
+                            if(p.seriesName === 'Faturamento Total (Transp + Carreg)') {
+                                totalVal = p.value;
+                            }
+                        });
+                                                     
+                        let valFormatado = totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                        let metaFormatada = metaTotalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                                                     
+                        html += `<div style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px;">
+                                    <span style="color: #cbd5e1;"><span style="display:inline-block;margin-right:6px;border-radius:50%;width:8px;height:8px;background-color:#38bdf8;box-shadow:0 0 5px #38bdf8;"></span>Faturamento Total:</span>
+                                    <b style="color: #fff; font-size: 14px;">${valFormatado}</b>
+                                 </div>`;
+                                                              
+                        html += `<div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px;">
+                                    <span style="color: #94a3b8;"><span style="display:inline-block;margin-right:6px;width:10px;height:3px;background-color:#fbbf24;"></span>Meta Combinada:</span>
+                                    <b style="color: #94a3b8;">${metaFormatada}</b>
+                                 </div>`;
+                                                     
+                        let perc = metaTotalVal > 0 ? ((totalVal / metaTotalVal) * 100).toFixed(1) : 0;
+                        let corPerc = totalVal >= metaTotalVal ? '#10b981' : '#ef4444'; 
+                        let icone = totalVal >= metaTotalVal ? '  Acima da Meta' : '  Abaixo da Meta';
+                        let bgAlert = totalVal >= metaTotalVal ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+                                                     
+                        html += `<div style="background: ${bgAlert}; padding: 10px; border-radius: 8px; font-size: 13px; color: ${corPerc}; border: 1px solid ${corPerc}40; text-align: center;">
+                            <span style="font-size: 22px; font-weight: 900; display: block; margin-bottom: 2px; text-shadow: 0 0 10px ${corPerc}40;">${perc}%</span>
+                            <span style="font-size:11px; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">${icone}</span>
+                        </div>`;
+                                                     
+                        return html;
+                    }
+                },
+                grid: { top: 40, right: '4%', bottom: '5%', left: '5%', containLabel: true },
+                xAxis: { 
+                    type: 'category', 
+                    boundaryGap: false, 
+                    data: labels, 
+                    axisLabel: { color: '#94a3b8', fontSize: 11, margin: 12 }, 
+                    axisLine: { lineStyle: { color: '#334155' } } 
+                },
+                yAxis: { 
+                    type: 'value', 
+                    axisLabel: { color: '#94a3b8', fontSize: 11, formatter: (v) => v >= 1000 ? (v / 1000) + 'k' : v }, 
+                    splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } } 
+                },
+                series: [
+                    {
+                        name: 'Faturamento Total (Transp + Carreg)', 
+                        type: 'line', 
+                        data: dataTotalDiario,
+                        smooth: true, 
+                        symbol: 'circle',
+                        symbolSize: modoCompacto ? 6 : 8,
+                        showSymbol: true,
+                        labelLayout: { hideOverlap: true },
+                        label: modoCompacto ? {
+                            show: true,
+                            position: 'top',
+                            distance: 6,
+                            formatter: function(params) {
+                                if (params.value === 0) return '';
+                                if (params.value >= 1000) return (params.value / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + 'k';
+                                return params.value.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
                             },
-                            itemStyle: { color: '#0ea5e9' },
-                            lineStyle: { 
-                                width: 4, 
-                                color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#38bdf8' }, { offset: 1, color: '#818cf8' }]),
-                                shadowColor: 'rgba(56,189,248,0.4)', 
-                                shadowBlur: 15, 
-                                shadowOffsetY: 5
+                            color: '#cbd5e1',
+                            fontSize: 10,
+                            fontWeight: 'bold'
+                        } : {
+                            show: true,
+                            position: 'top',
+                            distance: 10,
+                            formatter: function(params) {
+                                if (params.value === 0) return '';
+                                return params.value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
                             },
-                            areaStyle: {
-                                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                    { offset: 0, color: 'rgba(56,189,248,0.4)' },
-                                    { offset: 0.8, color: 'rgba(129,140,248,0.05)' },
-                                    { offset: 1, color: 'rgba(129,140,248,0)' }
-                                ])
-                            },
-                            z: 5
+                            color: '#f8fafc',
+                            fontSize: 10,
+                            fontWeight: 'bold',
+                            backgroundColor: 'rgba(15, 23, 42, 0.8)',
+                            borderColor: 'rgba(56, 189, 248, 0.4)',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            padding: [4, 8],
+                            shadowColor: 'rgba(0, 0, 0, 0.5)',
+                            shadowBlur: 4,
+                            shadowOffsetY: 2
                         },
-                        { 
-                            name: 'Meta Combinada', 
-                            type: 'line', 
-                            data: dataMetaCombinada, 
-                            symbol: 'none', 
-                            lineStyle: { color: '#fbbf24', width: 2, type: 'dashed' }, 
-                            z: 10 
-                        }
-                    ]
-                }, { notMerge: true });
-            }
+                        itemStyle: { color: '#0ea5e9' },
+                        lineStyle: { 
+                            width: modoCompacto ? 3 : 4, 
+                            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#38bdf8' }, { offset: 1, color: '#818cf8' }]),
+                            shadowColor: 'rgba(56,189,248,0.4)', 
+                            shadowBlur: 15, 
+                            shadowOffsetY: 5
+                        },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: 'rgba(56,189,248,0.4)' },
+                                { offset: 0.8, color: 'rgba(129,140,248,0.05)' },
+                                { offset: 1, color: 'rgba(129,140,248,0)' }
+                            ])
+                        },
+                        z: 5
+                    },
+                    { 
+                        name: 'Meta Combinada', 
+                        type: 'line', 
+                        data: dataMetaCombinada, 
+                        symbol: 'none', 
+                        lineStyle: { color: '#fbbf24', width: 2, type: 'dashed' }, 
+                        z: 10 
+                    }
+                ]
+            }, { notMerge: true });
         } catch (e) {
-            console.error("Erro ao desenhar grafico 7 dias fixo", e);
+            console.error("Erro ao desenhar grafico 7 dias / periodo", e);
         }
     }
 
-    function renderizarTabela(dados) {
+    function montarLinhaTabelaHtml(l) {
+        const totalGerado = l.recTransp + l.recCarreg;
+        const badgeOp = (cacheFilialId === 6 && l.operacao)
+            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-extrabold ${l.operacao === 'MG' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'}">OP ${l.operacao}</span>`
+            : '';
+        const badgeConj = (cacheFilialId === 6 && l.tipoConjunto)
+            ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${l.tipoConjunto}</div>`
+            : '';
+        const isSerranaBadge = l.isSerrana ? `<span class="bg-sky-500/10 text-sky-400 font-bold px-2 py-0.5 rounded text-[10px]">${l.transp}</span>${badgeOp}${badgeConj}` : `<span class="text-slate-400 text-xs">${l.transp}</span>${badgeOp}${badgeConj}`;
+        const tarifaStr = l.isSerrana && l.tarifa > 0 ? l.tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-';
+        const dataLabel = l.dataViagem ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${String(l.dataViagem).split(' ')[0]}</div>` : '';
+                         
+        return `<tr class="hover:bg-slate-700/30 transition-colors">
+            <td class="px-6 py-3 font-bold text-white"><span class="bg-slate-900 px-2 py-1 rounded border border-slate-700 font-mono tracking-widest">${l.placa}</span>${dataLabel}</td>
+            <td class="px-6 py-3 uppercase">${isSerranaBadge}</td>
+            <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.asfalto.toFixed(1)} km</td>
+            <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.terra.toFixed(1)} km</td>
+            <td class="px-6 py-3 text-center text-sky-400 font-mono font-bold">${tarifaStr}</td>
+            <td class="px-6 py-3 text-center text-slate-300 font-black">${l.viagens}</td>
+            <td class="px-6 py-3 text-right text-slate-300 font-mono font-bold">${l.volume.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+            <td class="px-6 py-3 text-right text-sky-400 font-mono">${l.recTransp.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+            <td class="px-6 py-3 text-right text-emerald-400 font-mono">${l.recCarreg.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+            <td class="px-6 py-3 text-right text-purple-400 font-mono font-black bg-purple-500/5">${totalGerado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+        </tr>`;
+    }
+
+    function renderizarTabela(dados, resetar = true) {
         try {
             const tbody = document.getElementById('tbodyProducaoFrota');
             if(!tbody) return;
                          
-            if (dados.length === 0) { 
+            if (!dados || dados.length === 0) { 
                 tbody.innerHTML = `<tr><td colspan="10" class="text-center p-8 text-slate-500">Nenhum dado encontrado para os filtros selecionados.</td></tr>`; 
                 return; 
             }
-                         
-            const rowsHtml = dados.map(l => {
-                const totalGerado = l.recTransp + l.recCarreg;
-                const badgeOp = (cacheFilialId === 6 && l.operacao)
-                    ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-extrabold ${l.operacao === 'MG' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'}">OP ${l.operacao}</span>`
-                    : '';
-                const badgeConj = (cacheFilialId === 6 && l.tipoConjunto)
-                    ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${l.tipoConjunto}</div>`
-                    : '';
-                const isSerranaBadge = l.isSerrana ? `<span class="bg-sky-500/10 text-sky-400 font-bold px-2 py-0.5 rounded text-[10px]">${l.transp}</span>${badgeOp}${badgeConj}` : `<span class="text-slate-400 text-xs">${l.transp}</span>${badgeOp}${badgeConj}`;
-                const tarifaStr = l.isSerrana && l.tarifa > 0 ? l.tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-';
-                const dataLabel = l.dataViagem ? `<div class="text-[10px] text-slate-400 font-mono mt-1">${String(l.dataViagem).split(' ')[0]}</div>` : '';
-                                 
-                return `<tr class="hover:bg-slate-700/30 transition-colors">
-                    <td class="px-6 py-3 font-bold text-white"><span class="bg-slate-900 px-2 py-1 rounded border border-slate-700 font-mono tracking-widest">${l.placa}</span>${dataLabel}</td>
-                    <td class="px-6 py-3 uppercase">${isSerranaBadge}</td>
-                    <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.asfalto.toFixed(1)} km</td>
-                    <td class="px-6 py-3 text-center text-slate-300 font-mono">${l.terra.toFixed(1)} km</td>
-                    <td class="px-6 py-3 text-center text-sky-400 font-mono font-bold">${tarifaStr}</td>
-                    <td class="px-6 py-3 text-center text-slate-300 font-black">${l.viagens}</td>
-                    <td class="px-6 py-3 text-right text-slate-300 font-mono font-bold">${l.volume.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
-                    <td class="px-6 py-3 text-right text-sky-400 font-mono">${l.recTransp.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td class="px-6 py-3 text-right text-emerald-400 font-mono">${l.recCarreg.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td class="px-6 py-3 text-right text-purple-400 font-mono font-black bg-purple-500/5">${totalGerado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                </tr>`;
-            }).join('');
+
+            if (resetar) {
+                tabelaRenderLimite = TABELA_LOTE_TAMANHO;
+            }
+
+            const fatia = dados.slice(0, tabelaRenderLimite);
+            let rowsHtml = fatia.map(montarLinhaTabelaHtml).join('');
+
+            if (dados.length > tabelaRenderLimite) {
+                const restantes = dados.length - tabelaRenderLimite;
+                rowsHtml += `
+                    <tr id="rowCarregarMaisProducao">
+                        <td colspan="10" class="text-center py-4 bg-slate-900/60">
+                            <button type="button" id="btnCarregarMaisProducao" class="bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40 font-bold px-5 py-2 rounded-lg text-xs transition-all">
+                                <i class="fas fa-plus-circle mr-1.5"></i> Carregar mais viagens (exibindo ${fatia.length.toLocaleString('pt-BR')} de ${dados.length.toLocaleString('pt-BR')} — faltam ${restantes.toLocaleString('pt-BR')})
+                            </button>
+                        </td>
+                    </tr>`;
+            }
 
             tbody.innerHTML = rowsHtml;
+
+            const btnMais = document.getElementById('btnCarregarMaisProducao');
+            if (btnMais) {
+                btnMais.addEventListener('click', () => {
+                    tabelaRenderLimite += TABELA_LOTE_TAMANHO;
+                    renderizarTabela(dadosAgrupadosAtual, false);
+                });
+            }
         } catch(e) { console.error("[PRODUCAO] Erro ao renderizar tabela:", e); }
     }
 
