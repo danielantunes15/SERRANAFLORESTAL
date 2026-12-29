@@ -1,12 +1,13 @@
 // ==================== modules/executivo/reuniao_resultados/rr_financeiro.js ====================
 // Pilar 4: Faturamento (Transporte x Carregamento), Metas por Ciclo/Fechamento e Perdas (R$)
-// Otimizado: carregamento sob demanda de tarifadores em lotes leves (evita erro 500 do Supabase)
+// Otimizado: carregamento sequencial de tarifadores com retry (evita statement timeout 500 do Supabase)
+// Inclui regra diferenciada de perda para Gruas (62 m³ a cada 25 min × tarifa de carregamento)
 
 window.rrFinCache = {
     metaCarregada: false,
     metasPorFilial: {},
     tarifadoresMeta: [],
-    tarifadoresDadosPorId: new Map(), // id -> tarifador pré-indexado
+    tarifadoresDadosPorId: new Map(), // id -> tarifador pré-indexado (somente carregados com sucesso)
     gruasProprias: new Set(),
     tarifaLookup: new Map()
 };
@@ -25,6 +26,28 @@ window.rrFinHelpers = {
         if (!key || !key.includes('-')) return key || '';
         const [, m, d] = key.split('-');
         return `${d}/${m}`;
+    },
+    ehPerdaGrua(p, gruasProprias) {
+        if (!p) return false;
+        if (window.rrOpHelpers && typeof window.rrOpHelpers.ehPerdaGrua === 'function') {
+            return window.rrOpHelpers.ehPerdaGrua(p, gruasProprias);
+        }
+        const camposTipo = [p.tipo_equipamento, p.tipo_frota, p.categoria, p.tipo_veiculo, p.segmento];
+        if (camposTipo.some(v => String(v || '').toUpperCase().includes('GRUA'))) return true;
+
+        const gruaCampo = String(p.grua || '').trim().toUpperCase();
+        if (gruaCampo && gruaCampo !== '-' && gruaCampo !== 'NULL' && gruaCampo !== 'N/A') return true;
+
+        const candidatos = [p.equipamento, p.placa, p.frota, p.veiculo, p.codigo_equipamento];
+        for (let i = 0; i < candidatos.length; i++) {
+            const raw = String(candidatos[i] || '').trim().toUpperCase();
+            if (!raw || raw === '-' || raw === 'NULL' || raw === 'N/A') continue;
+            const norm = raw.replace(/[-\s]/g, '');
+            if (raw.includes('GRUA') || norm.startsWith('GSR') || (gruasProprias && gruasProprias.has(norm))) {
+                return true;
+            }
+        }
+        return false;
     },
     preIndexarTarifador(t) {
         const dados = Array.isArray(t.dados) ? t.dados : [];
@@ -166,7 +189,8 @@ window.rrFinGarantirMetadados = async function() {
     window.rrFinCache.metaCarregada = true;
 };
 
-// Carrega 'dados' APENAS dos tarifadores relevantes para a filial/período, em lotes de 2 (evita erro 500)
+// Carrega 'dados' APENAS dos tarifadores relevantes, de forma SEQUENCIAL (1 por vez) com retry automático
+// Nunca grava falhas/timeouts no cache para não travar os valores zerados
 window.rrFinCarregarTarifadoresNecessarios = async function(filialId, minKey, maxKey) {
     const FH = window.rrFinHelpers;
     const metas = window.rrFinCache.tarifadoresMeta || [];
@@ -181,11 +205,8 @@ window.rrFinCarregarTarifadoresNecessarios = async function(filialId, minKey, ma
 
     const pendentes = relevantes.filter(t => !window.rrFinCache.tarifadoresDadosPorId.has(t.id));
 
-    // Busca em lotes pequenos (2 por vez) para não estourar memória/timeout do Supabase
-    const loteSize = 2;
-    for (let i = 0; i < pendentes.length; i += loteSize) {
-        const lote = pendentes.slice(i, i + loteSize);
-        await Promise.all(lote.map(async (t) => {
+    const buscarTarifadorComRetry = async (t) => {
+        for (let tentativa = 1; tentativa <= 2; tentativa++) {
             try {
                 const { data, error } = await window.supabaseClient
                     .from('tarifadores')
@@ -193,17 +214,27 @@ window.rrFinCarregarTarifadoresNecessarios = async function(filialId, minKey, ma
                     .eq('id', t.id)
                     .maybeSingle();
 
-                if (error) {
-                    console.warn(`[RR Financeiro] Aviso ao carregar tarifador ${t.nome || t.id}:`, error.message);
-                    window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: [] }));
-                    return;
+                if (!error && data) {
+                    const indexado = FH.preIndexarTarifador({ ...t, dados: data.dados || [] });
+                    window.rrFinCache.tarifadoresDadosPorId.set(t.id, indexado);
+                    return indexado;
                 }
-                window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: data?.dados || [] }));
+
+                console.warn(`[RR Financeiro] Tentativa ${tentativa} falhou para tarifador ${t.nome || t.id}:`, error?.message || 'sem dados');
             } catch (err) {
-                console.warn(`[RR Financeiro] Falha ao carregar tarifador ${t.id}:`, err);
-                window.rrFinCache.tarifadoresDadosPorId.set(t.id, FH.preIndexarTarifador({ ...t, dados: [] }));
+                console.warn(`[RR Financeiro] Erro na tentativa ${tentativa} para tarifador ${t.id}:`, err);
             }
-        }));
+
+            if (tentativa < 2) {
+                await new Promise(resolve => setTimeout(resolve, 800));
+            }
+        }
+        return null;
+    };
+
+    // Execução estritamente sequencial (1 por vez) para evitar statement timeout no Supabase
+    for (let i = 0; i < pendentes.length; i++) {
+        await buscarTarifadorComRetry(pendentes[i]);
     }
 
     return relevantes
@@ -280,12 +311,11 @@ window.carregarPilarFinanceiro = async function(filtros) {
     const minISO = `${FH.fmtKey(dtMinBusca)}T00:00:00`;
     const maxISO = `${FH.fmtKey(dtMaxBusca)}T23:59:59`;
 
-    // Carrega tarifadores necessários, perdas e contagem de viagens em paralelo
-    const [tarifadores, resPerdas, resCount] = await Promise.all([
-        window.rrFinCarregarTarifadoresNecessarios(filialId, minKeyGlobal, maxKeyGlobal),
+    // 1. Primeiro busca perdas e contagem de viagens (sem disputar com tarifadores)
+    const [resPerdas, resCount] = await Promise.all([
         f(window.supabaseClient
             .from('logistica_controle_perdas')
-            .select('id, filial_id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl')
+            .select('*')
             .gte('data', minKeyGlobal)
             .lte('data', maxKeyGlobal)
             .limit(4000)),
@@ -296,6 +326,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
             .lte('created_at', maxISO))
     ]);
 
+    // 2. Busca as viagens do período
     let viagens = [];
     const totalCount = resCount.count || 0;
     if (totalCount > 0) {
@@ -314,6 +345,9 @@ window.carregarPilarFinanceiro = async function(filtros) {
         const resAll = await Promise.all(promises);
         resAll.forEach(r => { if (r.data) viagens = viagens.concat(r.data); });
     }
+
+    // 3. Por último, carrega tarifadores sequencialmente (sem concorrência no Postgres)
+    const tarifadores = await window.rrFinCarregarTarifadoresNecessarios(filialId, minKeyGlobal, maxKeyGlobal);
 
     const selTarifCache = new Map();
     const selecionarTarifador = (fId, tipoConj, operacao, dataKey) => {
@@ -373,7 +407,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
     };
 
     const mapaDia = {};
-    let fatTransp = 0, fatCarreg = 0, volTransp = 0;
+    let fatTransp = 0, fatCarreg = 0, volTransp = 0, volCarreg = 0;
     let fatTranspQ1 = 0, fatTranspQ2 = 0, fatCarregQ1 = 0, fatCarregQ2 = 0;
     const placasSet = new Set();
 
@@ -422,6 +456,7 @@ window.carregarPilarFinanceiro = async function(filtros) {
         }
         if (isGrua) {
             fatCarreg += recC;
+            volCarreg += vol;
             if (ciclo.carreg.q1 && dtKey >= ciclo.carreg.q1.iniKey && dtKey <= ciclo.carreg.q1.fimKey) fatCarregQ1 += recC;
             if (ciclo.carreg.q2 && dtKey >= ciclo.carreg.q2.iniKey && dtKey <= ciclo.carreg.q2.fimKey) fatCarregQ2 += recC;
         }
@@ -430,6 +465,8 @@ window.carregarPilarFinanceiro = async function(filtros) {
     const fatTotal = fatTransp + fatCarreg;
     const diasComProd = Math.max(1, Object.values(mapaDia).filter(d => d.volTransp > 0).length);
     const tarifaMedia = volTransp > 0 ? (fatTransp / volTransp) : 0;
+    const precoCarregFallback = parseFloat(tarifadores.find(t => parseFloat(t.preco_carregamento) > 0)?.preco_carregamento) || 0;
+    const tarifaMediaCarreg = volCarreg > 0 ? (fatCarreg / volCarreg) : (precoCarregFallback > 0 ? precoCarregFallback : tarifaMedia);
     const prodHoraMedia = placasSet.size > 0 ? (volTransp / diasComProd / placasSet.size / 24) : 0;
 
     let valorPerdido = 0, valCli = 0, valSrl = 0;
@@ -444,7 +481,11 @@ window.carregarPilarFinanceiro = async function(filtros) {
         if (dtKey < ciclo.minKey || dtKey > ciclo.maxKey) return;
 
         const mins = H.minutosPerda(p);
-        const val = (mins / 60) * prodHoraMedia * tarifaMedia;
+        const ehGrua = FH.ehPerdaGrua(p, gruasProprias);
+        // Grua carrega 62 m³ a cada 25 minutos (tarifa de carregamento); demais frotas usam produtividade média × tarifa transporte
+        const val = ehGrua
+            ? (((mins / 25) * 62) * tarifaMediaCarreg)
+            : ((mins / 60) * prodHoraMedia * tarifaMedia);
         valorPerdido += val;
 
         if (H.isPerdaAberta(p)) qtdAbertasFin++;

@@ -1,9 +1,9 @@
 // ==================== modules/executivo/reuniao_resultados/reuniao_resultados.js ====================
-// Orquestrador Central da Reunião de Resultados (Filtros, Períodos D-1/D-7/Datas, Abas, Tela Cheia e Helpers)
+// Orquestrador Central da Reunião de Resultados (Filtros, Períodos Mês/D-1/D-7/Dia/Entre Datas, Abas, Tela Cheia e Helpers)
 
 window.rrState = {
     abaAtiva: 'rh_ssma',
-    modoPeriodo: 'MES', // 'MES' | 'D-1' | 'D-7' | 'CUSTOM'
+    modoPeriodo: 'MES', // 'MES' | 'D-1' | 'D-7' | 'DIA' | 'CUSTOM'
     filiais: [],
     charts: {},
     abasCarregadas: {}
@@ -131,8 +131,41 @@ window.rrFmtISO = function(dt) {
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 };
 
+// Garante no cabeçalho o botão "Dia" (data específica) e o rótulo "Entre Datas"
+window.rrGarantirControlesPeriodoHeader = function() {
+    const btnCustom = document.getElementById('rrPeriodoBtn-CUSTOM');
+    if (btnCustom) {
+        btnCustom.textContent = 'Entre Datas';
+        if (!document.getElementById('rrPeriodoBtn-DIA')) {
+            const btnDia = document.createElement('button');
+            btnDia.type = 'button';
+            btnDia.id = 'rrPeriodoBtn-DIA';
+            btnDia.className = 'pa-view-btn';
+            btnDia.textContent = 'Dia';
+            btnDia.title = 'Filtrar por uma data específica';
+            btnDia.onclick = () => window.rrAplicarFiltroRapido('DIA');
+            btnCustom.insertAdjacentElement('beforebegin', btnDia);
+        }
+    }
+
+    const inputMes = document.getElementById('rrFiltroMes');
+    if (inputMes && !document.getElementById('rrFiltroDataUnica')) {
+        const inputDia = document.createElement('input');
+        inputDia.type = 'date';
+        inputDia.id = 'rrFiltroDataUnica';
+        inputDia.className = 'rr-input-month';
+        inputDia.style.display = 'none';
+        inputDia.style.width = '145px';
+        inputDia.title = 'Data Específica';
+        inputDia.onchange = () => window.carregarDadosReuniaoResultados();
+        inputMes.insertAdjacentElement('afterend', inputDia);
+    }
+};
+
 window.initGerencialReuniaoResultados = async function() {
     try {
+        window.rrGarantirControlesPeriodoHeader();
+
         const hoje = new Date();
         const inputMes = document.getElementById('rrFiltroMes');
         if (inputMes) {
@@ -158,12 +191,14 @@ window.initGerencialReuniaoResultados = async function() {
 };
 
 window.rrAtualizarUIPeriodo = function(modo) {
-    ['MES', 'D-1', 'D-7', 'CUSTOM'].forEach(m => {
+    ['MES', 'D-1', 'D-7', 'DIA', 'CUSTOM'].forEach(m => {
         document.getElementById(`rrPeriodoBtn-${m}`)?.classList.toggle('active', m === modo);
     });
     const elMes = document.getElementById('rrFiltroMes');
+    const elDia = document.getElementById('rrFiltroDataUnica');
     const elCustom = document.getElementById('rrBoxDatasCustom');
     if (elMes) elMes.style.display = modo === 'MES' ? 'inline-block' : 'none';
+    if (elDia) elDia.style.display = modo === 'DIA' ? 'inline-block' : 'none';
     if (elCustom) elCustom.style.display = modo === 'CUSTOM' ? 'inline-flex' : 'none';
 };
 
@@ -172,8 +207,13 @@ window.rrAplicarFiltroRapido = async function(modo) {
     window.rrAtualizarUIPeriodo(modo);
 
     const hoje = new Date();
+    const elDia = document.getElementById('rrFiltroDataUnica');
     const elIni = document.getElementById('rrFiltroDataInicio');
     const elFim = document.getElementById('rrFiltroDataFim');
+
+    if (modo === 'DIA' && elDia && !elDia.value) {
+        elDia.value = window.rrFmtISO(hoje);
+    }
 
     if (modo === 'CUSTOM' && elIni && elFim && (!elIni.value || !elFim.value)) {
         const dIni = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
@@ -304,6 +344,13 @@ window.rrObterFiltros = function() {
         dataFim = window.rrFmtISO(fim);
         ano = fim.getFullYear();
         mes = fim.getMonth() + 1;
+    } else if (modo === 'DIA') {
+        const vDia = document.getElementById('rrFiltroDataUnica')?.value;
+        dataInicio = vDia || window.rrFmtISO(hoje);
+        dataFim = dataInicio;
+        const [a, m] = dataInicio.split('-').map(Number);
+        ano = a;
+        mes = m;
     } else if (modo === 'CUSTOM') {
         const vIni = document.getElementById('rrFiltroDataInicio')?.value;
         const vFim = document.getElementById('rrFiltroDataFim')?.value;
