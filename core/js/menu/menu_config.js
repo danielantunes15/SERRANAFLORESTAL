@@ -1,6 +1,6 @@
 // ==================== core/js/menu/menu_config.js ====================
 
-window.VERSAO_SISTEMA = '1.0.50';
+window.VERSAO_SISTEMA = '1.0.51';
 window.MAX_SETORES_VISIVEIS = 13;
 window.ATALHOS_HOME_PREFERIDOS = ['escala', 'os', 'frota_cadastros', 'almoxarifado', 'rh_colaboradores', 'ssma_painel'];
 
@@ -17,7 +17,6 @@ window.MAPA_MENUS = [
     { id: 'alocacao_frota', label: 'Alocação de Frota', setor: 'Logística', icon: 'fas fa-truck', rota: 'modules/logistica/alocacao_frota/alocacao_frota.html', init: 'renderizarAlocacaoFrota' },
     { id: 'caminhoes', label: 'Conjuntos & Caminhões', setor: 'Logística', icon: 'fas fa-truck', rota: 'modules/manutencao/caminhoes/caminhoes.html', init: 'renderizarConjuntos' },
     { id: 'documentos_frota', label: 'Documentos da Frota', setor: 'Logística', icon: 'fas fa-file-pdf', rota: 'modules/logistica/documentos_frota/documentos_frota.html', init: 'renderizarTelaDocumentosFrota' },
-    { id: 'comboio_abastecimento', label: 'Abastecimento Comboio', setor: 'Logística', icon: 'fas fa-gas-pump', rota: 'modules/logistica/comboio_abastecimento/comboio_abastecimento.html', init: 'initComboioAbastecimento' },
 
     // --- MÓDULO: GESTÃO DE FROTAS ---
     { id: 'frota_cadastros', label: 'Cadastros e Documentos', setor: 'Gestão de Frotas', icon: 'fas fa-folder-open', rota: 'modules/gestao_frotas/cadastros_documentos/cadastros_documentos.html', init: 'initFrotaCadastros' },
@@ -31,6 +30,8 @@ window.MAPA_MENUS = [
     // --- MÓDULO: CAMPO ---
     { id: 'campo_controle_baterias', label: 'Controle de Baterias', setor: 'Campo', icon: 'fas fa-car-battery', rota: 'modules/campo/controle_baterias/controle_baterias.html', init: 'initCampoControleBaterias' },
     { id: 'campo_escala', label: 'Escala do Campo', setor: 'Campo', icon: 'fas fa-calendar-alt', rota: 'modules/campo/escala_campo/escala_campo.html', init: 'initCampoEscala' },
+    { id: 'comboio_abastecimento', label: 'Abastecimento Comboio', setor: 'Campo', icon: 'fas fa-gas-pump', rota: 'modules/campo/comboio_abastecimento/comboio_abastecimento.html', init: 'initComboioAbastecimento' },
+    { id: 'campo_operacional', label: 'Operacional', setor: 'Campo', icon: 'fas fa-cogs', rota: 'modules/campo/operacional/operacional.html', init: 'initCampoOperacional' },
 
     // --- MÓDULO: MANUTENÇÃO ---
     {
