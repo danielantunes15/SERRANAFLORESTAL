@@ -1,7 +1,10 @@
 // ==================== modules/executivo/reuniao_resultados/rr_operacional.js ====================
 // Pilar 2: Indicadores Executivos Operacionais
 // Inclui: Evolução Semanal x Mensal (com Tarifa Média), Projeção de Fechamento, Desempenho por Grua,
-// Responsabilidade das Perdas (Cliente x Serrana) e Extremos de Produtividade (Top 5 x Bottom 5 Placas)
+// Responsabilidade das Perdas (Cliente x Serrana), Detalhamento de Ofensores Consolidados (Local/Descrição/Data/m³),
+// Cálculo diferenciado de volume perdido para Gruas (62 m³ a cada 25 min) e Extremos de Produtividade (Top 5 x Bottom 5 Placas)
+
+window.rrOpOfensoresCache = {};
 
 window.rrOpHelpers = {
     num(val) {
@@ -18,6 +21,9 @@ window.rrOpHelpers = {
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
     },
+    normTextoChave(str) {
+        return String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    },
     normDataKey(dataStr) {
         if (!dataStr || dataStr === '-' || dataStr === 'Desconhecida') return '';
         const str = String(dataStr).trim();
@@ -33,6 +39,12 @@ window.rrOpHelpers = {
         const dt = new Date(str);
         if (isNaN(dt.getTime())) return '';
         return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    },
+    fmtDataBR(dataStr) {
+        const k = this.normDataKey(dataStr);
+        if (!k) return '-';
+        const [a, m, d] = k.split('-');
+        return `${d}/${m}/${a}`;
     },
     fmtHoras(hDec) {
         if (!hDec || isNaN(hDec) || hDec <= 0) return '--:--';
@@ -79,6 +91,102 @@ window.rrOpHelpers = {
         const [y2, m2, day2] = dFim.slice(0, 10).split('-').map(Number);
         const [hr2, min2] = hFim.slice(0, 5).split(':').map(Number);
         return Math.max(0, Math.round((new Date(y2, m2 - 1, day2, hr2, min2) - new Date(y1, m1 - 1, day1, hr1, min1)) / 60000));
+    },
+    ehPerdaGrua(p, gruasProprias) {
+        if (!p) return false;
+        const camposTipo = [p.tipo_equipamento, p.tipo_frota, p.categoria, p.tipo_veiculo, p.segmento];
+        if (camposTipo.some(v => String(v || '').toUpperCase().includes('GRUA'))) return true;
+
+        const gruaCampo = String(p.grua || '').trim().toUpperCase();
+        if (gruaCampo && gruaCampo !== '-' && gruaCampo !== 'NULL' && gruaCampo !== 'N/A') return true;
+
+        const candidatos = [p.equipamento, p.placa, p.frota, p.veiculo, p.codigo_equipamento];
+        for (let i = 0; i < candidatos.length; i++) {
+            const raw = String(candidatos[i] || '').trim().toUpperCase();
+            if (!raw || raw === '-' || raw === 'NULL' || raw === 'N/A') continue;
+            const norm = raw.replace(/[-\s]/g, '');
+            if (raw.includes('GRUA') || norm.startsWith('GSR') || (gruasProprias && gruasProprias.has(norm))) {
+                return true;
+            }
+        }
+        return false;
+    },
+    extrairDetalhePerda(p, mins, volPerd, ehGrua = false) {
+        const local = String(
+            p.local || p.local_ocorrencia || p.local_frente || p.fazenda || p.frente || p.localidade || p.projeto || p.up || ''
+        ).trim();
+        const descricao = String(
+            p.descricao || p.observacao || p.observacoes || p.detalhes || p.relato || p.justificativa || p.motivo_detalhado || ''
+        ).trim();
+        const causa = String(p.causa_raiz || '').trim();
+        const placa = String(p.placa || p.frota || p.veiculo || p.equipamento || p.grua || '').trim().toUpperCase();
+        const dataIso = this.normDataKey(p.data_inicio || p.data);
+        const horaIni = p.hora_inicio ? String(p.hora_inicio).slice(0, 5) : '';
+        const horaFim = p.hora_fim ? String(p.hora_fim).slice(0, 5) : '';
+        const resp = String(p.vcc_x_srl || '').trim().toUpperCase();
+        const aberta = this.isPerdaAberta(p);
+
+        return {
+            id: p.id,
+            eventoId: p.evento_id || p.id,
+            dataIso,
+            dataBR: this.fmtDataBR(dataIso),
+            horaIni,
+            horaFim,
+            local,
+            descricao,
+            causa,
+            placa,
+            resp,
+            aberta,
+            ehGrua,
+            mins,
+            volPerd
+        };
+    },
+    consolidarRegistrosPerda(registros) {
+        const grupos = new Map();
+
+        (registros || []).forEach(reg => {
+            const locKey = this.normTextoChave(reg.local);
+            const descKey = this.normTextoChave(reg.descricao || reg.causa);
+            const chave = (locKey || descKey) ? `${locKey}|${descKey}` : `ID_${reg.id}`;
+
+            if (!grupos.has(chave)) {
+                const placasSet = new Set();
+                if (reg.placa) placasSet.add(reg.placa);
+                grupos.set(chave, {
+                    ...reg,
+                    qtdAgrupada: 1,
+                    placasSet
+                });
+            } else {
+                const g = grupos.get(chave);
+                g.mins += reg.mins;
+                g.volPerd += reg.volPerd;
+                g.qtdAgrupada += 1;
+                if (reg.aberta) g.aberta = true;
+                if (reg.ehGrua) g.ehGrua = true;
+                if (reg.placa) g.placasSet.add(reg.placa);
+                if (!g.causa && reg.causa) g.causa = reg.causa;
+                if (!g.resp && reg.resp) g.resp = reg.resp;
+                // Mantém uma única data (a mais recente do grupo)
+                if (reg.dataIso && (!g.dataIso || reg.dataIso > g.dataIso)) {
+                    g.dataIso = reg.dataIso;
+                    g.dataBR = reg.dataBR;
+                }
+                // Quando há múltiplos registros agrupados, não exibe horário unitário isolado
+                g.horaIni = '';
+                g.horaFim = '';
+            }
+        });
+
+        return Array.from(grupos.values())
+            .map(g => ({
+                ...g,
+                placas: Array.from(g.placasSet)
+            }))
+            .sort((a, b) => (b.mins - a.mins) || String(b.dataIso).localeCompare(String(a.dataIso)));
     },
     fmtDataISO(dt) {
         return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -151,7 +259,7 @@ window.carregarPilarOperacional = async function(filtros) {
         f(window.supabaseClient.from('historico_viagens').select('*', { count: 'exact', head: true }).gte('created_at', minISO).lte('created_at', maxISO)),
         f(window.supabaseClient
             .from('logistica_controle_perdas')
-            .select('id, evento_id, status, data, data_inicio, data_fim, hora_inicio, hora_fim, tempo_minutos, tipo_perda, causa_raiz, vcc_x_srl, status_plano_acao')
+            .select('*')
             .gte('data', dataInicioAnt)
             .lte('data', dataFimBusca)
             .limit(6000)),
@@ -391,7 +499,10 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         if (!dtKey || dtKey < dIni || dtKey > dFim) return;
 
         const mins = H.minutosPerda(p);
-        const volPerd = (mins / 60) * prodHoraMedia;
+        const ehGrua = H.ehPerdaGrua(p, gruasProprias);
+        // Grua carrega 62 m³ a cada 25 minutos; demais frotas usam produtividade média por hora
+        const volPerd = ehGrua ? ((mins / 25) * 62) : ((mins / 60) * prodHoraMedia);
+
         totalMinParados += mins;
         volPerdidoTotal += volPerd;
         qtdPerdas++;
@@ -411,12 +522,13 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
 
         const mot = String(p.tipo_perda || 'NÃO INFORMADO').trim().toUpperCase();
         if (!porMotivo[mot]) {
-            porMotivo[mot] = { motivo: mot, qtd: 0, eventos: new Set(), mins: 0, vol: 0, causas: {} };
+            porMotivo[mot] = { motivo: mot, qtd: 0, eventos: new Set(), mins: 0, vol: 0, causas: {}, registros: [] };
         }
         porMotivo[mot].qtd++;
         porMotivo[mot].eventos.add(p.evento_id || p.id);
         porMotivo[mot].mins += mins;
         porMotivo[mot].vol += volPerd;
+        porMotivo[mot].registros.push(H.extrairDetalhePerda(p, mins, volPerd, ehGrua));
 
         const causa = String(p.causa_raiz || '').trim().toUpperCase();
         if (causa) {
@@ -431,13 +543,15 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         .slice(0, 6)
         .map(m => {
             const topCausa = Object.entries(m.causas).sort((a, b) => b[1] - a[1])[0];
+            const registrosConsolidados = H.consolidarRegistrosPerda(m.registros);
             return {
                 motivo: m.motivo,
                 qtd: m.qtd,
                 qtdEventos: m.eventos.size,
                 mins: m.mins,
                 vol: m.vol,
-                principalCausa: topCausa ? topCausa[0] : ''
+                principalCausa: topCausa ? topCausa[0] : '',
+                registros: registrosConsolidados
             };
         });
 
@@ -489,6 +603,111 @@ window.rrCalcBadgeVariacao = function(atual, anterior, menorMelhor = false) {
     const positivo = menorMelhor ? pct <= 0 : pct >= 0;
     const cls = Math.abs(pct) < 0.1 ? 'info' : (positivo ? 'ok' : 'danger');
     return { texto: `${seta} ${Math.abs(pct).toFixed(1)}%`, cls };
+};
+
+// ==================== MODAL: DETALHAMENTO DOS OFENSORES OPERACIONAIS ====================
+window.garantirModalOfensorOpRR = function() {
+    let el = document.getElementById('modalDetalheOfensorOpRR');
+    if (el) return el;
+
+    el = document.createElement('div');
+    el.id = 'modalDetalheOfensorOpRR';
+    el.className = 'modal-overlay';
+    el.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:10030; align-items:center; justify-content:center; padding:16px;';
+    el.onclick = (e) => {
+        if (e.target === el) window.fecharModalOfensorOpRR();
+    };
+
+    el.innerHTML = `
+        <div class="custom-modal" style="background:#1e293b; border:1px solid rgba(148,163,184,0.22); border-radius:14px; width:100%; max-width:920px; padding:24px; max-height:88vh; display:flex; flex-direction:column; gap:14px; box-shadow:0 25px 50px rgba(0,0,0,0.65);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid rgba(148,163,184,0.14); padding-bottom:12px; gap:12px;">
+                <div>
+                    <h3 id="rrOpOfensorModalTitulo" style="margin:0; color:#f8fafc; font-size:1.15rem; font-weight:800; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-exclamation-circle" style="color:#f87171;"></i> Detalhamento do Ofensor
+                    </h3>
+                    <p id="rrOpOfensorModalSub" style="margin:4px 0 0 0; font-size:0.78rem; color:#94a3b8;"></p>
+                </div>
+                <button type="button" onclick="window.fecharModalOfensorOpRR()" style="background:none; border:none; color:#94a3b8; font-size:1.5rem; cursor:pointer;">&times;</button>
+            </div>
+            <div id="rrOpOfensorModalCorpo" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:10px; padding-right:4px;"></div>
+            <div style="display:flex; justify-content:flex-end; border-top:1px solid rgba(148,163,184,0.14); padding-top:12px;">
+                <button type="button" class="rr-btn" onclick="window.fecharModalOfensorOpRR()">Fechar</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(el);
+    return el;
+};
+
+window.abrirModalOfensorOpRR = function(motivoKey) {
+    const H = window.rrOpHelpers;
+    const item = window.rrOpOfensoresCache?.[motivoKey];
+    if (!item) return;
+
+    const modal = window.garantirModalOfensorOpRR();
+    const elTit = document.getElementById('rrOpOfensorModalTitulo');
+    const elSub = document.getElementById('rrOpOfensorModalSub');
+    const elCorpo = document.getElementById('rrOpOfensorModalCorpo');
+    const fmt = (v, d = 1) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+    if (elTit) {
+        elTit.innerHTML = `<i class="fas fa-exclamation-circle" style="color:#f87171;"></i> ${H.esc(item.motivo)}`;
+    }
+    if (elSub) {
+        elSub.textContent = `${item.qtdEventos} evento(s) (${item.qtd} frota(s)) • Tempo total: ${H.fmtMinHHMM(item.mins)} • Produção perdida: ${fmt(item.vol, 1)} m³`;
+    }
+
+    if (elCorpo) {
+        const lista = item.registros || [];
+        if (lista.length === 0) {
+            elCorpo.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8; font-size:0.84rem;">Nenhum registro detalhado encontrado.</div>`;
+        } else {
+            elCorpo.innerHTML = lista.map(reg => {
+                const horarioTxt = (reg.qtdAgrupada === 1 && reg.horaIni)
+                    ? ` • ${reg.horaIni}${reg.horaFim ? ' às ' + reg.horaFim : (reg.aberta ? ' (Em aberto)' : '')}`
+                    : '';
+                const respCls = reg.resp.includes('SRL') || reg.resp.includes('SERRANA') ? 'danger' : (reg.resp ? 'warn' : 'info');
+                const placasLista = Array.isArray(reg.placas) && reg.placas.length > 0 ? reg.placas.join(', ') : reg.placa;
+                const qtdBadge = reg.qtdAgrupada > 1
+                    ? `<span class="rr-pill warn">${reg.qtdAgrupada}x agrupado</span>`
+                    : '';
+                const gruaBadge = reg.ehGrua
+                    ? `<span class="rr-pill ok" title="Cálculo Grua: 62 m³ / 25 min">Grua</span>`
+                    : '';
+
+                return `
+                    <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.16); border-left:4px solid ${reg.aberta ? '#f59e0b' : '#ef4444'}; border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:7px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <span style="font-size:0.8rem; font-weight:700; color:#38bdf8;"><i class="fas fa-calendar-alt" style="margin-right:4px;"></i>${H.esc(reg.dataBR)}${H.esc(horarioTxt)}</span>
+                                ${reg.local ? `<span class="rr-pill info"><i class="fas fa-map-marker-alt" style="margin-right:4px;"></i>${H.esc(reg.local)}</span>` : ''}
+                                ${gruaBadge}
+                                ${qtdBadge}
+                                ${reg.resp ? `<span class="rr-pill ${respCls}">${H.esc(reg.resp)}</span>` : ''}
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                                <span class="rr-pill warn" title="Produção perdida estimada">${fmt(reg.volPerd, 1)} m³</span>
+                                <span class="rr-pill danger" title="Tempo parado">${H.fmtMinHHMM(reg.mins)}</span>
+                            </div>
+                        </div>
+                        ${reg.descricao ? `<div style="font-size:0.82rem; color:#e2e8f0; line-height:1.45; white-space:pre-line; background:rgba(30,41,59,0.7); padding:8px 10px; border-radius:6px;">${H.esc(reg.descricao)}</div>` : ''}
+                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.74rem; color:#94a3b8;">
+                            <span>${reg.causa ? `Causa raiz: <strong style="color:#fbbf24;">${H.esc(reg.causa)}</strong>` : 'Causa raiz não informada'}${placasLista ? ` • Equip.: <strong style="color:#cbd5e1;">${H.esc(placasLista)}</strong>` : ''}</span>
+                            <span>Produção perdida: <strong style="color:#fbbf24;">${fmt(reg.volPerd, 1)} m³</strong></span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.fecharModalOfensorOpRR = function() {
+    const modal = document.getElementById('modalDetalheOfensorOpRR');
+    if (modal) modal.style.display = 'none';
 };
 
 window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, labelAtual, labelAnterior, semanal = null, mesAtual = null) {
@@ -736,8 +955,9 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
         `;
     }
 
-    // 8. Principais Ofensores Operacionais (com Causa Raiz, Eventos x Frotas e Alertas de Pendências)
+    // 8. Principais Ofensores Operacionais (consolidados por Local + Descrição, com Data, Produção Perdida e Modal)
     const elPerdasOp = document.getElementById('rrOpListaPerdas');
+    window.rrOpOfensoresCache = {};
     if (elPerdasOp) {
         if (at.topMotivos.length === 0) {
             elPerdasOp.innerHTML = `<div class="rr-insight-item"><div><strong>Operação Fluida</strong><span>Nenhuma perda operacional registrada no período.</span></div><span class="rr-pill ok">00:00</span></div>`;
@@ -759,14 +979,61 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
             }
 
             elPerdasOp.innerHTML = bannerAlertas + at.topMotivos.map(m => {
-                const causaTxt = m.principalCausa ? ` • Causa principal: <strong>${H.esc(m.principalCausa)}</strong>` : '';
+                window.rrOpOfensoresCache[m.motivo] = m;
+                const motivoEscJs = H.esc(m.motivo).replace(/'/g, "\\'");
+                const causaTxt = m.principalCausa ? ` • Causa principal: <strong style="display:inline; color:#fbbf24;">${H.esc(m.principalCausa)}</strong>` : '';
+                const regs = m.registros || [];
+
+                const previewHtml = regs.length > 0 ? `
+                    <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px; width:100%;">
+                        ${regs.slice(0, 3).map(reg => {
+                            const descCurta = reg.descricao
+                                ? (reg.descricao.length > 110 ? reg.descricao.slice(0, 110) + '...' : reg.descricao)
+                                : (reg.causa || 'Sem descrição detalhada');
+                            const localTag = reg.local
+                                ? `<span style="color:#38bdf8; font-weight:700;"><i class="fas fa-map-marker-alt" style="margin-right:3px;"></i>${H.esc(reg.local)}</span> • `
+                                : '';
+                            const gruaTag = reg.ehGrua
+                                ? `<span style="background:rgba(16,185,129,0.18); color:#34d399; border-radius:4px; padding:1px 5px; font-size:0.66rem; font-weight:800; margin-right:6px;">GRUA</span>`
+                                : '';
+                            const qtdTag = reg.qtdAgrupada > 1
+                                ? `<span style="background:rgba(245,158,11,0.18); color:#fbbf24; border-radius:4px; padding:1px 5px; font-size:0.68rem; font-weight:800; margin-right:6px;">${reg.qtdAgrupada}x</span>`
+                                : '';
+                            return `
+                                <div style="background:rgba(30,41,59,0.82); border-left:3px solid ${reg.aberta ? '#f59e0b' : '#f87171'}; border-radius:6px; padding:6px 10px; font-size:0.75rem; color:#e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                                    <div style="min-width:0; flex:1; line-height:1.4;">
+                                        <span style="color:#94a3b8; font-weight:700; margin-right:6px;">${H.esc(reg.dataBR)}</span>
+                                        ${gruaTag}${qtdTag}${localTag}<span style="color:#e2e8f0;">${H.esc(descCurta)}</span>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:10px; flex-shrink:0; font-family:monospace; font-weight:700;">
+                                        <span style="color:#fbbf24;" title="${reg.ehGrua ? 'Produção perdida Grua (62 m³ / 25 min)' : 'Produção total perdida pelas frotas'}">${fmt(reg.volPerd, 1)} m³</span>
+                                        <span style="color:#475569;">|</span>
+                                        <span style="color:#fca5a5;" title="Tempo parado total">${H.fmtMinHHMM(reg.mins)}</span>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                        ${regs.length > 3 ? `<span style="font-size:0.72rem; color:#38bdf8; font-weight:600;">+ ${regs.length - 3} ocorrência(s) agrupada(s) — clique para ver todos os detalhes</span>` : ''}
+                    </div>
+                ` : '';
+
                 return `
-                    <div class="rr-insight-item">
-                        <div>
-                            <strong>${H.esc(m.motivo)}</strong>
-                            <span>${m.qtdEventos} evento(s) (${m.qtd} frota(s)) • Est.: ${fmt(m.vol, 1)} m³${causaTxt}</span>
+                    <div class="rr-insight-item" onclick="window.abrirModalOfensorOpRR('${motivoEscJs}')"
+                         style="cursor:pointer; flex-direction:column; align-items:stretch; gap:4px; transition: border-color 0.15s, background 0.15s;"
+                         onmouseover="this.style.borderColor='rgba(56,189,248,0.45)'; this.style.background='rgba(30,41,59,0.88)';"
+                         onmouseout="this.style.borderColor='rgba(148,163,184,0.1)'; this.style.background='rgba(15,23,42,0.65)';"
+                         title="Clique para visualizar todas as ocorrências com Local, Descrição e Data">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                            <div>
+                                <strong>${H.esc(m.motivo)}</strong>
+                                <span>${m.qtdEventos} evento(s) (${m.qtd} frota(s)) • Est.: ${fmt(m.vol, 1)} m³${causaTxt}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                                <span class="rr-pill warn" title="Produção total perdida">${fmt(m.vol, 1)} m³</span>
+                                <span class="rr-pill danger" title="Tempo parado total">${H.fmtMinHHMM(m.mins)}</span>
+                            </div>
                         </div>
-                        <span class="rr-pill danger">${H.fmtMinHHMM(m.mins)}</span>
+                        ${previewHtml}
                     </div>
                 `;
             }).join('');
