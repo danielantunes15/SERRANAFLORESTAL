@@ -1,6 +1,6 @@
 // ==================== modules/executivo/reuniao_resultados/rr_operacional.js ====================
-// Pilar 2: Indicadores Executivos Operacionais (SEM VALORES FINANCEIROS / R$)
-// Inclui: Evolução Semanal x Mensal, Projeção de Fechamento, Desempenho por Grua,
+// Pilar 2: Indicadores Executivos Operacionais
+// Inclui: Evolução Semanal x Mensal (com Tarifa Média), Projeção de Fechamento, Desempenho por Grua,
 // Responsabilidade das Perdas (Cliente x Serrana) e Extremos de Produtividade (Top 5 x Bottom 5 Placas)
 
 window.rrOpHelpers = {
@@ -134,7 +134,20 @@ window.carregarPilarOperacional = async function(filtros) {
     const minISO = `${H.fmtDataISO(dtIniMargem)}T00:00:00`;
     const maxISO = `${H.fmtDataISO(dtFimMargem)}T23:59:59`;
 
-    const [resCount, resPerdas, resGruas, resMetasGlob] = await Promise.all([
+    // Carrega tarifadores em paralelo para cálculo da Tarifa Média (R$/m³)
+    const promTarifadores = (async () => {
+        try {
+            if (typeof window.rrFinGarantirMetadados === 'function' && typeof window.rrFinCarregarTarifadoresNecessarios === 'function') {
+                await window.rrFinGarantirMetadados();
+                return await window.rrFinCarregarTarifadoresNecessarios(filialId, dataInicioAnt, dataFimBusca);
+            }
+        } catch (err) {
+            console.warn('[RR Operacional] Aviso ao carregar tarifadores para tarifa média:', err);
+        }
+        return [];
+    })();
+
+    const [resCount, resPerdas, resGruas, resMetasGlob, tarifadores] = await Promise.all([
         f(window.supabaseClient.from('historico_viagens').select('*', { count: 'exact', head: true }).gte('created_at', minISO).lte('created_at', maxISO)),
         f(window.supabaseClient
             .from('logistica_controle_perdas')
@@ -145,7 +158,8 @@ window.carregarPilarOperacional = async function(filtros) {
         window.supabaseClient.from('config_gruas').select('codigos, tipo_frente'),
         filialId !== 'TODAS'
             ? window.supabaseClient.from('metas_globais').select('*').eq('id', parseInt(filialId, 10)).maybeSingle()
-            : Promise.resolve({ data: null })
+            : Promise.resolve({ data: null }),
+        promTarifadores
     ]);
 
     const gruasProprias = new Set();
@@ -168,7 +182,7 @@ window.carregarPilarOperacional = async function(filtros) {
             promises.push(
                 f(window.supabaseClient
                     .from('historico_viagens')
-                    .select('transportadora, placa, grua, pesoLiquido, volumeReal, peso_na_entrada, distanciaAsfalto, distanciaTerra, distancia_total, cicloHoras, filaCampoHoras, tempoCarregamentoHoras, filaFabricaHoras, rpv, dtFimDescarFabrica, dataDaBaseExcel, created_at')
+                    .select('filial_id, transportadora, fornecedor, operacao, tipo_conjunto, placa, grua, pesoLiquido, volumeReal, peso_na_entrada, distanciaAsfalto, distanciaTerra, distancia_total, valor_cte, cicloHoras, filaCampoHoras, tempoCarregamentoHoras, filaFabricaHoras, rpv, dtFimDescarFabrica, dataDaBaseExcel, created_at')
                     .gte('created_at', minISO)
                     .lte('created_at', maxISO)
                     .range(from, from + step - 1))
@@ -179,13 +193,13 @@ window.carregarPilarOperacional = async function(filtros) {
     }
 
     const perdasAll = resPerdas.data || [];
-    const atual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicio, dataFim, gruasProprias, filialId);
+    const atual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicio, dataFim, gruasProprias, filialId, tarifadores);
     const mesAtual = (dataInicio === dataMesAtIni && dataFim === dataMesAtFim)
         ? atual
-        : window.processarMetricasOperacionaisRR(viagens, perdasAll, dataMesAtIni, dataMesAtFim, gruasProprias, filialId);
-    const anterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicioAnt, dataFimAnt, gruasProprias, filialId);
-    const semAtual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAtIni, dataSemAtFim, gruasProprias, filialId);
-    const semAnterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAntIni, dataSemAntFim, gruasProprias, filialId);
+        : window.processarMetricasOperacionaisRR(viagens, perdasAll, dataMesAtIni, dataMesAtFim, gruasProprias, filialId, tarifadores);
+    const anterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataInicioAnt, dataFimAnt, gruasProprias, filialId, tarifadores);
+    const semAtual = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAtIni, dataSemAtFim, gruasProprias, filialId, tarifadores);
+    const semAnterior = window.processarMetricasOperacionaisRR(viagens, perdasAll, dataSemAntIni, dataSemAntFim, gruasProprias, filialId, tarifadores);
 
     const nomesMes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const labelAtual = `${nomesMes[mes - 1]}/${String(ano).slice(2)}`;
@@ -207,7 +221,7 @@ window.carregarPilarOperacional = async function(filtros) {
     );
 };
 
-window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, dIni, dFim, gruasProprias, filialId) {
+window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, dIni, dFim, gruasProprias, filialId, tarifadores = []) {
     const H = window.rrOpHelpers;
     const isNossaGrua = (gStr) => {
         const g = String(gStr || '').trim().toUpperCase().replace(/[-\s]/g, '');
@@ -215,10 +229,64 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         return gruasProprias.has(g) || g.startsWith('GSR');
     };
 
+    const selTarifCache = new Map();
+    const tarifaLookup = (window.rrFinCache && window.rrFinCache.tarifaLookup) ? window.rrFinCache.tarifaLookup : new Map();
+
+    const selecionarTarifador = (fId, tipoConj, operacao, dataKey) => {
+        const kSel = `${fId}|${tipoConj}|${operacao}|${dataKey}`;
+        if (selTarifCache.has(kSel)) return selTarifCache.get(kSel);
+        if (!tarifadores || !tarifadores.length) return null;
+
+        const daFilial = tarifadores.filter(t => String(t.filial_id) === String(fId));
+        const pool = daFilial.length ? daFilial : tarifadores;
+        const vigentes = dataKey ? pool.filter(t => dataKey >= t._iniVig && dataKey <= t._fimVig) : [];
+        const base = vigentes.length ? vigentes : (pool.filter(t => t.ativo).length ? pool.filter(t => t.ativo) : pool);
+
+        const tipoUp = String(tipoConj || '').toUpperCase();
+        const isBi = tipoUp.includes('BI') || tipoUp.includes('BTSD');
+        const opUp = String(operacao || '').toUpperCase();
+
+        let escolhido = base[0];
+        if (String(fId) === '6') {
+            const opAlvo = opUp === 'MG' ? 'MG' : 'BA';
+            const matchOp = (t) => String(t.operacao || '').toUpperCase() === opAlvo || String(t.nome || '').toUpperCase().includes(opAlvo);
+            const matchVeic = (t) => isBi ? String(t.nome || '').toUpperCase().includes('BI') : String(t.nome || '').toUpperCase().includes('TRI');
+            escolhido = base.find(t => matchOp(t) && matchVeic(t)) || base.find(matchOp) || base[0];
+        } else if (isBi) {
+            escolhido = base.find(t => String(t.nome || '').toUpperCase().includes('BI')) || base[0];
+        }
+
+        selTarifCache.set(kSel, escolhido);
+        return escolhido;
+    };
+
+    const calcTarifaFast = (tarifObj, asf, ter, distDb) => {
+        if (!tarifObj || tarifObj._vazio) return 0;
+        const k = `${tarifObj.id}|${asf}|${ter}|${distDb}`;
+        if (tarifaLookup.has(k)) return tarifaLookup.get(k);
+
+        let res = 0;
+        if (tarifObj._isRaio) {
+            const dist = (asf + ter) > 0 ? (asf + ter) : distDb;
+            const faixas = tarifObj._faixas;
+            const enc = faixas.find(x => dist >= x.ini && dist <= x.fim) || faixas[faixas.length - 1];
+            res = enc ? enc.tar : 0;
+        } else {
+            const aF = tarifObj._isLencois
+                ? (tarifObj._aLimRev.find(l => asf >= l) ?? tarifObj._aLim[0])
+                : (tarifObj._aLim.find(l => asf <= l) ?? tarifObj._aLim[tarifObj._aLim.length - 1]);
+            const tF = tarifObj._tLim.find(l => ter <= l) ?? tarifObj._tLim[tarifObj._tLim.length - 1];
+            res = tarifObj._mapa.get(`${aF}|${tF}`) || 0;
+        }
+
+        tarifaLookup.set(k, res);
+        return res;
+    };
+
     const mapaDia = {};
     const porGrua = {};
     const porPlaca = {};
-    let viagTransp = 0, viagCarreg = 0, volTransp = 0, volCarreg = 0;
+    let viagTransp = 0, viagCarreg = 0, volTransp = 0, volCarreg = 0, fatTransp = 0;
     let somaDmt = 0, somaAsf = 0, somaTer = 0, somaPbtcTon = 0, qtdPbtc = 0;
     let somaRpv = 0, qtdRpv = 0;
     let somaCiclo = 0, qtdCiclo = 0, somaCampo = 0, qtdCampo = 0, somaCarga = 0, qtdCarga = 0, somaFab = 0, qtdFab = 0;
@@ -229,14 +297,16 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         if (!dtKey || dtKey < dIni || dtKey > dFim) return;
 
         const tr = String(r.transportadora || '').trim().toUpperCase();
-        const isSerrana = tr.includes('SERRANA') || filialId === '5' || filialId === '6';
+        const fIdReg = String(r.filial_id ?? (filialId !== 'TODAS' ? filialId : 'CENTRAL'));
+        const isSerrana = tr.includes('SERRANA') || fIdReg === '5' || fIdReg === '6';
         const isGrua = isNossaGrua(r.grua);
         if (!isSerrana && !isGrua) return;
 
         const vol = H.num(r.volumeReal) > 0 ? H.num(r.volumeReal) : H.num(r.pesoLiquido);
         const asf = H.num(r.distanciaAsfalto);
         const ter = H.num(r.distanciaTerra);
-        const dmt = (asf + ter) > 0 ? (asf + ter) : H.num(r.distancia_total);
+        const distDb = H.num(r.distancia_total);
+        const dmt = (asf + ter) > 0 ? (asf + ter) : distDb;
 
         if (!mapaDia[dtKey]) mapaDia[dtKey] = { volTransp: 0, volCarreg: 0, viagTransp: 0, minParados: 0 };
 
@@ -248,6 +318,12 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
             somaDmt += dmt;
             mapaDia[dtKey].volTransp += vol;
             mapaDia[dtKey].viagTransp++;
+
+            const op = r.operacao || (String(r.fornecedor || r.transportadora || '').trim().toUpperCase().endsWith('LTDA.') ? 'MG' : 'BA');
+            const tarifObj = selecionarTarifador(fIdReg, r.tipo_conjunto, op, dtKey);
+            const tarUnit = tarifObj && !tarifObj._vazio ? calcTarifaFast(tarifObj, asf, ter, distDb) : 0;
+            const recT = tarUnit > 0 ? (tarUnit * vol) : H.num(r.valor_cte);
+            fatTransp += recT;
 
             const pl = String(r.placa || '').trim().toUpperCase();
             if (pl && pl !== '-' && pl !== 'N/A') {
@@ -374,6 +450,7 @@ window.processarMetricasOperacionaisRR = function(viagensBrutas, perdasBrutas, d
         viagCarreg,
         volTransp,
         volCarreg,
+        tarifaMedia: volTransp > 0 ? (fatTransp / volTransp) : 0,
         volDiaMedio: volTransp / diasComProd,
         volCarregDiaMedio: volCarreg / diasComCarreg,
         caixaMedia: viagTransp > 0 ? volTransp / viagTransp : 0,
@@ -419,6 +496,7 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
     const { ano, mes, dataInicio, dataFim } = filtros;
     const mAt = mesAtual || at;
     const fmt = (v, d = 1) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const money = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
     const setBadge = (id, vAt, vAnt, menorMelhor = false) => {
         const el = document.getElementById(id);
@@ -448,7 +526,7 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
 
     window.rrSetText('rrOpDmt', `${fmt(at.dmtMedia, 1)} km`);
     window.rrSetText('rrOpDmtSub', `Asf: ${fmt(at.asfMedia, 1)} km • Ter: ${fmt(at.terMedia, 1)} km`);
-    setBadge('rrOpDmtVar', at.dmtMedia, ant.dmtMedia, true);
+    setBadge('rrOpDmtVar', at.dmtMedia, ant.dmtMedia, false);
 
     window.rrSetText('rrOpCiclo', H.fmtHoras(at.cicloMedio));
     window.rrSetText('rrOpCicloSub', `Cpo: ${H.fmtHoras(at.campoMedio)} • Fab: ${H.fmtHoras(at.fabMedia)}`);
@@ -476,7 +554,8 @@ window.renderizarPilarOperacional = function(at, ant, metasGlobais, filtros, lab
             { nome: 'Volume Transportado', antStr: `${fmt(cAnt.volTransp, 1)} m³`, atStr: `${fmt(cAt.volTransp, 1)} m³`, vAt: cAt.volTransp, vAnt: cAnt.volTransp, menorMelhor: false },
             { nome: 'Volume Carregado', antStr: `${fmt(cAnt.volCarreg, 1)} m³`, atStr: `${fmt(cAt.volCarreg, 1)} m³`, vAt: cAt.volCarreg, vAnt: cAnt.volCarreg, menorMelhor: false },
             { nome: 'Caixa Média', antStr: `${fmt(cAnt.caixaMedia, 2)} m³`, atStr: `${fmt(cAt.caixaMedia, 2)} m³`, vAt: cAt.caixaMedia, vAnt: cAnt.caixaMedia, menorMelhor: false },
-            { nome: 'DMT Média', antStr: `${fmt(cAnt.dmtMedia, 1)} km`, atStr: `${fmt(cAt.dmtMedia, 1)} km`, vAt: cAt.dmtMedia, vAnt: cAnt.dmtMedia, menorMelhor: true },
+            { nome: 'DMT Média', antStr: `${fmt(cAnt.dmtMedia, 1)} km`, atStr: `${fmt(cAt.dmtMedia, 1)} km`, vAt: cAt.dmtMedia, vAnt: cAnt.dmtMedia, menorMelhor: false },
+            { nome: 'Tarifa Média', antStr: `${money(cAnt.tarifaMedia)}/m³`, atStr: `${money(cAt.tarifaMedia)}/m³`, vAt: cAt.tarifaMedia, vAnt: cAnt.tarifaMedia, menorMelhor: false },
             { nome: 'Ciclo Médio Total', antStr: H.fmtHoras(cAnt.cicloMedio), atStr: H.fmtHoras(cAt.cicloMedio), vAt: cAt.cicloMedio, vAnt: cAnt.cicloMedio, menorMelhor: true },
             { nome: 'Produtividade (Vg/Placa)', antStr: `${fmt(cAnt.viagPorPlaca, 1)}`, atStr: `${fmt(cAt.viagPorPlaca, 1)}`, vAt: cAt.viagPorPlaca, vAnt: cAnt.viagPorPlaca, menorMelhor: false },
             { nome: 'Tempo Parado (Perdas)', antStr: H.fmtMinHHMM(cAnt.totalMinParados), atStr: H.fmtMinHHMM(cAt.totalMinParados), vAt: cAt.totalMinParados, vAnt: cAnt.totalMinParados, menorMelhor: true }
