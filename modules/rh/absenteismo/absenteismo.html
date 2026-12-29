@@ -84,6 +84,10 @@
         background: rgba(245, 158, 11, 0.08) !important;
         box-shadow: inset 4px 0 0 #f59e0b;
     }
+    .abs-row-retorno-vencido {
+        background: rgba(239, 68, 68, 0.09) !important;
+        box-shadow: inset 4px 0 0 #ef4444;
+    }
     .abs-badge-conflito {
         display: inline-flex;
         align-items: center;
@@ -115,8 +119,45 @@
         border: 1px solid rgba(239, 68, 68, 0.5);
         border-radius: 10px;
         padding: 12px 16px;
-        margin-bottom: 18px;
+        margin-bottom: 14px;
         color: #fecaca;
+    }
+    .abs-banner-inss60 {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        background: linear-gradient(90deg, rgba(168, 85, 247, 0.18), rgba(239, 68, 68, 0.12));
+        border: 1px solid rgba(168, 85, 247, 0.55);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        color: #e9d5ff;
+    }
+    .abs-batch-bar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        background: rgba(59, 130, 246, 0.14);
+        border-bottom: 1px solid rgba(59, 130, 246, 0.35);
+        padding: 10px 18px;
+        color: #e2e8f0;
+        font-size: 0.82rem;
+    }
+    .abs-pagination-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 18px;
+        border-top: 1px solid var(--border-dim);
+        background: rgba(15, 23, 42, 0.45);
+        font-size: 0.82rem;
+        color: #94a3b8;
     }
     .abs-view-switch {
         display: inline-flex;
@@ -315,11 +356,11 @@
             <span style="font-size: 0.74rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; margin-right: 4px;">
                 <i class="fas fa-calendar-alt"></i> Período:
             </span>
-            <button id="pillPeriodo_TODOS" class="abs-pill-btn active" onclick="window.aplicarAtalhoPeriodoAbs('TODOS')">Tudo</button>
+            <button id="pillPeriodo_ULTIMOS_30" class="abs-pill-btn active" onclick="window.aplicarAtalhoPeriodoAbs('ULTIMOS_30')">Últimos 30 dias</button>
             <button id="pillPeriodo_HOJE" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('HOJE')">Hoje</button>
             <button id="pillPeriodo_MES_ATUAL" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('MES_ATUAL')">Este Mês</button>
             <button id="pillPeriodo_MES_ANTERIOR" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('MES_ANTERIOR')">Mês Anterior</button>
-            <button id="pillPeriodo_ULTIMOS_30" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('ULTIMOS_30')">Últimos 30 dias</button>
+            <button id="pillPeriodo_TODOS" class="abs-pill-btn" onclick="window.aplicarAtalhoPeriodoAbs('TODOS')">Tudo</button>
         </div>
 
         <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
@@ -331,7 +372,7 @@
                 <label for="filtroDataFimAbs">Até</label>
                 <input type="date" id="filtroDataFimAbs" onchange="window.onMudarDataManualAbs()">
             </div>
-            <button class="btn-secondary-dark" onclick="window.limparFiltrosAbsenteismo()" style="padding: 0 12px; height: 38px; font-size: 0.8rem;" title="Limpar todos os filtros">
+            <button class="btn-secondary-dark" onclick="window.limparFiltrosAbsenteismo()" style="padding: 0 12px; height: 38px; font-size: 0.8rem;" title="Voltar ao filtro padrão (Últimos 30 dias)">
                 <i class="fas fa-eraser"></i> Limpar
             </button>
         </div>
@@ -355,8 +396,8 @@
             <option value="COLAB_ASC" style="background: #1e293b; color: #fff;">Ordenar: Colaborador (A-Z)</option>
         </select>
 
-        <button id="btnToggleAnaliticosAbs" class="btn-secondary-dark" onclick="window.alternarPainelAnaliticosAbs()" style="height: 38px; padding: 0 12px; font-size: 0.8rem; white-space: nowrap;" title="Mostrar ou recolher gráficos e painéis superiores">
-            <i class="fas fa-chart-pie"></i> Gráficos
+        <button id="btnToggleAnaliticosAbs" class="btn-secondary-dark" onclick="window.alternarPainelAnaliticosAbs()" style="height: 38px; padding: 0 12px; font-size: 0.8rem; white-space: nowrap;" title="Mostrar ou recolher gráficos superiores">
+            <i class="fas fa-chart-pie"></i> Mostrar Gráficos
         </button>
     </div>
 </div>
@@ -372,6 +413,20 @@
     </div>
     <button class="btn-danger-outline" onclick="window.mudarAbaAbsenteismo('DUPLICIDADES')" style="padding: 7px 14px; font-size: 0.8rem; font-weight: 700;">
         <i class="fas fa-clone"></i> Revisar Duplicidades
+    </button>
+</div>
+
+<!-- Banner de Alerta: Regra dos 60 Dias do INSS (Soma de Atestados >= 15 dias) -->
+<div id="bannerAlertaInss60Dias" class="abs-banner-inss60">
+    <div style="display: flex; align-items: center; gap: 12px;">
+        <i class="fas fa-hospital-user" style="font-size: 1.4rem; color: #c084fc;"></i>
+        <div>
+            <strong style="color: #fff; font-size: 0.92rem;" id="textoAlertaInss60Dias">Regra INSS (60 dias): Colaborador(es) somaram 15+ dias de atestado.</strong>
+            <div style="font-size: 0.78rem; color: #d8b4fe;" id="subtextoAlertaInss60Dias">Atestados somados nos últimos 60 dias atingiram o limite previdenciário.</div>
+        </div>
+    </div>
+    <button class="btn-secondary-dark" onclick="document.getElementById('painelAcompanhamentoINSS')?.scrollIntoView({ behavior: 'smooth' })" style="padding: 7px 14px; font-size: 0.8rem; font-weight: 700; border-color: #a855f7 !important; color: #e9d5ff;">
+        <i class="fas fa-arrow-down"></i> Ver Painel INSS
     </button>
 </div>
 
@@ -403,8 +458,8 @@
     </div>
 </div>
 
-<!-- Gráficos do Dashboard (recolhível) -->
-<div id="containerGraficosAbs" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 25px; animation: terminalFadeIn 0.5s ease-out;">
+<!-- Gráficos do Dashboard (recolhidos por padrão para abertura rápida) -->
+<div id="containerGraficosAbs" style="display: none; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 25px; animation: terminalFadeIn 0.5s ease-out;">
     <div class="content-panel" style="padding: 20px; margin-bottom: 0;">
         <h4 style="color: #fff; margin-top: 0; margin-bottom: 5px; font-size: 1rem;"><i class="fas fa-chart-bar" style="color: var(--ccol-blue-bright);"></i> Evolução de Absenteísmo</h4>
         <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0; margin-bottom: 15px;">Dias perdidos x Volume de ocorrências nos últimos 6 meses</p>
@@ -417,16 +472,16 @@
     </div>
 </div>
 
-<!-- Painel de Acompanhamento INSS: Atestados com 15 dias ou mais -->
+<!-- Painel de Acompanhamento INSS: Atestados >= 15 dias ou Soma >= 15 dias em 60 dias -->
 <div id="painelAcompanhamentoINSS" class="content-panel" style="margin-bottom: 20px; border: 1px solid rgba(168, 85, 247, 0.5); animation: terminalFadeIn 0.52s ease-out;">
     <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(168, 85, 247, 0.1);">
         <div>
             <h3 style="margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-hospital-user"></i> Colaboradores pelo INSS — Atestados a partir de 15 dias
+                <i class="fas fa-hospital-user"></i> Colaboradores pelo INSS — Atestados &ge; 15 dias (ou Soma em 60d)
                 <span id="badgeTotalINSS" style="background: rgba(168, 85, 247, 0.22); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 10px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;">0 pelo INSS</span>
             </h3>
             <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 0.8rem;">
-                Atestados com 15 dias ou mais são sinalizados automaticamente como afastamento pelo INSS para acompanhamento previdenciário e retorno ao trabalho.
+                Atestados com 15+ dias ou soma de 15+ dias em 60 dias são sinalizados automaticamente. Retornos vencidos e ainda bloqueados aparecem em destaque vermelho.
             </p>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -434,7 +489,7 @@
                 <i class="fas fa-user-injured"></i> Em Afastamento / Pendentes
             </button>
             <button id="btnFiltroInssTodos" class="btn-secondary-dark" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.mudarFiltroINSS('TODOS')">
-                <i class="fas fa-list-check"></i> Todos INSS (&ge; 15 dias)
+                <i class="fas fa-list-check"></i> Todos INSS
             </button>
             <button class="btn-secondary-dark" style="padding: 6px 10px; font-size: 0.75rem;" onclick="window.alternarSecaoAbs('wrapTabelaINSS', this)" title="Recolher/Expandir">
                 <i class="fas fa-chevron-up"></i>
@@ -539,9 +594,30 @@
         </div>
     </div>
 
+    <!-- Barra de Tratamento em Lote (visível na aba Faltas quando há itens marcados) -->
+    <div id="barraLoteFaltasAbs" class="abs-batch-bar">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <i class="fas fa-check-square" style="color: var(--ccol-blue-bright);"></i>
+            <strong id="textoSelecionadosLoteAbs">0 falta(s) selecionada(s)</strong>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <select id="selectStatusLoteFaltasAbs" class="dark-select" style="padding: 5px 10px; font-size: 0.8rem; height: 32px;">
+                <option value="Tratado" style="background: #1e293b; color: #fff;">Marcar como: Tratado</option>
+                <option value="Aprovado" style="background: #1e293b; color: #fff;">Marcar como: Aprovado</option>
+                <option value="Pendente" style="background: #1e293b; color: #fff;">Marcar como: Pendente</option>
+            </select>
+            <button class="btn-primary-green" onclick="window.aplicarStatusLoteFaltasAbs()" style="padding: 5px 12px; font-size: 0.78rem; height: 32px;">
+                <i class="fas fa-check-double"></i> Aplicar em Lote
+            </button>
+            <button class="btn-secondary-dark" onclick="window.limparSelecaoLoteFaltasAbs()" style="padding: 5px 10px; font-size: 0.78rem; height: 32px;">
+                Cancelar
+            </button>
+        </div>
+    </div>
+
     <!-- Painel de Filtros para Relatório -->
     <div id="painelFiltrosRelatorio" style="display: none; background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border-dim); padding: 15px 20px; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
-        <div class="form-group-dark" style="flex: 1; min-width: 250px; margin: 0;">
+        <div class="form-group-dark" style="flex: 1; min-width: 240px; margin: 0;">
             <label>Filtrar por Colaborador</label>
             <select id="relColaborador" class="dark-select" onchange="window.gerarRelatorioAbsenteismo()">
                 <option value="TODOS" style="background: #1e293b; color: #fff;">Todos os Colaboradores</option>
@@ -555,7 +631,7 @@
             <label>Data Fim</label>
             <input type="date" id="relDataFim" onchange="window.gerarRelatorioAbsenteismo()">
         </div>
-        <div class="form-group-dark" style="width: 170px; margin: 0;">
+        <div class="form-group-dark" style="width: 165px; margin: 0;">
             <label>Tipo de Registro</label>
             <select id="relTipo" class="dark-select" onchange="window.gerarRelatorioAbsenteismo()">
                 <option value="TODOS" style="background: #1e293b; color: #fff;">Todos</option>
@@ -565,8 +641,9 @@
                 <option value="BANCO_HORAS" style="background: #1e293b; color: #fff;">Banco de Horas</option>
             </select>
         </div>
-        <div style="margin: 0;">
-            <button class="btn-primary-blue" onclick="window.imprimirRelatorioAbsenteismo()" style="padding: 10px 15px;"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+        <div style="margin: 0; display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn-primary-blue" onclick="window.imprimirRelatorioAbsenteismo()" style="padding: 10px 14px;"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+            <button class="btn-primary-green" onclick="window.exportarExcelAbsenteismo()" style="padding: 10px 14px;"><i class="fas fa-file-excel"></i> Exportar Excel</button>
         </div>
     </div>
 
@@ -591,6 +668,27 @@
 
     <!-- Container Visualização Agrupada / Duplicidades -->
     <div id="wrapperAgrupadoAbs" style="display: none; padding: 16px;"></div>
+
+    <!-- Barra de Paginação -->
+    <div id="paginacaoAbsBar" class="abs-pagination-bar">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span id="paginacaoAbsInfo">Mostrando 0 de 0</span>
+            <select id="paginacaoAbsTamanho" class="dark-select" style="padding: 4px 8px; font-size: 0.78rem; height: 30px;" onchange="window.mudarTamanhoPaginaAbs(this.value)">
+                <option value="25" style="background: #1e293b; color: #fff;" selected>25 por página</option>
+                <option value="50" style="background: #1e293b; color: #fff;">50 por página</option>
+                <option value="100" style="background: #1e293b; color: #fff;">100 por página</option>
+            </select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <button id="btnPagAbsAnterior" class="btn-secondary-dark" style="padding: 5px 12px; font-size: 0.78rem;" onclick="window.mudarPaginaAbs(-1)">
+                <i class="fas fa-chevron-left"></i> Anterior
+            </button>
+            <span id="paginacaoAbsAtual" style="color: #f8fafc; font-weight: 700; min-width: 90px; text-align: center;">Página 1 de 1</span>
+            <button id="btnPagAbsProxima" class="btn-secondary-dark" style="padding: 5px 12px; font-size: 0.78rem;" onclick="window.mudarPaginaAbs(1)">
+                Próxima <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+    </div>
 </div>
 
 <!-- Modal Unificado de Lançamento / Edição -->
@@ -628,8 +726,8 @@
                     <input type="number" id="absDias" min="1" placeholder="Ex: 5" onkeyup="window.calcularDataRetornoAbs(); window.verificarConflitoNoModalAbs();" onchange="window.calcularDataRetornoAbs(); window.verificarConflitoNoModalAbs();">
                 </div>
 
-                <!-- Alerta preventivo de duplicidade / sobreposição no modal -->
-                <div id="alertaConflitoModalAbs" style="display: none; grid-column: 1 / -1; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.6); color: #fecaca; padding: 10px 14px; border-radius: 8px; font-size: 0.83rem; line-height: 1.45;"></div>
+                <!-- Trava rígida de duplicidade / sobreposição no modal -->
+                <div id="alertaConflitoModalAbs" style="display: none; grid-column: 1 / -1; background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.7); color: #fecaca; padding: 10px 14px; border-radius: 8px; font-size: 0.83rem; line-height: 1.45;"></div>
 
                 <!-- Aviso automático para atestado de 15 dias ou mais (INSS) -->
                 <div id="alertaAtestadoINSS" style="display: none; grid-column: 1 / -1; background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(168, 85, 247, 0.55); color: #e9d5ff; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.4;">
@@ -787,6 +885,24 @@
         <div class="modal-footer">
             <button class="btn-secondary-dark" onclick="window.fecharModalAnexoAbs()">Cancelar</button>
             <button id="btnSalvarAnexoAbs" class="btn-primary-green" onclick="window.salvarAnexoAbs()">Salvar Anexo</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Visualizador de Anexo Embutido (PDF / Imagem) -->
+<div id="modalVisualizarAnexoAbs" class="modal-overlay" style="z-index: 10080;">
+    <div class="custom-modal" style="max-width: 920px; width: 95vw; height: 88vh; display: flex; flex-direction: column;">
+        <div class="modal-header">
+            <h3 id="tituloVisualizarAnexoAbs"><i class="fas fa-file-pdf" style="color: var(--ccol-blue-bright);"></i> Visualizar Comprovante</h3>
+            <button class="close-modal" onclick="window.fecharModalVisualizarAnexoAbs()">&times;</button>
+        </div>
+        <div class="modal-body" id="corpoVisualizarAnexoAbs" style="flex: 1; padding: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #020617;">
+        </div>
+        <div class="modal-footer" style="justify-content: space-between;">
+            <a id="btnBaixarAnexoAbs" href="#" target="_blank" rel="noopener" class="btn-secondary-dark" style="text-decoration: none;">
+                <i class="fas fa-external-link-alt"></i> Abrir / Baixar Original
+            </a>
+            <button class="btn-primary-blue" onclick="window.fecharModalVisualizarAnexoAbs()">Fechar</button>
         </div>
     </div>
 </div>
