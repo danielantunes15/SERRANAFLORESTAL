@@ -1,15 +1,291 @@
 // ==================== modules/manutencao/painel_tv/painel_tv.js ====================
-// Gerenciador exclusivo do Modo TV (Imersivo), Relógio, Cards e Anúncios por Voz
+// Gerenciador exclusivo do Modo TV (Imersivo), Relógio, Cards, Realtime e Anúncios por Voz
 
-// Conjuntos para evitar que a TV fale duas vezes o mesmo aviso
 if (typeof window.isFirstRenderTV === 'undefined') {
     window.osNovasAnunciadas = new Set();
     window.osLiberadasAnunciadas = new Set();
+    window.osAbertasVistasTV = new Set();
+    window.osLiberadasNaSessaoTV = new Map();
+    window.frotasDocumentosTV = null;
+    window.frotasDocumentosTVCarregando = false;
     window.isFirstRenderTV = true;
+    window.tvDadosOSRecebidos = false;
     window.isGongoTocando = false;
     window.tvPaginaAtual = 0; // Controle do Carrossel de Páginas
     window.tvPausarCarrossel = false; // Trava a paginação se houver OS finalizada na tela
     window.tvAudioMudo = false; // Controle de áudio (Mudo/Ativo)
+    window.tvRealtimeChannel = null;
+    window.tvRealtimeDebounce = null;
+}
+
+// ================== AUXILIARES DE DATA E NORMALIZAÇÃO ==================
+function corrigirDataSupabaseTV(dateStr) {
+    if (!dateStr || dateStr === 'null' || dateStr === 'undefined') return null;
+    let str = String(dateStr).trim();
+
+    if (!str.includes('T')) str = str.replace(' ', 'T');
+    str = str.replace(/(Z|[+-]\d{2}(:\d{2})?)$/i, '');
+    str = str.replace(/\.(\d{3})\d+/, '.$1');
+    str += '-03:00';
+
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function normalizarIdentTV(valor) {
+    return String(valor || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function normalizarTextoTV(texto) {
+    return String(texto || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function formatarTempoPatioTV(diffMs) {
+    if (!diffMs || diffMs <= 0) return { texto: '00:00', totalHoras: 0, totalMinutos: 0 };
+
+    const totalMinutos = Math.floor(diffMs / (1000 * 60));
+    const totalHoras = Math.floor(totalMinutos / 60);
+    const minutos = totalMinutos % 60;
+
+    if (totalHoras >= 24) {
+        const dias = Math.floor(totalHoras / 24);
+        const horasRestantes = totalHoras % 24;
+        return {
+            texto: `${dias}d ${String(horasRestantes).padStart(2, '0')}h`,
+            totalHoras,
+            totalMinutos
+        };
+    }
+
+    return {
+        texto: `${String(totalHoras).padStart(2, '0')}:${String(minutos).padStart(2, '0')}`,
+        totalHoras,
+        totalMinutos
+    };
+}
+
+function formatarPrevisaoSeguraTV(dateStr) {
+    if (typeof formatarDataHoraBrasil === 'function') {
+        return formatarDataHoraBrasil(dateStr);
+    }
+    const d = corrigirDataSupabaseTV(dateStr);
+    if (!d) return '--/-- --:--';
+    return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function obterFilialAtualTV() {
+    if (typeof window.filialSelecionadaId !== 'undefined' && window.filialSelecionadaId) return window.filialSelecionadaId;
+    if (typeof window.filialAtualId !== 'undefined' && window.filialAtualId) return window.filialAtualId;
+    const sel = document.getElementById('seletor-filial') || document.getElementById('filtro-filial-global');
+    if (sel && sel.value && sel.value !== 'TODAS') return sel.value;
+    return null;
+}
+
+// ================== BUSCA OTIMIZADA DE O.S. E REALTIME ==================
+async function buscarOSAtualizadasTV() {
+    if (document.hidden) return;
+
+    if (window.supabaseClient) {
+        try {
+            const agora = new Date();
+            const inicioDiaStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}T00:00:00`;
+
+            let query = window.supabaseClient.from('ordens_servico')
+                .select('id, numero_os, placa, tipo, status, prioridade, data_abertura, data_conclusao, previsao_entrega, previsao, mecanico_responsavel, mecanico, problema, motorista')
+                .eq('inativa', 0)
+                .or(`status.neq.Concluída,data_conclusao.gte.${inicioDiaStr}`);
+
+            if (typeof window.aplicarFiltroFilial === 'function') {
+                query = window.aplicarFiltroFilial(query);
+            }
+
+            const { data, error } = await query;
+
+            if (!error && data) {
+                window.ordensServico = data;
+                window.tvDadosOSRecebidos = true;
+                if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
+            } else {
+                throw error;
+            }
+        } catch (e) {
+            console.error("Erro na busca inteligente da TV:", e);
+            if (typeof carregarDadosOS === 'function') {
+                await carregarDadosOS();
+                window.tvDadosOSRecebidos = true;
+                if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
+            }
+        }
+    } else if (typeof carregarDadosOS === 'function') {
+        await carregarDadosOS();
+        window.tvDadosOSRecebidos = true;
+        if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
+    }
+}
+
+function conectarRealtimeTV() {
+    if (!window.supabaseClient || typeof window.supabaseClient.channel !== 'function') return;
+
+    desconectarRealtimeTV();
+
+    const filialId = obterFilialAtualTV();
+    const configFiltro = {
+        event: '*',
+        schema: 'public',
+        table: 'ordens_servico'
+    };
+
+    if (filialId && !isNaN(Number(filialId))) {
+        configFiltro.filter = `filial_id=eq.${Number(filialId)}`;
+    }
+
+    const nomeCanal = `painel_tv_os_${filialId || 'global'}_${Date.now()}`;
+
+    window.tvRealtimeChannel = window.supabaseClient
+        .channel(nomeCanal)
+        .on('postgres_changes', configFiltro, () => {
+            if (window.tvRealtimeDebounce) clearTimeout(window.tvRealtimeDebounce);
+            window.tvRealtimeDebounce = setTimeout(() => {
+                buscarOSAtualizadasTV();
+            }, 800);
+        })
+        .subscribe();
+}
+
+function desconectarRealtimeTV() {
+    if (window.tvRealtimeDebounce) {
+        clearTimeout(window.tvRealtimeDebounce);
+        window.tvRealtimeDebounce = null;
+    }
+    if (window.tvRealtimeChannel && window.supabaseClient) {
+        try {
+            window.supabaseClient.removeChannel(window.tvRealtimeChannel);
+        } catch (e) {
+            console.warn("Aviso ao encerrar canal Realtime da TV:", e);
+        }
+        window.tvRealtimeChannel = null;
+    }
+}
+
+// ================== CARGA LEVE DE FROTAS ATIVAS (frotas_documentos) ==================
+async function carregarFrotasDocumentosTV(forcar = false) {
+    if (!window.supabaseClient) return;
+    if (window.frotasDocumentosTVCarregando && !forcar) return;
+
+    window.frotasDocumentosTVCarregando = true;
+    try {
+        let queryFrota = window.supabaseClient
+            .from('frotas_documentos')
+            .select('placa, tipo_veiculo, apelido, numero_go, ativo, status_operacional, filial_id')
+            .eq('ativo', true);
+
+        if (typeof window.aplicarFiltroFilial === 'function') {
+            queryFrota = window.aplicarFiltroFilial(queryFrota);
+        }
+
+        const { data, error } = await queryFrota;
+        if (!error && Array.isArray(data)) {
+            window.frotasDocumentosTV = data;
+            if (document.getElementById('tvCardsContainer') && typeof renderizarCardsTV === 'function') {
+                renderizarCardsTV();
+            }
+        }
+    } catch (e) {
+        console.warn("Aviso ao carregar frotas_documentos no Painel TV:", e);
+    } finally {
+        window.frotasDocumentosTVCarregando = false;
+    }
+}
+
+function construirMapaFrotasTV() {
+    const mapaIdentChave = new Map();
+    const mapaChaveInfo = new Map();
+    const setTritrem = new Set();
+    const setGrua = new Set();
+
+    if (Array.isArray(window.frotasDocumentosTV)) {
+        window.frotasDocumentosTV.forEach(f => {
+            if (f.ativo === false) return;
+            const stOp = normalizarTextoTV(f.status_operacional || 'ATIVO');
+            if (stOp !== 'ATIVO') return;
+
+            const tipo = normalizarTextoTV(f.tipo_veiculo);
+            let categoria = null;
+            if (tipo.includes('CAVALO')) categoria = 'TRITREM';
+            else if (tipo.includes('GRUA')) categoria = 'GRUA';
+            else return;
+
+            const identBruto = f.placa || f.numero_go || f.apelido || '';
+            const chave = normalizarIdentTV(identBruto);
+            if (!chave) return;
+
+            if (categoria === 'TRITREM') setTritrem.add(chave);
+            else setGrua.add(chave);
+
+            const info = {
+                chave,
+                categoria,
+                placa: f.placa ? String(f.placa).trim().toUpperCase() : '',
+                numero_frota: String(f.apelido || f.numero_go || '').trim().toUpperCase(),
+                go: String(f.numero_go || '').trim().toUpperCase(),
+                carreta1: '',
+                carreta2: '',
+                carreta3: ''
+            };
+
+            mapaChaveInfo.set(chave, info);
+
+            [f.placa, f.numero_go, f.apelido].forEach(ident => {
+                const norm = normalizarIdentTV(ident);
+                if (norm) mapaIdentChave.set(norm, chave);
+            });
+        });
+    } else if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao)) {
+        frotasManutencao.filter(f => f.status === 'Ativo').forEach(f => {
+            const catRaw = normalizarTextoTV(f.categoria);
+            const categoria = catRaw === 'GRUA' ? 'GRUA' : (catRaw === 'TRITREM' ? 'TRITREM' : null);
+            if (!categoria) return;
+
+            const chave = normalizarIdentTV(f.cavalo || f.go || f.numero_frota);
+            if (!chave) return;
+
+            if (categoria === 'TRITREM') setTritrem.add(chave);
+            else setGrua.add(chave);
+
+            mapaChaveInfo.set(chave, {
+                chave,
+                categoria,
+                placa: String(f.cavalo || '').trim().toUpperCase(),
+                numero_frota: String(f.numero_frota || '').trim().toUpperCase(),
+                go: String(f.go || '').trim().toUpperCase(),
+                carreta1: f.carreta1 || '',
+                carreta2: f.carreta2 || '',
+                carreta3: f.carreta3 || ''
+            });
+
+            [f.cavalo, f.go, f.numero_frota].forEach(ident => {
+                const norm = normalizarIdentTV(ident);
+                if (norm) mapaIdentChave.set(norm, chave);
+            });
+        });
+    }
+
+    if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao)) {
+        frotasManutencao.forEach(fm => {
+            const normCav = normalizarIdentTV(fm.cavalo);
+            const normGo = normalizarIdentTV(fm.go);
+            const chave = mapaIdentChave.get(normCav) || mapaIdentChave.get(normGo);
+            if (chave && mapaChaveInfo.has(chave)) {
+                const info = mapaChaveInfo.get(chave);
+                if (!info.carreta1 && fm.carreta1) info.carreta1 = fm.carreta1;
+                if (!info.carreta2 && fm.carreta2) info.carreta2 = fm.carreta2;
+                if (!info.carreta3 && fm.carreta3) info.carreta3 = fm.carreta3;
+                if (!info.go && fm.go) info.go = String(fm.go).trim().toUpperCase();
+            }
+        });
+    }
+
+    return { mapaIdentChave, mapaChaveInfo, setTritrem, setGrua };
 }
 
 // ================== PREPARAÇÃO DA API DE VOZ ==================
@@ -56,7 +332,6 @@ function tocarGongoSintetizado(callback) {
         osc1.type = 'sine';
         osc2.type = 'sine';
 
-        // Notas do Gongo
         osc1.frequency.setValueAtTime(659.25, ctx.currentTime);
         osc2.frequency.setValueAtTime(523.25, ctx.currentTime + 0.5);
 
@@ -151,7 +426,7 @@ function anunciarComGongo(texto) {
 window.falarVeiculoLiberado = function(placa, frota) {
     let placaFalada = String(placa).split('').join(' ');
     let texto = `Atenção Pátio! Veículo placa ${placaFalada} , liberado da oficina.`;
-    if (frota && frota !== '') {
+    if (frota && frota !== '' && normalizarIdentTV(frota) !== normalizarIdentTV(placa)) {
         texto += ` Número da Frota: ${frota}.`;
     }
     anunciarComGongo(texto);
@@ -186,6 +461,17 @@ if (!window.tvEventListenersConfigured) {
 }
 
 window.entrarModoTV = function() {
+    window.isFirstRenderTV = true;
+    window.tvDadosOSRecebidos = false;
+    window.osNovasAnunciadas = new Set();
+    window.osLiberadasAnunciadas = new Set();
+    window.osAbertasVistasTV = new Set();
+    window.osLiberadasNaSessaoTV = new Map();
+    window.frotasDocumentosTV = null;
+    window.tvPaginaAtual = 0;
+
+    carregarFrotasDocumentosTV(true);
+
     const mainHeader = document.querySelector('.main-header');
     const menuContainer = document.getElementById('menu-container');
     const mainFooter = document.querySelector('.main-footer');
@@ -222,7 +508,10 @@ window.entrarModoTV = function() {
 window.sairModoTV = function() {
     if (window.tvInterval) { clearInterval(window.tvInterval); window.tvInterval = null; }
     if (window.tvFetchInterval) { clearInterval(window.tvFetchInterval); window.tvFetchInterval = null; }
+    if (window.tvFrotaFetchInterval) { clearInterval(window.tvFrotaFetchInterval); window.tvFrotaFetchInterval = null; }
     if (window.tvClockInterval) { clearInterval(window.tvClockInterval); window.tvClockInterval = null; }
+
+    desconectarRealtimeTV();
 
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     window.isGongoTocando = false;
@@ -262,6 +551,10 @@ window.iniciarRelogioTV = function() {
 
     if (window.tvInterval) clearInterval(window.tvInterval);
     if (window.tvFetchInterval) clearInterval(window.tvFetchInterval);
+    if (window.tvFrotaFetchInterval) clearInterval(window.tvFrotaFetchInterval);
+
+    carregarFrotasDocumentosTV();
+    conectarRealtimeTV();
 
     // INTERVALO 1: Avança a página do carrossel (a cada 15 segundos)
     window.tvInterval = setInterval(() => {
@@ -271,47 +564,15 @@ window.iniciarRelogioTV = function() {
         }
     }, 15000);
 
-    // INTERVALO 2: Busca otimizada no Supabase (a cada 30 segundos)
-    window.tvFetchInterval = setInterval(async () => {
-        if (document.hidden) return;
+    // INTERVALO 2: Busca de segurança a cada 5 minutos (Realtime cuida do tempo real)
+    window.tvFetchInterval = setInterval(() => {
+        buscarOSAtualizadasTV();
+    }, 300000);
 
-        if (window.supabaseClient) {
-            try {
-                const hoje = new Date();
-                hoje.setHours(0, 0, 0, 0);
-                const dataHojeStr = hoje.toISOString();
-
-                let query = window.supabaseClient.from('ordens_servico')
-                    .select('id, numero_os, placa, tipo, status, prioridade, data_abertura, data_conclusao, previsao_entrega, previsao, mecanico_responsavel, mecanico, problema, motorista')
-                    .eq('inativa', 0)
-                    .or(`status.neq.Concluída,data_conclusao.gte.${dataHojeStr}`);
-
-                if (typeof window.aplicarFiltroFilial === 'function') {
-                    query = window.aplicarFiltroFilial(query);
-                }
-
-                const { data, error } = await query;
-
-                if (!error && data) {
-                    window.ordensServico = data;
-                    if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
-                } else {
-                    throw error;
-                }
-            } catch (e) {
-                console.error("Erro na busca inteligente da TV:", e);
-                if (typeof carregarDadosOS === 'function') {
-                    await carregarDadosOS();
-                    if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
-                }
-            }
-        } else {
-            if (typeof carregarDadosOS === 'function') {
-                await carregarDadosOS();
-                if (typeof renderizarCardsTV === 'function') renderizarCardsTV();
-            }
-        }
-    }, 30000);
+    // INTERVALO 3: Atualiza cadastro de frotas ativas a cada 5 minutos
+    window.tvFrotaFetchInterval = setInterval(() => {
+        if (!document.hidden) carregarFrotasDocumentosTV();
+    }, 300000);
 };
 
 window.toggleFullScreenTV = function() {
@@ -386,23 +647,26 @@ window.renderizarCardsTV = function() {
     if (!container) return;
     if (typeof ordensServico === 'undefined' || !ordensServico) return;
 
-    let frotasAtivas = [];
-    if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao)) {
-        frotasAtivas = frotasManutencao.filter(f => f.status === 'Ativo');
+    if (!window.osAbertasVistasTV) window.osAbertasVistasTV = new Set();
+    if (!window.osLiberadasNaSessaoTV) window.osLiberadasNaSessaoTV = new Map();
+
+    if (window.frotasDocumentosTV === null && !window.frotasDocumentosTVCarregando) {
+        carregarFrotasDocumentosTV();
     }
 
-    const frotasValidas = frotasAtivas.filter(f => f.categoria && f.categoria.toUpperCase() === 'TRITREM');
-    const frotasGruas = frotasAtivas.filter(f => f.categoria && f.categoria.toUpperCase() === 'GRUA');
+    const { mapaIdentChave, mapaChaveInfo, setTritrem, setGrua } = construirMapaFrotasTV();
 
     const agora = new Date();
+    const agoraMs = Date.now();
     const hojeInicio = new Date(agora); hojeInicio.setHours(0, 0, 0, 0);
     const hojeFim = new Date(agora); hojeFim.setHours(23, 59, 59, 999);
 
     const osHoje = ordensServico.filter(o => {
         if (o.tipo === 'Sinistro') return false;
+        if (o.tipo && o.tipo.trim().toUpperCase() === 'CAVALO DISPONÍVEL S/ CARRETA') return false;
 
-        let dIni = o.data_abertura ? new Date(String(o.data_abertura).replace('Z', '').replace('+00:00', '')) : null;
-        let dFim = o.data_conclusao ? new Date(String(o.data_conclusao).replace('Z', '').replace('+00:00', '')) : null;
+        let dIni = corrigirDataSupabaseTV(o.data_abertura);
+        let dFim = corrigirDataSupabaseTV(o.data_conclusao);
         if (!dIni) return false;
 
         if (dIni >= hojeInicio && dIni <= hojeFim) return true;
@@ -411,47 +675,67 @@ window.renderizarCardsTV = function() {
         return false;
     });
 
-    const abertasHoje = osHoje.filter(o => o.status !== 'Concluída').length;
-    const fechadasHoje = osHoje.filter(o => o.status === 'Concluída' && o.data_conclusao && new Date(String(o.data_conclusao).replace('Z', '').replace('+00:00', '')) >= hojeInicio).length;
+    const abertasHoje = osHoje.filter(o => o.status !== 'Concluída' && o.status !== 'Agendada').length;
+    const fechadasHoje = osHoje.filter(o => {
+        if (o.status !== 'Concluída') return false;
+        const dFim = corrigirDataSupabaseTV(o.data_conclusao);
+        return dFim && dFim >= hojeInicio;
+    }).length;
     const totalOsHoje = osHoje.length;
 
-    let tempoTotalDispMs = frotasValidas.length * 24 * 60 * 60 * 1000;
+    const statusParadaKPI = ['Aguardando Oficina', 'Em Manutenção', 'Sinistrado'];
+    const setTritremManut = new Set();
+    const setGruaManut = new Set();
+
+    ordensServico.forEach(o => {
+        if (!o.placa) return;
+        if (o.tipo && o.tipo.trim().toUpperCase() === 'CAVALO DISPONÍVEL S/ CARRETA') return;
+        if (!statusParadaKPI.includes(String(o.status || '').trim())) return;
+
+        const chave = mapaIdentChave.get(normalizarIdentTV(o.placa));
+        if (!chave) return;
+
+        if (setTritrem.has(chave)) setTritremManut.add(chave);
+        else if (setGrua.has(chave)) setGruaManut.add(chave);
+    });
+
+    const veiculosManutencao = setTritremManut.size;
+    const veiculosDisponiveis = Math.max(0, setTritrem.size - veiculosManutencao);
+    const gruasManutencao = setGruaManut.size;
+    const gruasDisponiveis = Math.max(0, setGrua.size - gruasManutencao);
+
+    let tempoTotalDispMs = setTritrem.size * 24 * 60 * 60 * 1000;
     let tempoManutencaoMs = 0;
 
-    let veiculosManutencao = 0;
-    let veiculosDisponiveis = 0;
+    setTritrem.forEach(chaveTritrem => {
+        const osCavalo = ordensServico.filter(o => {
+            if (!o.placa || o.tipo === 'Sinistro' || o.status === 'Agendada') return false;
+            if (o.tipo && o.tipo.trim().toUpperCase() === 'CAVALO DISPONÍVEL S/ CARRETA') return false;
+            return mapaIdentChave.get(normalizarIdentTV(o.placa)) === chaveTritrem;
+        });
 
-    frotasValidas.forEach(frota => {
-        const osAberta = ordensServico.find(o => o.placa === frota.cavalo && o.status !== 'Concluída' && o.status !== 'Agendada');
-        if (osAberta) { veiculosManutencao++; } else { veiculosDisponiveis++; }
-
-        const osCavalo = ordensServico.filter(o => o.placa === frota.cavalo && o.tipo !== 'Sinistro');
+        let tempoParadoCavalo = 0;
         osCavalo.forEach(os => {
-            let osIni = os.data_abertura ? new Date(String(os.data_abertura).replace('Z', '').replace('+00:00', '')) : null;
-            let osFim = os.data_conclusao ? new Date(String(os.data_conclusao).replace('Z', '').replace('+00:00', '')) : hojeFim;
+            const osIni = corrigirDataSupabaseTV(os.data_abertura);
+            const osFim = corrigirDataSupabaseTV(os.data_conclusao) || hojeFim;
             if (!osIni) return;
 
-            let overlapInicio = osIni > hojeInicio ? osIni : hojeInicio;
-            let overlapFim = osFim < hojeFim ? osFim : hojeFim;
+            const overlapInicio = osIni > hojeInicio ? osIni : hojeInicio;
+            const overlapFim = osFim < hojeFim ? osFim : hojeFim;
 
-            if (overlapInicio < overlapFim && os.status !== 'Agendada') {
-                tempoManutencaoMs += (overlapFim - overlapInicio);
+            if (overlapInicio < overlapFim) {
+                tempoParadoCavalo += (overlapFim - overlapInicio);
             }
         });
+
+        const maxDiaMs = 24 * 60 * 60 * 1000;
+        tempoManutencaoMs += Math.min(tempoParadoCavalo, maxDiaMs);
     });
 
     if (tempoManutencaoMs > tempoTotalDispMs) tempoManutencaoMs = tempoTotalDispMs;
     const dmDiaNum = tempoTotalDispMs > 0 ? (((tempoTotalDispMs - tempoManutencaoMs) / tempoTotalDispMs) * 100) : 100;
     const dmDia = dmDiaNum.toFixed(1);
 
-    let gruasManutencao = 0;
-    let gruasDisponiveis = 0;
-    frotasGruas.forEach(frota => {
-        const osAberta = ordensServico.find(o => o.placa === frota.cavalo && o.status !== 'Concluída' && o.status !== 'Agendada');
-        if (osAberta) { gruasManutencao++; } else { gruasDisponiveis++; }
-    });
-
-    // Atualização dos KPIs
     if (document.getElementById('tvKpiTotal')) document.getElementById('tvKpiTotal').innerText = totalOsHoje;
     if (document.getElementById('tvKpiAbertas')) document.getElementById('tvKpiAbertas').innerText = abertasHoje;
     if (document.getElementById('tvKpiFechadas')) document.getElementById('tvKpiFechadas').innerText = fechadasHoje;
@@ -470,25 +754,41 @@ window.renderizarCardsTV = function() {
     if (document.getElementById('tvKpiGruasDisponiveis')) document.getElementById('tvKpiGruasDisponiveis').innerText = gruasDisponiveis;
     if (document.getElementById('tvKpiGruasManutencao')) document.getElementById('tvKpiGruasManutencao').innerText = gruasManutencao;
 
+    const TEMPO_EXIBICAO_LIBERADO_MS = 3 * 60 * 1000; // 3 minutos
+    const LIMITE_IDADE_NOVA_OS_MIN = 10; // Só anuncia por voz se a O.S. tiver menos de 10 minutos
+
     const osAtivas = ordensServico.filter(o => {
         if (o.tipo === 'Sinistro') return false;
-        if (o.status === 'Aguardando Oficina' || o.status === 'Em Manutenção') return true;
 
-        if (o.status === 'Concluída' && o.data_conclusao) {
-            const dataConclusao = new Date(String(o.data_conclusao).replace('Z', '').replace('+00:00', ''));
-            const diffMinutos = (agora - dataConclusao) / (1000 * 60);
+        if (o.status === 'Aguardando Oficina' || o.status === 'Em Manutenção') {
+            window.osAbertasVistasTV.add(o.id);
+            return true;
+        }
 
-            if (diffMinutos <= 3) {
-                if (!window.osLiberadasAnunciadas.has(o.id)) {
-                    window.osLiberadasAnunciadas.add(o.id);
-                    let frotaVinculada = frotasAtivas.find(f =>
-                        (f.cavalo && String(f.cavalo).trim().toUpperCase() === String(o.placa).trim().toUpperCase()) ||
-                        (f.go && String(f.go).trim().toUpperCase() === String(o.placa).trim().toUpperCase())
-                    );
-                    falarVeiculoLiberado(o.placa || '', frotaVinculada ? frotaVinculada.numero_frota : '');
-                    window.tvPaginaAtual = 0;
+        if (o.status === 'Concluída') {
+            if (window.isFirstRenderTV) return false;
+
+            if (window.osAbertasVistasTV.has(o.id)) {
+                if (!window.osLiberadasNaSessaoTV.has(o.id)) {
+                    window.osLiberadasNaSessaoTV.set(o.id, agoraMs);
                 }
-                return true;
+
+                const tempoDesdeLiberacao = agoraMs - window.osLiberadasNaSessaoTV.get(o.id);
+
+                if (tempoDesdeLiberacao <= TEMPO_EXIBICAO_LIBERADO_MS) {
+                    if (!window.osLiberadasAnunciadas.has(o.id)) {
+                        window.osLiberadasAnunciadas.add(o.id);
+                        const chave = mapaIdentChave.get(normalizarIdentTV(o.placa));
+                        const infoFrota = chave ? mapaChaveInfo.get(chave) : null;
+                        falarVeiculoLiberado(o.placa || '', infoFrota ? infoFrota.numero_frota : '');
+                        window.tvPaginaAtual = 0;
+                    }
+                    return true;
+                } else {
+                    window.osAbertasVistasTV.delete(o.id);
+                    window.osLiberadasNaSessaoTV.delete(o.id);
+                    return false;
+                }
             }
         }
         return false;
@@ -500,13 +800,23 @@ window.renderizarCardsTV = function() {
                 window.osNovasAnunciadas.add(o.id);
             } else if (!window.osNovasAnunciadas.has(o.id)) {
                 window.osNovasAnunciadas.add(o.id);
-                falarNovaOS(o.numero_os || o.id, o.tipo || 'Manutenção', o.placa || 'Não informada');
-                window.tvPaginaAtual = 0;
+
+                // Trava de segurança: nunca anuncia O.S. antiga (mais de 10 minutos desde a abertura)
+                const dataAbertura = corrigirDataSupabaseTV(o.data_abertura);
+                const idadeMinutos = dataAbertura ? (agora - dataAbertura) / (1000 * 60) : 999;
+
+                if (idadeMinutos >= -2 && idadeMinutos <= LIMITE_IDADE_NOVA_OS_MIN) {
+                    falarNovaOS(o.numero_os || o.id, o.tipo || 'Manutenção', o.placa || 'Não informada');
+                    window.tvPaginaAtual = 0;
+                }
             }
         }
     });
 
-    window.isFirstRenderTV = false;
+    // Só encerra a carga inicial depois que realmente houver dados carregados
+    if (ordensServico.length > 0 || window.tvDadosOSRecebidos) {
+        window.isFirstRenderTV = false;
+    }
 
     if (osAtivas.length === 0) {
         container.innerHTML = `
@@ -530,7 +840,10 @@ window.renderizarCardsTV = function() {
         const pA = pesoPri[a.prioridade] || 0;
         const pB = pesoPri[b.prioridade] || 0;
         if (pA !== pB) return pB - pA;
-        return new Date(a.data_abertura) - new Date(b.data_abertura);
+
+        const dA = corrigirDataSupabaseTV(a.data_abertura) || new Date(0);
+        const dB = corrigirDataSupabaseTV(b.data_abertura) || new Date(0);
+        return dA - dB;
     });
 
     const MAX_CARDS_PAGINA = 8;
@@ -552,69 +865,86 @@ window.renderizarCardsTV = function() {
         else if (os.prioridade === 'Alta') corPrioridade = '#f97316';
         else if (os.prioridade === 'Baixa') corPrioridade = '#10b981';
 
-        let diffHrs = 0;
-        let diffMin = 0;
+        let tempoFormatado = { texto: '00:00', totalHoras: 0, totalMinutos: 0 };
         let entradaHoraStr = '--:--';
 
         if (os.data_abertura) {
-            const inicio = new Date(String(os.data_abertura).replace('Z', '').replace('+00:00', ''));
-            const tempoFim = (os.status === 'Concluída' && os.data_conclusao)
-                ? new Date(String(os.data_conclusao).replace('Z', '').replace('+00:00', ''))
-                : agora;
+            const inicio = corrigirDataSupabaseTV(os.data_abertura);
+            if (inicio) {
+                const tempoFim = (os.status === 'Concluída' && os.data_conclusao)
+                    ? (corrigirDataSupabaseTV(os.data_conclusao) || agora)
+                    : agora;
 
-            const diffMs = tempoFim - inicio;
-            if (diffMs > 0) {
-                diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
-                diffMin = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                const diffMs = tempoFim - inicio;
+                tempoFormatado = formatarTempoPatioTV(diffMs);
+
+                const ehHoje = inicio.getDate() === agora.getDate() &&
+                    inicio.getMonth() === agora.getMonth() &&
+                    inicio.getFullYear() === agora.getFullYear();
+
+                const horaFmt = inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                if (ehHoje) {
+                    entradaHoraStr = horaFmt;
+                } else {
+                    const diaFmt = String(inicio.getDate()).padStart(2, '0');
+                    const mesFmt = String(inicio.getMonth() + 1).padStart(2, '0');
+                    entradaHoraStr = `${diaFmt}/${mesFmt} ${horaFmt}`;
+                }
             }
-            entradaHoraStr = inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
         }
 
         let colorCronometro = '#ffffff';
         let alertaClass = '';
-        if (diffHrs >= 24) {
+        if (tempoFormatado.totalHoras >= 24) {
             colorCronometro = '#f87171';
             alertaClass = 'piscar-alerta';
-        } else if (diffHrs >= 12) {
+        } else if (tempoFormatado.totalHoras >= 12) {
             colorCronometro = '#fbbf24';
         }
 
-        let frotaVinculada = {};
-        if (typeof frotasManutencao !== 'undefined' && Array.isArray(frotasManutencao)) {
-            frotaVinculada = frotasManutencao.find(f =>
-                (f.cavalo && String(f.cavalo).trim().toUpperCase() === String(os.placa).trim().toUpperCase()) ||
-                (f.go && String(f.go).trim().toUpperCase() === String(os.placa).trim().toUpperCase())
-            ) || {};
-        }
+        const chaveFrota = mapaIdentChave.get(normalizarIdentTV(os.placa));
+        const frotaVinculada = (chaveFrota && mapaChaveInfo.get(chaveFrota)) || {};
 
-        const isCategoriaDiferente = frotaVinculada.categoria && String(frotaVinculada.categoria).toUpperCase() !== 'TRITREM';
-        const numeroFrota = (frotaVinculada.numero_frota && String(frotaVinculada.numero_frota).trim() !== '')
-            ? String(frotaVinculada.numero_frota).trim().toUpperCase()
-            : '';
-        const tituloVeiculo = numeroFrota
-            ? `${numeroFrota} - ${os.placa || 'S/ PLACA'}`
-            : (os.placa || 'S/ PLACA');
+        const isCategoriaDiferente = frotaVinculada.categoria && frotaVinculada.categoria !== 'TRITREM';
+        const numeroFrota = frotaVinculada.numero_frota || '';
+        const placaExibicao = os.placa || 'S/ PLACA';
+
+        const tituloVeiculo = (numeroFrota && normalizarIdentTV(numeroFrota) !== normalizarIdentTV(placaExibicao))
+            ? `${numeroFrota} - ${placaExibicao}`
+            : placaExibicao;
+
+        const mecBruto = String(os.mecanico_responsavel || os.mecanico || '').trim();
+        const semMecanico = os.status !== 'Concluída' && (!mecBruto || normalizarTextoTV(mecBruto) === 'NAO ATRIBUIDO');
+        const semMecanicoCritico = semMecanico && tempoFormatado.totalMinutos >= 30;
+        const nomeDoMecanico = semMecanico ? 'NÃO ATRIBUÍDO' : (mecBruto || 'NÃO ATRIBUÍDO');
+        const classeMecanico = semMecanicoCritico
+            ? 'sem-mecanico-critico'
+            : (semMecanico ? 'sem-mecanico' : '');
 
         let conjuntosBadge = '';
         if (numeroFrota) {
             conjuntosBadge += `<span class="tv-badge tv-badge-fr">FR: ${numeroFrota}</span>`;
         }
-        if (frotaVinculada.go && String(frotaVinculada.go).trim() !== '') {
-            conjuntosBadge += `<span class="tv-badge tv-badge-go">GO: ${String(frotaVinculada.go).toUpperCase()}</span>`;
+        if (frotaVinculada.go && normalizarIdentTV(frotaVinculada.go) !== normalizarIdentTV(numeroFrota)) {
+            conjuntosBadge += `<span class="tv-badge tv-badge-go">GO: ${frotaVinculada.go}</span>`;
         }
         conjuntosBadge += [frotaVinculada.carreta1, frotaVinculada.carreta2, frotaVinculada.carreta3]
             .filter(Boolean)
             .map(c => `<span class="tv-badge tv-badge-carreta">${c}</span>`)
             .join('');
 
+        if (semMecanico) {
+            conjuntosBadge += `<span class="tv-badge tv-badge-sem-mecanico ${semMecanicoCritico ? 'critico' : ''}"><i class="fas fa-user-clock"></i> SEM MECÂNICO</span>`;
+        }
+
         let avisoPrevisao = '';
         let campoPrevisao = os.previsao_entrega || os.previsao;
         if (campoPrevisao) {
-            const dataPrevisao = new Date(String(campoPrevisao).replace('Z', '').replace('+00:00', ''));
-            if (agora > dataPrevisao) {
-                avisoPrevisao = `<div class="tv-previsao-bar tv-previsao-vencida">⚠️ PREVISÃO VENCIDA: ${formatarDataHoraBrasil(campoPrevisao)}</div>`;
+            const dataPrevisao = corrigirDataSupabaseTV(campoPrevisao);
+            if (dataPrevisao && agora > dataPrevisao) {
+                avisoPrevisao = `<div class="tv-previsao-bar tv-previsao-vencida">⚠️ PREVISÃO VENCIDA: ${formatarPrevisaoSeguraTV(campoPrevisao)}</div>`;
             } else {
-                avisoPrevisao = `<div class="tv-previsao-bar tv-previsao-ok">⏱️ PREVISÃO: ${formatarDataHoraBrasil(campoPrevisao)}</div>`;
+                avisoPrevisao = `<div class="tv-previsao-bar tv-previsao-ok">⏱️ PREVISÃO: ${formatarPrevisaoSeguraTV(campoPrevisao)}</div>`;
                 if (os.status !== 'Concluída') colorCronometro = '#34d399';
                 alertaClass = '';
             }
@@ -625,7 +955,6 @@ window.renderizarCardsTV = function() {
         let textoStatus = os.status === 'Em Manutenção' ? '🔧 EM MANUTENÇÃO' : '🕑 AGUARDANDO ATENDIMENTO';
         let statusClass = os.status === 'Em Manutenção' ? 'status-manutencao' : 'status-aguardando';
         let categoriaClass = isCategoriaDiferente ? 'categoria-especial' : '';
-        let nomeDoMecanico = os.mecanico_responsavel || os.mecanico || 'NÃO ATRIBUÍDO';
 
         if (os.status === 'Concluída') {
             textoStatus = '✅ VEÍCULO LIBERADO';
@@ -651,7 +980,7 @@ window.renderizarCardsTV = function() {
                 <div class="tv-card-body">
                     <div class="tv-card-tipo">${os.tipo || '-'}</div>
                     <div class="tv-card-info">Motorista: <strong>${os.motorista || '-'}</strong></div>
-                    <div class="tv-card-info tv-card-mecanico">Mecânico: <strong>${nomeDoMecanico}</strong></div>
+                    <div class="tv-card-info tv-card-mecanico ${classeMecanico}">Mecânico: <strong>${nomeDoMecanico}</strong></div>
                     <div class="tv-card-detalhe">Detalhe: ${os.problema || 'Nenhum detalhe reportado'}</div>
                 </div>
 
@@ -662,7 +991,7 @@ window.renderizarCardsTV = function() {
                     </div>
                     <div class="tv-tempo-box">
                         <div class="tv-tempo-label">TEMPO NO PÁTIO</div>
-                        <div class="tv-tempo-valor" style="color: ${colorCronometro};">${String(diffHrs).padStart(2, '0')}:${String(diffMin).padStart(2, '0')}</div>
+                        <div class="tv-tempo-valor" style="color: ${colorCronometro};">${tempoFormatado.texto}</div>
                     </div>
                 </div>
 
@@ -673,7 +1002,6 @@ window.renderizarCardsTV = function() {
 
     container.innerHTML = htmlCards;
 
-    // Paginação com dots e barra de progresso
     if (document.fullscreenElement && totalPaginas > 1) {
         let dotsHtml = '';
         for (let i = 0; i < totalPaginas; i++) {

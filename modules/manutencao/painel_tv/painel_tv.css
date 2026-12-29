@@ -41,12 +41,12 @@
     border-radius: 14px;
     padding: 1vh 1.2vw;
     flex-shrink: 0;
-    gap: 1vw;
+    gap: 0.9vw;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .tv-brand {
-    flex: 1.2;
+    flex: 1.1;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -61,7 +61,7 @@
 
 .tv-title-row h1 {
     color: #ffffff;
-    font-size: clamp(1.05rem, 1.55vw, 1.65rem);
+    font-size: clamp(1rem, 1.45vw, 1.6rem);
     font-weight: 800;
     letter-spacing: 0.5px;
     margin: 0;
@@ -132,27 +132,27 @@
     gap: 0.5vw;
     align-items: stretch;
     justify-content: center;
-    flex: 2.5;
+    flex: 2.8;
     min-width: 0;
 }
 
 .kpi-group {
     display: flex;
-    gap: 0.45vw;
+    gap: 0.4vw;
     background: rgba(2, 6, 23, 0.45);
     border: 1px solid rgba(255, 255, 255, 0.06);
-    padding: 0.45vh 0.5vw;
+    padding: 0.45vh 0.45vw;
     border-radius: 10px;
     flex: 1;
 }
 
-.kpi-group-os { flex: 1.8; }
-.kpi-group-tritrem { flex: 1; border-color: rgba(59, 130, 246, 0.2); }
-.kpi-group-grua { flex: 1; border-color: rgba(234, 179, 8, 0.25); background: rgba(234, 179, 8, 0.06); }
+.kpi-group-os { flex: 1.75; }
+.kpi-group-tritrem { flex: 1.15; border-color: rgba(59, 130, 246, 0.25); }
+.kpi-group-grua { flex: 1.05; border-color: rgba(234, 179, 8, 0.25); background: rgba(234, 179, 8, 0.06); }
 
 .kpi-box {
     background: rgba(255, 255, 255, 0.04);
-    padding: 0.5vh 0.5vw;
+    padding: 0.5vh 0.4vw;
     border-radius: 8px;
     text-align: center;
     border: 1px solid rgba(255, 255, 255, 0.07);
@@ -165,12 +165,21 @@
 
 .kpi-label {
     color: var(--tv-text-muted);
-    font-size: clamp(0.52rem, 0.68vw, 0.7rem);
-    font-weight: 700;
-    letter-spacing: 0.4px;
+    font-size: clamp(0.5rem, 0.64vw, 0.68rem);
+    font-weight: 800;
+    letter-spacing: 0.3px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.kpi-label i {
+    font-size: 0.85em;
+    opacity: 0.85;
 }
 
 .kpi-value {
@@ -182,6 +191,7 @@
 }
 
 .kpi-group-grua .kpi-label { color: #fde047; }
+.kpi-group-tritrem .kpi-label { color: #93c5fd; }
 .kpi-text-green { color: var(--tv-green-bright) !important; }
 .kpi-text-amber { color: #fbbf24 !important; }
 .kpi-text-red { color: #f87171 !important; }
@@ -189,7 +199,7 @@
 
 /* ==================== RELÓGIO ==================== */
 .tv-clock-box {
-    flex: 0.9;
+    flex: 0.85;
     text-align: right;
     min-width: 0;
     display: flex;
@@ -199,7 +209,7 @@
 
 #tvRelogio {
     color: var(--tv-green-bright);
-    font-size: clamp(1.35rem, 2vw, 2.1rem);
+    font-size: clamp(1.3rem, 1.9vw, 2.05rem);
     font-weight: 800;
     margin: 0;
     font-family: 'JetBrains Mono', 'Fira Code', monospace;
@@ -210,7 +220,7 @@
 
 #tvData {
     color: #cbd5e1;
-    font-size: clamp(0.55rem, 0.72vw, 0.78rem);
+    font-size: clamp(0.55rem, 0.7vw, 0.76rem);
     font-weight: 600;
     letter-spacing: 0.4px;
     display: block;
@@ -302,11 +312,11 @@
 }
 
 .tv-card-placa {
-    font-size: clamp(1.85rem, 3.6vh, 3rem);
+    font-size: clamp(1.35rem, 2.05vw, 2.25rem);
     font-weight: 900;
     color: #ffffff;
-    line-height: 1;
-    letter-spacing: 1px;
+    line-height: 1.05;
+    letter-spacing: 0.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -359,6 +369,21 @@
     border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
+.tv-badge-sem-mecanico {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde68a;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tv-badge-sem-mecanico.critico {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fecaca;
+    border-color: rgba(239, 68, 68, 0.65);
+}
+
 .tv-card-body {
     background: rgba(2, 6, 23, 0.48);
     border: 1px solid rgba(255, 255, 255, 0.05);
@@ -393,6 +418,8 @@
 
 .tv-card-info strong { color: #ffffff; }
 .tv-card-mecanico strong { color: var(--tv-green-bright); text-transform: uppercase; }
+.tv-card-mecanico.sem-mecanico strong { color: #fbbf24; }
+.tv-card-mecanico.sem-mecanico-critico strong { color: #f87171; }
 
 .tv-card-detalhe {
     color: #e2e8f0;
@@ -440,11 +467,12 @@
 }
 
 .tv-tempo-valor {
-    font-size: clamp(1.65rem, 3.2vh, 2.45rem);
+    font-size: clamp(1.55rem, 3vh, 2.35rem);
     font-weight: 900;
     font-family: 'JetBrains Mono', monospace;
     line-height: 1;
     margin-top: 2px;
+    white-space: nowrap;
 }
 
 .tv-previsao-wrap {
