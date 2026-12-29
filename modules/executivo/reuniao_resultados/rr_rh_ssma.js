@@ -1,7 +1,8 @@
 // ==================== modules/executivo/reuniao_resultados/rr_rh_ssma.js ====================
-// Pilar 1: Parte 1 (SSMA + Visitas ao Campo & Campanhas) e Parte 2 (RH + Absenteísmo/INSS + Vagas em Aberto)
+// Pilar 1: Parte 1 (SSMA + Visitas ao Campo & Campanhas) e Parte 2 (RH + Absenteísmo/INSS + Advertências + Vagas em Aberto)
 // Respeita integralmente o filtro de período do cabeçalho (Mês, D-1, D-7, Dia e Entre Datas)
-// Inclui Modais de Drill-down clicáveis em "Pontos de Atenção — Pessoas & RH" (Absenteísmo, INSS, Férias e Turnover)
+// Inclui Modais de Drill-down clicáveis em SSMA (Bloqueios, Vencimentos, Desvios) e RH (Absenteísmo, INSS, Férias, Turnover, Advertências)
+// Inclui Ranking de Absenteísmo por Função e Alerta de Reincidência (2+ ocorrências no período) com clique individual por colaborador
 
 const RR_ABS_DIAS_BASE = 22; // Base mensal de dias úteis para cálculo da Taxa de Absenteísmo (%)
 
@@ -11,6 +12,11 @@ window.rrAcoesCampoCache = {
     desviosAbertos: [],
     lightboxFotos: [],
     lightboxIndex: 0,
+    ssmaDetalhes: {
+        inaptosLista: [],
+        docsVencidosLista: [],
+        docsVencendoLista: []
+    },
     rhDetalhes: {
         absenteismoMes: [],
         inssLista: [],
@@ -19,6 +25,7 @@ window.rrAcoesCampoCache = {
         feriasVencer60Lista: [],
         admissoesMes: [],
         desligamentosMes: [],
+        advertenciasPeriodo: [],
         chaveMes: '',
         periodoLabel: ''
     }
@@ -39,7 +46,8 @@ window.carregarPilarRHSSMA = async function(filtros) {
         resVagas,
         resCC,
         resAcoesCampo,
-        resAcoesPart
+        resAcoesPart,
+        resAdv
     ] = await Promise.all([
         f(window.supabaseClient.from('rh_colaboradores').select('*')),
         f(window.supabaseClient.from('rh_absenteismo').select('*')),
@@ -57,7 +65,8 @@ window.carregarPilarRHSSMA = async function(filtros) {
             .lte('data_dds', dataFim)
             .order('data_dds', { ascending: false })
             .order('id', { ascending: false })),
-        f(window.supabaseClient.from('ssma_dds_participantes').select('id, dds_id, colaborador_nome, colaborador_funcao'))
+        f(window.supabaseClient.from('ssma_dds_participantes').select('id, dds_id, colaborador_nome, colaborador_funcao')),
+        f(window.supabaseClient.from('rh_advertencias').select('*').order('id', { ascending: false }))
     ]);
 
     const colabsTodos = resColabs.data || [];
@@ -85,7 +94,8 @@ window.carregarPilarRHSSMA = async function(filtros) {
         vagas: resVagas.data || [],
         centrosCusto: resCC.data || [],
         acoesCampo,
-        acoesParticipantes
+        acoesParticipantes,
+        advertencias: resAdv?.data || []
     };
 
     window.renderizarPilarRHSSMA(dados, filtros);
@@ -253,11 +263,48 @@ window.rrFmtDataBR = function(dataIso) {
     return limpo.split('-').reverse().join('/');
 };
 
+// Injeta dinamicamente o bloco "Absenteísmo por Função + Alerta de Reincidência" antes de Vagas em Aberto
+window.rrRHGarantirBlocoAbsFuncao = function() {
+    if (document.getElementById('rrBlocoAbsFuncaoReincidencia')) return;
+    const listaVagas = document.getElementById('rrListaVagasExecutivas');
+    const cardVagas = listaVagas ? listaVagas.closest('.rr-card') : null;
+    if (!cardVagas) return;
+
+    const grid = document.createElement('div');
+    grid.id = 'rrBlocoAbsFuncaoReincidencia';
+    grid.className = 'rr-charts-grid';
+    grid.innerHTML = `
+        <div class="rr-card">
+            <div class="rr-card-head">
+                <div>
+                    <h3><i class="fas fa-sitemap" style="color: #fbbf24;"></i> Absenteísmo por Função (Onde Dói Mais)</h3>
+                    <p id="rrAbsFuncaoSub">Dias perdidos (atestados + faltas) concentrados por função no período</p>
+                </div>
+                <span id="rrAbsFuncaoBadge" class="rr-pill warn">0d</span>
+            </div>
+            <div id="rrChartAbsPorFuncao" class="rr-chart-box" style="height: 250px;"></div>
+        </div>
+        <div class="rr-card">
+            <div class="rr-card-head">
+                <div>
+                    <h3><i class="fas fa-redo-alt" style="color: #f87171;"></i> Alerta de Reincidência (2+ Ocorrências)</h3>
+                    <p id="rrReincidenciaSub">Clique no colaborador para ver apenas as ocorrências dele no período</p>
+                </div>
+                <span id="rrReincidenciaBadge" class="rr-pill ok">0 reincidente(s)</span>
+            </div>
+            <div id="rrListaReincidenciaAbs" class="rr-insight-list" style="max-height: 250px; overflow-y: auto; padding-right: 4px;"></div>
+        </div>
+    `;
+    cardVagas.insertAdjacentElement('beforebegin', grid);
+};
+
 window.renderizarPilarRHSSMA = function(d, filtros) {
     const { ano, mes, chaveMes, dataInicio, dataFim, modoPeriodo } = filtros;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     const hojeIso = hoje.toISOString().slice(0, 10);
+
+    window.rrRHGarantirBlocoAbsFuncao();
 
     const periodoLabel = modoPeriodo === 'MES'
         ? `Mês ${String(mes).padStart(2, '0')}/${ano}`
@@ -301,6 +348,9 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
     let docsVencidos = 0;
     let docsVencendo = 0;
     const inaptosSet = new Set();
+    const inaptosPorColab = {};
+    const docsVencidosLista = [];
+    const docsVencendoLista = [];
     const catMap = {
         SAUDE: { label: 'Saúde (ASO)', ok: 0, warn: 0, danger: 0 },
         TREINAMENTO: { label: 'Treinamentos (NRs)', ok: 0, warn: 0, danger: 0 },
@@ -310,26 +360,59 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
 
     d.ssmaDocs.forEach(doc => {
         if (doc.status_manual === 'DISPENSADO' || doc.status_manual === 'EM_RENOVACAO') return;
-        if (!mapColab[String(doc.colaborador_id)]) return;
-        const tipo = mapTipo[String(doc.tipo_documento_id)] || { categoria: 'TREINAMENTO', dias_alerta: 30, obrigatorio_bloqueio: true };
+        const colabObj = mapColab[String(doc.colaborador_id)];
+        if (!colabObj) return;
+        const tipo = mapTipo[String(doc.tipo_documento_id)] || { nome: 'Documento', categoria: 'TREINAMENTO', dias_alerta: 30, obrigatorio_bloqueio: true };
         if (!doc.data_vencimento) return;
 
         const dtVenc = new Date(String(doc.data_vencimento).slice(0, 10) + 'T00:00:00');
         const diff = Math.ceil((dtVenc - hoje) / 86400000);
         const alerta = parseInt(tipo.dias_alerta || 30, 10);
         const catKey = catMap[tipo.categoria] ? tipo.categoria : 'TREINAMENTO';
+        const docNome = tipo.nome || tipo.sigla || doc.nome_documento || 'Documento SSMA';
+
+        const registroDoc = {
+            colabId: String(doc.colaborador_id),
+            colabNome: colabObj.nome || 'Colaborador',
+            colabFuncao: colabObj.funcao || colabObj.cargo || '',
+            docNome,
+            categoria: catMap[catKey].label,
+            dataVencimento: String(doc.data_vencimento).slice(0, 10),
+            diffDias: diff,
+            bloqueia: tipo.obrigatorio_bloqueio !== false
+        };
 
         if (diff < 0) {
             docsVencidos++;
             catMap[catKey].danger++;
-            if (tipo.obrigatorio_bloqueio !== false) inaptosSet.add(String(doc.colaborador_id));
+            docsVencidosLista.push(registroDoc);
+            if (tipo.obrigatorio_bloqueio !== false) {
+                const cid = String(doc.colaborador_id);
+                inaptosSet.add(cid);
+                if (!inaptosPorColab[cid]) {
+                    inaptosPorColab[cid] = {
+                        nome: registroDoc.colabNome,
+                        funcao: registroDoc.colabFuncao,
+                        pendencias: []
+                    };
+                }
+                inaptosPorColab[cid].pendencias.push(registroDoc);
+            }
         } else if (diff <= alerta) {
             docsVencendo++;
             catMap[catKey].warn++;
+            docsVencendoLista.push(registroDoc);
         } else {
             catMap[catKey].ok++;
         }
     });
+
+    // Salva detalhes SSMA no cache para os modais clicáveis
+    window.rrAcoesCampoCache.ssmaDetalhes = {
+        inaptosLista: Object.values(inaptosPorColab).sort((a, b) => b.pendencias.length - a.pendencias.length || a.nome.localeCompare(b.nome)),
+        docsVencidosLista: docsVencidosLista.sort((a, b) => a.diffDias - b.diffDias),
+        docsVencendoLista: docsVencendoLista.sort((a, b) => a.diffDias - b.diffDias)
+    };
 
     const aptos = Math.max(0, totalAtivos - inaptosSet.size);
     const conformidadePct = totalAtivos > 0 ? ((aptos / totalAtivos) * 100) : 100;
@@ -435,8 +518,43 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
         return {
             ...a,
             _nome: a.colaborador_nome || col.nome || `Colaborador #${a.colaborador_id || '-'}`,
-            _funcao: a.colaborador_funcao || col.funcao || col.cargo || ''
+            _funcao: a.colaborador_funcao || col.funcao || col.cargo || 'Não informada',
+            _colabKey: String(a.colaborador_id || a.colaborador_nome || col.nome || '')
         };
+    };
+
+    const absEnriquecido = (absAtual.registrosMes || []).map(enriquecerAbs)
+        .sort((a, b) => String(b.data_inicio || '').localeCompare(String(a.data_inicio || '')));
+
+    // Advertências / Suspensões no Período
+    const advertenciasPeriodo = (d.advertencias || []).filter(adv => {
+        const dtIso = String(adv.data_ocorrencia || adv.data_aplicacao || adv.data_advertencia || adv.data || adv.created_at || '').slice(0, 10);
+        return dtIso && dtIso >= dataInicio && dtIso <= dataFim;
+    }).map(adv => {
+        const col = mapColabTodos[String(adv.colaborador_id)] || {};
+        const tipoRaw = String(adv.tipo_medida || adv.tipo_advertencia || adv.tipo || 'ESCRITA').toUpperCase().trim();
+        let tipoNorm = 'ESCRITA';
+        if (tipoRaw.includes('VERB')) tipoNorm = 'VERBAL';
+        else if (tipoRaw.includes('SUSP')) tipoNorm = 'SUSPENSAO';
+        else if (tipoRaw.includes('ESCR')) tipoNorm = 'ESCRITA';
+
+        return {
+            ...adv,
+            _nome: adv.colaborador_nome || col.nome || `Colaborador #${adv.colaborador_id || '-'}`,
+            _funcao: adv.colaborador_funcao || col.funcao || col.cargo || '',
+            _dataIso: String(adv.data_ocorrencia || adv.data_aplicacao || adv.data_advertencia || adv.data || adv.created_at || '').slice(0, 10),
+            _tipoNorm: tipoNorm,
+            _tipoLabel: tipoNorm === 'VERBAL' ? 'Verbal' : (tipoNorm === 'SUSPENSAO' ? 'Suspensão' : 'Escrita'),
+            _motivo: adv.motivo || adv.descricao || adv.enquadramento || adv.ocorrencia || 'Motivo não informado',
+            _statusAssinatura: adv.status_assinatura || adv.status || 'Pendente'
+        };
+    }).sort((a, b) => String(b._dataIso).localeCompare(String(a._dataIso)));
+
+    const advContagem = {
+        total: advertenciasPeriodo.length,
+        verbal: advertenciasPeriodo.filter(x => x._tipoNorm === 'VERBAL').length,
+        escrita: advertenciasPeriodo.filter(x => x._tipoNorm === 'ESCRITA').length,
+        suspensao: advertenciasPeriodo.filter(x => x._tipoNorm === 'SUSPENSAO').length
     };
 
     const inssAtivos = inssListaRaw.length;
@@ -444,13 +562,14 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
 
     // Salva detalhes no cache para os modais clicáveis de "Pontos de Atenção — Pessoas & RH"
     window.rrAcoesCampoCache.rhDetalhes = {
-        absenteismoMes: (absAtual.registrosMes || []).map(enriquecerAbs).sort((a, b) => String(b.data_inicio || '').localeCompare(String(a.data_inicio || ''))),
+        absenteismoMes: absEnriquecido,
         inssLista: inssListaRaw.map(enriquecerAbs).sort((a, b) => String(b.data_inicio || '').localeCompare(String(a.data_inicio || ''))),
         retornosPendentesLista: retornosPendentesListaRaw.map(enriquecerAbs).sort((a, b) => String(b.data_inicio || '').localeCompare(String(a.data_inicio || ''))),
         feriasVencidasLista: feriasVencidasLista.sort((a, b) => a.diasRest - b.diasRest),
         feriasVencer60Lista: feriasVencer60Lista.sort((a, b) => a.diasRest - b.diasRest),
         admissoesMes: (turnoverAtual.admissoesLista || []).sort((a, b) => String(b.data_admissao || '').localeCompare(String(a.data_admissao || ''))),
         desligamentosMes: (turnoverAtual.desligamentosLista || []).sort((a, b) => String(b.data_desligamento || '').localeCompare(String(a.data_desligamento || ''))),
+        advertenciasPeriodo,
         chaveMes,
         periodoLabel
     };
@@ -574,6 +693,7 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
 
     // ==================== 5. RENDERIZAÇÕES ====================
     window.renderizarGraficosRHSSMA(d, ano, mes, catMap);
+    window.renderizarAbsFuncaoEReincidenciaRR(absEnriquecido, periodoLabel);
     window.renderizarInsightsRHSSMA({
         turnoverAtual,
         absAtual,
@@ -581,6 +701,7 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
         retornosPendentesRH,
         feriasVencidas,
         feriasVencer60,
+        advContagem,
         inaptosCount: inaptosSet.size,
         docsVencidos,
         docsVencendo,
@@ -592,6 +713,248 @@ window.renderizarPilarRHSSMA = function(d, filtros) {
     });
     window.renderizarAcoesCampoSSMARR(d.acoesCampo || [], d.acoesParticipantes || []);
     window.renderizarVagasExecutivasRR(vagasAbertas, d.centrosCusto || [], fmtMoeda);
+};
+
+// ==================== RANKING DE ABSENTEÍSMO POR FUNÇÃO & ALERTA DE REINCIDÊNCIA ====================
+window.renderizarAbsFuncaoEReincidenciaRR = function(absEnriquecido, periodoLabel) {
+    const esc = window.rrEscHTML;
+    const porFuncao = {};
+    const porColab = {};
+    let totalDias = 0;
+
+    (absEnriquecido || []).forEach(a => {
+        const tipo = a._tipo || String(a.tipo_registro || '').toUpperCase();
+        if (tipo !== 'ATESTADO' && tipo !== 'FALTA') return;
+
+        const dias = Number(a._diasCalc || 0);
+        totalDias += dias;
+
+        const func = String(a._funcao || 'Não informada').trim().toUpperCase();
+        if (!porFuncao[func]) porFuncao[func] = { funcao: func, dias: 0, qtd: 0 };
+        porFuncao[func].dias += dias;
+        porFuncao[func].qtd += 1;
+
+        const cKey = a._colabKey || String(a.colaborador_id || a._nome);
+        if (!porColab[cKey]) {
+            porColab[cKey] = {
+                key: cKey,
+                nome: a._nome,
+                funcao: a._funcao,
+                qtd: 0,
+                dias: 0,
+                atestados: 0,
+                faltas: 0
+            };
+        }
+        porColab[cKey].qtd += 1;
+        porColab[cKey].dias += dias;
+        if (tipo === 'ATESTADO') porColab[cKey].atestados += 1;
+        else if (tipo === 'FALTA') porColab[cKey].faltas += 1;
+    });
+
+    window.rrSetText('rrAbsFuncaoSub', `Dias perdidos (atestados + faltas) por função • ${periodoLabel}`);
+    window.rrSetText('rrAbsFuncaoBadge', `${totalDias.toFixed(1)}d`);
+
+    const topFuncoes = Object.values(porFuncao)
+        .sort((a, b) => b.dias - a.dias)
+        .slice(0, 7)
+        .reverse();
+
+    window.rrInitChart('absPorFuncao', 'rrChartAbsPorFuncao', {
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            backgroundColor: '#0f172a',
+            borderColor: '#334155',
+            textStyle: { color: '#f8fafc' },
+            formatter: (params) => {
+                const p = Array.isArray(params) ? params[0] : params;
+                const item = topFuncoes[p.dataIndex];
+                if (!item) return `${p.name}: ${p.value}d`;
+                return `<strong>${esc(item.funcao)}</strong><br/>Dias perdidos: <strong>${item.dias.toFixed(1)}d</strong><br/>Ocorrências: ${item.qtd}`;
+            }
+        },
+        grid: { left: '3%', right: '16%', top: '8%', bottom: '6%', containLabel: true },
+        xAxis: { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)', type: 'dashed' } } },
+        yAxis: {
+            type: 'category',
+            data: topFuncoes.length ? topFuncoes.map(f => f.funcao) : ['Sem registros'],
+            axisLabel: { color: '#e2e8f0', fontSize: 10, fontWeight: 600 },
+            axisLine: { lineStyle: { color: '#334155' } }
+        },
+        series: [{
+            type: 'bar',
+            barMaxWidth: 20,
+            data: topFuncoes.length ? topFuncoes.map(f => Number(f.dias.toFixed(1))) : [0],
+            itemStyle: { color: '#f59e0b', borderRadius: [0, 5, 5, 0] },
+            label: { show: true, position: 'right', color: '#f8fafc', fontSize: 10, formatter: p => `${p.value}d` }
+        }]
+    });
+
+    // Alerta de Reincidência (2+ ocorrências no período) — clique individual por colaborador
+    const reincidentes = Object.values(porColab)
+        .filter(c => c.qtd >= 2)
+        .sort((a, b) => (b.qtd - a.qtd) || (b.dias - a.dias));
+
+    window.rrSetText('rrReincidenciaSub', `Clique no colaborador para ver apenas as ocorrências dele • ${periodoLabel}`);
+    const badgeReinc = document.getElementById('rrReincidenciaBadge');
+    if (badgeReinc) {
+        badgeReinc.className = `rr-pill ${reincidentes.length > 0 ? 'danger' : 'ok'}`;
+        badgeReinc.textContent = `${reincidentes.length} reincidente(s)`;
+    }
+
+    const elListaReinc = document.getElementById('rrListaReincidenciaAbs');
+    if (elListaReinc) {
+        if (reincidentes.length === 0) {
+            elListaReinc.innerHTML = `
+                <div class="rr-insight-item">
+                    <div>
+                        <strong style="color:#34d399;">Sem Reincidência no Período</strong>
+                        <span>Nenhum colaborador apresentou 2 ou mais atestados/faltas em ${esc(periodoLabel)}.</span>
+                    </div>
+                    <span class="rr-pill ok">0</span>
+                </div>
+            `;
+        } else {
+            elListaReinc.innerHTML = reincidentes.map(r => {
+                const keyEsc = esc(r.key).replace(/'/g, "\\'");
+                return `
+                    <div class="rr-insight-item" onclick="window.abrirModalDetalheRHRR('absenteismo', '${keyEsc}')"
+                         style="cursor:pointer; border-left:3px solid #ef4444; transition: border-color 0.15s, background 0.15s;"
+                         onmouseover="this.style.background='rgba(30,41,59,0.9)';"
+                         onmouseout="this.style.background='rgba(15,23,42,0.65)';"
+                         title="Clique para ver apenas os atestados e faltas de ${esc(r.nome)}">
+                        <div>
+                            <strong>${esc(r.nome)}</strong>
+                            <span>${esc(r.funcao)} • ${r.atestados} atest. • ${r.faltas} falta(s) • ${r.dias.toFixed(1)}d perdidos</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                            <span class="rr-pill danger">${r.qtd}x</span>
+                            <i class="fas fa-chevron-right" style="color:#64748b; font-size:0.7rem;"></i>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+};
+
+// ==================== MODAL: DRILL-DOWN SSMA (BLOQUEIOS & VENCIMENTOS) ====================
+window.garantirModalDetalheSSMARR = function() {
+    let el = document.getElementById('modalDetalheSSMAInsightsRR');
+    if (el) return el;
+
+    el = document.createElement('div');
+    el.id = 'modalDetalheSSMAInsightsRR';
+    el.className = 'modal-overlay';
+    el.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:10026; align-items:center; justify-content:center; padding:16px;';
+    el.onclick = (e) => {
+        if (e.target === el) window.fecharModalDetalheSSMARR();
+    };
+
+    el.innerHTML = `
+        <div class="custom-modal" style="background:#1e293b; border:1px solid rgba(148,163,184,0.22); border-radius:14px; width:100%; max-width:880px; padding:24px; max-height:88vh; display:flex; flex-direction:column; gap:14px; box-shadow:0 25px 50px rgba(0,0,0,0.65);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid rgba(148,163,184,0.14); padding-bottom:12px; gap:12px;">
+                <div>
+                    <h3 id="rrSSMAModalTitulo" style="margin:0; color:#f8fafc; font-size:1.14rem; font-weight:800; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-shield-alt" style="color:#34d399;"></i> Detalhamento SSMA
+                    </h3>
+                    <p id="rrSSMAModalSub" style="margin:4px 0 0 0; font-size:0.78rem; color:#94a3b8;"></p>
+                </div>
+                <button type="button" onclick="window.fecharModalDetalheSSMARR()" style="background:none; border:none; color:#94a3b8; font-size:1.5rem; cursor:pointer;">&times;</button>
+            </div>
+            <div id="rrSSMAModalCorpo" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:10px; padding-right:4px;"></div>
+            <div style="display:flex; justify-content:flex-end; border-top:1px solid rgba(148,163,184,0.14); padding-top:12px;">
+                <button type="button" class="rr-btn" onclick="window.fecharModalDetalheSSMARR()">Fechar</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(el);
+    return el;
+};
+
+window.abrirModalDetalheSSMARR = function(tipo) {
+    const modal = window.garantirModalDetalheSSMARR();
+    const det = window.rrAcoesCampoCache.ssmaDetalhes || {};
+    const elTit = document.getElementById('rrSSMAModalTitulo');
+    const elSub = document.getElementById('rrSSMAModalSub');
+    const elCorpo = document.getElementById('rrSSMAModalCorpo');
+    const esc = window.rrEscHTML;
+    const fmtD = window.rrFmtDataBR;
+
+    const vazioHtml = (msg) => `
+        <div style="text-align:center; padding:28px 16px; color:#34d399; font-size:0.88rem; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:10px;">
+            <i class="fas fa-check-circle" style="font-size:1.5rem; display:block; margin-bottom:8px;"></i>
+            ${msg}
+        </div>
+    `;
+
+    if (tipo === 'inaptos') {
+        const lista = det.inaptosLista || [];
+        if (elTit) elTit.innerHTML = `<i class="fas fa-user-lock" style="color:#f87171;"></i> Colaboradores com Bloqueio Documental (${lista.length})`;
+        if (elSub) elSub.textContent = 'Colaboradores ativos com ASO ou NR obrigatória vencida (impedidos de operar em campo)';
+
+        if (elCorpo) {
+            elCorpo.innerHTML = lista.length === 0 ? vazioHtml('100% da equipe ativa está apta e liberada para campo.') : lista.map(c => `
+                <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.16); border-left:4px solid #ef4444; border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <strong style="color:#f8fafc; font-size:0.92rem;">${esc(c.nome)}</strong>
+                            ${c.funcao ? `<span style="font-size:0.75rem; color:#94a3b8; margin-left:6px;">(${esc(c.funcao)})</span>` : ''}
+                        </div>
+                        <span class="rr-pill danger">${c.pendencias.length} pendência(s)</span>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:5px;">
+                        ${c.pendencias.map(p => `
+                            <div style="background:rgba(30,41,59,0.8); border-radius:6px; padding:6px 10px; font-size:0.76rem; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span style="color:#e2e8f0;"><strong>${esc(p.docNome)}</strong> <span style="color:#94a3b8;">(${esc(p.categoria)})</span></span>
+                                <span style="color:#fca5a5; font-weight:700;">Venceu em ${fmtD(p.dataVencimento)} (${Math.abs(p.diffDias)}d)</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+    } else if (tipo === 'vencimentos') {
+        const venc = det.docsVencidosLista || [];
+        const aVenc = det.docsVencendoLista || [];
+        if (elTit) elTit.innerHTML = `<i class="fas fa-file-medical-alt" style="color:#fbbf24;"></i> Vencimentos de ASOs e NRs`;
+        if (elSub) elSub.textContent = `${venc.length} documento(s) vencido(s) • ${aVenc.length} entrando na janela de renovação`;
+
+        if (elCorpo) {
+            if (venc.length === 0 && aVenc.length === 0) {
+                elCorpo.innerHTML = vazioHtml('Todos os ASOs, NRs e habilitações estão em dia.');
+            } else {
+                const renderDocs = (titulo, lista, cor, isVenc) => lista.length === 0 ? '' : `
+                    <div style="font-size:0.76rem; text-transform:uppercase; font-weight:800; color:${cor}; margin-top:4px;">${titulo} (${lista.length})</div>
+                    ${lista.map(d => `
+                        <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.16); border-left:4px solid ${cor}; border-radius:10px; padding:11px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div>
+                                <strong style="color:#f8fafc; font-size:0.9rem;">${esc(d.colabNome)}</strong>
+                                ${d.colabFuncao ? `<span style="font-size:0.74rem; color:#94a3b8; margin-left:6px;">(${esc(d.colabFuncao)})</span>` : ''}
+                                <div style="font-size:0.76rem; color:#cbd5e1; margin-top:2px;">
+                                    ${esc(d.docNome)} <span style="color:#94a3b8;">• ${esc(d.categoria)} • Vencimento: ${fmtD(d.dataVencimento)}</span>
+                                </div>
+                            </div>
+                            <span class="rr-pill ${isVenc ? 'danger' : 'warn'}">
+                                ${isVenc ? `${Math.abs(d.diffDias)}d vencido` : `Vence em ${d.diffDias}d`}
+                            </span>
+                        </div>
+                    `).join('')}
+                `;
+                elCorpo.innerHTML = renderDocs('Documentos Vencidos (Crítico)', venc, '#ef4444', true) +
+                    renderDocs('Documentos Vencendo (Preventivo)', aVenc, '#f59e0b', false);
+            }
+        }
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.fecharModalDetalheSSMARR = function() {
+    const modal = document.getElementById('modalDetalheSSMAInsightsRR');
+    if (modal) modal.style.display = 'none';
 };
 
 // ==================== MODAL: DETALHAMENTO DOS PONTOS DE ATENÇÃO (PESSOAS & RH) ====================
@@ -629,7 +992,7 @@ window.garantirModalDetalheRHRR = function() {
     return el;
 };
 
-window.abrirModalDetalheRHRR = function(tipo) {
+window.abrirModalDetalheRHRR = function(tipo, filtroColabKey = null) {
     const modal = window.garantirModalDetalheRHRR();
     const det = window.rrAcoesCampoCache.rhDetalhes || {};
     const elTit = document.getElementById('rrRHModalTitulo');
@@ -647,9 +1010,20 @@ window.abrirModalDetalheRHRR = function(tipo) {
     `;
 
     if (tipo === 'absenteismo') {
-        const lista = det.absenteismoMes || [];
-        if (elTit) elTit.innerHTML = `<i class="fas fa-user-clock" style="color:#fbbf24;"></i> Absenteísmo (${lista.length} registro(s))`;
-        if (elSub) elSub.textContent = `Atestados, faltas e licenças registrados no período: ${perLbl}`;
+        const todos = det.absenteismoMes || [];
+        const lista = filtroColabKey
+            ? todos.filter(a => String(a._colabKey || a.colaborador_id || a._nome) === String(filtroColabKey))
+            : todos;
+
+        if (filtroColabKey && lista.length > 0) {
+            const pessoa = lista[0];
+            const totalDiasPessoa = lista.reduce((acc, a) => acc + Number(a._diasCalc || 0), 0);
+            if (elTit) elTit.innerHTML = `<i class="fas fa-user-clock" style="color:#fbbf24;"></i> ${esc(pessoa._nome)} (${lista.length} ocorrência(s))`;
+            if (elSub) elSub.textContent = `${pessoa._funcao || 'Função não informada'} • ${totalDiasPessoa.toFixed(1)} dia(s) perdidos • Período: ${perLbl}`;
+        } else {
+            if (elTit) elTit.innerHTML = `<i class="fas fa-user-clock" style="color:#fbbf24;"></i> Absenteísmo (${lista.length} registro(s))`;
+            if (elSub) elSub.textContent = `Atestados, faltas e licenças registrados no período: ${perLbl}`;
+        }
 
         if (elCorpo) {
             elCorpo.innerHTML = lista.length === 0 ? vazioHtml('Nenhum registro de falta ou atestado no período selecionado.') : lista.map(a => {
@@ -781,6 +1155,38 @@ window.abrirModalDetalheRHRR = function(tipo) {
                 `;
                 elCorpo.innerHTML = blocoAdm + blocoDesl;
             }
+        }
+    } else if (tipo === 'advertencias') {
+        const lista = det.advertenciasPeriodo || [];
+        if (elTit) elTit.innerHTML = `<i class="fas fa-gavel" style="color:#fbbf24;"></i> Advertências &amp; Suspensões (${lista.length})`;
+        if (elSub) elSub.textContent = `Medidas disciplinares aplicadas no período: ${perLbl}`;
+
+        if (elCorpo) {
+            elCorpo.innerHTML = lista.length === 0 ? vazioHtml('Nenhuma advertência ou suspensão registrada no período selecionado.') : lista.map(adv => {
+                const tipoCls = adv._tipoNorm === 'SUSPENSAO' ? 'danger' : (adv._tipoNorm === 'ESCRITA' ? 'warn' : 'info');
+                const stUp = String(adv._statusAssinatura || '').toUpperCase();
+                const stCls = (stUp.includes('ASSINAD') || stUp.includes('CONCLU')) ? 'ok' : 'warn';
+                return `
+                    <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.16); border-left:4px solid ${tipoCls === 'danger' ? '#ef4444' : '#f59e0b'}; border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:6px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div>
+                                <strong style="color:#f8fafc; font-size:0.92rem;">${esc(adv._nome)}</strong>
+                                ${adv._funcao ? `<span style="font-size:0.75rem; color:#94a3b8; margin-left:6px;">(${esc(adv._funcao)})</span>` : ''}
+                            </div>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span class="rr-pill ${tipoCls}">${esc(adv._tipoLabel)}</span>
+                                <span class="rr-pill ${stCls}">${esc(adv._statusAssinatura)}</span>
+                            </div>
+                        </div>
+                        <div style="font-size:0.8rem; color:#e2e8f0; background:rgba(30,41,59,0.75); padding:7px 10px; border-radius:6px; line-height:1.4;">
+                            ${esc(adv._motivo)}
+                        </div>
+                        <div style="font-size:0.74rem; color:#94a3b8;">
+                            <i class="fas fa-calendar-alt" style="color:#38bdf8; margin-right:5px;"></i>Data: <strong>${fmtD(adv._dataIso)}</strong>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
     }
 
@@ -1329,6 +1735,7 @@ window.renderizarGraficosRHSSMA = function(d, anoRef, mesRef, catMap) {
 window.renderizarInsightsRHSSMA = function(m) {
     const elRH = document.getElementById('rrInsightsRH');
     const elSSMA = document.getElementById('rrInsightsSSMA');
+    const hoverAttrs = `style="cursor:pointer; transition: border-color 0.15s, background 0.15s;" onmouseover="this.style.borderColor='rgba(56,189,248,0.45)'; this.style.background='rgba(30,41,59,0.9)';" onmouseout="this.style.borderColor='rgba(148,163,184,0.1)'; this.style.background='rgba(15,23,42,0.65)';"`;
 
     if (elSSMA) {
         const listaDesvios = m.desviosAbertosLista || [];
@@ -1353,19 +1760,25 @@ window.renderizarInsightsRHSSMA = function(m) {
             : '';
 
         elSSMA.innerHTML = `
-            <div class="rr-insight-item">
+            <div class="rr-insight-item" onclick="window.abrirModalDetalheSSMARR('inaptos')" ${hoverAttrs} title="Clique para ver quem está com bloqueio documental">
                 <div>
                     <strong>Colaboradores com Bloqueio Documental</strong>
                     <span>Pendências obrigatórias (ASO/NRs) que impedem liberação em campo.</span>
                 </div>
-                <span class="rr-pill ${m.inaptosCount > 0 ? 'danger' : 'ok'}">${m.inaptosCount} inapto(s)</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <span class="rr-pill ${m.inaptosCount > 0 ? 'danger' : 'ok'}">${m.inaptosCount} inapto(s)</span>
+                    <i class="fas fa-chevron-right" style="color:#64748b; font-size:0.7rem;"></i>
+                </div>
             </div>
-            <div class="rr-insight-item">
+            <div class="rr-insight-item" onclick="window.abrirModalDetalheSSMARR('vencimentos')" ${hoverAttrs} title="Clique para ver todos os ASOs e NRs vencidos e a vencer">
                 <div>
                     <strong>Vencimentos de ASOs e NRs</strong>
                     <span>${m.docsVencidos} vencido(s) e ${m.docsVencendo} entrando na janela de renovação.</span>
                 </div>
-                <span class="rr-pill ${m.docsVencidos > 0 ? 'danger' : (m.docsVencendo > 0 ? 'warn' : 'ok')}">${m.docsVencidos} crítico(s)</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <span class="rr-pill ${m.docsVencidos > 0 ? 'danger' : (m.docsVencendo > 0 ? 'warn' : 'ok')}">${m.docsVencidos} crítico(s)</span>
+                    <i class="fas fa-chevron-right" style="color:#64748b; font-size:0.7rem;"></i>
+                </div>
             </div>
             <div class="rr-insight-item" onclick="window.abrirModalDesviosAbertosRR()"
                  style="cursor:pointer; flex-direction:column; align-items:stretch; border-color:${m.desviosAbertos > 0 ? 'rgba(245,158,11,0.35)' : 'rgba(148,163,184,0.1)'};"
@@ -1392,7 +1805,8 @@ window.renderizarInsightsRHSSMA = function(m) {
     if (elRH) {
         const abs = m.absAtual;
         const absCls = abs.taxa > 5 ? 'danger' : (abs.taxa > 3 ? 'warn' : 'ok');
-        const hoverAttrs = `style="cursor:pointer; transition: border-color 0.15s, background 0.15s;" onmouseover="this.style.borderColor='rgba(56,189,248,0.45)'; this.style.background='rgba(30,41,59,0.9)';" onmouseout="this.style.borderColor='rgba(148,163,184,0.1)'; this.style.background='rgba(15,23,42,0.65)';"`;
+        const adv = m.advContagem || { total: 0, verbal: 0, escrita: 0, suspensao: 0 };
+        const advCls = adv.suspensao > 0 ? 'danger' : (adv.total > 0 ? 'warn' : 'ok');
 
         elRH.innerHTML = `
             <div class="rr-insight-item" onclick="window.abrirModalDetalheRHRR('absenteismo')" ${hoverAttrs} title="Clique para ver quem faltou / colocou atestado e as datas">
@@ -1432,6 +1846,16 @@ window.renderizarInsightsRHSSMA = function(m) {
                 </div>
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <span class="rr-pill ${m.turnoverAtual.taxa > 5 ? 'danger' : 'info'}">${m.turnoverAtual.taxa.toFixed(1)}%</span>
+                    <i class="fas fa-chevron-right" style="color:#64748b; font-size:0.7rem;"></i>
+                </div>
+            </div>
+            <div class="rr-insight-item" onclick="window.abrirModalDetalheRHRR('advertencias')" ${hoverAttrs} title="Clique para ver as advertências e suspensões aplicadas no período">
+                <div>
+                    <strong>Advertências &amp; Suspensões (${window.rrEscHTML(m.periodoLabel)})</strong>
+                    <span>Verbal: ${adv.verbal} • Escrita: ${adv.escrita} • Suspensão: ${adv.suspensao}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <span class="rr-pill ${advCls}">${adv.total} medida(s)</span>
                     <i class="fas fa-chevron-right" style="color:#64748b; font-size:0.7rem;"></i>
                 </div>
             </div>
