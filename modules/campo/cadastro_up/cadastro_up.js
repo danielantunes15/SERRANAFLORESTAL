@@ -443,6 +443,12 @@
                 fazendasMap[String(f.id)] = f;
             });
 
+            const totalPorFazenda = {};
+            cacheUPs.forEach(u => {
+                const k = String(u.fazenda_id || '');
+                if (k) totalPorFazenda[k] = (totalPorFazenda[k] || 0) + 1;
+            });
+
             const upsFiltradas = cacheUPs.filter(up => {
                 const fObj = fazendasMap[String(up.fazenda_id || '')];
                 const nomeFaz = String(fObj?.nome || 'Sem Fazenda Vinculada');
@@ -485,6 +491,7 @@
                     grupos.set(fId, {
                         fazendaId: fObj ? fObj.id : null,
                         fazendaNome: fObj ? String(fObj.nome || 'Sem Nome') : 'Sem Fazenda Vinculada',
+                        totalReal: totalPorFazenda[fId] || 0,
                         ups: []
                     });
                 }
@@ -496,17 +503,22 @@
                 html += `
                     <tr class="bg-slate-800/75 border-t border-slate-700/80">
                         <td colspan="4" class="px-4 py-2.5 font-extrabold text-white text-xs">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <i class="fas fa-tractor text-sky-400"></i>
                                 <span>${escUP(grp.fazendaNome)}</span>
-                                <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] text-emerald-300 font-bold">${grp.ups.length} nesta pág.</span>
+                                <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] text-emerald-300 font-bold">${grp.ups.length} nesta pág.${grp.totalReal > grp.ups.length ? ` • ${grp.totalReal} no total` : ''}</span>
                             </div>
                         </td>
-                        <td class="px-4 py-2.5 text-right">
+                        <td class="px-4 py-2.5 text-right whitespace-nowrap">
                             ${grp.fazendaId ? `
-                                <button onclick="window.excluirFazenda(${grp.fazendaId}, '${escUP(grp.fazendaNome)}')" class="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[11px] font-bold transition" title="Excluir Fazenda inteira">
-                                    <i class="fas fa-trash-alt mr-1"></i> Excluir
-                                </button>` : ''}
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <button onclick="window.desvincularTodasUPsFazenda(${grp.fazendaId}, '${escUP(grp.fazendaNome)}')" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/30 text-amber-300 text-[11px] font-bold transition" title="Desvincular todas as UPs desta fazenda (mantém a fazenda)">
+                                        <i class="fas fa-unlink mr-1"></i> Desvincular Todas
+                                    </button>
+                                    <button onclick="window.excluirFazenda(${grp.fazendaId}, '${escUP(grp.fazendaNome)}')" class="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[11px] font-bold transition" title="Excluir Fazenda inteira">
+                                        <i class="fas fa-trash-alt mr-1"></i> Excluir
+                                    </button>
+                                </div>` : ''}
                         </td>
                     </tr>
                 `;
@@ -532,6 +544,45 @@
         } catch (err) {
             console.error('[Cadastro UP] Erro ao renderizar tabela:', err);
             tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-400">Erro ao renderizar tabela: ${escUP(err.message)}</td></tr>`;
+        }
+    };
+
+    window.desvincularTodasUPsFazenda = async function (fazendaId, nomeFazenda) {
+        const qtd = cacheUPs.filter(u => String(u.fazenda_id) === String(fazendaId)).length;
+        if (qtd === 0) {
+            notificarUP('Esta fazenda não possui UPs vinculadas.', 'info');
+            return;
+        }
+
+        let confirmado = false;
+        if (typeof Swal !== 'undefined') {
+            const res = await Swal.fire({
+                title: 'Desvincular todas as UPs?',
+                text: `Serão desvinculadas todas as ${qtd} UP(s) da fazenda "${nomeFazenda}". A fazenda continuará cadastrada.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sim, desvincular todas',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#d97706',
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
+            confirmado = res.isConfirmed;
+        } else {
+            confirmado = confirm(`Deseja desvincular todas as ${qtd} UP(s) da fazenda "${nomeFazenda}"? A fazenda continuará cadastrada.`);
+        }
+
+        if (!confirmado) return;
+
+        const client = getClientUP();
+        try {
+            const { error } = await client.from('monitoramento_ups').delete().eq('fazenda_id', fazendaId);
+            if (error) throw error;
+            notificarUP(`${qtd} UP(s) desvinculada(s) da fazenda "${nomeFazenda}".`, 'success');
+            await window.carregarDadosCadastroUP();
+        } catch (e) {
+            console.error(e);
+            notificarUP('Erro ao desvincular UPs: ' + e.message, 'error');
         }
     };
 
