@@ -8,7 +8,7 @@
                 Gestão de Abordagens, Advertências e Medidas Disciplinares (RH)
             </h2>
             <p class="text-xs md:text-sm text-slate-400 mt-1">
-                Controle de desvios comportamentais, cálculo automático pela Matriz de Consequências, emissão da Carta de Advertência e arquivo digital assinado em PDF.
+                Controle de desvios comportamentais, cálculo automático pela Matriz de Consequências, emissão da Carta de Advertência e arquivo digital assinado.
             </p>
         </div>
 
@@ -98,21 +98,21 @@
         </button>
     </div>
 
-    <!-- Input oculto para importação posterior do PDF assinado pela lista -->
-    <input type="file" id="rhAdvInputUploadRapido" accept="application/pdf,.pdf" class="hidden" onchange="processarUploadRapidoCartaRH(event)">
+    <!-- Input oculto para importação do arquivo assinado (PDF ou Imagem) -->
+    <input type="file" id="rhAdvInputUploadRapido" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="hidden" onchange="processarUploadRapidoCartaRH(event)">
 
     <!-- ========================================================= -->
     <!-- ABA 1: ABORDAGENS & MEDIDAS DISCIPLINARES                 -->
     <!-- ========================================================= -->
     <div id="abaAdvRegistrosRH" class="space-y-4">
-        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
-            <div class="lg:col-span-2">
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Buscar Colaborador, Código ou Desvio</label>
-                <input type="text" id="rhAdvBusca" oninput="renderizarTabelaAdvertenciasRH()" placeholder="Nome, matrícula, DVS - 001, placa..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-3">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Buscar Colaborador, Código ou Desvio</label>
+                <input type="text" id="rhAdvBusca" oninput="renderizarTabelaAdvertenciasRH()" placeholder="Nome, matrícula, DVS - 001, placa..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Natureza</label>
-                <select id="rhAdvFiltroNatureza" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <div class="lg:col-span-1">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Natureza</label>
+                <select id="rhAdvFiltroNatureza" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
                     <option value="">Todas</option>
                     <option value="Leve">Leve</option>
                     <option value="Média">Média</option>
@@ -120,9 +120,9 @@
                     <option value="Gravíssima">Gravíssima</option>
                 </select>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Medida Aplicada</label>
-                <select id="rhAdvFiltroNivel" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <div class="lg:col-span-2">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Medida Aplicada</label>
+                <select id="rhAdvFiltroNivel" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
                     <option value="">Todos os Níveis</option>
                     <option value="Orientação Educativa Notificada">Orientação Educativa Notificada</option>
                     <option value="Advertência Escrita (1ª)">Advertência Escrita (1ª)</option>
@@ -131,9 +131,9 @@
                     <option value="Rescisão do Contrato de Trabalho">Rescisão do Contrato</option>
                 </select>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Fluxo Aprovação</label>
-                <select id="rhAdvFiltroAprovacao" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <div class="lg:col-span-2">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Fluxo Aprovação</label>
+                <select id="rhAdvFiltroAprovacao" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
                     <option value="">Todos os Status</option>
                     <option value="Rascunho">Rascunho</option>
                     <option value="Aguardando Supervisor">Aguardando Supervisor</option>
@@ -144,38 +144,38 @@
                     <option value="Reprovada">Reprovada / Devolvida</option>
                 </select>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Ciência Colab.</label>
-                <select id="rhAdvFiltroAssinatura" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <div class="lg:col-span-2">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Ciência Colab.</label>
+                <select id="rhAdvFiltroAssinatura" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
                     <option value="">Todos</option>
                     <option value="Pendente Assinatura">Pendente Assinatura</option>
                     <option value="Assinado">Assinado</option>
                     <option value="Recusou Assinar">Recusou Assinar</option>
                 </select>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-400 mb-1">Mês / Ano</label>
-                <input type="month" id="rhAdvFiltroMes" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <div class="lg:col-span-2">
+                <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Mês / Ano</label>
+                <input type="month" id="rhAdvFiltroMes" onchange="renderizarTabelaAdvertenciasRH()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
             </div>
         </div>
 
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-lg">
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left border-collapse">
-                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                    <thead class="bg-slate-950/95 text-slate-300 border-b border-slate-800 uppercase text-[10.5px] tracking-wider">
                         <tr>
-                            <th class="px-4 py-3">Data</th>
-                            <th class="px-4 py-3">Colaborador</th>
-                            <th class="px-4 py-3">Código / Desvio</th>
-                            <th class="px-4 py-3 text-center">Natureza</th>
-                            <th class="px-4 py-3 text-center">Ocorr.</th>
-                            <th class="px-4 py-3">Medida Aplicada</th>
-                            <th class="px-4 py-3 text-center">Aprovação / Fluxo</th>
-                            <th class="px-4 py-3 text-center">Ciência Colab. / PDF</th>
-                            <th class="px-4 py-3 text-right">Ações</th>
+                            <th class="px-3.5 py-3.5 whitespace-nowrap">Data</th>
+                            <th class="px-3.5 py-3.5 min-w-[180px]">Colaborador</th>
+                            <th class="px-3.5 py-3.5 min-w-[230px]">Código / Desvio</th>
+                            <th class="px-3 py-3.5 text-center whitespace-nowrap">Natureza</th>
+                            <th class="px-2.5 py-3.5 text-center whitespace-nowrap">Ocorr.</th>
+                            <th class="px-3 py-3.5 min-w-[165px]">Medida Aplicada</th>
+                            <th class="px-3 py-3.5 text-center whitespace-nowrap">Aprovação / Fluxo</th>
+                            <th class="px-3 py-3.5 text-center whitespace-nowrap">Ciência / Anexo</th>
+                            <th class="px-3.5 py-3.5 text-right whitespace-nowrap">Ações</th>
                         </tr>
                     </thead>
-                    <tbody id="rhAdvTbody" class="divide-y divide-slate-800">
+                    <tbody id="rhAdvTbody" class="divide-y divide-slate-800/80">
                         <tr>
                             <td colspan="9" class="p-8 text-center text-slate-400">Carregando registros disciplinares...</td>
                         </tr>
@@ -412,7 +412,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
                 <p class="text-[11px] text-slate-400">
                     <i class="fas fa-info-circle text-amber-400 mr-1"></i>
-                    Salve e assine com seu PIN para encaminhar na alçada hierárquica. Depois de aprovada, imprima a Carta e anexe o PDF assinado pelo colaborador.
+                    Salve e assine com seu PIN para encaminhar na alçada hierárquica. Depois de aprovada, imprima a Carta e anexe o arquivo assinado pelo colaborador.
                 </p>
                 <div class="flex flex-wrap items-center gap-2 ml-auto">
                     <button type="button" onclick="fecharModalAdvertenciaRH()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
@@ -527,7 +527,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-950/70">
             <div class="flex items-center gap-2">
                 <button type="button" id="btnPdfAdvFicha" class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
-                    <i class="fas fa-upload"></i> Importar PDF Assinado
+                    <i class="fas fa-upload"></i> Importar Anexo Assinado
                 </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -539,6 +539,40 @@
                     <i class="fas fa-print"></i> Imprimir Carta / PDF
                 </button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL: VISUALIZADOR INTERNO DO ARQUIVO ASSINADO (PDF/IMG) -->
+<!-- ========================================================= -->
+<div id="modalVisualizarAnexoAdvRH" class="fixed inset-0 bg-black/85 z-[60] hidden items-center justify-center p-3 md:p-6" onclick="if(event.target === this) fecharModalVisualizarAnexoAdvRH()">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-5xl h-[90vh] shadow-2xl overflow-hidden flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 bg-slate-950/90">
+            <div class="min-w-0">
+                <h3 id="modalAnexoAdvTitulo" class="text-sm md:text-base font-bold text-white flex items-center gap-2 truncate">
+                    <i class="fas fa-file-signature text-emerald-400"></i> Documento Assinado pelo Colaborador
+                </h3>
+                <p id="modalAnexoAdvSubtitulo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnAnexoAdvSubstituir" class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-sync-alt"></i> Substituir
+                </button>
+                <a id="btnAnexoAdvBaixar" href="#" download class="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-download"></i> Baixar
+                </a>
+                <a id="btnAnexoAdvNovaAba" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fas fa-external-link-alt"></i> Nova Aba
+                </a>
+                <button type="button" onclick="fecharModalVisualizarAnexoAdvRH()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg transition">
+                    Fechar
+                </button>
+            </div>
+        </div>
+
+        <div id="modalAnexoAdvCorpo" class="flex-1 bg-slate-950 overflow-auto flex items-center justify-center p-2">
+            <!-- Preenchido dinamicamente com iframe (PDF) ou img (Foto) -->
         </div>
     </div>
 </div>

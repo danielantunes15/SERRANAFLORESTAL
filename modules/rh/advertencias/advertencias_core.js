@@ -83,36 +83,36 @@ export function sanitizarSlugStorage(str) {
 // -------------------- BADGES & FILTROS --------------------
 export function getBadgeNatureza(natureza, subnivel) {
     const nat = String(natureza || '');
-    if (nat === 'Leve') return '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">Leve</span>';
-    if (nat === 'Média') return '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold text-[10px]">Média</span>';
-    if (nat === 'Grave') return '<span class="px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 font-bold text-[10px]">Grave</span>';
+    if (nat === 'Leve') return '<span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold text-[10px] whitespace-nowrap">Leve</span>';
+    if (nat === 'Média') return '<span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 font-bold text-[10px] whitespace-nowrap">Média</span>';
+    if (nat === 'Grave') return '<span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/35 font-bold text-[10px] whitespace-nowrap">Grave</span>';
     if (nat.startsWith('Gravíssima')) {
         const sub = subnivel ? ` (${escapeHtml(subnivel)})` : '';
-        return `<span class="px-2 py-0.5 rounded bg-red-600/25 text-red-300 border border-red-500/40 font-bold text-[10px]">Gravíssima${sub}</span>`;
+        return `<span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-red-600/20 text-red-300 border border-red-500/40 font-bold text-[10px] whitespace-nowrap">Gravíssima${sub}</span>`;
     }
-    return `<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px]">${escapeHtml(nat || '-')}</span>`;
+    return `<span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px] whitespace-nowrap">${escapeHtml(nat || '-')}</span>`;
 }
 
 export function getBadgeNivelAplicacao(nivel) {
     const n = String(nivel || '');
-    if (n.includes('Orientação')) return `<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold text-[11px]">${escapeHtml(n)}</span>`;
-    if (n.includes('Advertência')) return `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold text-[11px]">${escapeHtml(n)}</span>`;
-    if (n.includes('Suspensão')) return `<span class="px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 font-bold text-[11px]">${escapeHtml(n)}</span>`;
-    if (n.includes('Rescisão')) return `<span class="px-2 py-0.5 rounded bg-red-600/30 text-red-200 border border-red-500/50 font-extrabold text-[11px]">${escapeHtml(n)}</span>`;
-    return `<span class="text-slate-200 font-semibold">${escapeHtml(n)}</span>`;
+    if (n.includes('Orientação')) return `<span class="inline-flex items-center px-2.5 py-1 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/35 font-bold text-[10.5px] leading-tight">Orientação Educativa</span>`;
+    if (n.includes('Advertência')) return `<span class="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/35 font-bold text-[10.5px] leading-tight">${escapeHtml(n)}</span>`;
+    if (n.includes('Suspensão')) return `<span class="inline-flex items-center px-2.5 py-1 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/35 font-bold text-[10.5px] leading-tight">Suspensão Temporária</span>`;
+    if (n.includes('Rescisão')) return `<span class="inline-flex items-center px-2.5 py-1 rounded-md bg-red-600/25 text-red-200 border border-red-500/50 font-extrabold text-[10.5px] leading-tight">Rescisão Contratual</span>`;
+    return `<span class="inline-flex items-center text-slate-200 font-semibold text-[10.5px]">${escapeHtml(n)}</span>`;
 }
 
 export function getBadgeStatusAprovacao(status) {
     const st = String(status || 'Aprovada');
-    if (st === 'Rascunho') return '<span class="px-2 py-0.5 rounded-full bg-slate-700/70 text-slate-300 border border-slate-600 font-bold text-[10px]">Rascunho</span>';
-    if (st === 'Aguardando Supervisor') return '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/40 font-bold text-[10px]">Aguard. Supervisor</span>';
-    if (st === 'Aguardando Coordenador') return '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/40 font-bold text-[10px]">Aguard. Coordenador</span>';
-    if (st === 'Aguardando Aprovação') return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 font-bold text-[10px]">Aguard. Gerente</span>';
-    if (st === 'Aguardando Assinatura') return '<span class="px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/45 font-bold text-[10px]">Aguard. PIN Gerente</span>';
-    if (st === 'Aprovada') return '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold text-[10px]">Aprovada</span>';
-    if (st === 'Reprovada') return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px]">Devolvida</span>';
-    if (st === 'Cancelada') return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px]">Cancelada</span>';
-    return `<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold">${escapeHtml(st)}</span>`;
+    if (st === 'Rascunho') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-700/70 text-slate-300 border border-slate-600 font-bold text-[10px] whitespace-nowrap">Rascunho</span>';
+    if (st === 'Aguardando Supervisor') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/40 font-bold text-[10px] whitespace-nowrap">Aguard. Supervisor</span>';
+    if (st === 'Aguardando Coordenador') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/40 font-bold text-[10px] whitespace-nowrap">Aguard. Coordenador</span>';
+    if (st === 'Aguardando Aprovação') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 font-bold text-[10px] whitespace-nowrap">Aguard. Gerente</span>';
+    if (st === 'Aguardando Assinatura') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/45 font-bold text-[10px] whitespace-nowrap">Aguard. PIN Gerente</span>';
+    if (st === 'Aprovada') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold text-[10px] whitespace-nowrap">Aprovada</span>';
+    if (st === 'Reprovada') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">Devolvida</span>';
+    if (st === 'Cancelada') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">Cancelada</span>';
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold whitespace-nowrap">${escapeHtml(st)}</span>`;
 }
 
 export function getAdvertenciasFiltradas() {
@@ -225,12 +225,29 @@ export async function uploadPdfAssinadoDB(reg, file) {
     const pastaColab = sanitizarSlugStorage(reg.colaborador_nome);
     const codLimpo = sanitizarSlugStorage(reg.codigo_desvio || 'MEDIDA');
     const dataRef = String(reg.data_ocorrencia || getDataHojeISO()).slice(0, 10);
-    const storagePath = `${pastaColab}/${dataRef}_${codLimpo}_ID${reg.id}_${Date.now()}.pdf`;
+
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    let ext = 'pdf';
+    let contentType = 'application/pdf';
+    if (!isPdf) {
+        if (file.type === 'image/png' || /\.png$/i.test(file.name)) {
+            ext = 'png';
+            contentType = 'image/png';
+        } else if (file.type === 'image/webp' || /\.webp$/i.test(file.name)) {
+            ext = 'webp';
+            contentType = 'image/webp';
+        } else {
+            ext = 'jpg';
+            contentType = 'image/jpeg';
+        }
+    }
+
+    const storagePath = `${pastaColab}/${dataRef}_${codLimpo}_ID${reg.id}_${Date.now()}.${ext}`;
 
     const { error: uploadError } = await client.storage
         .from(RH_ADV_STORAGE_BUCKET)
         .upload(storagePath, file, {
-            contentType: 'application/pdf',
+            contentType,
             upsert: true
         });
     if (uploadError) throw uploadError;

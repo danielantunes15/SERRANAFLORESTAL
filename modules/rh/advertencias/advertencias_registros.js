@@ -25,6 +25,58 @@ import {
     assinarAdvComoSolicitante
 } from './advertencias_workflow.js?v=4.0.0';
 
+// -------------------- COMPACTAÇÃO DE ARQUIVO --------------------
+function formatarTamanhoArquivo(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function compactarImagemParaUpload(file, maxDim = 1600, qualidade = 0.72) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onerror = () => resolve(file);
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onerror = () => resolve(file);
+            img.onload = () => {
+                let { width, height } = img;
+                if (width > maxDim || height > maxDim) {
+                    if (width > height) {
+                        height = Math.round((height * maxDim) / width);
+                        width = maxDim;
+                    } else {
+                        width = Math.round((width * maxDim) / height);
+                        height = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+
+                canvas.toBlob((blob) => {
+                    if (!blob || blob.size >= file.size) {
+                        resolve(file);
+                        return;
+                    }
+                    const nomeBase = file.name.replace(/\.[^.]+$/, '');
+                    const arquivoCompactado = new File([blob], `${nomeBase}.jpg`, {
+                        type: 'image/jpeg',
+                        lastModified: Date.now()
+                    });
+                    resolve(arquivoCompactado);
+                }, 'image/jpeg', qualidade);
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
 // -------------------- SELECTS DO MODAL --------------------
 export function preencherSelectColaboradores() {
     const sel = document.getElementById('rhAdvColaborador');
@@ -108,99 +160,102 @@ export function renderizarTabelaAdvertenciasRH() {
         const bloqueadaEdicao = !niveis.isAdmin && !niveis.aprovar && ['Aguardando Supervisor', 'Aguardando Coordenador', 'Aguardando Aprovação', 'Aguardando Assinatura', 'Aprovada'].includes(stAprov);
         const podeEditarLinha = niveis.editar && !bloqueadaEdicao;
         const podeExcluirLinha = niveis.excluir && (niveis.isSuper || (stAprov !== 'Aprovada' && a.status_assinatura !== 'Assinado'));
-        const badgeAss = a.status_assinatura === 'Assinado'
-            ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">Assinado</span>'
-            : (a.status_assinatura === 'Recusou Assinar'
-                ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30 font-bold text-[10px]">Recusou (Test.)</span>'
-                : '<span class="px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 font-bold text-[10px]">Pendente</span>');
 
-        const temPdf = Boolean(a.arquivo_assinado_url || a.arquivo_assinado_path);
-        const blocoPdf = temPdf
+        const badgeAss = a.status_assinatura === 'Assinado'
+            ? '<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold text-[10px]">Assinado</span>'
+            : (a.status_assinatura === 'Recusou Assinar'
+                ? '<span class="inline-flex items-center px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/35 font-bold text-[10px]">Recusou (Test.)</span>'
+                : '<span class="inline-flex items-center px-2 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/35 font-bold text-[10px]">Pendente</span>');
+
+        const temAnexo = Boolean(a.arquivo_assinado_url || a.arquivo_assinado_path);
+        const blocoPdf = temAnexo
             ? `<div class="mt-1.5 flex items-center justify-center gap-1">
-                    <button onclick="visualizarPdfAdvertenciaRH(${a.id})" class="px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Abrir PDF assinado">
-                        <i class="fas fa-file-pdf"></i> Ver PDF
+                    <button onclick="visualizarPdfAdvertenciaRH(${a.id})" class="px-2 py-1 rounded bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Abrir documento assinado na tela">
+                        <i class="fas fa-file-alt"></i> Ver Anexo
                     </button>
-                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] transition" title="Substituir PDF assinado">
+                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] transition" title="Substituir arquivo assinado">
                         <i class="fas fa-sync-alt"></i>
                     </button>
                </div>`
             : `<div class="mt-1.5">
-                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-2 py-0.5 rounded bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/40 text-amber-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Importar carta assinada em PDF">
-                        <i class="fas fa-upload"></i> Importar PDF
+                    <button onclick="abrirUploadPdfAdvertenciaRH(${a.id})" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/40 text-amber-200 text-[10px] font-bold transition inline-flex items-center gap-1" title="Importar PDF ou foto assinada (com compactação automática)">
+                        <i class="fas fa-upload"></i> Importar
                     </button>
                </div>`;
 
         const infoSusp = (a.nivel_aplicacao && a.nivel_aplicacao.includes('Suspensão') && a.dias_suspensao > 0)
-            ? `<div class="text-[10px] text-orange-300 mt-0.5">${a.dias_suspensao} dia(s) • Retorno: ${formatarDataBR(a.data_retorno_suspensao)}</div>`
+            ? `<div class="text-[10px] text-orange-300/90 mt-1">${a.dias_suspensao} dia(s) • Retorno: ${formatarDataBR(a.data_retorno_suspensao)}</div>`
             : '';
 
-        return `<tr class="hover:bg-slate-800/40 transition">
-            <td class="px-4 py-3 whitespace-nowrap">
+        return `<tr class="hover:bg-slate-800/45 transition-colors">
+            <td class="px-3.5 py-3 whitespace-nowrap align-middle">
                 <div class="text-white font-bold">${formatarDataBR(a.data_ocorrencia)}</div>
                 <div class="text-[10px] text-slate-400">Aplic: ${formatarDataBR(a.data_aplicacao)}</div>
             </td>
-            <td class="px-4 py-3">
-                <div class="text-white font-bold">${escapeHtml(a.colaborador_nome)}</div>
-                <div class="text-[10px] text-slate-400">${a.colaborador_matricula ? 'Mat: ' + escapeHtml(a.colaborador_matricula) + ' • ' : ''}${escapeHtml(a.colaborador_funcao || '-')}</div>
+            <td class="px-3.5 py-3 align-middle">
+                <div class="text-white font-bold leading-snug">${escapeHtml(a.colaborador_nome)}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${a.colaborador_matricula ? 'Mat: ' + escapeHtml(a.colaborador_matricula) + ' • ' : ''}${escapeHtml(a.colaborador_funcao || '-')}</div>
             </td>
-            <td class="px-4 py-3 max-w-[290px]">
+            <td class="px-3.5 py-3 max-w-[280px] align-middle">
                 <div class="text-amber-300 font-mono font-bold">${escapeHtml(a.codigo_desvio || '-')}</div>
-                <div class="text-slate-300 truncate" title="${escapeHtml(a.descricao_desvio || '')}">${escapeHtml(a.descricao_desvio || '-')}</div>
-                ${a.placa_equipamento ? `<div class="text-[10px] text-slate-400">Equip/Placa: ${escapeHtml(a.placa_equipamento)}</div>` : ''}
+                <div class="text-slate-300 truncate mt-0.5" title="${escapeHtml(a.descricao_desvio || '')}">${escapeHtml(a.descricao_desvio || '-')}</div>
+                ${a.placa_equipamento ? `<div class="text-[10px] text-slate-400 mt-0.5">Equip/Placa: ${escapeHtml(a.placa_equipamento)}</div>` : ''}
             </td>
-            <td class="px-4 py-3 text-center">${getBadgeNatureza(a.natureza_desvio, a.subnivel_desvio)}</td>
-            <td class="px-4 py-3 text-center">
-                <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-white font-extrabold">${a.ocorrencia_numero || 1}ª</span>
+            <td class="px-3 py-3 text-center align-middle">${getBadgeNatureza(a.natureza_desvio, a.subnivel_desvio)}</td>
+            <td class="px-2.5 py-3 text-center align-middle">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-800 border border-slate-700 text-white font-extrabold text-[10.5px]">${a.ocorrencia_numero || 1}ª</span>
             </td>
-            <td class="px-4 py-3">
+            <td class="px-3 py-3 align-middle">
                 ${getBadgeNivelAplicacao(a.nivel_aplicacao)}
                 ${infoSusp}
             </td>
-            <td class="px-4 py-3 text-center">
+            <td class="px-3 py-3 text-center align-middle">
                 <div>${getBadgeStatusAprovacao(stAprov)}</div>
                 ${seloAssinaturas}
             </td>
-            <td class="px-4 py-3 text-center">
+            <td class="px-3 py-3 text-center align-middle">
                 <div>${badgeAss}</div>
                 ${blocoPdf}
             </td>
-            <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                ${(stAprov === 'Aguardando Supervisor' && niveis.assinarSupervisor) ? `
-                    <button onclick="assinarAdvComoSupervisor(${a.id})" class="px-2 py-1 bg-sky-600/25 hover:bg-sky-600/45 border border-sky-500/40 text-sky-300 rounded text-xs font-semibold" title="Confirmar e Assinar (Supervisor)">
-                        <i class="fas fa-signature"></i>
-                    </button>` : ''}
-                ${(stAprov === 'Aguardando Coordenador' && niveis.assinarCoordenador) ? `
-                    <button onclick="assinarAdvComoCoordenador(${a.id})" class="px-2 py-1 bg-indigo-600/25 hover:bg-indigo-600/45 border border-indigo-500/40 text-indigo-300 rounded text-xs font-semibold" title="Confirmar e Assinar (Coordenador)">
-                        <i class="fas fa-signature"></i>
-                    </button>` : ''}
-                ${(stAprov === 'Aguardando Aprovação' && niveis.aprovar) ? `
-                    <button onclick="aprovarAdvGerente(${a.id})" class="px-2 py-1 bg-teal-600/25 hover:bg-teal-600/45 border border-teal-500/40 text-teal-300 rounded text-xs font-semibold" title="Aprovar Medida (Gerente)">
-                        <i class="fas fa-check-double"></i>
-                    </button>` : ''}
-                ${(stAprov === 'Aguardando Assinatura' && niveis.assinarGerente) ? `
-                    <button onclick="assinarAdvComoGerente(${a.id})" class="px-2 py-1 bg-violet-600/25 hover:bg-violet-600/45 border border-violet-500/40 text-violet-300 rounded text-xs font-semibold" title="Confirmar Assinatura (Gerente)">
-                        <i class="fas fa-file-signature"></i>
-                    </button>` : ''}
-                <button onclick="abrirFichaAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded text-xs font-semibold" title="Ver Ficha / Fluxo de Assinaturas">
-                    <i class="fas fa-eye"></i>
-                </button>
-                <button onclick="imprimirTermoAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 rounded text-xs font-semibold" title="Imprimir Carta de Advertência">
-                    <i class="fas fa-print"></i>
-                </button>
-                ${podeEditarLinha ? `
-                    <button onclick="abrirModalAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 rounded text-xs font-semibold" title="Editar">
-                        <i class="fas fa-edit"></i>
-                    </button>` : ''}
-                ${podeExcluirLinha ? `
-                    <button onclick="excluirAdvertenciaRH(${a.id})" class="px-2.5 py-1 bg-red-600/20 hover:bg-red-600/40 text-red-300 rounded text-xs font-semibold" title="Excluir">
-                        <i class="fas fa-trash"></i>
-                    </button>` : ''}
+            <td class="px-3.5 py-3 text-right whitespace-nowrap align-middle">
+                <div class="inline-flex items-center justify-end gap-1">
+                    ${(stAprov === 'Aguardando Supervisor' && niveis.assinarSupervisor) ? `
+                        <button onclick="assinarAdvComoSupervisor(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-sky-600/20 hover:bg-sky-600/40 border border-sky-500/40 text-sky-300 rounded-md text-xs transition" title="Confirmar e Assinar (Supervisor)">
+                            <i class="fas fa-signature"></i>
+                        </button>` : ''}
+                    ${(stAprov === 'Aguardando Coordenador' && niveis.assinarCoordenador) ? `
+                        <button onclick="assinarAdvComoCoordenador(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 rounded-md text-xs transition" title="Confirmar e Assinar (Coordenador)">
+                            <i class="fas fa-signature"></i>
+                        </button>` : ''}
+                    ${(stAprov === 'Aguardando Aprovação' && niveis.aprovar) ? `
+                        <button onclick="aprovarAdvGerente(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-teal-600/20 hover:bg-teal-600/40 border border-teal-500/40 text-teal-300 rounded-md text-xs transition" title="Aprovar Medida (Gerente)">
+                            <i class="fas fa-check-double"></i>
+                        </button>` : ''}
+                    ${(stAprov === 'Aguardando Assinatura' && niveis.assinarGerente) ? `
+                        <button onclick="assinarAdvComoGerente(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-violet-600/20 hover:bg-violet-600/40 border border-violet-500/40 text-violet-300 rounded-md text-xs transition" title="Confirmar Assinatura (Gerente)">
+                            <i class="fas fa-file-signature"></i>
+                        </button>` : ''}
+                    <button onclick="abrirFichaAdvertenciaRH(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-md text-xs transition" title="Ver Ficha / Fluxo de Assinaturas">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button onclick="imprimirTermoAdvertenciaRH(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 rounded-md text-xs transition" title="Imprimir Carta de Advertência">
+                        <i class="fas fa-print"></i>
+                    </button>
+                    ${podeEditarLinha ? `
+                        <button onclick="abrirModalAdvertenciaRH(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-blue-600/20 hover:bg-blue-600/40 border border-blue-500/30 text-blue-300 rounded-md text-xs transition" title="Editar">
+                            <i class="fas fa-edit"></i>
+                        </button>` : ''}
+                    ${podeExcluirLinha ? `
+                        <button onclick="excluirAdvertenciaRH(${a.id})" class="w-7 h-7 inline-flex items-center justify-center bg-red-600/20 hover:bg-red-600/40 border border-red-500/30 text-red-300 rounded-md text-xs transition" title="Excluir">
+                            <i class="fas fa-trash"></i>
+                        </button>` : ''}
+                </div>
             </td>
         </tr>`;
     }).join('');
 }
 
-// -------------------- UPLOAD & VISUALIZAÇÃO DE PDF --------------------
+// -------------------- UPLOAD (COM COMPACTAÇÃO) & VISUALIZAÇÃO EM MODAL --------------------
 export function abrirUploadPdfAdvertenciaRH(id) {
     const input = document.getElementById('rhAdvInputUploadRapido');
     if (!input) return;
@@ -210,16 +265,21 @@ export function abrirUploadPdfAdvertenciaRH(id) {
 }
 
 export async function processarUploadRapidoCartaRH(event) {
-    const file = event?.target?.files?.[0];
+    const fileOriginal = event?.target?.files?.[0];
     const id = advState.uploadTargetId;
     advState.uploadTargetId = null;
 
-    if (!file || !id) return;
+    if (!fileOriginal || !id) return;
 
-    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-    if (!isPdf) {
-        if (typeof Swal !== 'undefined') Swal.fire('Arquivo inválido', 'Por favor, selecione um arquivo no formato PDF (.pdf).', 'warning');
-        else alert('Por favor, selecione um arquivo no formato PDF (.pdf).');
+    const isPdf = fileOriginal.type === 'application/pdf' || /\.pdf$/i.test(fileOriginal.name);
+    const isImagem = fileOriginal.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(fileOriginal.name);
+
+    if (!isPdf && !isImagem) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire('Arquivo inválido', 'Selecione um arquivo PDF (.pdf) ou imagem (.jpg, .png, .webp).', 'warning');
+        } else {
+            alert('Selecione um arquivo PDF (.pdf) ou imagem (.jpg, .png, .webp).');
+        }
         event.target.value = '';
         return;
     }
@@ -228,25 +288,51 @@ export async function processarUploadRapidoCartaRH(event) {
     if (!reg) return;
 
     try {
+        let arquivoParaEnvio = fileOriginal;
+        let infoCompactacao = '';
+
         if (typeof Swal !== 'undefined') {
             Swal.fire({
-                title: 'Importando PDF...',
-                text: 'Enviando a carta assinada, aguarde.',
+                title: isImagem ? 'Compactando e enviando...' : 'Importando arquivo...',
+                text: isImagem ? 'Reduzindo o tamanho da imagem para economizar espaço, aguarde.' : 'Enviando a carta assinada, aguarde.',
                 allowOutsideClick: false,
+                background: '#0f172a',
+                color: '#f8fafc',
                 didOpen: () => Swal.showLoading()
             });
         }
 
-        await uploadPdfAssinadoDB(reg, file);
+        if (isImagem) {
+            arquivoParaEnvio = await compactarImagemParaUpload(fileOriginal, 1600, 0.72);
+            if (arquivoParaEnvio.size < fileOriginal.size) {
+                infoCompactacao = ` (compactado de ${formatarTamanhoArquivo(fileOriginal.size)} para ${formatarTamanhoArquivo(arquivoParaEnvio.size)})`;
+            }
+        }
+
+        await uploadPdfAssinadoDB(reg, arquivoParaEnvio);
         await window.carregarAdvertenciasRH?.();
 
+        const modalAnexo = document.getElementById('modalVisualizarAnexoAdvRH');
+        if (modalAnexo && !modalAnexo.classList.contains('hidden')) {
+            await visualizarPdfAdvertenciaRH(reg.id);
+        }
+
         if (typeof Swal !== 'undefined') {
-            Swal.fire('PDF importado!', 'A carta assinada foi vinculada ao registro com sucesso.', 'success');
+            Swal.fire({
+                title: 'Arquivo importado!',
+                text: `A carta assinada foi vinculada ao registro com sucesso${infoCompactacao}.`,
+                icon: 'success',
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
         }
     } catch (err) {
-        console.error('[RH Advertências] Erro ao importar PDF:', err);
-        if (typeof Swal !== 'undefined') Swal.fire('Erro ao importar PDF', err.message || 'Falha ao enviar o arquivo.', 'error');
-        else alert('Erro ao importar PDF: ' + err.message);
+        console.error('[RH Advertências] Erro ao importar arquivo:', err);
+        if (typeof Swal !== 'undefined') {
+            Swal.fire('Erro ao importar arquivo', err.message || 'Falha ao enviar o arquivo.', 'error');
+        } else {
+            alert('Erro ao importar arquivo: ' + err.message);
+        }
     } finally {
         event.target.value = '';
     }
@@ -258,10 +344,65 @@ export async function visualizarPdfAdvertenciaRH(id) {
 
     const url = await obterUrlPdfAssinadoDB(reg);
     if (!url) {
-        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Nenhum arquivo PDF encontrado para este registro.', 'info');
+        if (typeof Swal !== 'undefined') Swal.fire('Atenção', 'Nenhum arquivo anexado para este registro.', 'info');
         return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+
+    const modal = document.getElementById('modalVisualizarAnexoAdvRH');
+    const titulo = document.getElementById('modalAnexoAdvTitulo');
+    const subtitulo = document.getElementById('modalAnexoAdvSubtitulo');
+    const corpo = document.getElementById('modalAnexoAdvCorpo');
+    const btnBaixar = document.getElementById('btnAnexoAdvBaixar');
+    const btnNovaAba = document.getElementById('btnAnexoAdvNovaAba');
+    const btnSubstituir = document.getElementById('btnAnexoAdvSubstituir');
+
+    if (!modal || !corpo) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+    }
+
+    const nomeArquivo = reg.arquivo_assinado_nome || 'Documento_Assinado';
+    const isImagem = /\.(jpg|jpeg|png|webp)(\?|$)/i.test(reg.arquivo_assinado_path || nomeArquivo || url);
+
+    if (titulo) {
+        titulo.innerHTML = `<i class="fas fa-file-signature text-emerald-400"></i> ${escapeHtml(reg.colaborador_nome || 'Colaborador')} — Medida #${reg.id}`;
+    }
+    if (subtitulo) {
+        subtitulo.textContent = `${reg.nivel_aplicacao || 'Medida'} • ${reg.codigo_desvio || ''} • Arquivo: ${nomeArquivo}`;
+    }
+    if (btnBaixar) {
+        btnBaixar.href = url;
+        btnBaixar.setAttribute('download', nomeArquivo);
+    }
+    if (btnNovaAba) {
+        btnNovaAba.href = url;
+    }
+    if (btnSubstituir) {
+        btnSubstituir.onclick = () => abrirUploadPdfAdvertenciaRH(reg.id);
+    }
+
+    if (isImagem) {
+        corpo.innerHTML = `
+            <div class="w-full h-full flex items-center justify-center p-2">
+                <img src="${escapeHtml(url)}" alt="${escapeHtml(nomeArquivo)}" class="max-w-full max-h-full object-contain rounded-lg shadow-xl border border-slate-800">
+            </div>`;
+    } else {
+        corpo.innerHTML = `
+            <iframe src="${escapeHtml(url)}" class="w-full h-full rounded-lg border border-slate-800 bg-white" title="${escapeHtml(nomeArquivo)}"></iframe>`;
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+export function fecharModalVisualizarAnexoAdvRH() {
+    const modal = document.getElementById('modalVisualizarAnexoAdvRH');
+    const corpo = document.getElementById('modalAnexoAdvCorpo');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+    if (corpo) corpo.innerHTML = '';
 }
 
 // -------------------- MOTOR INTELIGENTE DE REINCIDÊNCIA --------------------
@@ -638,7 +779,7 @@ export async function excluirAdvertenciaRH(id) {
     const confirmar = typeof Swal !== 'undefined'
         ? (await Swal.fire({
             title: 'Excluir registro disciplinar?',
-            text: 'Esta ação removerá permanentemente o lançamento e o PDF anexado (se houver).',
+            text: 'Esta ação removerá permanentemente o lançamento e o arquivo anexado (se houver).',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Sim, excluir',
