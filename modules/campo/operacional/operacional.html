@@ -1,9 +1,541 @@
-<div class="p-6">
-    <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-8 text-center max-w-2xl mx-auto mt-8">
-        <i class="fas fa-cogs text-4xl text-emerald-400 mb-4"></i>
-        <h2 class="text-2xl font-bold text-white mb-2">Operacional - Campo</h2>
-        <p class="text-slate-400 text-sm">
-            Tela pronta para receber as próximas atualizações operacionais do módulo Campo.
-        </p>
+<!-- ==================== modules/campo/operacional/operacional.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-broadcast-tower text-emerald-400"></i>
+                Operacional — Torre de Controle de Campo
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Programação de UPs (integrada ao Cadastro de UP e Fazendas), gestão de líderes e operadores (Escala Campo), tempo de campo, comboio e passagem de turno.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1">
+                <span class="text-[11px] font-bold text-slate-400 uppercase px-1">Data:</span>
+                <input type="date" id="campoOpDataRef" onchange="window.carregarDadosCampoOperacional()" class="bg-transparent text-xs font-bold text-white focus:outline-none">
+            </div>
+            <button onclick="window.abrirModalUpOperacional()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-plus-circle"></i> Programar UP
+            </button>
+            <button onclick="window.abrirModalJornadaOperacional()" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-stopwatch"></i> Tempo de Campo
+            </button>
+            <button onclick="window.abrirModalOcorrenciaOperacional()" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-clipboard-list"></i> Diário / Bloqueio
+            </button>
+            <button onclick="if(typeof window.navegarPara==='function') window.navegarPara('cadastro_up')" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Abrir Cadastro de UP e Fazendas">
+                <i class="fas fa-map-marked-alt"></i> Cadastro UPs
+            </button>
+            <button onclick="window.copiarBoletimWhatsAppOperacional()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Copiar boletim operacional para WhatsApp">
+                <i class="fab fa-whatsapp"></i> Boletim
+            </button>
+            <button onclick="window.carregarDadosCampoOperacional()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-lg transition" title="Atualizar painel">
+                <i id="icoSyncCampoOp" class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs em Tempo Real -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-slate-900/90 border border-emerald-500/30 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-emerald-400 font-bold">UPs Ativas</p>
+                <p id="opKpiUpsAtivas" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+                <p id="opKpiUpsProx" class="text-[10px] text-slate-400">0 programadas</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i class="fas fa-map-marked-alt"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-sky-400 font-bold">Equipe em Campo</p>
+                <p id="opKpiEquipeHoje" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+                <p id="opKpiEquipeTurnos" class="text-[10px] text-slate-400">Dia: 0 • Noite: 0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <i class="fas fa-users"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-amber-400 font-bold">Cargas Program.</p>
+                <p id="opKpiCargasProg" class="text-2xl font-extrabold text-white mt-0.5">0/0</p>
+                <p id="opKpiVolumeProg" class="text-[10px] text-slate-400">0 m³ previstos</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i class="fas fa-truck-loading"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-indigo-400 font-bold">Espera + Carga</p>
+                <p id="opKpiTempoCampo" class="text-2xl font-extrabold text-white mt-0.5">--</p>
+                <p id="opKpiTempoDetalhe" class="text-[10px] text-slate-400">Base: últimas viagens</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <i class="fas fa-stopwatch"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-cyan-400 font-bold">Jornadas Hoje</p>
+                <p id="opKpiJornadas" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+                <p id="opKpiAlertasJornada" class="text-[10px] text-slate-400">0 acima de 10h</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                <i class="fas fa-clock"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-rose-500/30 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-rose-400 font-bold">Bloqueios Abertos</p>
+                <p id="opKpiBloqueios" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+                <p id="opKpiOcorrTotal" class="text-[10px] text-slate-400">0 registros recentes</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Abas de Navegação -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
+        <button id="tabBtnOpUps" onclick="window.mudarAbaCampoOperacional('ups')" class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
+            <i class="fas fa-map-signs"></i> Programação de UPs & Carregamentos
+        </button>
+        <button id="tabBtnOpEquipes" onclick="window.mudarAbaCampoOperacional('equipes')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-hard-hat"></i> Equipes, Líderes & Gruas (Escala)
+        </button>
+        <button id="tabBtnOpTempo" onclick="window.mudarAbaCampoOperacional('tempo')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-hourglass-half"></i> Tempo de Campo & Jornadas
+        </button>
+        <button id="tabBtnOpDiario" onclick="window.mudarAbaCampoOperacional('diario')" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition flex items-center gap-2">
+            <i class="fas fa-book-open"></i> Diário de Campo & Passagem de Turno
+        </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 1: PROGRAMAÇÃO DE UPs & PRÓXIMOS CARREGAMENTOS        -->
+    <!-- ========================================================= -->
+    <div id="abaCampoOpUps" class="space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="opBuscaUp" oninput="window.renderizarUpsOperacional()" placeholder="Buscar UP, fazenda, frente ou líder..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-60 focus:outline-none focus:border-emerald-500">
+                <select id="opFiltroStatusUp" onchange="window.renderizarUpsOperacional()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todos os Status</option>
+                    <option value="EM_CARREGAMENTO">Em Carregamento (Ativa)</option>
+                    <option value="PROGRAMADA">Próximas UPs (Programada)</option>
+                    <option value="MOBILIZACAO">Em Mobilização / Prancha</option>
+                    <option value="CONCLUIDA">Concluídas</option>
+                </select>
+                <select id="opFiltroFrenteUp" onchange="window.renderizarUpsOperacional()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todas as Frentes</option>
+                </select>
+            </div>
+            <div class="text-xs text-slate-400">
+                Integrado ao Cadastro de UP e Fazendas (DMT preenchido automaticamente).
+            </div>
+        </div>
+
+        <div id="opGridUps" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 2: EQUIPES, LÍDERES, ESCALA & STATUS DAS GRUAS        -->
+    <!-- ========================================================= -->
+    <div id="abaCampoOpEquipes" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-users-cog text-emerald-400"></i> Gestão Integrada de Equipes em Campo — <span id="opEquipesDataLabel" class="text-emerald-300">--</span>
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    Puxa automaticamente as Frentes Próprias, Líderes, Operadores da Escala de Campo, UP ativa e último abastecimento do Comboio.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <input type="text" id="opBuscaEquipe" oninput="window.renderizarEquipesOperacional()" placeholder="Filtrar colaborador, grua ou frente..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-56">
+                <button onclick="if(typeof window.navegarPara==='function') window.navegarPara('campo_escala')" class="px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 text-xs font-bold rounded-lg transition">
+                    <i class="fas fa-calendar-alt mr-1"></i> Abrir Escala Completa
+                </button>
+            </div>
+        </div>
+
+        <div id="opGridEquipesFrentes" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 3: TEMPO DE CAMPO & CONTROLE DE JORNADA               -->
+    <!-- ========================================================= -->
+    <div id="abaCampoOpTempo" class="hidden space-y-4">
+        <div id="opResumoTemposViagens" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-stopwatch text-sky-400"></i> Controle de Tempo de Campo & Permanência na UP
+                </h3>
+                <button onclick="window.abrirModalJornadaOperacional()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg">
+                    <i class="fas fa-plus mr-1"></i> Novo Apontamento
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-950 text-slate-300 border-b border-slate-800 uppercase text-[10.5px]">
+                        <tr>
+                            <th class="px-3.5 py-3">Data / Turno</th>
+                            <th class="px-3.5 py-3">Frente / UP</th>
+                            <th class="px-3.5 py-3">Líder / Equipe</th>
+                            <th class="px-3.5 py-3 text-center">Saída Base → Retorno</th>
+                            <th class="px-3.5 py-3 text-center">Início → Fim Carga</th>
+                            <th class="px-3.5 py-3 text-center">Tempo Campo</th>
+                            <th class="px-3.5 py-3">Paradas / Motivo</th>
+                            <th class="px-3.5 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="opTbodyJornadas" class="divide-y divide-slate-800"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ABA 4: DIÁRIO DE CAMPO & PASSAGEM DE TURNO                -->
+    <!-- ========================================================= -->
+    <div id="abaCampoOpDiario" class="hidden space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="opFiltroTipoOcorr" onchange="window.renderizarOcorrenciasOperacional()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todos os Tipos</option>
+                    <option value="PASSAGEM_TURNO">Passagem de Turno</option>
+                    <option value="BLOQUEIO">Bloqueio Operacional</option>
+                    <option value="ESTRADA">Estrada / Acesso</option>
+                    <option value="GRUA">Grua / Equipamento</option>
+                    <option value="COMBOIO">Apoio Comboio / Bateria</option>
+                    <option value="SEGURANCA">SSMA / Segurança</option>
+                </select>
+                <select id="opFiltroStatusOcorr" onchange="window.renderizarOcorrenciasOperacional()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <option value="">Todos os Status</option>
+                    <option value="ABERTO">Apenas Abertos</option>
+                    <option value="RESOLVIDO">Resolvidos</option>
+                </select>
+            </div>
+            <button onclick="window.abrirModalOcorrenciaOperacional()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-lg">
+                <i class="fas fa-plus mr-1"></i> Novo Registro no Diário
+            </button>
+        </div>
+
+        <div id="opListaOcorrencias" class="space-y-2.5"></div>
     </div>
 </div>
+
+<!-- ========================================================= -->
+<!-- MODAL 1: PROGRAMAR / EDITAR UP DE CARREGAMENTO            -->
+<!-- ========================================================= -->
+<div id="modalCampoOpUp" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 id="opModalUpTitulo" class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-map-marked-alt text-emerald-400"></i> Programar UP / Carregamento
+            </h3>
+            <button onclick="window.fecharModalUpOperacional()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formCampoOpUp" onsubmit="window.salvarUpOperacional(event)" class="p-5 space-y-4 overflow-y-auto flex-1">
+            <input type="hidden" id="opUpId">
+            <input type="hidden" id="opUpCadastroId">
+
+            <!-- Seletor Integrado com Cadastro de UP e Fazendas -->
+            <div class="bg-slate-950/70 border border-sky-500/30 rounded-lg p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="text-[11px] font-bold uppercase text-sky-300">
+                        <i class="fas fa-link mr-1"></i> Puxar UP do Cadastro de UPs e Fazendas (Opcional)
+                    </label>
+                    <span id="opUpDmtBadgeModal" class="text-[11px] font-mono text-amber-300 font-bold"></span>
+                </div>
+                <select id="opUpSelectCadastro" onchange="window.aoSelecionarUpCadastroOperacional()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                    <option value="">-- Selecionar UP cadastrada (preenche Fazenda e DMT automaticamente) --</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Código da UP *</label>
+                    <input type="text" id="opUpCodigo" required placeholder="Ex: UP-1042" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white uppercase font-bold">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Fazenda / Projeto</label>
+                    <input type="text" id="opUpFazenda" placeholder="Ex: Faz. Santa Cruz" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Status *</label>
+                    <select id="opUpStatus" required class="w-full bg-slate-950 border border-emerald-500/50 rounded-lg px-3 py-2 text-sm text-emerald-200 font-bold">
+                        <option value="PROGRAMADA">Próxima UP (Programada)</option>
+                        <option value="EM_CARREGAMENTO">Em Carregamento (Ativa)</option>
+                        <option value="MOBILIZACAO">Em Mobilização / Prancha</option>
+                        <option value="CONCLUIDA">Concluída</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Distâncias (DMT) integradas -->
+            <div class="grid grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Asfalto (km)</label>
+                    <input type="number" step="0.01" min="0" id="opUpAsfalto" value="0" oninput="window.recalcularDmtModalUpOp()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Terra (km)</label>
+                    <input type="number" step="0.01" min="0" id="opUpTerra" value="0" oninput="window.recalcularDmtModalUpOp()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-orange-300 mb-1">DMT Médio (km)</label>
+                    <input type="number" step="0.01" min="0" id="opUpDmt" value="0" readonly class="w-full bg-slate-950/70 border border-orange-500/40 rounded-lg px-3 py-2 text-sm text-orange-300 font-bold">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Frente Própria</label>
+                    <select id="opUpFrente" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Grua Designada</label>
+                    <select id="opUpGrua" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-200"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Líder Responsável</label>
+                    <select id="opUpLider" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Volume Previsto (m³)</label>
+                    <input type="number" step="0.1" min="0" id="opUpVolume" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Cargas Previstas</label>
+                    <input type="number" min="0" id="opUpCargasPrev" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Cargas Realizadas</label>
+                    <input type="number" min="0" id="opUpCargasReal" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-300 font-bold">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Prioridade (Fila)</label>
+                    <input type="number" min="1" id="opUpPrioridade" value="1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Previsão de Entrada na UP</label>
+                    <input type="datetime-local" id="opUpEntradaPrev" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Previsão de Término</label>
+                    <input type="datetime-local" id="opUpTerminoPrev" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <!-- Checklist de Liberação da UP -->
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2">
+                <div class="text-[11px] font-bold uppercase text-emerald-400">Checklist de Liberação da UP</div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="opUpChkEstrada" class="accent-emerald-500"> Estrada OK</label>
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="opUpChkComboio" class="accent-emerald-500"> Comboio Avisado</label>
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="opUpChkEquipe" class="accent-emerald-500"> Equipe Escalada</label>
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="opUpChkGrua" class="accent-emerald-500"> Grua Liberada</label>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Observações Operacionais</label>
+                <textarea id="opUpObs" rows="2" placeholder="Condição da madeira, acesso, prancha, observações para o líder..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="window.fecharModalUpOperacional()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar UP
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 2: APONTAR TEMPO DE CAMPO & JORNADA                 -->
+<!-- ========================================================= -->
+<div id="modalCampoOpJornada" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-stopwatch text-sky-400"></i> Apontamento de Tempo de Campo
+            </h3>
+            <button onclick="window.fecharModalJornadaOperacional()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formCampoOpJornada" onsubmit="window.salvarJornadaOperacional(event)" class="p-5 space-y-4">
+            <input type="hidden" id="opJorId">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Data *</label>
+                    <input type="date" id="opJorData" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Turno *</label>
+                    <select id="opJorTurno" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="DIA">Turno Dia</option>
+                        <option value="NOITE">Turno Noite</option>
+                        <option value="ADM">ADM</option>
+                    </select>
+                </div>
+                <div class="col-span-2 md:col-span-1">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Código UP</label>
+                    <input type="text" id="opJorUp" list="listaUpsCadastradasOp" placeholder="Ex: UP-1042" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white uppercase">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Frente Própria</label>
+                    <select id="opJorFrente" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Líder Responsável</label>
+                    <select id="opJorLider" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Equipe / Operadores Presentes</label>
+                <input type="text" id="opJorEquipe" placeholder="Ex: João (GSR0001), Carlos (GSR0002)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1">Saída Base</label>
+                    <input type="time" id="opJorSaidaBase" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1">Chegada UP</label>
+                    <input type="time" id="opJorChegadaUp" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-emerald-400 mb-1">Início Carga</label>
+                    <input type="time" id="opJorIniCarga" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-emerald-400 mb-1">Fim Carga</label>
+                    <input type="time" id="opJorFimCarga" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                </div>
+                <div class="col-span-2 md:col-span-1">
+                    <label class="block text-[10px] font-bold text-sky-400 mb-1">Retorno Base</label>
+                    <input type="time" id="opJorRetornoBase" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Horas Paradas (h)</label>
+                    <input type="number" step="0.25" min="0" id="opJorHorasParadas" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Motivo da Parada / Improdutividade</label>
+                    <input type="text" id="opJorMotivoParada" placeholder="Ex: Chuva, falta de caminhão, manutenção grua..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="window.fecharModalJornadaOperacional()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Salvar Apontamento
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL 3: DIÁRIO DE CAMPO / BLOQUEIO / PASSAGEM DE TURNO   -->
+<!-- ========================================================= -->
+<div id="modalCampoOpOcorrencia" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fas fa-clipboard-list text-amber-400"></i> Novo Registro — Diário de Campo
+            </h3>
+            <button onclick="window.fecharModalOcorrenciaOperacional()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+        </div>
+
+        <form id="formCampoOpOcorrencia" onsubmit="window.salvarOcorrenciaOperacional(event)" class="p-5 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Tipo *</label>
+                    <select id="opOcorrTipo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="PASSAGEM_TURNO">Passagem de Turno</option>
+                        <option value="BLOQUEIO">Bloqueio Operacional</option>
+                        <option value="ESTRADA">Estrada / Acesso</option>
+                        <option value="GRUA">Grua / Equipamento</option>
+                        <option value="COMBOIO">Apoio Comboio / Bateria</option>
+                        <option value="SEGURANCA">SSMA / Segurança</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Severidade</label>
+                    <select id="opOcorrSev" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="BAIXA">Baixa (Informativo)</option>
+                        <option value="MEDIA" selected>Média (Atenção)</option>
+                        <option value="ALTA">Alta (Urgente)</option>
+                        <option value="CRITICA">Crítica (Frente Parada)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Turno</label>
+                    <select id="opOcorrTurno" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                        <option value="DIA">Dia</option>
+                        <option value="NOITE">Noite</option>
+                        <option value="ADM">ADM</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Frente</label>
+                    <select id="opOcorrFrente" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">UP</label>
+                    <input type="text" id="opOcorrUp" list="listaUpsCadastradasOp" placeholder="Ex: UP-1042" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white uppercase">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 mb-1">Descrição / Passagem de Serviço *</label>
+                <textarea id="opOcorrDesc" required rows="3" placeholder="Descreva o bloqueio, pendência ou passagem de turno..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button type="button" onclick="window.fecharModalOcorrenciaOperacional()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-lg">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold rounded-lg">
+                    <i class="fas fa-save mr-1"></i> Registrar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Datalist compartilhado de UPs cadastradas -->
+<datalist id="listaUpsCadastradasOp"></datalist>

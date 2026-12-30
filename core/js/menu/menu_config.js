@@ -28,10 +28,11 @@ window.MAPA_MENUS = [
     { id: 'frota_leves', label: 'Frotas Leves (Portaria/Bordo)', setor: 'Gestão de Frotas', icon: 'fas fa-car-side', rota: 'modules/gestao_frotas/frotas_leves/frotas_leves.html', init: 'initFrotaLeves' },
 
     // --- MÓDULO: CAMPO ---
-    { id: 'campo_controle_baterias', label: 'Controle de Baterias', setor: 'Campo', icon: 'fas fa-car-battery', rota: 'modules/campo/controle_baterias/controle_baterias.html', init: 'initCampoControleBaterias' },
+    { id: 'campo_operacional', label: 'Operacional', setor: 'Campo', icon: 'fas fa-cogs', rota: 'modules/campo/operacional/operacional.html', init: 'initCampoOperacional' },
+    { id: 'cadastro_up', label: 'Cadastro de UP e Fazendas', setor: 'Campo', icon: 'fas fa-map-marked-alt', rota: 'modules/campo/cadastro_up/cadastro_up.html', init: 'initCadastroUP' },
     { id: 'campo_escala', label: 'Escala do Campo', setor: 'Campo', icon: 'fas fa-calendar-alt', rota: 'modules/campo/escala_campo/escala_campo.html', init: 'initCampoEscala' },
     { id: 'comboio_abastecimento', label: 'Abastecimento Comboio', setor: 'Campo', icon: 'fas fa-gas-pump', rota: 'modules/campo/comboio_abastecimento/comboio_abastecimento.html', init: 'initComboioAbastecimento' },
-    { id: 'campo_operacional', label: 'Operacional', setor: 'Campo', icon: 'fas fa-cogs', rota: 'modules/campo/operacional/operacional.html', init: 'initCampoOperacional' },
+    { id: 'campo_controle_baterias', label: 'Controle de Baterias', setor: 'Campo', icon: 'fas fa-car-battery', rota: 'modules/campo/controle_baterias/controle_baterias.html', init: 'initCampoControleBaterias' },
 
     // --- MÓDULO: MANUTENÇÃO ---
     {
@@ -135,7 +136,6 @@ window.MAPA_MENUS = [
     { id: 'historico_producao', label: 'Histórico de Produção', setor: 'Monitoramento', icon: 'fas fa-database', rota: 'modules/monitoramento/historico/historico.html', init: 'initHistoricoProducao' },
     { id: 'historico_jornadas', label: 'Histórico de Jornadas', setor: 'Monitoramento', icon: 'fas fa-history', rota: 'modules/monitoramento/historico_jornadas/historico_jornadas.html', init: 'initHistoricoJornadas' },
     { id: 'configuracoes_gerencial', label: 'Configurações de Metas', setor: 'Monitoramento', icon: 'fas fa-cogs', rota: 'modules/monitoramento/configuracoes/configuracoes_gerencial.html', init: 'inicializarConfiguracoesGerencial' },
-    { id: 'cadastro_up', label: 'Cadastro de UP e Fazendas', setor: 'Monitoramento', icon: 'fas fa-map-marked-alt', rota: 'modules/monitoramento/cadastro_up/cadastro_up.html', init: 'initCadastroUP' },
 
     // --- MÓDULO: GERENCIAL ---
     { id: 'gerencial_entregaveis', label: 'Entregáveis', setor: 'Gerencial', icon: 'fas fa-briefcase', rota: 'modules/gerencial/entregaveis/entregaveis.html', init: 'initGerencialEntregaveis' },

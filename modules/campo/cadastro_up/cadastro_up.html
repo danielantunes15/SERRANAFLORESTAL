@@ -1,0 +1,250 @@
+<!-- ==================== modules/campo/cadastro_up/cadastro_up.html ==================== -->
+<div class="p-4 md:p-6 space-y-5 text-slate-100">
+    <!-- Cabeçalho -->
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <div>
+            <h2 class="text-xl md:text-2xl font-extrabold text-white flex items-center gap-3">
+                <i class="fas fa-map-marked-alt text-emerald-400"></i>
+                Gestão e Cadastro de UP e Fazendas
+            </h2>
+            <p class="text-xs md:text-sm text-slate-400 mt-1">
+                Gerenciamento de Unidades de Produção (UPs), Fazendas e distâncias logísticas (Asfalto, Terra e DMT Médio) integrado ao Painel Operacional.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="if(typeof window.navegarPara==='function') window.navegarPara('campo_operacional')" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2">
+                <i class="fas fa-broadcast-tower"></i> Ir p/ Operacional
+            </button>
+            <button onclick="window.carregarDadosCadastroUP()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs md:text-sm font-semibold rounded-lg transition flex items-center gap-2" title="Recarregar dados">
+                <i id="icoSyncCadUp" class="fas fa-sync-alt"></i> Atualizar
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs Rápidos -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-sky-400 font-bold">Fazendas Cadastradas</p>
+                <p id="cadUpKpiFazendas" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <i class="fas fa-tractor"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-emerald-400 font-bold">UPs Vinculadas</p>
+                <p id="cadUpKpiTotalUps" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i class="fas fa-layer-group"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-orange-400 font-bold">DMT Médio Geral</p>
+                <p id="cadUpKpiDmtMedio" class="text-2xl font-extrabold text-white mt-0.5">0,0 km</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
+                <i class="fas fa-road"></i>
+            </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+                <p class="text-[10.5px] uppercase tracking-wider text-amber-400 font-bold">UPs Pendentes (Viagens)</p>
+                <p id="cadUpKpiPendentes" class="text-2xl font-extrabold text-white mt-0.5">--</p>
+            </div>
+            <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i class="fas fa-search-location"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Área de Cadastros (Grid Responsivo) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Card 1: Cadastrar Fazenda -->
+        <div class="xl:col-span-4 bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+                <h3 class="text-sm font-extrabold text-white flex items-center gap-2 border-b border-slate-800 pb-2.5">
+                    <i class="fas fa-tractor text-sky-400"></i> 1. Cadastrar Nova Fazenda
+                </h3>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nome da Fazenda *</label>
+                    <input type="text" id="upFazendaNome" placeholder="Ex: Fazenda Santa Maria" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+                </div>
+            </div>
+            <button onclick="window.salvarFazenda()" class="w-full py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold rounded-lg transition flex items-center justify-center gap-2">
+                <i class="fas fa-plus"></i> Adicionar Fazenda
+            </button>
+        </div>
+
+        <!-- Card 2: Cadastrar / Vincular UP -->
+        <div class="xl:col-span-8 bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
+                    <i class="fas fa-layer-group text-emerald-400"></i> 2. Cadastrar / Vincular Código de UP
+                </h3>
+                <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
+                    <button type="button" id="btnModoUpViagens" onclick="window.alternarModoCadastroUP('viagens')" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold transition">Puxar das Viagens</button>
+                    <button type="button" id="btnModoUpManual" onclick="window.alternarModoCadastroUP('manual')" class="px-2.5 py-1 rounded text-slate-400 hover:text-white font-semibold transition">Cadastro Manual</button>
+                </div>
+            </div>
+
+            <!-- MODO A: PUXAR DAS VIAGENS -->
+            <div id="boxModoUpViagens" class="space-y-3">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Inicial das Viagens</label>
+                        <input type="date" id="filtroDataInicialUp" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data Final das Viagens</label>
+                        <input type="date" id="filtroDataFinalUp" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+                    </div>
+                    <button type="button" id="btnBuscarUpsViagens" onclick="window.carregarUPsPendentes()" class="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg transition flex items-center justify-center gap-2">
+                        <i class="fas fa-search"></i> Buscar UPs das Viagens
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Selecionar Fazenda *</label>
+                        <select id="selectUpFazenda" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                            <option value="">Selecione uma fazenda...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Código da UP (Disponíveis) *</label>
+                        <div class="relative w-full">
+                            <div id="dropdownTrigger" onclick="window.toggleDropdownUP()" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white cursor-pointer flex items-center justify-between">
+                                <span id="dropdownLabel" class="truncate">Clique em "Buscar UPs das Viagens"...</span>
+                                <i class="fas fa-chevron-down text-slate-400 text-[10px]"></i>
+                            </div>
+                            <div id="dropdownMenu" class="hidden absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg max-h-56 overflow-y-auto z-50 shadow-2xl">
+                                <div id="listaUpsCheckbox" class="p-2 text-xs text-slate-400 italic">
+                                    Clique em "Buscar UPs das Viagens" para carregar as UPs pendentes do período.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Dist. Asfalto (km)</label>
+                        <textarea id="upDistAsfalto" rows="2" readonly class="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 resize-none">0.00</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Dist. Terra (km)</label>
+                        <textarea id="upDistTerra" rows="2" readonly class="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 resize-none">0.00</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-orange-300 mb-1">DMT Médio Total (km)</label>
+                        <textarea id="upDmtMedio" rows="2" readonly class="w-full bg-slate-950/70 border border-orange-500/30 rounded-lg px-2.5 py-1.5 text-xs text-orange-300 font-bold resize-none">0.00</textarea>
+                    </div>
+                </div>
+
+                <button onclick="window.salvarUP()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-lg transition flex items-center justify-center gap-2">
+                    <i class="fas fa-save"></i> Salvar e Vincular UP(s)
+                </button>
+            </div>
+
+            <!-- MODO B: CADASTRO MANUAL -->
+            <div id="boxModoUpManual" class="hidden space-y-3">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Selecionar Fazenda *</label>
+                        <select id="selectUpFazendaManual" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                            <option value="">Selecione uma fazenda...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Código da UP *</label>
+                        <input type="text" id="upCodigoManual" placeholder="Ex: UP-1042" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white uppercase font-bold">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Dist. Asfalto (km)</label>
+                        <input type="number" step="0.01" min="0" id="upAsfaltoManual" value="0" oninput="window.recalcularDmtManualUP()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-sky-300">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Dist. Terra (km)</label>
+                        <input type="number" step="0.01" min="0" id="upTerraManual" value="0" oninput="window.recalcularDmtManualUP()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-amber-300">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-orange-300 mb-1">DMT Médio (km)</label>
+                        <input type="number" step="0.01" id="upDmtManual" value="0" readonly class="w-full bg-slate-950/70 border border-orange-500/30 rounded-lg px-3 py-2 text-xs text-orange-300 font-bold">
+                    </div>
+                </div>
+                <button onclick="window.salvarUPManual()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-lg transition flex items-center justify-center gap-2">
+                    <i class="fas fa-save"></i> Cadastrar UP Manualmente
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Relação Completa Paginada (Agrupada por Fazenda) -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-lg">
+        <div class="px-4 py-3.5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-950/60">
+            <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
+                <i class="fas fa-list text-emerald-400"></i> Relação de UPs & Fazendas (Últimas Cadastradas)
+                <span id="cadUpContadorLista" class="text-[11px] font-normal text-slate-400"></span>
+            </h3>
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="filtroFazendaTabelaUp" onchange="window.filtrarTabelaUPs()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[200px]">
+                    <option value="">Todas as Fazendas</option>
+                </select>
+                <div class="relative w-full sm:w-56">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                    <input type="text" id="buscaTabelaUp" oninput="window.filtrarTabelaUPs()" placeholder="Buscar UP ou Fazenda..." class="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <select id="itensPorPaginaUp" onchange="window.alterarItensPorPaginaUP()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-emerald-300 font-bold">
+                    <option value="10">10 / pág</option>
+                    <option value="20" selected>20 / pág</option>
+                    <option value="50">50 / pág</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-950 text-slate-300 border-b border-slate-800 uppercase text-[10.5px] tracking-wider">
+                    <tr>
+                        <th class="px-4 py-3">Código da UP / Fazenda</th>
+                        <th class="px-4 py-3 text-center">Dist. Asfalto (km)</th>
+                        <th class="px-4 py-3 text-center">Dist. Terra (km)</th>
+                        <th class="px-4 py-3 text-center text-orange-300">DMT Médio (km)</th>
+                        <th class="px-4 py-3 text-right w-36">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyCadastroUp" class="divide-y divide-slate-800/70">
+                    <tr>
+                        <td colspan="5" class="p-8 text-center text-slate-400">
+                            <i class="fas fa-spinner fa-spin mr-2"></i> Carregando registros...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Barra de Paginação -->
+        <div class="px-4 py-3 border-t border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="cadUpInfoPaginacao" class="text-slate-400">Mostrando 0 de 0</div>
+            <div class="flex items-center gap-1.5">
+                <button type="button" id="btnPagUpAnt" onclick="window.mudarPaginaUP(-1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold transition">
+                    <i class="fas fa-chevron-left mr-1"></i> Anterior
+                </button>
+                <span id="cadUpNumPagina" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold">1 / 1</span>
+                <button type="button" id="btnPagUpProx" onclick="window.mudarPaginaUP(1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold transition">
+                    Próxima <i class="fas fa-chevron-right ml-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
