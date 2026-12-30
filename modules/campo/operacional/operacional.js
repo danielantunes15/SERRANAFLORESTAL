@@ -9,6 +9,10 @@
         ups: [],
         upsCadastradas: [],
         fazendasMap: {},
+        planejamento: [],
+        planejamentoNovos: [],
+        planejamentoConflitos: [],
+        planejamentoArquivoNome: '',
         jornadas: [],
         ocorrencias: [],
         frentesProprias: [],
@@ -73,6 +77,11 @@
         }
     }
 
+    function fmtNumBR(val, dec = 2) {
+        if (val === null || val === undefined || val === '' || isNaN(Number(val))) return '-';
+        return Number(val).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
     function fmtHorasMin(horasDec) {
         if (!horasDec || isNaN(horasDec) || horasDec <= 0) return '--';
         const h = Math.floor(horasDec);
@@ -96,12 +105,26 @@
     function notificar(msg, tipo = 'info') {
         if (typeof window.mostrarToast === 'function') window.mostrarToast(msg, tipo);
         else if (typeof Swal !== 'undefined') Swal.fire({ toast: true, position: 'top-end', icon: tipo, title: msg, showConfirmButton: false, timer: 2500, background: '#0f172a', color: '#f8fafc' });
+        else alert(msg);
+    }
+
+    // Garante que a biblioteca SheetJS (XLSX) esteja disponível
+    async function garantirXLSX() {
+        if (typeof window.XLSX !== 'undefined') return window.XLSX;
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+            script.onload = () => resolve(window.XLSX);
+            script.onerror = () => reject(new Error('Não foi possível carregar a biblioteca XLSX.'));
+            document.head.appendChild(script);
+        });
     }
 
     // ==================== NAVEGAÇÃO DE ABAS ====================
     window.mudarAbaCampoOperacional = function (aba) {
         const abas = {
             ups: { div: 'abaCampoOpUps', btn: 'tabBtnOpUps' },
+            planejamento: { div: 'abaCampoOpPlanejamento', btn: 'tabBtnOpPlanejamento' },
             equipes: { div: 'abaCampoOpEquipes', btn: 'tabBtnOpEquipes' },
             tempo: { div: 'abaCampoOpTempo', btn: 'tabBtnOpTempo' },
             diario: { div: 'abaCampoOpDiario', btn: 'tabBtnOpDiario' }
@@ -139,12 +162,13 @@
             const addFilial = (q) => (state.filialId !== null ? q.eq('filial_id', state.filialId) : q);
 
             const [
-                resUps, resUpsCad, resFazendas, resJor, resOcorr, resFrentes, resGruas,
+                resUps, resUpsCad, resFazendas, resPlan, resJor, resOcorr, resFrentes, resGruas,
                 resAlocBase, resAlocDia, resEscalas, resComboio, resViagens, resSetores
             ] = await Promise.all([
                 addFilial(client.from('campo_operacional_ups').select('*')).order('prioridade', { ascending: true }).order('id', { ascending: false }),
                 addFilial(client.from('monitoramento_ups').select('id, codigo, fazenda_id, distancia_asfalto, distancia_terra, dmt_medio')).order('codigo', { ascending: true }),
                 addFilial(client.from('monitoramento_fazendas').select('id, nome')).order('nome', { ascending: true }),
+                addFilial(client.from('campo_operacional_planejamento').select('*')).order('frente', { ascending: true }).order('up', { ascending: true }),
                 addFilial(client.from('campo_operacional_jornadas').select('*')).order('data_ref', { ascending: false }).order('id', { ascending: false }).limit(60),
                 addFilial(client.from('campo_operacional_ocorrencias').select('*')).order('data_hora', { ascending: false }).limit(80),
                 addFilial(client.from('config_gruas').select('*').eq('tipo_frente', 'Propria')).order('ordem', { ascending: true }),
@@ -177,6 +201,7 @@
             }));
 
             state.ups = resUps.data || [];
+            state.planejamento = resPlan.error ? [] : (resPlan.data || []);
             state.jornadas = resJor.data || [];
             state.ocorrencias = resOcorr.data || [];
             state.frentesProprias = (resFrentes.data || []).filter(f => f.ativo !== false);
@@ -205,8 +230,10 @@
             });
 
             popularSelectsOperacional();
+            popularFiltrosPlanejamentoOperacional();
             atualizarKPIsOperacional();
             window.renderizarUpsOperacional();
+            window.renderizarPlanejamentoOperacional();
             window.renderizarEquipesOperacional();
             renderizarJornadasOperacional();
             window.renderizarOcorrenciasOperacional();
@@ -270,6 +297,22 @@
             const el = document.getElementById(id);
             if (el) el.innerHTML = optsLider;
         });
+    }
+
+    function popularFiltrosPlanejamentoOperacional() {
+        const preencher = (id, labelTodos, valores) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const atual = el.value;
+            const unicos = [...new Set(valores.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
+            el.innerHTML = `<option value="">${labelTodos}</option>` + unicos.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+            if (unicos.includes(atual)) el.value = atual;
+        };
+
+        preencher('opPlanFiltroFrente', 'Todas as Frentes', state.planejamento.map(r => r.frente));
+        preencher('opPlanFiltroStatus', 'Todos os Status', state.planejamento.map(r => r.status));
+        preencher('opPlanFiltroMaterial', 'Todos os Materiais', state.planejamento.map(r => r.material));
+        preencher('opPlanFiltroModal', 'Todos os Modais', state.planejamento.map(r => r.modal));
     }
 
     window.aoSelecionarUpCadastroOperacional = function () {
@@ -453,7 +496,522 @@
         }).join('');
     };
 
-    // ==================== ABA 2: EQUIPES, LÍDERES & GRUAS ====================
+    // ==================== ABA 2: PLANEJAMENTO (CLIENTE) ====================
+    function getPlanejamentoFiltrado() {
+        const busca = norm(document.getElementById('opPlanBusca')?.value);
+        const fFrente = document.getElementById('opPlanFiltroFrente')?.value || '';
+        const fStatus = document.getElementById('opPlanFiltroStatus')?.value || '';
+        const fMat = document.getElementById('opPlanFiltroMaterial')?.value || '';
+        const fModal = document.getElementById('opPlanFiltroModal')?.value || '';
+
+        return state.planejamento.filter(r => {
+            if (fFrente && r.frente !== fFrente) return false;
+            if (fStatus && r.status !== fStatus) return false;
+            if (fMat && r.material !== fMat) return false;
+            if (fModal && r.modal !== fModal) return false;
+            if (busca && !norm(`${r.up_produto} ${r.up} ${r.fazenda} ${r.material} ${r.status} ${r.tatico} ${r.status_mvia} ${r.frente}`).includes(busca)) return false;
+            return true;
+        });
+    }
+
+    window.renderizarPlanejamentoOperacional = function () {
+        const tbody = document.getElementById('opTbodyPlanejamento');
+        if (!tbody) return;
+
+        const lista = getPlanejamentoFiltrado();
+        const soma = (campo) => lista.reduce((s, r) => s + (Number(r[campo]) || 0), 0);
+
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('opPlanKpiTotal', lista.length.toLocaleString('pt-BR'));
+        set('opPlanKpiVolume', fmtNumBR(soma('volume'), 2));
+        set('opPlanKpiEstoque', fmtNumBR(soma('estoque_vol'), 2));
+        set('opPlanKpiTatico', fmtNumBR(soma('tatico_vol'), 2));
+        set('opPlanKpiRealizado', fmtNumBR(soma('realizado'), 2));
+
+        if (!lista.length) {
+            tbody.innerHTML = `<tr><td colspan="25" class="p-8 text-center text-slate-400">
+                Nenhum registro de planejamento encontrado. Clique em <strong>Importar Planilha</strong> para carregar os dados do cliente.
+            </td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = lista.map(r => {
+            const stNorm = norm(r.status);
+            let stCls = 'bg-slate-800 text-slate-300 border-slate-700';
+            if (stNorm.includes('finaliz')) stCls = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+            else if (stNorm.includes('andamento') || stNorm.includes('carreg') || stNorm.includes('ativ')) stCls = 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+            else if (stNorm.includes('bloq') || stNorm.includes('parada')) stCls = 'bg-rose-500/15 text-rose-300 border-rose-500/35';
+            else if (stNorm.includes('prog') || stNorm.includes('pend')) stCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+
+            return `<tr class="hover:bg-slate-800/40">
+                <td class="px-3 py-2 font-mono text-slate-300">${esc(r.up_produto || '-')}</td>
+                <td class="px-3 py-2 font-extrabold text-white">${esc(r.up || '-')}</td>
+                <td class="px-3 py-2 text-slate-200">${esc(r.material || '-')}</td>
+                <td class="px-3 py-2"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${stCls}">${esc(r.status || '-')}</span></td>
+                <td class="px-3 py-2 text-slate-300">${esc(r.estoque || '-')}</td>
+                <td class="px-3 py-2 text-white font-semibold">${esc(r.fazenda || '-')}</td>
+                <td class="px-3 py-2 text-slate-300">${esc(r.modal || '-')}</td>
+                <td class="px-3 py-2 text-slate-300">${esc(r.tatico || '-')}</td>
+                <td class="px-3 py-2 text-slate-300">${esc(r.status_mvia || '-')}</td>
+                <td class="px-3 py-2 text-right font-mono text-amber-300">${fmtNumBR(r.km_t, 1)}</td>
+                <td class="px-3 py-2 text-right font-mono text-sky-300">${fmtNumBR(r.km_a, 1)}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-orange-300">${fmtNumBR(r.km_tt, 1)}</td>
+                <td class="px-3 py-2 text-right font-mono text-slate-200">${fmtNumBR(r.db, 2)}</td>
+                <td class="px-3 py-2 text-center font-bold text-slate-200">${esc(r.cl || '-')}</td>
+                <td class="px-3 py-2 text-right font-mono text-slate-300">${fmtNumBR(r.tpc_hj, 0)}</td>
+                <td class="px-3 py-2 text-right font-mono text-slate-300">${fmtNumBR(r.tpc_tr, 0)}</td>
+                <td class="px-3 py-2 text-center text-slate-300">${fmtDataBR(r.dt_ini)}</td>
+                <td class="px-3 py-2 text-center text-slate-300">${fmtDataBR(r.dt_corte)}</td>
+                <td class="px-3 py-2 text-center text-slate-300">${esc(r.origem || '-')}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-sky-300">${fmtNumBR(r.volume, 2)}</td>
+                <td class="px-3 py-2 text-right font-mono text-amber-300">${fmtNumBR(r.estoque_vol, 2)}</td>
+                <td class="px-3 py-2 text-right font-mono text-indigo-300">${fmtNumBR(r.tatico_vol, 2)}</td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fmtNumBR(r.realizado, 2)}</td>
+                <td class="px-3 py-2 font-bold text-teal-300">${esc(r.frente || '-')}</td>
+                <td class="px-3 py-2 text-right">
+                    <button onclick="window.excluirLinhaPlanejamentoOperacional(${r.id})" class="p-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[10px]" title="Excluir registro"><i class="fas fa-trash"></i></button>
+                </td>
+            </tr>`;
+        }).join('');
+    };
+
+    // ==================== IMPORTADOR INTELIGENTE COM DETECÇÃO DE CONFLITOS ====================
+    function limparTextoPlan(val) {
+        if (val === null || val === undefined) return null;
+        const s = String(val).trim();
+        if (!s || s === '-' || s === '--') return null;
+        return s;
+    }
+
+    function parseNumeroPlan(val) {
+        if (val === null || val === undefined || val === '') return null;
+        if (typeof val === 'number') return isNaN(val) ? null : Number(val.toFixed(2));
+        let s = String(val).trim();
+        if (!s || s === '-' || s === '--') return null;
+        if (s.includes(',') && s.includes('.')) {
+            s = s.replace(/\./g, '').replace(',', '.');
+        } else if (s.includes(',')) {
+            s = s.replace(',', '.');
+        }
+        const n = parseFloat(s);
+        return isNaN(n) ? null : Number(n.toFixed(2));
+    }
+
+    function parseDataPlan(val) {
+        if (val === null || val === undefined || val === '') return null;
+        if (typeof val === 'number' && val > 20000 && val < 90000) {
+            const utcDays = Math.floor(val - 25569);
+            const d = new Date(utcDays * 86400 * 1000);
+            if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+        }
+        const s = String(val).trim();
+        if (!s || s === '-' || s === '--') return null;
+        const mBR = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+        if (mBR) {
+            const dd = mBR[1].padStart(2, '0');
+            const mm = mBR[2].padStart(2, '0');
+            const yy = mBR[3].length === 2 ? `20${mBR[3]}` : mBR[3];
+            return `${yy}-${mm}-${dd}`;
+        }
+        const mISO = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (mISO) {
+            return `${mISO[1]}-${mISO[2].padStart(2, '0')}-${mISO[3].padStart(2, '0')}`;
+        }
+        return null;
+    }
+
+    function mapearLinhaPlanilha(row, nomeAba, arquivoNome) {
+        const mapa = {};
+        Object.keys(row).forEach(k => {
+            mapa[norm(k).replace(/\s+/g, ' ')] = row[k];
+        });
+
+        const get = (...chaves) => {
+            for (const c of chaves) {
+                const k = norm(c).replace(/\s+/g, ' ');
+                if (mapa[k] !== undefined) return mapa[k];
+            }
+            return null;
+        };
+
+        const upProduto = limparTextoPlan(get('UP-PRODUTO', 'UP PRODUTO', 'UP_PRODUTO'));
+        const up = limparTextoPlan(get('UP', 'CODIGO UP'));
+
+        if (!up && !upProduto) return null;
+
+        return {
+            filial_id: state.filialId,
+            up_produto: upProduto,
+            up: up,
+            material: limparTextoPlan(get('Material')),
+            status: limparTextoPlan(get('Status')),
+            estoque: limparTextoPlan(get('Estoque')),
+            fazenda: limparTextoPlan(get('Fazenda')),
+            modal: limparTextoPlan(get('Modal')),
+            tatico: limparTextoPlan(get('Tático', 'Tatico')),
+            status_mvia: limparTextoPlan(get('Status Mvia', 'Status_Mvia')),
+            km_t: parseNumeroPlan(get('Km T', 'Km_T')),
+            km_a: parseNumeroPlan(get('Km A', 'Km_A')),
+            km_tt: parseNumeroPlan(get('Km TT', 'Km_TT')),
+            db: parseNumeroPlan(get('DB')),
+            cl: limparTextoPlan(get('CL')),
+            tpc_hj: parseNumeroPlan(get('TPC HJ', 'TPC_HJ')),
+            tpc_tr: parseNumeroPlan(get('TPC TR', 'TPC_TR')),
+            dt_ini: parseDataPlan(get('Dt Ini', 'Dt_Ini', 'Data Inicio')),
+            dt_corte: parseDataPlan(get('Dt Corte', 'Dt_Corte', 'Data Corte')),
+            origem: limparTextoPlan(get('Origem')),
+            volume: parseNumeroPlan(get('Volume')),
+            estoque_vol: parseNumeroPlan(get('Estoque (Vol)', 'Estoque Vol', 'Estoque_Vol')),
+            tatico_vol: parseNumeroPlan(get('Tático (Vol)', 'Tatico (Vol)', 'Tatico Vol', 'Tatico_Vol')),
+            realizado: parseNumeroPlan(get('Realizado')),
+            frente: limparTextoPlan(get('Frente')) || nomeAba || null,
+            arquivo_origem: arquivoNome || null,
+            importado_por: getUsuarioNome(),
+            updated_at: new Date().toISOString()
+        };
+    }
+
+    function chaveConflitoPlan(r) {
+        const idUp = norm(r.up_produto || `${r.up || ''}_${r.material || ''}`);
+        const fr = norm(r.frente || '');
+        return `${idUp}|${fr}`;
+    }
+
+    function descreverDiferencasPlan(antigo, novo) {
+        const diffs = [];
+        const dIniAnt = antigo.dt_ini ? String(antigo.dt_ini).slice(0, 10) : '';
+        const dIniNov = novo.dt_ini ? String(novo.dt_ini).slice(0, 10) : '';
+        if (dIniAnt !== dIniNov) {
+            diffs.push(`<span class="text-rose-300 font-bold">Dt Ini: ${fmtDataBR(dIniAnt)} → ${fmtDataBR(dIniNov)}</span>`);
+        }
+        const dCorAnt = antigo.dt_corte ? String(antigo.dt_corte).slice(0, 10) : '';
+        const dCorNov = novo.dt_corte ? String(novo.dt_corte).slice(0, 10) : '';
+        if (dCorAnt !== dCorNov) {
+            diffs.push(`Dt Corte: ${fmtDataBR(dCorAnt)} → ${fmtDataBR(dCorNov)}`);
+        }
+        if (norm(antigo.status) !== norm(novo.status)) {
+            diffs.push(`Status: ${esc(antigo.status || '-')} → ${esc(novo.status || '-')}`);
+        }
+        if (Number(antigo.volume || 0) !== Number(novo.volume || 0)) {
+            diffs.push(`Vol: ${fmtNumBR(antigo.volume)} → ${fmtNumBR(novo.volume)}`);
+        }
+        if (Number(antigo.realizado || 0) !== Number(novo.realizado || 0)) {
+            diffs.push(`Real: ${fmtNumBR(antigo.realizado)} → ${fmtNumBR(novo.realizado)}`);
+        }
+        if (!diffs.length) {
+            diffs.push('<span class="text-slate-400">Registro já existe no banco com os mesmos dados principais</span>');
+        }
+        return diffs.join(' • ');
+    }
+
+    window.abrirModalImportarPlanejamentoOperacional = function () {
+        state.planejamentoNovos = [];
+        state.planejamentoConflitos = [];
+        state.planejamentoArquivoNome = '';
+        const inp = document.getElementById('opPlanArquivoInput');
+        if (inp) inp.value = '';
+        document.getElementById('opPlanPreviewContainer')?.classList.add('hidden');
+        document.getElementById('opPlanConflitosContainer')?.classList.add('hidden');
+        const btn = document.getElementById('btnConfirmarImportPlanOp');
+        if (btn) btn.disabled = true;
+
+        const m = document.getElementById('modalCampoOpImportarPlan');
+        m.classList.remove('hidden'); m.classList.add('flex');
+    };
+
+    window.fecharModalImportarPlanejamentoOperacional = function () {
+        const m = document.getElementById('modalCampoOpImportarPlan');
+        m.classList.add('hidden'); m.classList.remove('flex');
+    };
+
+    window.alterarAcaoConflitoPlan = function (idx, acao) {
+        if (state.planejamentoConflitos[idx]) {
+            state.planejamentoConflitos[idx].acao = acao;
+        }
+    };
+
+    window.definirAcaoTodosConflitosPlan = function (acao) {
+        state.planejamentoConflitos.forEach((c, idx) => {
+            c.acao = acao;
+            const sel = document.getElementById(`selConflitoPlan_${idx}`);
+            if (sel) sel.value = acao;
+        });
+    };
+
+    window.lerArquivoPlanejamentoOperacional = async function (event) {
+        const file = event.target?.files?.[0];
+        if (!file) return;
+
+        try {
+            const XLSX = await garantirXLSX();
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(buffer, { type: 'array' });
+
+            const registros = [];
+            wb.SheetNames.forEach(sheetName => {
+                const ws = wb.Sheets[sheetName];
+                const rows = XLSX.utils.sheet_to_json(ws, { defval: null });
+                rows.forEach(r => {
+                    const mapped = mapearLinhaPlanilha(r, sheetName, file.name);
+                    if (mapped) registros.push(mapped);
+                });
+            });
+
+            // Mapa dos registros já existentes no banco para detectar conflitos
+            const bancoMap = new Map();
+            state.planejamento.forEach(b => {
+                const k = chaveConflitoPlan(b);
+                if (!bancoMap.has(k)) bancoMap.set(k, b);
+            });
+
+            const novos = [];
+            const conflitos = [];
+
+            registros.forEach(reg => {
+                const k = chaveConflitoPlan(reg);
+                const existente = bancoMap.get(k);
+                if (existente) {
+                    conflitos.push({
+                        existente,
+                        novo: reg,
+                        acao: 'SOBRESCREVER',
+                        resumoDiff: descreverDiferencasPlan(existente, reg)
+                    });
+                } else {
+                    novos.push(reg);
+                }
+            });
+
+            state.planejamentoNovos = novos;
+            state.planejamentoConflitos = conflitos;
+            state.planejamentoArquivoNome = file.name;
+
+            const prevBox = document.getElementById('opPlanPreviewContainer');
+            const prevResumo = document.getElementById('opPlanPreviewResumo');
+            const prevTbody = document.getElementById('opPlanPreviewTbody');
+            const novosBox = document.getElementById('opPlanNovosBox');
+            const confBox = document.getElementById('opPlanConflitosContainer');
+            const confTitulo = document.getElementById('opPlanConflitosTitulo');
+            const confTbody = document.getElementById('opPlanConflitosTbody');
+            const btn = document.getElementById('btnConfirmarImportPlanOp');
+
+            if (!registros.length) {
+                notificar('Nenhuma linha válida com coluna UP ou UP-PRODUTO foi encontrada na planilha.', 'warning');
+                prevBox?.classList.add('hidden');
+                if (btn) btn.disabled = true;
+                return;
+            }
+
+            const frentes = [...new Set(registros.map(r => r.frente).filter(Boolean))];
+            if (prevResumo) {
+                prevResumo.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span><strong class="text-emerald-400">${novos.length}</strong> novos</span>
+                            <span><strong class="${conflitos.length ? 'text-amber-400' : 'text-slate-400'}">${conflitos.length}</strong> conflitos</span>
+                            <span class="text-slate-400">Total lido: <strong class="text-white">${registros.length}</strong></span>
+                        </div>
+                        <span class="text-slate-400">Frentes: <strong class="text-white">${esc(frentes.join(', ') || 'Não informada')}</strong></span>
+                    </div>`;
+            }
+
+            // Renderiza conflitos se houver
+            if (conflitos.length > 0) {
+                if (confTitulo) confTitulo.textContent = `${conflitos.length} conflito(s) encontrado(s) com o banco — escolha o que fazer:`;
+                if (confTbody) {
+                    confTbody.innerHTML = conflitos.map((c, idx) => `
+                        <tr>
+                            <td class="px-2.5 py-2 whitespace-nowrap">
+                                <div class="font-bold text-white">${esc(c.novo.up || c.novo.up_produto)}</div>
+                                <div class="text-[10px] text-teal-300">${esc(c.novo.frente || '-')} • ${esc(c.novo.fazenda || '-')}</div>
+                            </td>
+                            <td class="px-2.5 py-2 text-slate-200 leading-relaxed">${c.resumoDiff}</td>
+                            <td class="px-2.5 py-2">
+                                <select id="selConflitoPlan_${idx}" onchange="window.alterarAcaoConflitoPlan(${idx}, this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10.5px] text-white font-semibold">
+                                    <option value="SOBRESCREVER" selected>Sobrescrever no banco</option>
+                                    <option value="IGNORAR">Ignorar (manter banco)</option>
+                                    <option value="MANTER_AMBOS">Manter ambos (duplicar)</option>
+                                    <option value="EXCLUIR_BANCO">Excluir antigo do banco</option>
+                                </select>
+                            </td>
+                        </tr>`).join('');
+                }
+                confBox?.classList.remove('hidden');
+            } else {
+                confBox?.classList.add('hidden');
+            }
+
+            // Renderiza prévia dos novos
+            if (novos.length > 0) {
+                if (prevTbody) {
+                    prevTbody.innerHTML = novos.slice(0, 8).map(r => `
+                        <tr>
+                            <td class="px-2.5 py-1.5 font-bold text-white">${esc(r.up || '-')}</td>
+                            <td class="px-2.5 py-1.5 text-slate-300">${esc(r.material || '-')}</td>
+                            <td class="px-2.5 py-1.5 text-emerald-300">${esc(r.status || '-')}</td>
+                            <td class="px-2.5 py-1.5 text-slate-200">${esc(r.fazenda || '-')}</td>
+                            <td class="px-2.5 py-1.5 text-teal-300">${esc(r.frente || '-')}</td>
+                            <td class="px-2.5 py-1.5 text-right font-mono text-sky-300">${fmtNumBR(r.volume, 2)}</td>
+                            <td class="px-2.5 py-1.5 text-right font-mono text-emerald-300">${fmtNumBR(r.realizado, 2)}</td>
+                            <td class="px-2.5 py-1.5 text-center text-slate-300">${fmtDataBR(r.dt_ini)}</td>
+                        </tr>`).join('');
+                }
+                novosBox?.classList.remove('hidden');
+            } else {
+                novosBox?.classList.add('hidden');
+            }
+
+            prevBox?.classList.remove('hidden');
+            if (btn) btn.disabled = false;
+        } catch (err) {
+            console.error('[Planejamento Import] Erro ao ler arquivo:', err);
+            notificar('Erro ao ler a planilha: ' + err.message, 'error');
+        }
+    };
+
+    window.confirmarImportacaoPlanejamentoOperacional = async function () {
+        const client = getClient();
+        if (!client) return;
+
+        const btn = document.getElementById('btnConfirmarImportPlanOp');
+        const paraInserir = [...state.planejamentoNovos];
+        const paraAtualizar = [];
+        const paraExcluirIds = [];
+
+        state.planejamentoConflitos.forEach(c => {
+            if (c.acao === 'SOBRESCREVER') {
+                paraAtualizar.push({ id: c.existente.id, payload: c.novo });
+            } else if (c.acao === 'MANTER_AMBOS') {
+                paraInserir.push(c.novo);
+            } else if (c.acao === 'EXCLUIR_BANCO') {
+                paraExcluirIds.push(c.existente.id);
+            }
+        });
+
+        if (!paraInserir.length && !paraAtualizar.length && !paraExcluirIds.length) {
+            notificar('Nenhuma alteração selecionada para gravar.', 'info');
+            window.fecharModalImportarPlanejamentoOperacional();
+            return;
+        }
+
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Gravando...';
+        }
+
+        try {
+            // 1. Inserir novos em lotes de 200
+            const tamanhoLote = 200;
+            for (let i = 0; i < paraInserir.length; i += tamanhoLote) {
+                const lote = paraInserir.slice(i, i + tamanhoLote);
+                const { error } = await client.from('campo_operacional_planejamento').insert(lote);
+                if (error) throw error;
+            }
+
+            // 2. Sobrescrever conflitos escolhidos
+            for (const item of paraAtualizar) {
+                const { error } = await client
+                    .from('campo_operacional_planejamento')
+                    .update(item.payload)
+                    .eq('id', item.id);
+                if (error) throw error;
+            }
+
+            // 3. Excluir antigos marcados para exclusão
+            if (paraExcluirIds.length > 0) {
+                const { error } = await client
+                    .from('campo_operacional_planejamento')
+                    .delete()
+                    .in('id', paraExcluirIds);
+                if (error) throw error;
+            }
+
+            window.fecharModalImportarPlanejamentoOperacional();
+            notificar(
+                `Importação concluída: ${paraInserir.length} inserido(s), ${paraAtualizar.length} atualizado(s), ${paraExcluirIds.length} excluído(s).`,
+                'success'
+            );
+            window.mudarAbaCampoOperacional('planejamento');
+            await window.carregarDadosCampoOperacional();
+        } catch (err) {
+            console.error('[Planejamento Import] Erro ao gravar:', err);
+            notificar('Erro ao gravar planejamento no banco: ' + err.message, 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-database mr-1"></i> Gravar no Banco de Dados';
+            }
+        }
+    };
+
+    window.excluirLinhaPlanejamentoOperacional = async function (id) {
+        if (!confirm('Remover esta linha do planejamento?')) return;
+        const { error } = await getClient().from('campo_operacional_planejamento').delete().eq('id', id);
+        if (error) { notificar('Erro ao excluir: ' + error.message, 'error'); return; }
+        await window.carregarDadosCampoOperacional();
+    };
+
+    window.limparPlanejamentoOperacional = async function () {
+        const fFrente = document.getElementById('opPlanFiltroFrente')?.value || '';
+        const msg = fFrente
+            ? `Deseja excluir TODOS os registros de planejamento da frente "${fFrente}"?`
+            : 'Deseja excluir TODOS os registros de planejamento desta filial?';
+        if (!confirm(msg)) return;
+
+        let q = getClient().from('campo_operacional_planejamento').delete().gt('id', 0);
+        if (state.filialId !== null) q = q.eq('filial_id', state.filialId);
+        if (fFrente) q = q.eq('frente', fFrente);
+
+        const { error } = await q;
+        if (error) { notificar('Erro ao limpar planejamento: ' + error.message, 'error'); return; }
+        notificar('Planejamento limpo com sucesso.', 'success');
+        await window.carregarDadosCampoOperacional();
+    };
+
+    window.exportarPlanejamentoOperacionalExcel = async function () {
+        const lista = getPlanejamentoFiltrado();
+        if (!lista.length) {
+            notificar('Não há dados filtrados para exportar.', 'warning');
+            return;
+        }
+        try {
+            const XLSX = await garantirXLSX();
+            const dados = lista.map(r => ({
+                'UP-PRODUTO': r.up_produto || '',
+                'UP': r.up || '',
+                'Material': r.material || '',
+                'Status': r.status || '',
+                'Estoque': r.estoque || '',
+                'Fazenda': r.fazenda || '',
+                'Modal': r.modal || '',
+                'Tático': r.tatico || '',
+                'Status Mvia': r.status_mvia || '',
+                'Km T': r.km_t,
+                'Km A': r.km_a,
+                'Km TT': r.km_tt,
+                'DB': r.db,
+                'CL': r.cl || '',
+                'TPC HJ': r.tpc_hj,
+                'TPC TR': r.tpc_tr,
+                'Dt Ini': r.dt_ini ? fmtDataBR(r.dt_ini) : '',
+                'Dt Corte': r.dt_corte ? fmtDataBR(r.dt_corte) : '',
+                'Origem': r.origem || '',
+                'Volume': r.volume,
+                'Estoque (Vol)': r.estoque_vol,
+                'Tático (Vol)': r.tatico_vol,
+                'Realizado': r.realizado,
+                'Frente': r.frente || ''
+            }));
+            const ws = XLSX.utils.json_to_sheet(dados);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Planejamento');
+            XLSX.writeFile(wb, `Planejamento_Cliente_${getHojeISO()}.xlsx`);
+        } catch (err) {
+            notificar('Erro ao exportar Excel: ' + err.message, 'error');
+        }
+    };
+
+    // ==================== ABA 3: EQUIPES, LÍDERES & GRUAS ====================
     window.renderizarEquipesOperacional = function () {
         const grid = document.getElementById('opGridEquipesFrentes');
         const lbl = document.getElementById('opEquipesDataLabel');
@@ -540,7 +1098,7 @@
         }).join('');
     };
 
-    // ==================== ABA 3: TEMPO DE CAMPO ====================
+    // ==================== ABA 4: TEMPO DE CAMPO ====================
     function renderizarJornadasOperacional() {
         const boxResumo = document.getElementById('opResumoTemposViagens');
         if (boxResumo) {
@@ -609,7 +1167,7 @@
         }).join('');
     }
 
-    // ==================== ABA 4: DIÁRIO DE CAMPO ====================
+    // ==================== ABA 5: DIÁRIO DE CAMPO ====================
     window.renderizarOcorrenciasOperacional = function () {
         const box = document.getElementById('opListaOcorrencias');
         if (!box) return;
