@@ -1,37 +1,691 @@
-<div class="max-w-[96rem] mx-auto px-6 py-6">
+<style>
+    .fg-wrapper {
+        max-width: 1520px;
+        margin: 0 auto;
+        padding: 20px 24px 32px;
+        color: #f8fafc;
+        font-family: 'Inter', sans-serif;
+    }
+    .fg-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        background: rgba(30, 41, 59, 0.65);
+        border: 1px solid rgba(71, 85, 105, 0.55);
+        border-radius: 16px;
+        padding: 18px 22px;
+        margin-bottom: 20px;
+    }
+    .fg-header-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .fg-header-icon {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        background: rgba(14, 165, 233, 0.15);
+        border: 1px solid rgba(14, 165, 233, 0.35);
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        flex-shrink: 0;
+    }
+    .fg-header-title {
+        font-size: 22px;
+        font-weight: 800;
+        color: #ffffff;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .fg-header-sub {
+        font-size: 13px;
+        color: #94a3b8;
+        margin: 3px 0 0;
+    }
+    .fg-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+    }
+    .fg-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 16px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        border: none;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        white-space: nowrap;
+    }
+    .fg-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    .fg-btn-sky { background: #0284c7; color: #fff; }
+    .fg-btn-sky:hover:not(:disabled) { background: #0ea5e9; }
+    .fg-btn-amber { background: #d97706; color: #fff; }
+    .fg-btn-amber:hover:not(:disabled) { background: #f59e0b; }
+    .fg-btn-emerald { background: #059669; color: #fff; }
+    .fg-btn-emerald:hover:not(:disabled) { background: #10b981; }
+    .fg-btn-indigo { background: #4f46e5; color: #fff; }
+    .fg-btn-indigo:hover:not(:disabled) { background: #6366f1; }
+    .fg-btn-slate {
+        background: #334155;
+        color: #e2e8f0;
+        border: 1px solid #475569;
+    }
+    .fg-btn-slate:hover:not(:disabled) { background: #475569; color: #fff; }
+
+    .fg-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    .fg-kpi-card {
+        background: rgba(30, 41, 59, 0.65);
+        border: 1px solid rgba(71, 85, 105, 0.5);
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .fg-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+    }
+    .fg-kpi-val {
+        font-size: 26px;
+        font-weight: 800;
+        line-height: 1.15;
+        margin: 4px 0 2px;
+    }
+    .fg-kpi-sub {
+        font-size: 11px;
+        color: #94a3b8;
+    }
+    .fg-kpi-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
+
+    .fg-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-bottom: 14px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid rgba(71, 85, 105, 0.55);
+    }
+    .fg-tab-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 16px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid #334155;
+        background: rgba(30, 41, 59, 0.8);
+        color: #cbd5e1;
+        transition: all 0.18s ease;
+    }
+    .fg-tab-btn:hover {
+        background: #334155;
+        color: #fff;
+    }
+    .fg-tab-btn.active {
+        background: #0284c7;
+        border-color: #0ea5e9;
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+    }
+
+    .fg-pane.hidden { display: none !important; }
+
+    .fg-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        background: rgba(30, 41, 59, 0.5);
+        border: 1px solid rgba(71, 85, 105, 0.5);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 18px;
+    }
+    .fg-search-box {
+        position: relative;
+        flex: 1;
+        min-width: 220px;
+        max-width: 420px;
+    }
+    .fg-search-box i {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        font-size: 12px;
+    }
+    .fg-input, .fg-select, .fg-textarea {
+        width: 100%;
+        background: #0f172a;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        padding: 9px 12px;
+        color: #f8fafc;
+        font-size: 12px;
+        outline: none;
+        box-sizing: border-box;
+    }
+    .fg-input:focus, .fg-select:focus, .fg-textarea:focus {
+        border-color: #38bdf8;
+    }
+    .fg-input[readonly] {
+        background: rgba(30, 41, 59, 0.9);
+        color: #cbd5e1;
+        cursor: not-allowed;
+    }
+    .fg-search-box .fg-input {
+        padding-left: 34px;
+    }
+    .fg-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #94a3b8;
+        margin-bottom: 6px;
+    }
+
+    .fg-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+    }
+    .fg-frente-card {
+        background: rgba(30, 41, 59, 0.65);
+        border: 1px solid rgba(71, 85, 105, 0.6);
+        border-radius: 14px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        min-height: 210px;
+    }
+    .fg-frente-card.propria { border-color: rgba(16, 185, 129, 0.45); }
+    .fg-frente-card.outros { border-color: rgba(99, 102, 241, 0.45); }
+    .fg-frente-card.oculta { opacity: 0.68; border-color: rgba(100, 116, 139, 0.5); }
+
+    .fg-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid rgba(71, 85, 105, 0.45);
+    }
+    .fg-chips-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+        flex: 1;
+        align-content: flex-start;
+    }
+    .fg-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-family: monospace;
+        font-weight: 700;
+        border: 1px solid transparent;
+    }
+    .fg-chip-propria {
+        background: rgba(16, 185, 129, 0.12);
+        color: #6ee7b7;
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+    .fg-chip-outros {
+        background: rgba(99, 102, 241, 0.12);
+        color: #a5b4fc;
+        border-color: rgba(99, 102, 241, 0.35);
+    }
+    .fg-chip-btn {
+        background: transparent;
+        border: none;
+        padding: 0 2px;
+        cursor: pointer;
+        font-size: 11px;
+        line-height: 1;
+    }
+    .fg-input-group {
+        display: flex;
+        margin-top: auto;
+    }
+    .fg-input-group .fg-input,
+    .fg-input-group .fg-select {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    .fg-input-group .fg-btn {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        padding: 9px 14px;
+    }
+
+    .fg-panel {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(71, 85, 105, 0.55);
+        border-radius: 16px;
+        overflow: hidden;
+    }
+    .fg-panel-header {
+        background: rgba(30, 41, 59, 0.85);
+        padding: 14px 20px;
+        border-bottom: 1px solid rgba(71, 85, 105, 0.55);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+    .fg-panel-title {
+        font-size: 13px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #fff;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .fg-panel-body {
+        padding: 20px;
+    }
+
+    .fg-trocas-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: 20px;
+        align-items: start;
+    }
+    .fg-form-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+    .fg-cadastro-grid {
+        display: grid;
+        grid-template-columns: 120px minmax(0, 1fr) 230px auto;
+        gap: 14px;
+        align-items: end;
+    }
+
+    .fg-table-wrap {
+        overflow-x: auto;
+        max-height: 520px;
+        overflow-y: auto;
+    }
+    .fg-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        text-align: left;
+    }
+    .fg-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #0f172a;
+        color: #94a3b8;
+        text-transform: uppercase;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 12px 16px;
+        border-bottom: 1px solid #334155;
+        white-space: nowrap;
+    }
+    .fg-table tbody td {
+        padding: 12px 16px;
+        border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+        color: #cbd5e1;
+        vertical-align: middle;
+    }
+    .fg-table tbody tr:hover {
+        background: rgba(30, 41, 59, 0.55);
+    }
+
+    @media (max-width: 1180px) {
+        .fg-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .fg-trocas-layout { grid-template-columns: 1fr; }
+        .fg-cadastro-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 768px) {
+        .fg-wrapper { padding: 14px; }
+        .fg-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .fg-cards-grid { grid-template-columns: 1fr; }
+        .fg-form-grid-2 { grid-template-columns: 1fr; }
+        .fg-cadastro-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="fg-wrapper">
     <!-- CABEÇALHO -->
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 bg-slate-800/40 p-4 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
-        <div>
-            <h1 class="text-2xl font-extrabold text-white flex items-center gap-2.5">
-                <i class="fas fa-tractor text-sky-400"></i> Frentes &amp; Gruas
-            </h1>
-            <p class="text-sm text-slate-400 font-medium mt-0.5">Mapeamento dinâmico de frentes de carregamento e vinculação de gruas da filial</p>
+    <div class="fg-header">
+        <div class="fg-header-left">
+            <div class="fg-header-icon">
+                <i class="fas fa-tractor"></i>
+            </div>
+            <div>
+                <h1 class="fg-header-title">Frentes &amp; Gruas</h1>
+                <p class="fg-header-sub">Visualização de gruas por frente, remanejamento de máquinas, cadastro de frentes e histórico</p>
+            </div>
         </div>
-        <div id="badgeModoLeituraFrentes" class="hidden px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center gap-2">
-            <i class="fas fa-eye"></i> Modo Somente Leitura
+        <div class="fg-header-actions">
+            <div id="badgeModoLeituraFrentes" class="hidden" style="padding: 7px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; font-size: 12px; font-weight: 700;">
+                <i class="fas fa-eye" style="margin-right: 6px;"></i> Modo Somente Leitura
+            </div>
+            <button type="button" id="btnAtalhoTrocaTopo" onclick="window.alternarAbaFrentesCampo('trocas')" class="fg-btn fg-btn-amber">
+                <i class="fas fa-exchange-alt"></i> Trocar Grua de Frente
+            </button>
+            <button type="button" onclick="window.initCampoFrentesGruas()" class="fg-btn fg-btn-slate" title="Atualizar dados">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
         </div>
     </div>
 
-    <!-- CONTEÚDO PRINCIPAL -->
-    <div class="glass-card rounded-2xl border border-sky-700/50 shadow-xl overflow-hidden animate-fade-in">
-        <div class="bg-slate-800/80 px-6 py-4 border-b border-slate-700 flex flex-col md:flex-row justify-between items-center gap-4">
-            <h3 class="font-bold text-white tracking-wide text-[13px] uppercase">
-                <i class="fas fa-tractor text-sky-400 mr-2"></i> Mapeamento Dinâmico de Frentes e Gruas
-            </h3>
-            <div id="formNovaFrenteTorre" class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-                <input type="text" id="nova_frente_ordem" placeholder="Ordem (Ex: C1)" class="w-24 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono" maxlength="5">
-                <input type="text" id="nova_frente_nome" placeholder="Nome da Frente (Ex: JSL)" class="w-full md:w-48 bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500 uppercase font-mono">
-                <select id="nova_frente_tipo" class="bg-slate-900 border border-slate-600 rounded px-3 py-1.5 text-white text-xs outline-none focus:border-sky-500">
-                    <option value="Propria">Própria</option>
-                    <option value="Outros">Outros</option>
-                </select>
-                <button id="btnCriarFrenteTorre" onclick="window.criarFrente()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold py-1.5 px-4 rounded shadow transition-colors text-xs whitespace-nowrap">
-                    <i class="fas fa-plus mr-1"></i> Nova Frente
-                </button>
+    <!-- CARDS KPI -->
+    <div class="fg-kpi-grid">
+        <div class="fg-kpi-card">
+            <div>
+                <div class="fg-kpi-label">Frentes Ativas</div>
+                <div class="fg-kpi-val" style="color: #fff;" id="kpiFrentesAtivas">0</div>
+                <div class="fg-kpi-sub" style="color: #fbbf24;" id="kpiFrentesOcultas">0 ocultas</div>
+            </div>
+            <div class="fg-kpi-icon" style="background: rgba(14, 165, 233, 0.15); color: #38bdf8;">
+                <i class="fas fa-map-signs"></i>
             </div>
         </div>
-        <div class="p-6 bg-slate-900/50">
-            <div id="container_frentes_dinamico" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+
+        <div class="fg-kpi-card">
+            <div>
+                <div class="fg-kpi-label">Gruas Alocadas</div>
+                <div class="fg-kpi-val" style="color: #34d399;" id="kpiGruasAlocadas">0</div>
+                <div class="fg-kpi-sub" id="kpiGruasFrotaInfo">0 ativas na frota</div>
+            </div>
+            <div class="fg-kpi-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">
+                <i class="fas fa-truck-loading"></i>
+            </div>
+        </div>
+
+        <div class="fg-kpi-card">
+            <div>
+                <div class="fg-kpi-label">Gruas Sem Frente</div>
+                <div class="fg-kpi-val" style="color: #fbbf24;" id="kpiGruasSemFrente">0</div>
+                <div class="fg-kpi-sub">Frota própria disponível</div>
+            </div>
+            <div class="fg-kpi-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">
+                <i class="fas fa-parking"></i>
+            </div>
+        </div>
+
+        <div class="fg-kpi-card">
+            <div>
+                <div class="fg-kpi-label">Trocas (30 dias)</div>
+                <div class="fg-kpi-val" style="color: #818cf8;" id="kpiMovimentacoes30d">0</div>
+                <div class="fg-kpi-sub">Registros no histórico</div>
+            </div>
+            <div class="fg-kpi-icon" style="background: rgba(99, 102, 241, 0.15); color: #818cf8;">
+                <i class="fas fa-history"></i>
+            </div>
         </div>
     </div>
+
+    <!-- BARRA DE ABAS -->
+    <div class="fg-tabs">
+        <button type="button" id="tabFrentesBtn-gruas" onclick="window.alternarAbaFrentesCampo('gruas')" class="fg-tab-btn active">
+            <i class="fas fa-truck-loading"></i> Painel de Gruas
+        </button>
+        <button type="button" id="tabFrentesBtn-trocas" onclick="window.alternarAbaFrentesCampo('trocas')" class="fg-tab-btn">
+            <i class="fas fa-exchange-alt"></i> Remanejamento / Trocas
+        </button>
+        <button type="button" id="tabFrentesBtn-cadastro" onclick="window.alternarAbaFrentesCampo('cadastro')" class="fg-tab-btn">
+            <i class="fas fa-folder-plus"></i> Cadastro de Frentes
+        </button>
+        <button type="button" id="tabFrentesBtn-historico" onclick="window.alternarAbaFrentesCampo('historico')" class="fg-tab-btn">
+            <i class="fas fa-history"></i> Histórico de Movimentações
+        </button>
+    </div>
+
+    <!-- ==================== ABA 1: PAINEL DE GRUAS (VISUALIZAR E ALTERAR) ==================== -->
+    <section id="tabFrentesPane-gruas" class="fg-pane">
+        <div class="fg-toolbar">
+            <div class="fg-search-box">
+                <i class="fas fa-search"></i>
+                <input type="text" id="buscaFrenteOuGrua" oninput="window.filtrarCardsFrentes()" class="fg-input" placeholder="Buscar por frente ou código da grua...">
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                <select id="filtroTipoFrenteCard" onchange="window.filtrarCardsFrentes()" class="fg-select" style="width: auto; min-width: 165px;">
+                    <option value="TODOS">Todos os Tipos</option>
+                    <option value="Propria">Apenas Próprias</option>
+                    <option value="Outros">Apenas Outros</option>
+                </select>
+                <div id="slotBtnMostrarOcultas"></div>
+            </div>
+        </div>
+
+        <div id="container_frentes_dinamico" class="fg-cards-grid"></div>
+    </section>
+
+    <!-- ==================== ABA 2: REMANEJAMENTO / TROCAS ==================== -->
+    <section id="tabFrentesPane-trocas" class="fg-pane hidden">
+        <div class="fg-trocas-layout">
+            <div class="fg-panel" style="border-color: rgba(217, 119, 6, 0.5);">
+                <div class="fg-panel-header">
+                    <h3 class="fg-panel-title">
+                        <i class="fas fa-exchange-alt" style="color: #fbbf24;"></i> Transferir Grua Entre Frentes
+                    </h3>
+                    <span style="font-size: 10px; font-weight: 700; color: #fcd34d; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); padding: 3px 8px; border-radius: 6px;">
+                        Grava Histórico Automático
+                    </span>
+                </div>
+                <div class="fg-panel-body" style="display: flex; flex-direction: column; gap: 16px;">
+                    <div class="fg-form-grid-2">
+                        <div>
+                            <label class="fg-label">1. Selecionar Grua</label>
+                            <select id="troca_grua_codigo" onchange="window.aoSelecionarGruaTroca()" class="fg-select" style="font-family: monospace; text-transform: uppercase;">
+                                <option value="">Carregando gruas...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="fg-label">2. Frente Atual (Origem)</label>
+                            <input type="text" id="troca_frente_origem_label" readonly placeholder="Selecione uma grua" class="fg-input" style="font-weight: 700; text-transform: uppercase;">
+                            <input type="hidden" id="troca_frente_origem_id">
+                        </div>
+                    </div>
+
+                    <div class="fg-form-grid-2">
+                        <div>
+                            <label class="fg-label">3. Nova Frente (Destino)</label>
+                            <select id="troca_frente_destino_id" class="fg-select" style="text-transform: uppercase;">
+                                <option value="">-- Selecione o Destino --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="fg-label">4. Data e Hora da Mudança</label>
+                            <input type="datetime-local" id="troca_data_hora" class="fg-input">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="fg-label">5. Motivo / Observação da Troca</label>
+                        <textarea id="troca_motivo" rows="3" class="fg-textarea" placeholder="Ex: Remanejamento para reforço de carregamento na Frente 06, substituição por manutenção preventiva, etc."></textarea>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px;">
+                        <button type="button" onclick="window.limparFormularioTroca()" class="fg-btn fg-btn-slate">
+                            Limpar
+                        </button>
+                        <button type="button" id="btnConfirmarTrocaGrua" onclick="window.executarTrocaGrua()" class="fg-btn fg-btn-amber">
+                            <i class="fas fa-check-circle"></i> Confirmar Remanejamento
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="fg-panel">
+                <div class="fg-panel-header">
+                    <h3 class="fg-panel-title">
+                        <i class="fas fa-clock" style="color: #38bdf8;"></i> Últimas Movimentações
+                    </h3>
+                    <button type="button" onclick="window.alternarAbaFrentesCampo('historico')" style="background: transparent; border: none; color: #38bdf8; font-size: 11px; font-weight: 700; cursor: pointer;">
+                        Ver tudo <i class="fas fa-arrow-right" style="margin-left: 4px;"></i>
+                    </button>
+                </div>
+                <div id="listaUltimasTrocasResumo" class="fg-panel-body" style="display: flex; flex-direction: column; gap: 10px; max-height: 430px; overflow-y: auto;">
+                    <div style="text-align: center; padding: 24px 0; font-size: 12px; color: #64748b;">Carregando movimentações recentes...</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 3: CADASTRO DE FRENTES (SEPARADO) ==================== -->
+    <section id="tabFrentesPane-cadastro" class="fg-pane hidden" style="display: flex; flex-direction: column; gap: 20px;">
+        <div id="painelCriarFrenteCampo" class="fg-panel" style="border-color: rgba(14, 165, 233, 0.45);">
+            <div class="fg-panel-header">
+                <h3 class="fg-panel-title">
+                    <i class="fas fa-plus-circle" style="color: #38bdf8;"></i> Cadastrar Nova Frente de Serviço
+                </h3>
+                <span style="font-size: 11px; color: #94a3b8;">Frentes do tipo <strong>Própria</strong> puxam automaticamente as gruas ativas da frota</span>
+            </div>
+            <div class="fg-panel-body">
+                <div class="fg-cadastro-grid">
+                    <div>
+                        <label class="fg-label">Ordem</label>
+                        <input type="text" id="nova_frente_ordem" placeholder="Ex: F5, C1" maxlength="5" class="fg-input" style="font-family: monospace; text-transform: uppercase;">
+                    </div>
+                    <div>
+                        <label class="fg-label">Nome da Frente de Serviço</label>
+                        <input type="text" id="nova_frente_nome" placeholder="Ex: FRENTE 05 - ALCOPRADO" class="fg-input" style="font-family: monospace; text-transform: uppercase;" onkeypress="if(event.key==='Enter') window.criarFrente()">
+                    </div>
+                    <div>
+                        <label class="fg-label">Tipo de Frente</label>
+                        <select id="nova_frente_tipo" class="fg-select">
+                            <option value="Propria">Própria (Frota Serranalog)</option>
+                            <option value="Outros">Outros (Terceiros / ASN)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="button" id="btnCriarFrenteTorre" onclick="window.criarFrente()" class="fg-btn fg-btn-sky" style="width: 100%; height: 36px;">
+                            <i class="fas fa-plus"></i> Criar Frente
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="fg-panel">
+            <div class="fg-panel-header">
+                <h3 class="fg-panel-title">
+                    <i class="fas fa-list" style="color: #34d399;"></i> Frentes Cadastradas na Filial
+                </h3>
+                <span id="contadorFrentesCadastro" style="font-size: 11px; color: #94a3b8; font-weight: 600;">0 frentes</span>
+            </div>
+            <div class="fg-table-wrap">
+                <table class="fg-table">
+                    <thead>
+                        <tr>
+                            <th>Ordem</th>
+                            <th>Nome da Frente</th>
+                            <th>Tipo</th>
+                            <th>Qtd. Gruas</th>
+                            <th>Status</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyCadastroFrentes">
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 28px; color: #64748b;">Carregando frentes...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== ABA 4: HISTÓRICO DE MOVIMENTAÇÕES ==================== -->
+    <section id="tabFrentesPane-historico" class="fg-pane hidden">
+        <div class="fg-panel">
+            <div class="fg-panel-header">
+                <h3 class="fg-panel-title">
+                    <i class="fas fa-history" style="color: #818cf8;"></i> Histórico Completo de Alocação e Trocas de Gruas
+                </h3>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                    <input type="text" id="filtroHistGrua" oninput="window.carregarHistoricoMovimentacoes()" placeholder="Filtrar grua..." class="fg-input" style="width: 130px; font-family: monospace; text-transform: uppercase;">
+                    <select id="filtroHistTipo" onchange="window.carregarHistoricoMovimentacoes()" class="fg-select" style="width: 155px;">
+                        <option value="TODOS">Todos os Tipos</option>
+                        <option value="TRANSFERENCIA">Transferências</option>
+                        <option value="ENTRADA">Entradas</option>
+                        <option value="SAIDA">Saídas</option>
+                        <option value="SINCRONIZACAO">Sincronizações</option>
+                    </select>
+                    <input type="date" id="filtroHistDataIni" onchange="window.carregarHistoricoMovimentacoes()" class="fg-input" style="width: 145px;" title="Data Inicial">
+                    <input type="date" id="filtroHistDataFim" onchange="window.carregarHistoricoMovimentacoes()" class="fg-input" style="width: 145px;" title="Data Final">
+                    <button type="button" onclick="window.limparFiltrosHistoricoGruas()" class="fg-btn fg-btn-slate" title="Limpar Filtros">
+                        <i class="fas fa-eraser"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="fg-table-wrap">
+                <table class="fg-table">
+                    <thead>
+                        <tr>
+                            <th>Data / Hora</th>
+                            <th>Grua</th>
+                            <th>Tipo</th>
+                            <th>De (Origem)</th>
+                            <th>Para (Destino)</th>
+                            <th>Motivo / Observação</th>
+                            <th>Responsável</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyHistoricoMovGruas">
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 28px; color: #64748b;">Carregando histórico...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </div>
