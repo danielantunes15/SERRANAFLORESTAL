@@ -31,37 +31,26 @@
     }
 
     function verificarPermissaoFrentes(acao) {
+        if (typeof window.podeExecutar === 'function') {
+            return window.podeExecutar('campo_frentes_gruas', acao);
+        }
+
         const user = window.currentUser || window.usuarioLogado || null;
         if (!user) return false;
+        if (user.role === 'SuperAdmin' || user.role === 'Admin') return true;
+        return acao !== 'excluir';
+    }
 
-        if (user.role === 'SuperAdmin' || user.is_superadmin === true || user.superadmin === true) {
-            return true;
-        }
+    function podeCriarFrentes() {
+        return verificarPermissaoFrentes('criar');
+    }
 
-        const modId = 'campo_frentes_gruas';
-        const checarFn = (fn) => {
-            if (typeof fn !== 'function') return null;
-            const res = fn(modId, acao);
-            return typeof res === 'boolean' ? res : null;
-        };
+    function podeEditarGruas() {
+        return verificarPermissaoFrentes('editar');
+    }
 
-        const r1 = checarFn(window.temPermissaoAcao);
-        if (r1 !== null) return r1;
-        const r2 = checarFn(window.podeExecutarAcao);
-        if (r2 !== null) return r2;
-        const r3 = checarFn(window.usuarioPodeAcao);
-        if (r3 !== null) return r3;
-
-        const mapaAcoes = window.permissoesAcoesUsuario || window.permissoesAcoesAtuais || user.permissoes_acoes || null;
-        if (mapaAcoes && typeof mapaAcoes === 'object' && mapaAcoes[modId] && typeof mapaAcoes[modId][acao] === 'boolean') {
-            return !!mapaAcoes[modId][acao];
-        }
-
-        const roleNorm = String(user.role || '').toLowerCase();
-        if (acao === 'excluir') {
-            return roleNorm === 'superadmin' || roleNorm === 'admin' || roleNorm === 'gerente';
-        }
-        return true;
+    function podeExcluirGruas() {
+        return verificarPermissaoFrentes('excluir');
     }
 
     function aplicarFiltroLocal(query) {
@@ -73,14 +62,6 @@
             return query.is('filial_id', null);
         }
         return query.eq('filial_id', window.currentUser.filial_id);
-    }
-
-    function podeEditarGruas() {
-        return verificarPermissaoFrentes('editar') || verificarPermissaoFrentes('criar');
-    }
-
-    function podeExcluirGruas() {
-        return verificarPermissaoFrentes('excluir');
     }
 
     function obterNomeUsuarioLogado() {
@@ -173,13 +154,15 @@
 
     // ==================== INICIALIZADOR DA TELA (MÓDULO CAMPO) ====================
     window.initCampoFrentesGruas = async function() {
+        const allowCreate = podeCriarFrentes();
         const allowEdit = podeEditarGruas();
+        const somenteLeitura = !allowCreate && !allowEdit;
 
         const badgeLeitura = document.getElementById('badgeModoLeituraFrentes');
-        if (badgeLeitura) badgeLeitura.classList.toggle('hidden', allowEdit);
+        if (badgeLeitura) badgeLeitura.classList.toggle('hidden', !somenteLeitura);
 
         const painelCriar = document.getElementById('painelCriarFrenteCampo');
-        if (painelCriar) painelCriar.style.display = allowEdit ? '' : 'none';
+        if (painelCriar) painelCriar.style.display = allowCreate ? '' : 'none';
 
         const btnAtalhoTroca = document.getElementById('btnAtalhoTrocaTopo');
         if (btnAtalhoTroca) btnAtalhoTroca.style.display = allowEdit ? '' : 'none';
@@ -1076,7 +1059,7 @@
     };
 
     window.criarFrente = async function() {
-        if (!podeEditarGruas()) {
+        if (!podeCriarFrentes()) {
             notificarFrentes('Acesso negado: seu perfil não pode criar frentes.', 'error');
             return;
         }

@@ -1,9 +1,10 @@
 // ==================== modules/campo/cadastro_up/cadastro_up.js ====================
-// MÓDULO DE GESTÃO DE UP E FAZENDAS COM DISTÂNCIAS LOGÍSTICAS (DMT) — PAGINADO E OTIMIZADO
+// MÓDULO DE GESTÃO DE UP E FAZENDAS COM DISTÂNCIAS LOGÍSTICAS (DMT) — PAGINADO E INTEGRADO AO OPERACIONAL
 
 (function () {
     let cacheFazendas = [];
     let cacheUPs = [];
+    let cacheStatusOperacionalMap = {};
     let cacheUPsPendentes = new Map();
     let paginaAtual = 1;
     let itensPorPagina = 20;
@@ -81,13 +82,13 @@
         const ico = document.getElementById('icoSyncCadUp');
 
         if (!client) {
-            if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-rose-400">Cliente Supabase não inicializado.</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-rose-400">Cliente Supabase não inicializado.</td></tr>';
             return;
         }
 
         if (ico) ico.classList.add('fa-spin');
         if (tbody) {
-            tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando fazendas e UPs...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i> Carregando fazendas, UPs e status operacional...</td></tr>';
         }
 
         try {
@@ -105,18 +106,32 @@
 
             let qFaz = client.from('monitoramento_fazendas').select('id, nome, filial_id').order('nome', { ascending: true });
             let qUps = client.from('monitoramento_ups').select('id, codigo, fazenda_id, distancia_asfalto, distancia_terra, dmt_medio, filial_id').order('id', { ascending: false });
+            let qOpUps = client.from('campo_operacional_ups').select('id, up_cadastro_id, codigo_up, status, frente_nome').order('id', { ascending: false });
 
             if (filialLogada !== null) {
                 qFaz = qFaz.or(`filial_id.eq.${filialLogada},filial_id.is.null`);
                 qUps = qUps.or(`filial_id.eq.${filialLogada},filial_id.is.null`);
+                qOpUps = qOpUps.eq('filial_id', filialLogada);
             }
 
-            const [resFaz, resUps] = await Promise.all([qFaz, qUps]);
+            const [resFaz, resUps, resOpUps] = await Promise.all([qFaz, qUps, qOpUps]);
             if (resFaz.error) throw resFaz.error;
             if (resUps.error) throw resUps.error;
 
             cacheFazendas = resFaz.data || [];
             cacheUPs = resUps.data || [];
+
+            // Mapeia o status operacional mais relevante para cada UP
+            cacheStatusOperacionalMap = {};
+            const pesoStatus = { EM_CARREGAMENTO: 4, MOBILIZACAO: 3, PROGRAMADA: 2, CONCLUIDA: 1 };
+            (resOpUps.data || []).forEach(op => {
+                const cod = String(op.codigo_up || '').trim().toUpperCase();
+                if (!cod) return;
+                const atual = cacheStatusOperacionalMap[cod];
+                if (!atual || (pesoStatus[op.status] || 0) > (pesoStatus[atual.status] || 0)) {
+                    cacheStatusOperacionalMap[cod] = op;
+                }
+            });
 
             window.atualizarSelectFazendas();
             atualizarKPIsCadastroUP();
@@ -124,7 +139,7 @@
         } catch (error) {
             console.error('[Cadastro UP] Erro ao carregar:', error);
             if (tbody) {
-                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-400"><i class="fas fa-exclamation-triangle mr-2"></i>Falha ao sincronizar com o banco: ${escUP(error.message)}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-rose-400"><i class="fas fa-exclamation-triangle mr-2"></i>Falha ao sincronizar com o banco: ${escUP(error.message)}</td></tr>`;
             }
         } finally {
             if (ico) ico.classList.remove('fa-spin');
@@ -144,6 +159,28 @@
         set('cadUpKpiTotalUps', totalUps);
         set('cadUpKpiDmtMedio', `${dmtMedio.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`);
     }
+
+    // Integração 1: Enviar UP direto do Cadastro para o modal Programar UP no Operacional
+    window.enviarUpParaOperacional = function (upId) {
+        const up = cacheUPs.find(u => String(u.id) === String(upId));
+        if (!up) return;
+
+        const fazObj = cacheFazendas.find(f => String(f.id) === String(up.fazenda_id));
+        window.__sgcUpParaProgramar = {
+            up_cadastro_id: up.id,
+            codigo_up: up.codigo || '',
+            fazenda: fazObj ? fazObj.nome : '',
+            distancia_asfalto: Number(up.distancia_asfalto || 0),
+            distancia_terra: Number(up.distancia_terra || 0),
+            dmt_medio: Number(up.dmt_medio || 0)
+        };
+
+        if (typeof window.navegarPara === 'function') {
+            window.navegarPara('campo_operacional');
+        } else {
+            notificarUP('Navegação indisponível. Abra o menu Operacional manualmente.', 'warning');
+        }
+    };
 
     window.carregarUPsPendentes = async function () {
         const client = getClientUP();
@@ -425,6 +462,23 @@
         window.renderizarTabelaCadastroUP();
     };
 
+    function renderBadgeStatusOp(codigoUp) {
+        const cod = String(codigoUp || '').trim().toUpperCase();
+        const op = cacheStatusOperacionalMap[cod];
+        if (!op) {
+            return '<span class="px-2 py-0.5 rounded bg-slate-800/80 text-slate-500 border border-slate-700/60 text-[10px] font-semibold">Não Programada</span>';
+        }
+        const cfg = {
+            EM_CARREGAMENTO: { cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', txt: 'EM CARREGAMENTO' },
+            PROGRAMADA: { cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40', txt: 'PROGRAMADA' },
+            MOBILIZACAO: { cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40', txt: 'MOBILIZAÇÃO' },
+            CONCLUIDA: { cls: 'bg-slate-700/70 text-slate-300 border-slate-600', txt: 'CONCLUÍDA' }
+        }[op.status] || { cls: 'bg-slate-800 text-slate-300 border-slate-700', txt: op.status };
+
+        const frenteTag = op.frente_nome ? ` • ${escUP(op.frente_nome)}` : '';
+        return `<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${cfg.cls}" title="Status no Painel Operacional">${cfg.txt}${frenteTag}</span>`;
+    }
+
     window.renderizarTabelaCadastroUP = function () {
         const tbody = document.getElementById('tbodyCadastroUp');
         const lblCont = document.getElementById('cadUpContadorLista');
@@ -479,7 +533,7 @@
             if (btnProx) btnProx.disabled = paginaAtual >= totalPaginas;
 
             if (slicePagina.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-slate-400">Nenhuma UP encontrada para os filtros selecionados.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400">Nenhuma UP encontrada para os filtros selecionados.</td></tr>';
                 return;
             }
 
@@ -502,7 +556,7 @@
             grupos.forEach(grp => {
                 html += `
                     <tr class="bg-slate-800/75 border-t border-slate-700/80">
-                        <td colspan="4" class="px-4 py-2.5 font-extrabold text-white text-xs">
+                        <td colspan="5" class="px-4 py-2.5 font-extrabold text-white text-xs">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <i class="fas fa-tractor text-sky-400"></i>
                                 <span>${escUP(grp.fazendaNome)}</span>
@@ -527,13 +581,19 @@
                     html += `
                         <tr class="hover:bg-slate-800/35 transition">
                             <td class="pl-10 pr-4 py-2 font-bold text-sky-300">↳ ${escUP(up.codigo || '-')}</td>
+                            <td class="px-4 py-2 text-center">${renderBadgeStatusOp(up.codigo)}</td>
                             <td class="px-4 py-2 text-center text-slate-300">${parseFloat(up.distancia_asfalto || 0).toFixed(2)} km</td>
                             <td class="px-4 py-2 text-center text-slate-300">${parseFloat(up.distancia_terra || 0).toFixed(2)} km</td>
                             <td class="px-4 py-2 text-center font-extrabold text-orange-300">${parseFloat(up.dmt_medio || 0).toFixed(2)} km</td>
-                            <td class="px-4 py-2 text-right">
-                                <button onclick="window.excluirUP(${up.id}, '${escUP(up.codigo)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-rose-600/30 text-rose-300 text-[11px] font-semibold transition" title="Desvincular UP">
-                                    <i class="fas fa-times mr-1"></i> Desvincular
-                                </button>
+                            <td class="px-4 py-2 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <button onclick="window.enviarUpParaOperacional(${up.id})" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold transition" title="Programar esta UP no Operacional">
+                                        <i class="fas fa-calendar-plus mr-1"></i> Programar
+                                    </button>
+                                    <button onclick="window.excluirUP(${up.id}, '${escUP(up.codigo)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-rose-600/30 text-rose-300 text-[11px] font-semibold transition" title="Desvincular UP">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     `;
@@ -543,7 +603,7 @@
             tbody.innerHTML = html;
         } catch (err) {
             console.error('[Cadastro UP] Erro ao renderizar tabela:', err);
-            tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-400">Erro ao renderizar tabela: ${escUP(err.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-rose-400">Erro ao renderizar tabela: ${escUP(err.message)}</td></tr>`;
         }
     };
 

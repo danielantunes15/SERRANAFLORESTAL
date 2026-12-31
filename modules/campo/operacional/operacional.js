@@ -9,6 +9,7 @@
         ups: [],
         upsCadastradas: [],
         fazendasMap: {},
+        fazendasLista: [],
         planejamento: [],
         planejamentoNovos: [],
         planejamentoConflitos: [],
@@ -120,6 +121,60 @@
         });
     }
 
+    // ==================== HELPER: GARANTIR FAZENDA E UP NO CADASTRO ====================
+    async function garantirUpNoCadastro(client, codigoUp, nomeFazenda, asfalto, terra, dmt) {
+        const codLimpo = String(codigoUp || '').trim().toUpperCase();
+        if (!codLimpo) return null;
+
+        const existente = state.upsCadastradas.find(u => String(u.codigo || '').trim().toUpperCase() === codLimpo);
+        if (existente) return existente.id;
+
+        const fazNomeLimpo = String(nomeFazenda || '').trim() || 'FAZENDA NÃO INFORMADA';
+        let fazObj = state.fazendasLista.find(f => norm(f.nome) === norm(fazNomeLimpo));
+
+        if (!fazObj) {
+            const payloadFaz = { nome: fazNomeLimpo };
+            if (state.filialId !== null) payloadFaz.filial_id = state.filialId;
+            const { data: novaFaz, error: errFaz } = await client
+                .from('monitoramento_fazendas')
+                .insert([payloadFaz])
+                .select('id, nome')
+                .single();
+            if (!errFaz && novaFaz) {
+                fazObj = novaFaz;
+                state.fazendasLista.push(novaFaz);
+                state.fazendasMap[String(novaFaz.id)] = novaFaz.nome;
+            }
+        }
+
+        if (!fazObj) return null;
+
+        const asf = Number(asfalto) || 0;
+        const ter = Number(terra) || 0;
+        const dmtFinal = Number(dmt) > 0 ? Number(dmt) : +(asf + ter).toFixed(2);
+
+        const payloadUp = {
+            codigo: codLimpo,
+            fazenda_id: fazObj.id,
+            distancia_asfalto: asf,
+            distancia_terra: ter,
+            dmt_medio: dmtFinal
+        };
+        if (state.filialId !== null) payloadUp.filial_id = state.filialId;
+
+        const { data: novaUp, error: errUp } = await client
+            .from('monitoramento_ups')
+            .insert([payloadUp])
+            .select('id, codigo, fazenda_id, distancia_asfalto, distancia_terra, dmt_medio')
+            .single();
+
+        if (!errUp && novaUp) {
+            state.upsCadastradas.push({ ...novaUp, fazenda_nome: fazObj.nome });
+            return novaUp.id;
+        }
+        return null;
+    }
+
     // ==================== NAVEGAÇÃO DE ABAS ====================
     window.mudarAbaCampoOperacional = function (aba) {
         const abas = {
@@ -192,8 +247,9 @@
             const setoresMap = {};
             (resSetores.data || []).forEach(s => { setoresMap[String(s.id)] = s.nome; });
 
+            state.fazendasLista = resFazendas.data || [];
             state.fazendasMap = {};
-            (resFazendas.data || []).forEach(f => { state.fazendasMap[String(f.id)] = f.nome; });
+            state.fazendasLista.forEach(f => { state.fazendasMap[String(f.id)] = f.nome; });
 
             state.upsCadastradas = (resUpsCad.data || []).map(u => ({
                 ...u,
@@ -237,6 +293,14 @@
             window.renderizarEquipesOperacional();
             renderizarJornadasOperacional();
             window.renderizarOcorrenciasOperacional();
+
+            // Integração 1: Se veio do botão "Programar" no Cadastro de UP, abre o modal preenchido
+            if (window.__sgcUpParaProgramar) {
+                const dados = window.__sgcUpParaProgramar;
+                window.__sgcUpParaProgramar = null;
+                window.mudarAbaCampoOperacional('ups');
+                window.abrirModalUpOperacional(null, dados);
+            }
         } catch (erro) {
             console.error('[Campo Operacional] Erro ao carregar:', erro);
             notificar('Erro ao carregar dados operacionais. Verifique se o SQL das tabelas foi executado.', 'error');
@@ -569,10 +633,115 @@
                 <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fmtNumBR(r.realizado, 2)}</td>
                 <td class="px-3 py-2 font-bold text-teal-300">${esc(r.frente || '-')}</td>
                 <td class="px-3 py-2 text-right">
-                    <button onclick="window.excluirLinhaPlanejamentoOperacional(${r.id})" class="p-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[10px]" title="Excluir registro"><i class="fas fa-trash"></i></button>
+                    <div class="inline-flex items-center gap-1">
+                        <button onclick="window.programarUpDoPlanejamento(${r.id})" class="p-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-[10px]" title="Programar esta UP"><i class="fas fa-calendar-plus"></i></button>
+                        <button onclick="window.excluirLinhaPlanejamentoOperacional(${r.id})" class="p-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[10px]" title="Excluir registro"><i class="fas fa-trash"></i></button>
+                    </div>
                 </td>
             </tr>`;
         }).join('');
+    };
+
+    // Integração 4: Programar UP direto de uma linha do Planejamento (Cliente)
+    window.programarUpDoPlanejamento = function (planId) {
+        const r = state.planejamento.find(item => String(item.id) === String(planId));
+        if (!r) return;
+
+        const cod = String(r.up || r.up_produto || '').trim().toUpperCase();
+        const upCad = state.upsCadastradas.find(u => String(u.codigo || '').trim().toUpperCase() === cod);
+        const asf = Number(r.km_a || 0);
+        const ter = Number(r.km_t || 0);
+        const dmt = Number(r.km_tt || 0) > 0 ? Number(r.km_tt) : +(asf + ter).toFixed(2);
+
+        window.abrirModalUpOperacional(null, {
+            up_cadastro_id: upCad ? upCad.id : null,
+            codigo_up: cod,
+            fazenda: r.fazenda || (upCad ? upCad.fazenda_nome : ''),
+            distancia_asfalto: asf,
+            distancia_terra: ter,
+            dmt_medio: dmt,
+            volume_previsto_m3: Number(r.volume || 0),
+            frente_nome: r.frente || ''
+        });
+    };
+
+    // Integração 2: Sincronizar Planejamento (Cliente) -> Cadastro de UP e Fazendas
+    window.sincronizarPlanejamentoComCadastroUP = async function () {
+        const client = getClient();
+        if (!client) return;
+
+        const lista = getPlanejamentoFiltrado();
+        if (!lista.length) {
+            notificar('Nenhum registro no planejamento para sincronizar.', 'warning');
+            return;
+        }
+
+        const codigosExistentes = new Set(state.upsCadastradas.map(u => String(u.codigo || '').trim().toUpperCase()));
+        const novasPorCodigo = new Map();
+
+        lista.forEach(r => {
+            const cod = String(r.up || '').trim().toUpperCase();
+            if (!cod || codigosExistentes.has(cod) || novasPorCodigo.has(cod)) return;
+            const asf = Number(r.km_a || 0);
+            const ter = Number(r.km_t || 0);
+            const dmt = Number(r.km_tt || 0) > 0 ? Number(r.km_tt) : +(asf + ter).toFixed(2);
+            novasPorCodigo.set(cod, {
+                codigo: cod,
+                fazenda: String(r.fazenda || '').trim() || 'FAZENDA NÃO INFORMADA',
+                asfalto: asf,
+                terra: ter,
+                dmt: dmt
+            });
+        });
+
+        if (novasPorCodigo.size === 0) {
+            notificar('Todas as UPs do planejamento já estão cadastradas em Cadastro de UP e Fazendas.', 'info');
+            return;
+        }
+
+        let confirmado = false;
+        if (typeof Swal !== 'undefined') {
+            const res = await Swal.fire({
+                title: 'Sincronizar com Cadastro de UPs?',
+                text: `Foram encontradas ${novasPorCodigo.size} UP(s) no planejamento que ainda não existem no Cadastro de UP e Fazendas. Deseja cadastrá-las agora com suas fazendas e distâncias (DMT)?`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sim, sincronizar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#0284c7',
+                background: '#0f172a',
+                color: '#f8fafc'
+            });
+            confirmado = res.isConfirmed;
+        } else {
+            confirmado = confirm(`Cadastrar ${novasPorCodigo.size} UP(s) nova(s) do planejamento no Cadastro de UP e Fazendas?`);
+        }
+
+        if (!confirmado) return;
+
+        const btn = document.getElementById('btnSyncPlanCadUp');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sincronizando...';
+        }
+
+        try {
+            let cadastradas = 0;
+            for (const item of novasPorCodigo.values()) {
+                const idCriado = await garantirUpNoCadastro(client, item.codigo, item.fazenda, item.asfalto, item.terra, item.dmt);
+                if (idCriado) cadastradas++;
+            }
+            notificar(`${cadastradas} UP(s) sincronizada(s) com o Cadastro de UP e Fazendas!`, 'success');
+            await window.carregarDadosCampoOperacional();
+        } catch (err) {
+            console.error('[Sync Plan -> Cadastro UP] Erro:', err);
+            notificar('Erro ao sincronizar UPs: ' + err.message, 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sync"></i> Sincronizar Cadastro UPs';
+            }
+        }
     };
 
     // ==================== IMPORTADOR INTELIGENTE COM DETECÇÃO DE CONFLITOS ====================
@@ -1210,11 +1379,13 @@
     };
 
     // ==================== MODAIS & CRUD ====================
-    window.abrirModalUpOperacional = function (id = null) {
+    window.abrirModalUpOperacional = function (id = null, prefill = null) {
         document.getElementById('formCampoOpUp')?.reset();
         document.getElementById('opUpId').value = '';
         document.getElementById('opUpCadastroId').value = '';
         document.getElementById('opUpSelectCadastro').value = '';
+        const chkSalvarCad = document.getElementById('opUpSalvarNoCadastro');
+        if (chkSalvarCad) chkSalvarCad.checked = true;
         const badge = document.getElementById('opUpDmtBadgeModal');
         if (badge) badge.textContent = '';
 
@@ -1247,6 +1418,27 @@
             document.getElementById('opUpObs').value = up.observacoes || '';
         } else {
             document.getElementById('opModalUpTitulo').innerHTML = '<i class="fas fa-map-marked-alt text-emerald-400"></i> Programar UP / Carregamento';
+            if (prefill) {
+                if (prefill.up_cadastro_id) {
+                    document.getElementById('opUpCadastroId').value = prefill.up_cadastro_id;
+                    document.getElementById('opUpSelectCadastro').value = prefill.up_cadastro_id;
+                }
+                if (prefill.codigo_up) document.getElementById('opUpCodigo').value = prefill.codigo_up;
+                if (prefill.fazenda) document.getElementById('opUpFazenda').value = prefill.fazenda;
+                document.getElementById('opUpAsfalto').value = Number(prefill.distancia_asfalto || 0).toFixed(2);
+                document.getElementById('opUpTerra').value = Number(prefill.distancia_terra || 0).toFixed(2);
+                document.getElementById('opUpDmt').value = Number(prefill.dmt_medio || 0).toFixed(2);
+                if (badge && Number(prefill.dmt_medio || 0) > 0) {
+                    badge.textContent = `DMT: ${Number(prefill.dmt_medio).toFixed(1)} km`;
+                }
+                if (prefill.volume_previsto_m3) {
+                    document.getElementById('opUpVolume').value = prefill.volume_previsto_m3;
+                }
+                if (prefill.frente_nome) {
+                    const frObj = state.frentesProprias.find(f => norm(f.frente) === norm(prefill.frente_nome) || norm(f.frente).includes(norm(prefill.frente_nome)));
+                    if (frObj) document.getElementById('opUpFrente').value = frObj.id;
+                }
+            }
         }
 
         const m = document.getElementById('modalCampoOpUp');
@@ -1264,22 +1456,32 @@
         if (!client) return;
 
         const id = document.getElementById('opUpId').value;
-        const upCadId = document.getElementById('opUpCadastroId').value;
+        let upCadId = document.getElementById('opUpCadastroId').value;
         const selFrente = document.getElementById('opUpFrente');
         const frenteId = selFrente.value ? Number(selFrente.value) : null;
         const frenteNome = selFrente.selectedIndex > 0 ? selFrente.options[selFrente.selectedIndex].getAttribute('data-nome') : null;
         const usuario = getUsuarioNome();
+        const codigoUp = document.getElementById('opUpCodigo').value.trim().toUpperCase();
+        const fazendaNome = document.getElementById('opUpFazenda').value.trim() || null;
         const asf = parseFloat(document.getElementById('opUpAsfalto').value) || 0;
         const ter = parseFloat(document.getElementById('opUpTerra').value) || 0;
+        const dmt = +(asf + ter).toFixed(2);
+        const deveSalvarNoCadastro = document.getElementById('opUpSalvarNoCadastro')?.checked;
+
+        // Integração 3: Se a UP ainda não está no Cadastro de UP e Fazendas, cadastra automaticamente
+        if (deveSalvarNoCadastro && !upCadId && codigoUp) {
+            const idAuto = await garantirUpNoCadastro(client, codigoUp, fazendaNome, asf, ter, dmt);
+            if (idAuto) upCadId = idAuto;
+        }
 
         const payload = {
             filial_id: state.filialId,
             up_cadastro_id: upCadId ? Number(upCadId) : null,
-            codigo_up: document.getElementById('opUpCodigo').value.trim().toUpperCase(),
-            fazenda: document.getElementById('opUpFazenda').value.trim() || null,
+            codigo_up: codigoUp,
+            fazenda: fazendaNome,
             distancia_asfalto: asf,
             distancia_terra: ter,
-            dmt_medio: +(asf + ter).toFixed(2),
+            dmt_medio: dmt,
             status: document.getElementById('opUpStatus').value,
             frente_id: frenteId,
             frente_nome: frenteNome,

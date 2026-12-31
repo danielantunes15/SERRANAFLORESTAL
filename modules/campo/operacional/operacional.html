@@ -200,7 +200,10 @@
                     <option value="">Todos os Modais</option>
                 </select>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btnSyncPlanCadUp" onclick="window.sincronizarPlanejamentoComCadastroUP()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5" title="Cadastrar automaticamente Fazendas e UPs novas do planejamento no Cadastro de UP">
+                    <i class="fas fa-sync"></i> Sincronizar Cadastro UPs
+                </button>
                 <button onclick="window.abrirModalImportarPlanejamentoOperacional()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
                     <i class="fas fa-file-upload"></i> Importar Planilha
                 </button>
@@ -368,6 +371,10 @@
                 <select id="opUpSelectCadastro" onchange="window.aoSelecionarUpCadastroOperacional()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
                     <option value="">-- Selecionar UP cadastrada (preenche Fazenda e DMT automaticamente) --</option>
                 </select>
+                <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+                    <input type="checkbox" id="opUpSalvarNoCadastro" checked class="accent-sky-500">
+                    <span>Cadastrar automaticamente em <strong>Cadastro de UP e Fazendas</strong> caso esta UP/Fazenda ainda não exista</span>
+                </label>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
