@@ -1,11 +1,67 @@
 // ==========================================
-// js/configuracoes/gruas.js - GERENCIAMENTO DINÂMICO DE FRENTES E GRUAS
-// Integrado com frotas_documentos (Gruas Ativas da Filial)
+// modules/campo/frentes_gruas/frentes_gruas.js
+// GERENCIAMENTO DINÂMICO DE FRENTES E GRUAS (MÓDULO CAMPO)
+// Integrado com config_gruas e frotas_documentos
 // ==========================================
 
 (function() {
     window._mostrarFrentesOcultas = false;
     let cacheGruasAtivasFrota = [];
+
+    function notificarFrentes(mensagem, tipo = 'info') {
+        if (typeof window.mostrarToast === 'function') {
+            window.mostrarToast(mensagem, tipo);
+            return;
+        }
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: tipo === 'error' ? 'error' : (tipo === 'warning' ? 'warning' : (tipo === 'success' ? 'success' : 'info')),
+                title: mensagem,
+                showConfirmButton: false,
+                timer: 3200,
+                background: '#1e293b',
+                color: '#f8fafc'
+            });
+            return;
+        }
+        alert(mensagem);
+    }
+
+    function verificarPermissaoFrentes(acao) {
+        const user = window.currentUser || window.usuarioLogado || null;
+        if (!user) return false;
+
+        if (user.role === 'SuperAdmin' || user.is_superadmin === true || user.superadmin === true) {
+            return true;
+        }
+
+        const modId = 'campo_frentes_gruas';
+        const checarFn = (fn) => {
+            if (typeof fn !== 'function') return null;
+            const res = fn(modId, acao);
+            return typeof res === 'boolean' ? res : null;
+        };
+
+        const r1 = checarFn(window.temPermissaoAcao);
+        if (r1 !== null) return r1;
+        const r2 = checarFn(window.podeExecutarAcao);
+        if (r2 !== null) return r2;
+        const r3 = checarFn(window.usuarioPodeAcao);
+        if (r3 !== null) return r3;
+
+        const mapaAcoes = window.permissoesAcoesUsuario || window.permissoesAcoesAtuais || user.permissoes_acoes || null;
+        if (mapaAcoes && typeof mapaAcoes === 'object' && mapaAcoes[modId] && typeof mapaAcoes[modId][acao] === 'boolean') {
+            return !!mapaAcoes[modId][acao];
+        }
+
+        const roleNorm = String(user.role || '').toLowerCase();
+        if (acao === 'excluir') {
+            return roleNorm === 'superadmin' || roleNorm === 'admin' || roleNorm === 'gerente';
+        }
+        return true;
+    }
 
     function aplicarFiltroLocal(query) {
         if (!window.currentUser) return query;
@@ -19,16 +75,25 @@
     }
 
     function podeEditarGruas() {
-        return typeof window.verificarPermissaoTorre === 'function'
-            ? (window.verificarPermissaoTorre('editar') || window.verificarPermissaoTorre('criar'))
-            : true;
+        return verificarPermissaoFrentes('editar') || verificarPermissaoFrentes('criar');
     }
 
     function podeExcluirGruas() {
-        return typeof window.verificarPermissaoTorre === 'function'
-            ? window.verificarPermissaoTorre('excluir')
-            : true;
+        return verificarPermissaoFrentes('excluir');
     }
+
+    // ==================== INICIALIZADOR DA TELA (MÓDULO CAMPO) ====================
+    window.initCampoFrentesGruas = async function() {
+        const allowEdit = podeEditarGruas();
+
+        const badgeLeitura = document.getElementById('badgeModoLeituraFrentes');
+        if (badgeLeitura) badgeLeitura.classList.toggle('hidden', allowEdit);
+
+        const formNovaFrente = document.getElementById('formNovaFrenteTorre');
+        if (formNovaFrente) formNovaFrente.style.display = allowEdit ? '' : 'none';
+
+        await window.carregarGruas();
+    };
 
     // ==================== BUSCA GRUAS ATIVAS NO CADASTRO DE FROTA ====================
     async function buscarGruasAtivasDaFrota() {
@@ -277,14 +342,14 @@
     // ==================== SINCRONIZAÇÃO AUTOMÁTICA (FRENTE PRÓPRIA) ====================
     window.sincronizarGruasFrentePropria = async function(idRow, nomeFrente) {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode alterar frentes.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode alterar frentes.', 'error');
             return;
         }
 
         try {
             const gruasAtivas = await buscarGruasAtivasDaFrota();
             if (gruasAtivas.length === 0) {
-                window.notificarTorre('Nenhuma grua ativa encontrada no cadastro da frota desta filial.', 'warning');
+                notificarFrentes('Nenhuma grua ativa encontrada no cadastro da frota desta filial.', 'warning');
                 return;
             }
 
@@ -300,7 +365,7 @@
             const inativasParaRemover = atuais.filter(g => !gruasAtivas.includes(g));
 
             if (novasParaAdicionar.length === 0 && inativasParaRemover.length === 0) {
-                window.notificarTorre(`A frente "${nomeFrente}" já está 100% sincronizada com as ${gruasAtivas.length} gruas ativas!`, 'info');
+                notificarFrentes(`A frente "${nomeFrente}" já está 100% sincronizada com as ${gruasAtivas.length} gruas ativas!`, 'info');
                 return;
             }
 
@@ -333,17 +398,17 @@
                 .eq('id', idRow);
             if (updErr) throw updErr;
 
-            window.notificarTorre(`Frente "${nomeFrente}" sincronizada com ${gruasAtivas.length} grua(s) ativa(s)!`, 'success');
+            notificarFrentes(`Frente "${nomeFrente}" sincronizada com ${gruasAtivas.length} grua(s) ativa(s)!`, 'success');
             window.carregarGruas();
         } catch (err) {
             console.error('Erro ao sincronizar gruas:', err);
-            window.notificarTorre('Erro ao sincronizar gruas: ' + err.message, 'error');
+            notificarFrentes('Erro ao sincronizar gruas: ' + err.message, 'error');
         }
     };
 
     window.editarFrente = async function(idRow, nomeAtual, ordemAtual, tipoAtual) {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode editar frentes.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode editar frentes.', 'error');
             return;
         }
 
@@ -413,18 +478,18 @@
 
             if (error) throw error;
 
-            window.notificarTorre(`Frente "${formValues.nome}" atualizada!`, 'success');
+            notificarFrentes(`Frente "${formValues.nome}" atualizada!`, 'success');
             window.carregarGruas();
             if (typeof window.carregarDropdownFrentes === 'function') window.carregarDropdownFrentes();
         } catch (err) {
             console.error("Erro ao editar frente:", err);
-            window.notificarTorre("Erro ao atualizar frente: " + err.message, 'error');
+            notificarFrentes("Erro ao atualizar frente: " + err.message, 'error');
         }
     };
 
     window.alternarStatusFrente = async function(idRow, nomeFrente, ativoAtual) {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode alterar status de frentes.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode alterar status de frentes.', 'error');
             return;
         }
 
@@ -454,18 +519,18 @@
 
             if (error) throw error;
 
-            window.notificarTorre(`Frente "${nomeFrente}" ${novoStatus ? 'reativada' : 'ocultada'}.`, 'success');
+            notificarFrentes(`Frente "${nomeFrente}" ${novoStatus ? 'reativada' : 'ocultada'}.`, 'success');
             window.carregarGruas();
             if (typeof window.carregarDropdownFrentes === 'function') window.carregarDropdownFrentes();
         } catch (err) {
             console.error("Erro ao alterar status da frente:", err);
-            window.notificarTorre("Erro ao atualizar status: " + err.message, 'error');
+            notificarFrentes("Erro ao atualizar status: " + err.message, 'error');
         }
     };
 
     window.criarFrente = async function() {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode criar frentes.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode criar frentes.', 'error');
             return;
         }
 
@@ -479,7 +544,7 @@
         const tipo = selectTipo.value;
 
         if (!nome) {
-            window.notificarTorre('Digite um nome para a frente.', 'warning');
+            notificarFrentes('Digite um nome para a frente.', 'warning');
             return;
         }
 
@@ -490,7 +555,7 @@
             if (errBusca) throw errBusca;
 
             if (data && data.length > 0) {
-                window.notificarTorre(`A frente "${nome}" já existe para esta filial!`, 'warning');
+                notificarFrentes(`A frente "${nome}" já existe para esta filial!`, 'warning');
                 return;
             }
 
@@ -520,19 +585,19 @@
             const msg = (tipo === 'Propria' && qtdPuxadas > 0)
                 ? `Frente "${nome}" criada com ${qtdPuxadas} grua(s) ativa(s) puxadas automaticamente!`
                 : `Frente "${nome}" criada com sucesso!`;
-            window.notificarTorre(msg, 'success');
+            notificarFrentes(msg, 'success');
 
             window.carregarGruas();
             if (typeof window.carregarDropdownFrentes === 'function') window.carregarDropdownFrentes();
         } catch (err) {
             console.error("Erro ao criar frente:", err);
-            window.notificarTorre("Erro ao salvar no banco: " + err.message, 'error');
+            notificarFrentes("Erro ao salvar no banco: " + err.message, 'error');
         }
     };
 
     window.deletarFrente = async function(idRow, nomeFrente) {
         if (!podeExcluirGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode excluir frentes.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode excluir frentes.', 'error');
             return;
         }
 
@@ -554,18 +619,18 @@
         try {
             const { error } = await window.supabaseClient.from('config_gruas').delete().eq('id', idRow);
             if (error) throw error;
-            window.notificarTorre(`Frente "${nomeFrente}" excluída.`, 'success');
+            notificarFrentes(`Frente "${nomeFrente}" excluída.`, 'success');
             window.carregarGruas();
             if (typeof window.carregarDropdownFrentes === 'function') window.carregarDropdownFrentes();
         } catch (err) {
             console.error("Erro ao deletar frente:", err);
-            window.notificarTorre("Erro ao excluir: " + err.message, 'error');
+            notificarFrentes("Erro ao excluir: " + err.message, 'error');
         }
     };
 
     window.adicionarGruaNaFrente = async function(idRow, inputId) {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode adicionar gruas.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode adicionar gruas.', 'error');
             return;
         }
 
@@ -574,7 +639,7 @@
 
         const codigo = input.value.trim().toUpperCase();
         if (!codigo) {
-            window.notificarTorre('Selecione ou digite uma grua para adicionar.', 'warning');
+            notificarFrentes('Selecione ou digite uma grua para adicionar.', 'warning');
             return;
         }
 
@@ -587,7 +652,7 @@
             let listaCodigos = data.codigos ? data.codigos.split(',').map(c => c.trim().toUpperCase()).filter(Boolean) : [];
 
             if (listaCodigos.includes(codigo)) {
-                window.notificarTorre('Esta grua já está cadastrada nesta frente!', 'warning');
+                notificarFrentes('Esta grua já está cadastrada nesta frente!', 'warning');
                 input.disabled = false;
                 return;
             }
@@ -602,18 +667,18 @@
 
             input.value = '';
             input.disabled = false;
-            window.notificarTorre(`Grua ${codigo} adicionada!`, 'success');
+            notificarFrentes(`Grua ${codigo} adicionada!`, 'success');
             window.carregarGruas();
         } catch (err) {
             input.disabled = false;
             console.error("Erro ao adicionar grua:", err);
-            window.notificarTorre("Erro ao salvar grua: " + err.message, 'error');
+            notificarFrentes("Erro ao salvar grua: " + err.message, 'error');
         }
     };
 
     window.removerGruaDaFrente = async function(idRow, codigo, nomeFrente) {
         if (!podeEditarGruas()) {
-            window.notificarTorre('Acesso negado: seu perfil não pode remover gruas.', 'error');
+            notificarFrentes('Acesso negado: seu perfil não pode remover gruas.', 'error');
             return;
         }
 
@@ -646,28 +711,11 @@
 
             if (updErr) throw updErr;
 
-            window.notificarTorre(`Grua ${codigo} removida.`, 'success');
+            notificarFrentes(`Grua ${codigo} removida.`, 'success');
             window.carregarGruas();
         } catch (err) {
             console.error("Erro ao remover grua:", err);
-            window.notificarTorre("Erro ao remover grua: " + err.message, 'error');
+            notificarFrentes("Erro ao remover grua: " + err.message, 'error');
         }
     };
-
-    const observer = new MutationObserver(() => {
-        const target = document.getElementById('container_frentes_dinamico');
-        if (target && !window.frentesRenderizadasNestaSessao) {
-            window.frentesRenderizadasNestaSessao = true;
-            window.carregarGruas();
-        } else if (!target) {
-            window.frentesRenderizadasNestaSessao = false;
-        }
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    if (document.getElementById('container_frentes_dinamico')) {
-        window.frentesRenderizadasNestaSessao = true;
-        window.carregarGruas();
-    }
 })();

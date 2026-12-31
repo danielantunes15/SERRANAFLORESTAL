@@ -3,7 +3,7 @@
 // ==========================================
 
 window.alternarAbaConfigTorre = function(aba) {
-    const abas = ['metas', 'frentes', 'importacao', 'logs'];
+    const abas = ['metas', 'importacao', 'logs'];
     abas.forEach(nome => {
         const btn = document.getElementById(`tabTorreBtn-${nome}`);
         const pane = document.getElementById(`tabTorrePane-${nome}`);
@@ -19,9 +19,7 @@ window.alternarAbaConfigTorre = function(aba) {
         }
     });
 
-    if (aba === 'frentes' && typeof window.carregarGruas === 'function') {
-        window.carregarGruas();
-    } else if (aba === 'logs' && typeof window.carregarHistoricoImportacoes === 'function') {
+    if (aba === 'logs' && typeof window.carregarHistoricoImportacoes === 'function') {
         window.carregarHistoricoImportacoes();
     }
 };
@@ -43,9 +41,6 @@ window.aplicarPermissoesTorreUI = function() {
     const btnSalvarMetaPeriodo = document.getElementById('btnSalvarMetaPeriodo');
     if (btnSalvarMetaPeriodo) btnSalvarMetaPeriodo.style.display = podeEditar ? '' : 'none';
 
-    const formNovaFrente = document.getElementById('formNovaFrenteTorre');
-    if (formNovaFrente) formNovaFrente.style.display = podeEditar ? '' : 'none';
-
     const zonaRisco = document.getElementById('zonaRiscoTorreContainer');
     if (zonaRisco) zonaRisco.style.display = podeExcluir ? '' : 'none';
 };
@@ -60,7 +55,6 @@ window.inicializarConfiguracoesGerencial = async function() {
 
     // 1. Carrega os dados iniciais do banco
     if (typeof window.carregarMetasGlobais === 'function') window.carregarMetasGlobais();
-    if (typeof window.carregarGruas === 'function') window.carregarGruas();
     if (typeof window.carregarHistoricoImportacoes === 'function') window.carregarHistoricoImportacoes();
 
     // 2. Inicializa os botões e áreas de arrastar planilhas

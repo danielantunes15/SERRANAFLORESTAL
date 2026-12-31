@@ -29,6 +29,7 @@ window.MAPA_MENUS = [
 
     // --- MÓDULO: CAMPO ---
     { id: 'campo_operacional', label: 'Operacional', setor: 'Campo', icon: 'fas fa-cogs', rota: 'modules/campo/operacional/operacional.html', init: 'initCampoOperacional' },
+    { id: 'campo_frentes_gruas', label: 'Frentes & Gruas', setor: 'Campo', icon: 'fas fa-tractor', rota: 'modules/campo/frentes_gruas/frentes_gruas.html', init: 'initCampoFrentesGruas' },
     { id: 'cadastro_up', label: 'Cadastro de UP e Fazendas', setor: 'Campo', icon: 'fas fa-map-marked-alt', rota: 'modules/campo/cadastro_up/cadastro_up.html', init: 'initCadastroUP' },
     { id: 'campo_escala', label: 'Escala do Campo', setor: 'Campo', icon: 'fas fa-calendar-alt', rota: 'modules/campo/escala_campo/escala_campo.html', init: 'initCampoEscala' },
     { id: 'comboio_abastecimento', label: 'Abastecimento Comboio', setor: 'Campo', icon: 'fas fa-gas-pump', rota: 'modules/campo/comboio_abastecimento/comboio_abastecimento.html', init: 'initComboioAbastecimento' },
