@@ -19,6 +19,28 @@ function lerDadosLavFichaOc(oc) {
     return typeof oc.dados_lavador === 'object' ? oc.dados_lavador : null;
 }
 
+async function buscarNomeFantasiaParceiroOc(oc) {
+    if (!oc) return '';
+    if (oc.parceiro_nome_fantasia && String(oc.parceiro_nome_fantasia).trim()) {
+        return String(oc.parceiro_nome_fantasia).trim();
+    }
+    if (!oc.fornecedor_id) return '';
+    const client = getSupabaseOc();
+    if (!client) return '';
+    try {
+        const { data } = await client
+            .from('suprimentos_fornecedores')
+            .select('nome_fantasia')
+            .eq('id', oc.fornecedor_id)
+            .maybeSingle();
+        const fantasia = (data && data.nome_fantasia) ? String(data.nome_fantasia).trim() : '';
+        oc.parceiro_nome_fantasia = fantasia;
+        return fantasia;
+    } catch (e) {
+        return '';
+    }
+}
+
 window.abrirFichaOc = async function (id) {
     const client = getSupabaseOc();
     let oc = (window.__listaOrdensCompra || []).find(o => Number(o.id) === Number(id));
@@ -35,6 +57,7 @@ window.abrirFichaOc = async function (id) {
         return;
     }
 
+    const nomeFantasia = await buscarNomeFantasiaParceiroOc(oc);
     window.__ordemFichaAtual = oc;
 
     const modal = document.getElementById('modalFichaOc');
@@ -55,7 +78,7 @@ window.abrirFichaOc = async function (id) {
         : '';
 
     titulo.innerHTML = `<i class="fas fa-file-invoice" style="color: #38bdf8;"></i> ${escaparHtmlOc(oc.numero_ordem)} — ${escaparHtmlOc(oc.tipo_ordem)}`;
-    subtitulo.textContent = `${oc.parceiro_nome}  •  Solicitante: ${oc.solicitante || oc.criado_por || '—'}`;
+    subtitulo.textContent = `${oc.parceiro_nome}${nomeFantasia ? ` (${nomeFantasia})` : ''}  •  Solicitante: ${oc.solicitante || oc.criado_por || '—'}`;
 
     const jaAprovada = ['Aprovada', 'Em Execução', 'Concluída'].includes(oc.status);
     if (selStatus) {
@@ -202,8 +225,9 @@ window.abrirFichaOc = async function (id) {
 
         <div class="oc-section">
             <div class="oc-section-title"><span><i class="fas fa-building" style="margin-right:6px;"></i> 1. Dados do Parceiro</span></div>
-            <div class="oc-grid-3">
+            <div class="oc-grid-4">
                 <div><div class="oc-ficha-lbl">Razão Social / Nome</div><div class="oc-ficha-val" style="font-weight:600;">${escaparHtmlOc(oc.parceiro_nome)}</div></div>
+                <div><div class="oc-ficha-lbl">Nome Fantasia</div><div class="oc-ficha-val">${escaparHtmlOc(nomeFantasia || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">CNPJ / CPF</div><div class="oc-ficha-val" style="font-family:ui-monospace,monospace;">${escaparHtmlOc(oc.parceiro_cpf_cnpj || '—')}</div></div>
                 <div><div class="oc-ficha-lbl">Contato</div><div class="oc-ficha-val">${escaparHtmlOc(oc.parceiro_contato || '—')}</div></div>
             </div>
@@ -395,6 +419,7 @@ window.imprimirFichaOc = async function () {
     const oc = window.__ordemFichaAtual;
     if (!oc) return;
 
+    const nomeFantasia = await buscarNomeFantasiaParceiroOc(oc);
     const assinaturas = typeof window.obterAssinaturasDocumento === 'function'
         ? await window.obterAssinaturasDocumento('ORDEM_COMPRA', String(oc.id), false)
         : [];
@@ -534,9 +559,9 @@ window.imprimirFichaOc = async function () {
         font-family: "Segoe UI", Arial, Helvetica, sans-serif;
         color: #0f172a;
         background: #ffffff;
-        padding: 20px;
-        font-size: 11px;
-        line-height: 1.4;
+        padding: 12px;
+        font-size: 10px;
+        line-height: 1.28;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
@@ -549,32 +574,32 @@ window.imprimirFichaOc = async function () {
         display: grid;
         grid-template-columns: 1.35fr 0.95fr;
         border: 1.5px solid #0f172a;
-        margin-bottom: 14px;
+        margin-bottom: 8px;
     }
     .doc-company {
-        padding: 12px 14px;
+        padding: 8px 10px;
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 10px;
         border-right: 1.5px solid #0f172a;
     }
     .doc-logo {
-        max-height: 52px;
-        max-width: 110px;
+        max-height: 40px;
+        max-width: 96px;
         object-fit: contain;
         filter: grayscale(100%) contrast(1.15);
     }
     .doc-company-name {
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 800;
         letter-spacing: 0.02em;
         text-transform: uppercase;
         color: #0f172a;
     }
     .doc-company-meta {
-        font-size: 10px;
+        font-size: 9px;
         color: #334155;
-        margin-top: 2px;
+        margin-top: 1px;
     }
     .doc-order-box {
         display: flex;
@@ -584,17 +609,17 @@ window.imprimirFichaOc = async function () {
     .doc-order-top {
         background: #0f172a;
         color: #ffffff;
-        padding: 7px 12px;
+        padding: 5px 10px;
         text-align: center;
     }
     .doc-order-type {
-        font-size: 9.5px;
+        font-size: 8.5px;
         text-transform: uppercase;
         letter-spacing: 0.08em;
         opacity: 0.85;
     }
     .doc-order-num {
-        font-size: 15px;
+        font-size: 13.5px;
         font-weight: 800;
         letter-spacing: 0.04em;
         margin-top: 1px;
@@ -602,10 +627,10 @@ window.imprimirFichaOc = async function () {
     .doc-order-meta {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        font-size: 10px;
+        font-size: 9px;
     }
     .doc-order-meta div {
-        padding: 5px 10px;
+        padding: 3px 8px;
         border-top: 1px solid #cbd5e1;
     }
     .doc-order-meta div:nth-child(odd) {
@@ -614,17 +639,17 @@ window.imprimirFichaOc = async function () {
 
     .sec {
         border: 1px solid #94a3b8;
-        margin-bottom: 12px;
+        margin-bottom: 7px;
         page-break-inside: avoid;
     }
     .sec-head {
         background: #f1f5f9;
         border-bottom: 1px solid #94a3b8;
-        padding: 5px 10px;
-        font-size: 10px;
+        padding: 3.5px 8px;
+        font-size: 9px;
         font-weight: 800;
         text-transform: uppercase;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.05em;
         color: #0f172a;
     }
     .kv-grid {
@@ -636,23 +661,23 @@ window.imprimirFichaOc = async function () {
         grid-template-columns: repeat(4, 1fr);
     }
     .kv-cell {
-        padding: 6px 10px;
+        padding: 4px 8px;
         border-right: 1px solid #e2e8f0;
         border-bottom: 1px solid #e2e8f0;
     }
     .kv-cell:last-child { border-right: none; }
     .kv-lbl {
-        font-size: 8.5px;
+        font-size: 7.8px;
         font-weight: 700;
         text-transform: uppercase;
         color: #64748b;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
     }
     .kv-val {
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 600;
         color: #0f172a;
-        margin-top: 2px;
+        margin-top: 1px;
         word-break: break-word;
     }
 
@@ -663,20 +688,20 @@ window.imprimirFichaOc = async function () {
     .items-table th {
         background: #e2e8f0;
         color: #0f172a;
-        font-size: 9.5px;
+        font-size: 8.5px;
         font-weight: 800;
         text-transform: uppercase;
-        padding: 7px 8px;
+        padding: 4.5px 6px;
         border-bottom: 1px solid #94a3b8;
         border-right: 1px solid #cbd5e1;
         text-align: left;
     }
     .items-table th:last-child { border-right: none; }
     .items-table td {
-        padding: 7px 8px;
+        padding: 4.5px 6px;
         border-bottom: 1px solid #e2e8f0;
         border-right: 1px solid #e2e8f0;
-        font-size: 10.5px;
+        font-size: 9.5px;
         vertical-align: top;
     }
     .items-table td:last-child { border-right: none; }
@@ -689,8 +714,8 @@ window.imprimirFichaOc = async function () {
     .summary-row {
         display: grid;
         grid-template-columns: 1.35fr 0.85fr;
-        gap: 12px;
-        margin-bottom: 12px;
+        gap: 8px;
+        margin-bottom: 8px;
         page-break-inside: avoid;
     }
     .obs-box {
@@ -699,12 +724,12 @@ window.imprimirFichaOc = async function () {
         flex-direction: column;
     }
     .obs-body {
-        padding: 8px 10px;
-        font-size: 10.5px;
+        padding: 5px 8px;
+        font-size: 9.5px;
         color: #1e293b;
         white-space: pre-line;
         flex: 1;
-        min-height: 78px;
+        min-height: 54px;
     }
     .totals-box {
         border: 1px solid #94a3b8;
@@ -712,18 +737,18 @@ window.imprimirFichaOc = async function () {
     .tot-line {
         display: flex;
         justify-content: space-between;
-        padding: 6px 10px;
+        padding: 4px 8px;
         border-bottom: 1px solid #e2e8f0;
-        font-size: 10.5px;
+        font-size: 9.5px;
     }
     .tot-line strong { font-variant-numeric: tabular-nums; }
     .tot-final {
         display: flex;
         justify-content: space-between;
-        padding: 8px 10px;
+        padding: 5.5px 8px;
         background: #0f172a;
         color: #ffffff;
-        font-size: 12.5px;
+        font-size: 11px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
     }
@@ -731,8 +756,9 @@ window.imprimirFichaOc = async function () {
     .sigs {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: 18px;
-        margin-top: 22px;
+        gap: 12px;
+        margin-top: 10px;
+        row-gap: 10px !important;
         page-break-inside: avoid;
     }
     .sig-col {
@@ -742,56 +768,56 @@ window.imprimirFichaOc = async function () {
         justify-content: flex-end;
     }
     .sig-rubrica-slot {
-        height: 54px;
+        height: 38px;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-bottom: 4px;
+        margin-bottom: 2px;
     }
     .sig-rubrica-img {
-        max-height: 50px;
+        max-height: 36px;
         max-width: 100%;
         object-fit: contain;
         filter: grayscale(100%) contrast(125%);
     }
     .sig-pending-txt {
-        font-size: 8.5px;
+        font-size: 8px;
         color: #64748b;
         font-style: italic;
     }
     .sig-line {
         border-top: 1px solid #0f172a;
-        padding-top: 5px;
-        font-size: 10px;
+        padding-top: 3px;
+        font-size: 9px;
         font-weight: 700;
         color: #0f172a;
     }
     .sig-sub {
-        font-size: 9px;
+        font-size: 8px;
         color: #334155;
-        margin-top: 2px;
+        margin-top: 1px;
     }
     .sig-code {
         font-family: ui-monospace, Menlo, Consolas, monospace;
-        font-size: 8px;
+        font-size: 7.2px;
         color: #475569;
-        margin-top: 4px;
-        padding-top: 3px;
+        margin-top: 2px;
+        padding-top: 2px;
         border-top: 1px dashed #cbd5e1;
-        line-height: 1.3;
+        line-height: 1.2;
     }
     .doc-footer {
-        margin-top: 22px;
-        padding-top: 8px;
+        margin-top: 10px;
+        padding-top: 5px;
         border-top: 1px dashed #cbd5e1;
         display: flex;
         justify-content: space-between;
-        font-size: 9px;
+        font-size: 8px;
         color: #64748b;
     }
     @media print {
         body { padding: 0; }
-        @page { size: A4 portrait; margin: 12mm; }
+        @page { size: A4 portrait; margin: 7mm 8mm; }
     }
 </style>
 </head>
@@ -822,10 +848,14 @@ window.imprimirFichaOc = async function () {
 
     <div class="sec">
         <div class="sec-head">1. Dados do Fornecedor / Cliente</div>
-        <div class="kv-grid">
+        <div class="kv-grid-4">
             <div class="kv-cell" style="grid-column: span 2;">
                 <div class="kv-lbl">Razão Social / Nome</div>
                 <div class="kv-val">${val(oc.parceiro_nome)}</div>
+            </div>
+            <div class="kv-cell">
+                <div class="kv-lbl">Nome Fantasia</div>
+                <div class="kv-val">${val(nomeFantasia)}</div>
             </div>
             <div class="kv-cell">
                 <div class="kv-lbl">CNPJ / CPF</div>
@@ -835,7 +865,7 @@ window.imprimirFichaOc = async function () {
                 <div class="kv-lbl">Contato / Telefone</div>
                 <div class="kv-val">${val(oc.parceiro_contato)}</div>
             </div>
-            <div class="kv-cell" style="border-bottom: none;">
+            <div class="kv-cell" style="grid-column: span 2; border-bottom: none;">
                 <div class="kv-lbl">Solicitante</div>
                 <div class="kv-val">${val(oc.solicitante || oc.criado_por)}</div>
             </div>
@@ -917,7 +947,21 @@ window.imprimirFichaOc = async function () {
         <span>Emitido em: ${dataGeracao}</span>
     </div>
 </div>
-<script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };<\/script>
+<script>
+window.onload = function() {
+    setTimeout(function() {
+        try {
+            var wrap = document.querySelector('.doc-wrap');
+            var alturaMaximaA4 = 1045;
+            if (wrap && wrap.scrollHeight > alturaMaximaA4) {
+                var escala = Math.max(0.70, Math.min(1, alturaMaximaA4 / wrap.scrollHeight));
+                wrap.style.zoom = escala.toFixed(3);
+            }
+        } catch (e) {}
+        window.print();
+    }, 250);
+};
+<\/script>
 </body>
 </html>`;
 
